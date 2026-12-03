@@ -14,14 +14,17 @@ is missing: that step is skipped with a `::notice::` naming what is missing.
 |---|---|---|
 | `qa-e2e` (gate) | instrumented tests against the deployed QA (`qa-e2e.yml`, list in `scripts/qa-deployed-tests.sh`): Studio's sign-in → upload → bulk edit → delete/restore → sign-out flow and the viewer's QA playback. `github-release` and `play` wait for it, so a red gate publishes nothing. PRs and `main` never run these tests (owner rule 2026-11-13: QA E2E only on releases); run it by hand from Actions → **QA E2E (release gate)** | `QA_SEED_PASSWORD` (fails, not skipped, when missing) |
 | `github-release` → `publish` | GitHub Release with `AlUmmahNowStudio-<v>.apk` (prod), `-qa.apk`, `.aab`, `app-release.json` + `.sig`, `SHA256SUMS.txt` | the upload key secrets, **or** the pre-release key secrets (set) |
-| `manifest` → `sign` | `app-release.json` (wiki AUN-APP-UPDATES §3.1) listing only the production APK (`studio` / `android` / `apk`; channel `beta` while it is a pre-release, `stable` on the upload key), notes from `studio-mobile/src/main/play/release-notes/`. `sign` is the only job with the key, for a tag whose commit is on `main`, and checks the signature against the `update-keys` release's key list. The videos site's app downloads list the APK from it | secret `UPDATE_SIGNING_KEY` in the environment `update-signing` (set). Without it the tag **fails** and nothing is released |
+| `manifest` → `sign` | `app-release.json` (wiki AUN-APP-UPDATES §3.1) listing only the production APK (`studio` / `android` / `apk`; channel `stable`), notes from `studio-mobile/src/main/play/release-notes/`. `sign` is the only job with the key, for a tag whose commit is on `main`, and checks the signature against the `update-keys` release's key list. The videos site's app downloads list the APK from it | secret `UPDATE_SIGNING_KEY` in the environment `update-signing` (set). Without it the tag **fails** and nothing is released |
 | `play` → build | signed prod bundles for viewer, TV (Google), Studio as the `play-bundles` artifact (for each app's first manual upload), and the signed Fire TV APK as `fire-tv-apk` | the four `AUN_UPLOAD_*` secrets |
 | `play` → upload | per app: bundle + store listing (texts from `src/main/play/`, screenshots generated in the job) to the Play **internal** track | the above + `PLAY_SERVICE_ACCOUNT_JSON` + that app's repo variable `PLAY_VIEWER_READY` / `PLAY_TV_READY` / `PLAY_STUDIO_READY` = `true` |
 | `play` → Admin | Admin bundle to internal testing (never an artifact) | the above + `ADMIN_PLAY_READY=true`; Firebase from `ADMIN_GOOGLE_SERVICES_JSON` |
 | `amazon` | Fire TV APK into the app's open Amazon Appstore edit (not submitted for review) | the build step + `AMAZON_APPSTORE_CLIENT_ID`, `AMAZON_APPSTORE_CLIENT_SECRET`, `AMAZON_APPSTORE_APP_ID` |
 
-Until the owner provides the upload key, the GitHub release is a **pre-release** signed with the CI
-**pre-release key** (`AUN_PRERELEASE_*` secrets, alias `aun-prerelease`, certificate SHA-256
+Every dated tag is a **full release**: a normal GitHub release marked latest, whose `AlUmmahNowStudio-<v>.apk`
+points at production. Unsigned or CI-signed does not mean preview (owner rule). Routine releases are these dated
+tags; a pre-release is only for a build someone explicitly wants tested first, and is marked so by hand.
+
+Until the owner provides the upload key, the APK is signed with the CI **pre-release key** (`AUN_PRERELEASE_*` secrets, alias `aun-prerelease`, certificate SHA-256
 `5A:1B:3D:2B:57:6E:9A:2D:F0:BF:1B:E3:F1:8C:40:20:13:F9:5C:09:EA:EE:7C:F7:31:10:C4:2F:B5:69:DD:C0`).
 Testers can install and update it from the release page. Play never accepts it, and a copy installed
 from Play can't be updated with it (or the other way round).
@@ -34,7 +37,7 @@ signed with that run's debug key, for quick testing.
 `.github/workflows/daily-release.yml` runs at 03:00 America/New_York. When main has commits since the last release
 tag and every push run of main's head (CI, CodeQL) finished green, it creates the next tag
 (`scripts/next-release-tag.sh`: that day's `vYYYY.MM.DD`, or `.2`, `.3` when the day already has one). That tag runs
-`release.yml` exactly like one pushed by hand: the QA E2E gate first, then the GitHub pre-release, and the Play
+`release.yml` exactly like one pushed by hand: the QA E2E gate first, then the GitHub release (full, latest), and the Play
 internal track for each app whose `PLAY_*_READY` is set. Actions → **Daily release** → Run workflow says which tag it
 would push (dry run by default).
 

@@ -13,7 +13,7 @@ Al Ummah Now's native Android apps in Kotlin and Jetpack Compose, on Media3: the
 |---|---|---|---|
 | Al Ummah Now (viewer) | `viewer-mobile` | `net.alummahnow.app` | Google Play (internal testing once configured) |
 | Al Ummah Now TV | `viewer-tv` | `net.alummahnow.tv` | Google Play and the Amazon Appstore (Fire TV) |
-| Al Ummah Now Studio | `studio-mobile` | `net.alummahnow.studio` | GitHub Releases (pre-release) and Google Play |
+| Al Ummah Now Studio | `studio-mobile` | `net.alummahnow.studio` | GitHub Releases and Google Play |
 | Al Ummah Now Admin (staff only) | `admin-mobile` | `net.alummahnow.admin` | Play internal testing only, never public |
 
 Every app has `qa` and `prod` environment flavours; QA builds carry a `.qa` id suffix and install next to production. `viewer-tv` also has a `store` flavour, `google` or `amazon`. Minimum Android 8.0 (API 26); `compileSdk` and `targetSdk` 37.
@@ -22,7 +22,7 @@ The TV app's UI is still a placeholder: today it shows settings, support links a
 
 ## Downloads
 
-Get Studio from the [releases page](https://github.com/Al-Ummah-Now/AlUmmahNowAndroid/releases). The only release so far, `v2026.11.11`, is a **pre-release preview**, **debug-signed** with the CI pre-release key: install it for testing (allow installs from that source). Google Play never accepts it, and it cannot update a copy installed from Play, or the other way round.
+Get Studio from the [releases page](https://github.com/Al-Ummah-Now/AlUmmahNowAndroid/releases). Every dated release is a full release pointing at production (`AlUmmahNowStudio-<v>.apk`; the `-qa.apk` beside it uses QA). Until the Play upload key exists, the APK is signed with the CI pre-release key: allow installs from that source. Google Play never accepts it, and it cannot update a copy installed from Play, or the other way round.
 
 | File | What it is |
 |---|---|
@@ -118,7 +118,7 @@ Releases come only from `.github/workflows/release.yml`, from a `vYYYY.MM.DD` ta
 
 1. `verify`: the tag is on `main`. `versionName` is the tag without `v` (QA builds add `-qa`); `versionCode` is the days since 2026-01-01 × 100 + N, so it always rises.
 2. `qa-e2e`: the release gate, instrumented tests against the deployed QA. A red gate publishes nothing.
-3. `github-release` → `publish`: Studio's production APK, QA APK and AAB with `SHA256SUMS.txt` and the signed `app-release.json` (production APK only, for the videos site's app downloads). Signed with the upload key when its secrets exist; otherwise with the pre-release key, and marked as a pre-release.
+3. `github-release` → `publish`: Studio's production APK, QA APK and AAB with `SHA256SUMS.txt` and the signed `app-release.json` (production APK only, for the videos site's app downloads). Signed with the upload key when its secrets exist, otherwise with the CI pre-release key; a normal release marked latest either way.
 4. `play`: once the upload key exists, signed production bundles for the viewer, TV (Google) and Studio, and the Fire TV APK, kept as artifacts for each app's first manual upload. With the Play service account and an app's repository variable set, CI uploads that app's bundle and store listing (texts from `src/main/play/`, screenshots generated in the job) to the Play **internal** track. Admin goes to internal testing only, never as an artifact.
 5. `amazon`: the Fire TV APK into the open Amazon Appstore edit, not submitted for review.
 
