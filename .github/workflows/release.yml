@@ -2,11 +2,12 @@ name: Release
 
 # Releases are cut ONLY from a vYYYY.MM.DD[.N] tag on main. Never publish by hand.
 #   github-release: Studio APK + AAB attached to a GitHub Release. Signed with the upload key when
-#                   its secrets exist; otherwise with the pre-release key and marked as a pre-release
-#                   ("debug-signed": installable for testers, never accepted by Play).
+#                   its secrets exist; otherwise with the CI pre-release key (installable from the release,
+#                   never accepted by Play). Either way it is a normal release marked latest, pointing at
+#                   production: unsigned (or CI-signed) does not mean preview (owner rule).
 #   manifest/sign:  app-release.json (wiki AUN-APP-UPDATES §3.1) listing the production Studio APK, signed with
 #                   UPDATE_SIGNING_KEY of the environment update-signing (release tags only), so the videos site's
-#                   app downloads list it. Channel beta while the APK is a pre-release, stable on the upload key.
+#                   app downloads list it. Channel stable: every dated tag is a full release.
 #                   The QA APK and the AAB are on the release but not in the manifest. A tag that can't be
 #                   signed releases nothing.
 #   publish:        the GitHub Release: every file, the signed manifest and SHA256SUMS.txt.
@@ -89,7 +90,7 @@ jobs:
           elif [ -n "$PRE_KS" ]; then
             echo "$PRE_KS" | base64 -d > "$RUNNER_TEMP/prerelease.jks"
             echo "kind=prerelease" >> "$GITHUB_OUTPUT"
-            echo "::warning::No upload key configured: the GitHub release is a pre-release signed with the pre-release key (see docs/RELEASE.md)."
+            echo "::notice::No upload key configured: the APK is signed with the CI pre-release key; the GitHub release is still a normal release (see docs/RELEASE.md)."
           else
             echo "::error::Neither AUN_UPLOAD_KEYSTORE_BASE64 nor AUN_PRERELEASE_KEYSTORE_BASE64 is set"; exit 1
           fi
@@ -129,7 +130,8 @@ jobs:
     timeout-minutes: 10
     env:
       VERSION: ${{ needs.verify.outputs.name }}
-      CHANNEL: ${{ needs.github-release.outputs.kind == 'upload' && 'stable' || 'beta' }}
+      # Every dated tag is a full release, whatever key signed the APK
+      CHANNEL: stable
     steps:
       - uses: actions/checkout@v4
         with:
@@ -237,12 +239,12 @@ jobs:
         run: |
           set -euo pipefail
           v="${{ needs.verify.outputs.name }}"
+          # A normal release marked latest either way: not signed with the upload key does not mean preview
+          flags=(--latest)
           if [ "$KIND" = upload ]; then
-            flags=(--latest)
             note="Signed with the Al Ummah Now upload key."
           else
-            flags=(--prerelease)
-            note="**Pre-release, debug-signed** with the CI pre-release key: install it for testing (allow installs from this source). Play will not accept it, and it cannot update a Play-installed copy."
+            note="Signed with the CI release key, not yet the Google Play upload key: allow installs from this source to install it. Play will not accept it, and it cannot update a Play-installed copy (or the other way round)."
           fi
           cat > notes.md <<NOTES
           Al Ummah Now Studio $v (Android phone and tablet).
