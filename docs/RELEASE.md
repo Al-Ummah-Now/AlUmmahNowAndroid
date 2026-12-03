@@ -28,6 +28,26 @@ from Play can't be updated with it (or the other way round).
 Every CI run also uploads `studio-apks-debug-signed`: QA debug plus QA/prod **release** (R8) APKs
 signed with that run's debug key, for quick testing.
 
+## Daily release
+
+`.github/workflows/daily-release.yml` runs at 03:00 America/New_York. When main has commits since the last release
+tag and every push run of main's head (CI, CodeQL) finished green, it creates the next tag
+(`scripts/next-release-tag.sh`: that day's `vYYYY.MM.DD`, or `.2`, `.3` when the day already has one). That tag runs
+`release.yml` exactly like one pushed by hand: the QA E2E gate first, then the GitHub pre-release, and the Play
+internal track for each app whose `PLAY_*_READY` is set. Actions → **Daily release** → Run workflow says which tag it
+would push (dry run by default).
+
+It creates the tag with a GitHub App's token: a tag pushed with `GITHUB_TOKEN` starts no workflow, and the
+**release tags** ruleset lets only admins create `v*`. Owner setup, once (the same app serves Desktop):
+
+1. Org settings → Developer settings → GitHub Apps → **New GitHub App** ("Al Ummah Now release tagger"), no webhook,
+   repository permission **Contents: Read and write** only. Install it on AlUmmahNowAndroid and AlUmmahNowDesktop.
+2. Repo Settings → Rules → Rulesets → **release tags** → Bypass list → add the app (*Always allow*).
+3. Repo Settings → Environments → **release-tagger** → deployment branches: `main` only. In it: variable
+   `RELEASE_TAGGER_APP_ID` = the app's ID, secret `RELEASE_TAGGER_PRIVATE_KEY` = a private key made on the app page.
+
+Until then the run ends with a warning naming the missing values and tags nothing.
+
 ## Store listing files
 
 Gradle Play Publisher's layout, checked in, en-US and ar with the same files (`./gradlew checkStoreListings` enforces
