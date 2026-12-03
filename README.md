@@ -118,7 +118,7 @@ Releases come only from `.github/workflows/release.yml`, from a `vYYYY.MM.DD` ta
 
 1. `verify`: the tag is on `main`. `versionName` is the tag without `v` (QA builds add `-qa`); `versionCode` is the days since 2026-01-01 × 100 + N, so it always rises.
 2. `qa-e2e`: the release gate, instrumented tests against the deployed QA. A red gate publishes nothing.
-3. `github-release`: Studio's production APK, QA APK and AAB with `SHA256SUMS.txt`. Signed with the upload key when its secrets exist; otherwise with the pre-release key, and marked as a pre-release.
+3. `github-release` → `publish`: Studio's production APK, QA APK and AAB with `SHA256SUMS.txt` and the signed `app-release.json` (production APK only, for the videos site's app downloads). Signed with the upload key when its secrets exist; otherwise with the pre-release key, and marked as a pre-release.
 4. `play`: once the upload key exists, signed production bundles for the viewer, TV (Google) and Studio, and the Fire TV APK, kept as artifacts for each app's first manual upload. With the Play service account and an app's repository variable set, CI uploads that app's bundle and store listing (texts from `src/main/play/`, screenshots generated in the job) to the Play **internal** track. Admin goes to internal testing only, never as an artifact.
 5. `amazon`: the Fire TV APK into the open Amazon Appstore edit, not submitted for review.
 

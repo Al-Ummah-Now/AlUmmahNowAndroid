@@ -4,6 +4,12 @@ name: Release
 #   github-release: Studio APK + AAB attached to a GitHub Release. Signed with the upload key when
 #                   its secrets exist; otherwise with the pre-release key and marked as a pre-release
 #                   ("debug-signed": installable for testers, never accepted by Play).
+#   manifest/sign:  app-release.json (wiki AUN-APP-UPDATES §3.1) listing the production Studio APK, signed with
+#                   UPDATE_SIGNING_KEY of the environment update-signing (release tags only), so the videos site's
+#                   app downloads list it. Channel beta while the APK is a pre-release, stable on the upload key.
+#                   The QA APK and the AAB are on the release but not in the manifest. A tag that can't be
+#                   signed releases nothing.
+#   publish:        the GitHub Release: every file, the signed manifest and SHA256SUMS.txt.
 #   play:           signed prod bundles (viewer, TV, Studio) + Fire TV APK as artifacts once the upload key
 #                   exists; then, per app, bundle + store listing (with generated screenshots) to the Play
 #                   internal track once PLAY_SERVICE_ACCOUNT_JSON is set and the owner has set that app's
@@ -55,12 +61,15 @@ jobs:
     secrets: inherit
 
   github-release:
+    # Builds and signs the Studio packages; publish attaches them once the manifest is signed.
     needs: [verify, qa-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: github-release
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      kind: ${{ steps.key.outputs.kind }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -107,11 +116,124 @@ jobs:
           cp studio-mobile/build/outputs/apk/qa/release/studio-mobile-qa-release.apk "dist/AlUmmahNowStudio-$v-qa.apk"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           for a in dist/*.apk; do "$BT/apksigner" verify --print-certs "$a" | grep -m1 'certificate SHA-256'; done
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/*
+          if-no-files-found: error
+
+  manifest:
+    # app-release.json for the production APK. No secret here.
+    needs: [verify, github-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.verify.outputs.name }}
+      CHANNEL: ${{ needs.github-release.outputs.kind == 'upload' && 'stable' || 'beta' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - name: Build app-release.json
+        run: |
+          set -euo pipefail
+          apk="dist/AlUmmahNowStudio-$VERSION.apk"
+          test -s "$apk"
+          # Only the production APK: the QA APK and the AAB are not downloads for people
+          jq -n --arg file "$apk" '[{app: "studio", platform: "android", kind: "apk", file: $file}]' > artifacts.json
+          node scripts/app-release.mjs build --repo AlUmmahNowAndroid --tag "$GITHUB_REF_NAME" --version "$VERSION" --channel "$CHANNEL" \
+            --notes-en studio-mobile/src/main/play/release-notes/en-US/internal.txt \
+            --notes-ar studio-mobile/src/main/play/release-notes/ar/internal.txt \
+            --artifacts artifacts.json --out app-release.json
+          cat app-release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: app-release.json
+          if-no-files-found: error
+
+  sign:
+    # The only job that sees the update signing key (environment update-signing, release tags only). It checks out this
+    # commit, refuses one that isn't on main, signs app-release.json and passes the signature on. It installs and
+    # builds nothing, and its token can only read.
+    needs: [verify, manifest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: update-signing
+    permissions:
+      contents: read
+    steps:
+      # By commit: another step in this job could read the key
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tagged commit is on main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || { echo "::error::$GITHUB_SHA is not on main: not signing"; exit 1; }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+          path: signed
+      - name: The manifest is this tag's
+        env:
+          VERSION: ${{ needs.verify.outputs.name }}
+        run: |
+          jq -e --arg ref "$GITHUB_REF_NAME" --arg v "$VERSION" '.schema == 1 and .repo == "AlUmmahNowAndroid" and .tag == $ref and .version == $v' signed/app-release.json
+      - name: Sign
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/app-release.mjs sign --in signed/app-release.json --require
+      - name: The signature verifies under the published key list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The root-signed key list of the update-keys release, the one the server accepts
+          gh release download update-keys --repo "$GITHUB_REPOSITORY" --pattern update-keys.json --dir "$RUNNER_TEMP/keys"
+          # A key the list revokes is not a key, even while it is still listed
+          pub=$(jq -re '.revoked as $gone | [.keys[] | select(.keyId as $id | $gone | index($id) | not) | .publicKey] | if length > 0 then join(",") else error("no usable key") end' "$RUNNER_TEMP/keys/update-keys.json")
+          node scripts/app-release.mjs verify --in signed/app-release.json --pub "$pub"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest-signed
+          path: signed/*
+          if-no-files-found: error
+
+  publish:
+    needs: [verify, github-release, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifest-signed
+          path: dist
+      - name: Every file the signed manifest lists is this one, and checksums
+        run: |
+          set -euo pipefail
+          test -s dist/app-release.json.sig
+          jq -r '.artifacts[] | .sha256 + "  dist/" + (.url | split("/") | last)' dist/app-release.json | sha256sum --check --strict
+          (cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          KIND: ${{ steps.key.outputs.kind }}
+          KIND: ${{ needs.github-release.outputs.kind }}
         run: |
           set -euo pipefail
           v="${{ needs.verify.outputs.name }}"
@@ -130,6 +252,7 @@ jobs:
           - \`AlUmmahNowStudio-$v.apk\`: production (videos.alummahnow.net)
           - \`AlUmmahNowStudio-$v-qa.apk\`: QA environment (installs next to production)
           - \`AlUmmahNowStudio-$v.aab\`: bundle for Play
+          - \`app-release.json\` + \`.sig\`: the signed list of downloads (the production APK)
           - \`SHA256SUMS.txt\`
           NOTES
           gh release create "$GITHUB_REF_NAME" dist/* --title "Studio $v" --notes-file notes.md "${flags[@]}" --verify-tag
