@@ -34,23 +34,25 @@ signed with that run's debug key, for quick testing.
 
 ## Daily release
 
-`.github/workflows/daily-release.yml` runs at 03:00 America/New_York. When main has commits since the last release
-tag and every push run of main's head (CI, CodeQL) finished green, it creates the next tag
-(`scripts/next-release-tag.sh`: that day's `vYYYY.MM.DD`, or `.2`, `.3` when the day already has one). That tag runs
-`release.yml` exactly like one pushed by hand: the QA E2E gate first, then the GitHub release (full, latest), and the Play
-internal track for each app whose `PLAY_*_READY` is set. Actions → **Daily release** → Run workflow says which tag it
-would push (dry run by default).
+`.github/workflows/daily-release.yml` ("Daily release") runs at 03:00 America/New_York, and by hand (Actions → **Daily
+release** → Run workflow). When main has commits since the last release tag and every push run of main's head (CI,
+CodeQL) finished green, it says the next tag and its commit, in the log, a notice and the run summary
+(`Next release: v2026.12.04 on <sha>`): that day's US Eastern `vYYYY.MM.DD`, or `.2`, `.3` when the day already has one
+(`scripts/next-release-tag.sh`). Otherwise it says why there is no tag today. The workflow itself pushes nothing (its
+`dry_run` input is kept for callers and changes nothing).
 
-It creates the tag with a GitHub App's token: a tag pushed with `GITHUB_TOKEN` starts no workflow, and the
-**release tags** ruleset lets only admins create `v*`. Owner setup, once (the same app serves Desktop):
+**The daily repo check pushes the tag.** There is no tagger app (owner): a tag pushed with the workflow's
+`GITHUB_TOKEN` would start no workflow. The daily repo check, an agent or the orchestrator with the admin role, reads
+the tag and commit the workflow named, or runs `bash scripts/next-release-tag.sh <sha>` itself after checking main's
+push runs are green, and pushes it:
 
-1. Org settings → Developer settings → GitHub Apps → **New GitHub App** ("Al Ummah Now release tagger"), no webhook,
-   repository permission **Contents: Read and write** only. Install it on AlUmmahNowAndroid and AlUmmahNowDesktop.
-2. Repo Settings → Rules → Rulesets → **release tags** → Bypass list → add the app (*Always allow*).
-3. Repo Settings → Environments → **release-tagger** → deployment branches: `main` only. In it: variable
-   `RELEASE_TAGGER_APP_ID` = the app's ID, secret `RELEASE_TAGGER_PRIVATE_KEY` = a private key made on the app page.
+```
+gh api repos/Al-Ummah-Now/AlUmmahNowAndroid/git/refs -f ref=refs/tags/v2026.12.04 -f sha=<main's green head>
+```
 
-Until then the run ends with a warning naming the missing values and tags nothing.
+That starts `release.yml` exactly like any tag: the QA E2E gate first, then the GitHub release (full, marked Latest),
+and the Play internal track for each app whose `PLAY_*_READY` is set. Never move or delete a tag: a release whose run
+fails is fixed on main and released with the next tag.
 
 ## Store listing files
 

@@ -114,7 +114,7 @@ Dependency direction: apps → `feature-*` → `player`, `design`, `core-bridge`
 
 ## Releases
 
-Releases come only from `.github/workflows/release.yml`, from a `vYYYY.MM.DD` tag (`.N` for a second release that day) on `main`. Never publish by hand.
+Releases come only from `.github/workflows/release.yml`, from a `vYYYY.MM.DD` tag (`.N` for a second release that day) on `main`. Never publish by hand. The **Daily release** workflow names the next tag once main is new and green; it pushes nothing (there is no tagger app). The daily repo check pushes that tag with `gh api repos/Al-Ummah-Now/AlUmmahNowAndroid/git/refs` (`docs/RELEASE.md`, "Daily release").
 
 1. `verify`: the tag is on `main`. `versionName` is the tag without `v` (QA builds add `-qa`); `versionCode` is the days since 2026-01-01 × 100 + N, so it always rises.
 2. `qa-e2e`: the release gate, instrumented tests against the deployed QA. A red gate publishes nothing.
