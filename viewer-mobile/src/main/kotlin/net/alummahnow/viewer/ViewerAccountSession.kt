@@ -61,6 +61,9 @@ class ViewerFeaturesCache(private val dir: File) {
 
     private companion object {
         const val HASH_CHARS = 40
+        const val HEX_DIGITS = "0123456789abcdef"
+        const val NIBBLE_SHIFT = 4
+        const val NIBBLE_MASK = 0x0f
     }
 }
 
@@ -104,7 +107,7 @@ class ViewerAccountSession(
                     apply(featuresCache.load(state.accountId) ?: UserFeatures.NONE)
                 }
                 refresh()
-                onSignedIn()
+                if (activeUserId == state.accountId) onSignedIn()
             }
 
             AuthState.SignedOut -> {
