@@ -561,6 +561,45 @@ class StudioAppTest {
         compose.waitUntil(TIMEOUT_MS) { container.forgotten == listOf("a") && "https://auth.example.org/logout" in opened }
     }
 
+    @Test
+    fun `when Dashboard auto-hides the top bar shows Content instead of Dashboard`() {
+        repoA.hideDashboard = true
+        show(until = "tab-content")
+        compose.waitUntil(TIMEOUT_MS) {
+            compose.onAllNodes(hasText("Content")).fetchSemanticsNodes().size >= 2
+        }
+        compose.onAllNodes(hasText("Dashboard")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `opening video edit renders a single top bar without StudioTopBar`() {
+        repoA.videos = listOf(net.alummahnow.core.bridge.studio.StudioVideo("v1", "My Video"))
+        show()
+        compose.onNodeWithTag("tab-content").performClick()
+        waitFor("video-v1")
+        compose.onNodeWithTag("video-v1").performClick()
+        waitFor("edit-back")
+        // StudioTopBar's account button is hidden while editing so there are no double top bars.
+        compose.onAllNodes(hasTestTag("account-button")).assertCountEquals(0)
+        compose.onNodeWithTag("edit-back").performClick()
+        waitFor("account-button")
+    }
+
+    @Test
+    fun `a moderator without upload or analytics capabilities sees neither tab`() {
+        val modChannel = StudioChannel(
+            "cm",
+            "Moderated",
+            role = net.alummahnow.core.bridge.studio.ChannelRole.MODERATOR,
+            capabilities = setOf(StudioChannel.COMMENT_MODERATE)
+        )
+        val modRepo = FakeStudioRepository(modChannel)
+        container = FakeContainer(base, session, mapOf("a" to modRepo, "b" to repoB))
+        show(until = "tab-content")
+        compose.onAllNodes(hasTestTag("tab-upload")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("tab-analytics")).assertCountEquals(0)
+    }
+
     private fun signOut(id: String) {
         compose.onNodeWithTag("account-button").performClick()
         waitFor("sign-out-$id")

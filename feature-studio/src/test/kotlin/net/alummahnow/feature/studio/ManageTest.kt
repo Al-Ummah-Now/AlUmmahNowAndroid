@@ -83,6 +83,7 @@ class ManageTest {
         vm.bulkEdit(BulkChanges(isPublic = false, addTags = listOf("new")))
         advanceUntilIdle()
         assertEquals(listOf("v1", "v2"), repo.bulkCalls.single().first)
+        assertEquals("c1", repo.bulkCalls.single().second)
         assertEquals(ContentNotice.Updated(2, 0), vm.state.value.notice)
         assertFalse(vm.state.value.selecting)
         assertTrue(repo.videos.first { it.id == "v1" }.tags.contains("new"))
@@ -134,6 +135,53 @@ class ManageTest {
         assertEquals(listOf("tafsir", "quran"), v.tags)
         assertTrue(vm.state.value.saved)
         assertFalse(vm.state.value.dirty)
+    }
+
+    @Test
+    fun `edit cancels prior load and ignores concurrent duplicate saves`() = runTest(dispatcher) {
+        val firstLoad = kotlinx.coroutines.CompletableDeferred<net.alummahnow.core.bridge.studio.StudioVideo>()
+        val secondLoad = kotlinx.coroutines.CompletableDeferred<net.alummahnow.core.bridge.studio.StudioVideo>()
+        val saveGate = kotlinx.coroutines.CompletableDeferred<net.alummahnow.core.bridge.studio.StudioVideo>()
+        var loadCalls = 0
+        var saveCalls = 0
+        val base = FakeRepository()
+        val repo = object : net.alummahnow.core.bridge.studio.StudioRepository by base {
+            override suspend fun video(id: String): net.alummahnow.core.bridge.studio.StudioVideo {
+                return if (++loadCalls == 1) firstLoad.await() else secondLoad.await()
+            }
+
+            override suspend fun update(
+                id: String,
+                channelId: String,
+                edit: net.alummahnow.core.bridge.studio.VideoEdit
+            ): net.alummahnow.core.bridge.studio.StudioVideo {
+                saveCalls++
+                return saveGate.await()
+            }
+        }
+        val vm = VideoEditViewModel(repo, "c1", "v1")
+        // Let the first load suspend in flight before starting a replacement load.
+        advanceUntilIdle()
+        vm.load()
+        advanceUntilIdle()
+        firstLoad.complete(sampleVideos[0].copy(title = "Stale title"))
+        secondLoad.complete(sampleVideos[0].copy(title = "Fresh title"))
+        advanceUntilIdle()
+        assertEquals(2, loadCalls)
+        assertEquals("Fresh title", vm.state.value.form.title)
+
+        // Two rapid save() calls while the first is in flight must trigger only one update().
+        vm.update { it.copy(title = "Edited title") }
+        vm.save()
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(1, saveCalls)
+        assertTrue(vm.state.value.saving)
+
+        saveGate.complete(sampleVideos[0].copy(title = "Edited title"))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.saving)
+        assertTrue(vm.state.value.saved)
     }
 
     @Test fun `fractional watch hours in English`() = checkWatchHours("en-ldltr", "0.1")

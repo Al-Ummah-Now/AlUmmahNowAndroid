@@ -63,18 +63,21 @@ data class ContentUiState(
     val reviewQueueMinutes: Int? = null,
     val appeal: AppealState? = null,
     /** The review tabs that hold a video. Empty where review is off: its tabs are not there at all. */
-    val reviewTabs: Set<ContentStatus> = emptySet()
+    val reviewTabs: Set<ContentStatus> = emptySet(),
+    val canEdit: Boolean = true,
+    val canDelete: Boolean = true
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
+    val canSelect: Boolean get() = if (status == ContentStatus.DELETED) canDelete else canEdit || canDelete
 
     /**
-     * The status tabs: "Recently deleted" only where soft delete is deployed, "In review" and "Not approved" only with
-     * a video in them (an open one stays until it is left).
+     * The status tabs: "Recently deleted" only where soft delete is deployed and the role can delete,
+     * "In review" and "Not approved" only with a video in them (an open one stays until it is left).
      */
     val tabs: List<ContentStatus>
         get() = ContentStatus.entries.filter {
             when (it) {
-                ContentStatus.DELETED -> softDelete
+                ContentStatus.DELETED -> canDelete && softDelete
                 in REVIEW_TABS -> it in reviewTabs || it == status
                 else -> true
             }
@@ -85,8 +88,13 @@ private val REVIEW_TABS = setOf(ContentStatus.IN_REVIEW, ContentStatus.NOT_APPRO
 
 /** Studio Content: status tabs, live search, multi-select bulk edit, delete and restore. */
 @OptIn(FlowPreview::class)
-class ContentViewModel(private val repository: StudioRepository, private val channelId: String) : ViewModel() {
-    private val mutableState = MutableStateFlow(ContentUiState())
+class ContentViewModel(
+    private val repository: StudioRepository,
+    private val channelId: String,
+    private val canEdit: Boolean = true,
+    private val canDelete: Boolean = true
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(ContentUiState(canEdit = canEdit, canDelete = canDelete))
     val state: StateFlow<ContentUiState> = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var moreJob: Job? = null
@@ -98,9 +106,11 @@ class ContentViewModel(private val repository: StudioRepository, private val cha
 
     init {
         load()
-        viewModelScope.launch {
-            attempt("studio", "soft delete probe") { repository.softDeleteSupported(channelId) }
-                .onSuccess { soft -> mutableState.update { it.copy(softDelete = soft) } }
+        if (canDelete) {
+            viewModelScope.launch {
+                attempt("studio", "soft delete probe") { repository.softDeleteSupported(channelId) }
+                    .onSuccess { soft -> mutableState.update { it.copy(softDelete = soft) } }
+            }
         }
         // Search as you type: suggestions on every pause, the list a little later.
         viewModelScope.launch {
@@ -263,6 +273,7 @@ class ContentViewModel(private val repository: StudioRepository, private val cha
     }
 
     fun toggle(id: String) = mutableState.update { s ->
+        if (!s.canSelect) return@update s
         val next = if (id in s.selected) s.selected - id else s.selected + id
         if (next.size >
             BulkChanges.MAX_BULK
@@ -273,23 +284,32 @@ class ContentViewModel(private val repository: StudioRepository, private val cha
         }
     }
 
-    fun selectAll() = mutableState.update { s -> s.copy(selected = s.videos.take(BulkChanges.MAX_BULK).map { it.id }.toSet()) }
+    fun selectAll() = mutableState.update { s ->
+        if (!s.canSelect) s else s.copy(selected = s.videos.take(BulkChanges.MAX_BULK).map { it.id }.toSet())
+    }
 
     fun clearSelection() = mutableState.update { it.copy(selected = emptySet()) }
 
     fun consumeNotice() = mutableState.update { it.copy(notice = null) }
 
-    fun bulkEdit(changes: BulkChanges) = act("bulk edit", { ids ->
-        repository.bulkUpdate(ids, changes)
-    }) { r -> ContentNotice.Updated(r.succeeded, r.failed) }
+    fun bulkEdit(changes: BulkChanges) {
+        if (!canEdit) return
+        act("bulk edit", { ids ->
+            repository.bulkUpdate(ids, channelId, changes)
+        }) { r -> ContentNotice.Updated(r.succeeded, r.failed) }
+    }
 
-    fun delete(ids: Collection<String> = mutableState.value.selected) =
+    fun delete(ids: Collection<String> = mutableState.value.selected) {
+        if (!canDelete) return
         act("delete", { repository.delete(it, channelId) }, ids) { r -> ContentNotice.Deleted(r.succeeded, r.failed) }
+    }
 
-    fun restore(ids: Collection<String> = mutableState.value.selected) =
+    fun restore(ids: Collection<String> = mutableState.value.selected) {
+        if (!canDelete) return
         act("restore", { repository.restore(it, channelId) }, ids, softDeleteRoute = true) { r ->
             ContentNotice.Restored(r.succeeded, r.failed)
         }
+    }
 
     /** Asks for a new check of a video that was turned down. */
     fun resubmit(id: String) {
@@ -335,8 +355,8 @@ class ContentViewModel(private val repository: StudioRepository, private val cha
         }
     }
 
-    /** One at a time, and only for a video that is still in the list. */
-    private fun canReview(id: String) = with(mutableState.value) { !busy && videos.any { it.id == id } }
+    /** One at a time, and only for a video that is still in the list (and editable by this role). */
+    private fun canReview(id: String) = canEdit && with(mutableState.value) { !busy && videos.any { it.id == id } }
 
     /** It left this tab: the row goes now, so nothing more can be sent for it while (or if never) the list reloads. */
     private fun sentToReview(id: String, @StringRes text: Int) = mutableState.update {
@@ -354,6 +374,7 @@ class ContentViewModel(private val repository: StudioRepository, private val cha
     private fun Throwable.reviewMoved() = this is CoreError.Http && code == CONFLICT
 
     fun deleteForever(id: String) {
+        if (!canDelete) return
         mutableState.update { it.copy(busy = true) }
         viewModelScope.launch {
             attempt("studio", "delete forever") { repository.deletePermanently(id, channelId) }.fold(

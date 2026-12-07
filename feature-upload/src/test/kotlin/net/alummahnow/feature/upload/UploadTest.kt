@@ -143,6 +143,52 @@ class UploadTest {
         assertEquals(R.string.upload_error_too_many, vm.state.value.error)
     }
 
+    @Test
+    fun `consumeQueued clears queuedCount so revisiting does not show stale notice`() = runTest {
+        val queue = FakeQueue()
+        val vm = UploadViewModel(queue, FakeRepo(), "c1", "Seerah", { today }, { now }, { zone })
+        vm.addFiles(listOf(file("a.mp4")))
+        vm.start()
+        assertEquals(1, vm.state.value.queuedCount)
+        vm.consumeQueued()
+        assertEquals(0, vm.state.value.queuedCount)
+    }
+
+    @Test
+    fun `refreshPlaylists retries after failure or empty list and skips when already populated`() = runTest {
+        var calls = 0
+        var fail = true
+        var list = emptyList<StudioPlaylist>()
+        val repo = object : StudioRepository by FakeRepo() {
+            override suspend fun playlists(channelId: String): List<StudioPlaylist> {
+                calls++
+                if (fail) throw java.io.IOException("offline")
+                return list
+            }
+        }
+        val vm = UploadViewModel(FakeQueue(), repo, "c1", "Seerah", { today }, { now }, { zone })
+        assertEquals(1, calls)
+        assertTrue(vm.state.value.playlists.isEmpty())
+
+        // Retry after failure returns empty list; still eligible to retry on next revisit.
+        fail = false
+        vm.refreshPlaylists()
+        assertEquals(2, calls)
+        assertTrue(vm.state.value.playlists.isEmpty())
+
+        // Retry when empty now succeeds with data.
+        list = listOf(StudioPlaylist("p1", "Series", true))
+        vm.refreshPlaylists()
+        assertEquals(3, calls)
+        assertEquals(listOf("p1"), vm.state.value.playlists.map { it.id })
+
+        // Subsequent non-forced revisit does not re-fetch populated playlists; force=true does.
+        vm.refreshPlaylists()
+        assertEquals(3, calls)
+        vm.refreshPlaylists(force = true)
+        assertEquals(4, calls)
+    }
+
     private fun file(name: String) = PickedFile("content://media/$name", name, 1_000_000, "video/mp4")
 }
 
@@ -179,7 +225,7 @@ private class FakeRepo : StudioRepository {
     override suspend fun suggestions(channelId: String, text: String) = error("unused")
     override suspend fun video(id: String) = error("unused")
     override suspend fun update(id: String, channelId: String, edit: VideoEdit) = error("unused")
-    override suspend fun bulkUpdate(ids: List<String>, changes: BulkChanges) = error("unused")
+    override suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges) = error("unused")
     override suspend fun softDeleteSupported(channelId: String) = error("unused")
     override suspend fun delete(ids: List<String>, channelId: String) = error("unused")
     override suspend fun restore(ids: List<String>, channelId: String) = error("unused")

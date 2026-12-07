@@ -3,6 +3,7 @@ package net.alummahnow.feature.studio.edit
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,18 +44,22 @@ data class VideoEditUiState(
 class VideoEditViewModel(
     private val repository: StudioRepository,
     private val channelId: String,
-    private val videoId: String
+    private val videoId: String,
+    private val canEdit: Boolean = true
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(VideoEditUiState())
     val state: StateFlow<VideoEditUiState> = mutableState.asStateFlow()
+    private var loadJob: Job? = null
+    private var saveJob: Job? = null
 
     init {
         load()
     }
 
     fun load() {
+        loadJob?.cancel()
         mutableState.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             attempt("studio", "video") { repository.video(videoId) }.fold(
                 onSuccess = { v ->
                     mutableState.update { VideoEditUiState(loading = false, original = EditForm.of(v), form = EditForm.of(v)) }
@@ -67,7 +72,9 @@ class VideoEditViewModel(
     fun update(transform: (EditForm) -> EditForm) = mutableState.update { it.copy(form = transform(it.form), saved = false, error = null) }
 
     fun save() {
+        if (!canEdit) return
         val s = mutableState.value
+        if (s.saving || s.loading || saveJob?.isActive == true) return
         val o = s.original ?: return
         val f = s.form
         if (f.title.isBlank()) {
@@ -83,8 +90,8 @@ class VideoEditViewModel(
             language = f.language?.takeIf { it != o.language },
             tags = tags(f.tagsText).takeIf { it != tags(o.tagsText) }
         )
-        mutableState.update { it.copy(saving = true) }
-        viewModelScope.launch {
+        mutableState.update { it.copy(saving = true, error = null) }
+        saveJob = viewModelScope.launch {
             attempt("studio", "save video") { repository.update(videoId, channelId, edit) }.fold(
                 onSuccess = { v ->
                     mutableState.update {

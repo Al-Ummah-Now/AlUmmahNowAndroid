@@ -24,7 +24,7 @@ interface StudioRepository {
     suspend fun suggestions(channelId: String, text: String): List<StudioSuggestion>
     suspend fun video(id: String): StudioVideo
     suspend fun update(id: String, channelId: String, edit: VideoEdit): StudioVideo
-    suspend fun bulkUpdate(ids: List<String>, changes: BulkChanges): BulkResult
+    suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges): BulkResult
 
     /** True when deletes are restorable for 30 days on this server (soft delete deployed). */
     suspend fun softDeleteSupported(channelId: String): Boolean

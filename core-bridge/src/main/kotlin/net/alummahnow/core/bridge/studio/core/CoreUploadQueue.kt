@@ -27,6 +27,7 @@ import net.alummahnow.core.UploadEngineInterface
 import net.alummahnow.core.UploadInfo
 import net.alummahnow.core.UploadRequest
 import net.alummahnow.core.UploadState
+import net.alummahnow.core.Visibility as CoreVisibility
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.StudioRepository
@@ -55,7 +56,7 @@ class CoreUploadQueue(
     context: Context,
     private val activeUserId: () -> String?,
     private val clientFor: (userId: String) -> ApiClient,
-    private val repository: () -> StudioRepository,
+    private val repositoryFor: (userId: String) -> StudioRepository,
     /** Schedules processing of the durable queue. */
     private val onWorkNeeded: () -> Unit,
     newEngine: ((userId: String, dir: File) -> UploadEngineInterface)? = null,
@@ -109,7 +110,10 @@ class CoreUploadQueue(
         val scheduleAtIso: String?,
         val timezone: String?,
         val batchId: String,
-        val index: Int
+        val index: Int,
+        val visibility: Visibility? = null,
+        val titleLocalized: Map<String, String> = emptyMap(),
+        val descriptionLocalized: Map<String, String> = emptyMap()
     )
 
     /** What to do after an engine upload finishes (keyed by engine upload id). */
@@ -183,6 +187,8 @@ class CoreUploadQueue(
                             app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                     }
+                    // A scheduled video uploads private and goes public at its time.
+                    val effectiveVisibility = if (d.scheduleAtIso != null) Visibility.PRIVATE else d.visibility
                     Pending(
                         localId = UUID.randomUUID().toString(),
                         userId = userId,
@@ -192,8 +198,7 @@ class CoreUploadQueue(
                         title = d.title,
                         description = d.description,
                         channelId = d.channelId,
-                        // A scheduled video uploads private and goes public at its time.
-                        isPublic = d.visibility == Visibility.PUBLIC && d.scheduleAtIso == null,
+                        isPublic = effectiveVisibility == Visibility.PUBLIC,
                         category = d.category,
                         language = d.language,
                         tags = d.tags,
@@ -201,7 +206,10 @@ class CoreUploadQueue(
                         scheduleAtIso = d.scheduleAtIso,
                         timezone = d.timezone,
                         batchId = batch,
-                        index = i
+                        index = i,
+                        visibility = effectiveVisibility,
+                        titleLocalized = d.titleLocalized,
+                        descriptionLocalized = d.descriptionLocalized
                     )
                 }
                 // Signed in and uploading: the account is live (again).
@@ -288,6 +296,11 @@ class CoreUploadQueue(
         val id = try {
             copySource(p.source, target)
             currentCoroutineContext().ensureActive()
+            val coreVisibility = when (p.visibility) {
+                Visibility.PUBLIC -> CoreVisibility.PUBLIC
+                Visibility.PRIVATE -> CoreVisibility.PRIVATE
+                null -> if (p.isPublic) CoreVisibility.PUBLIC else CoreVisibility.PRIVATE
+            }
             val request = UploadRequest(
                 filePath = target.absolutePath,
                 title = p.title,
@@ -297,9 +310,10 @@ class CoreUploadQueue(
                 isPublic = p.isPublic,
                 tags = p.tags.joinToString(",").ifBlank { null },
                 category = p.category,
-                titleLocalized = emptyMap(),
-                descriptionLocalized = emptyMap(),
-                priority = 0
+                titleLocalized = p.titleLocalized,
+                descriptionLocalized = p.descriptionLocalized,
+                priority = 0,
+                visibility = coreVisibility
             )
             // Held while it was copied: it stays in the queue, and is copied again afterwards.
             synchronized(held) { if (isHeld(p.userId)) null else engine(p.userId).enqueue(request) }.also { queued = it != null }
@@ -368,7 +382,7 @@ class CoreUploadQueue(
 
     private suspend fun applyAfterUpload(videoId: String, f: FollowUp) {
         val d = f.draft
-        val repo = repository()
+        val repo = repositoryFor(d.userId)
         if (d.language != null) repo.update(videoId, d.channelId, VideoEdit(language = d.language))
         if (d.playlistIds.isNotEmpty()) repo.addToPlaylists(videoId, d.channelId, d.playlistIds, "${d.batchId}-${d.index}")
         if (d.scheduleAtIso != null) repo.schedule(videoId, d.channelId, d.scheduleAtIso, d.timezone ?: "UTC")

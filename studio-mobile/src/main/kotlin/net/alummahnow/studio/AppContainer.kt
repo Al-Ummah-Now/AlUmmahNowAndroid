@@ -127,7 +127,7 @@ class AppContainer(context: Context) : StudioContainer {
         context = context,
         activeUserId = { session.active.value?.userId },
         clientFor = ::clientFor,
-        repository = { repository },
+        repositoryFor = ::repositoryFor,
         onWorkNeeded = { UploadScheduler.start(context) },
         blocked = { deletionRecords.isUnsure(it) },
         transfersAllowed = { Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || transferRunning }

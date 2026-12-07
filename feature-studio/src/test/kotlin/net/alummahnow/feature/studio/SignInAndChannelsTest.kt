@@ -96,6 +96,38 @@ class SignInAndChannelsTest {
         assertTrue(failed.state.value is ChannelsUiState.Error)
     }
 
+    @Test
+    fun `stale account channels response is cancelled and never overwrites active account`() = runTest {
+        val accountA = sampleAccount.copy(userId = "uA")
+        val accountB = sampleAccount.copy(userId = "uB")
+        val session = FakeSession().apply {
+            accounts.value = listOf(accountA, accountB)
+            active.value = accountA
+        }
+        val gateA = kotlinx.coroutines.CompletableDeferred<List<net.alummahnow.core.bridge.studio.StudioChannel>>()
+        val gateB = kotlinx.coroutines.CompletableDeferred<List<net.alummahnow.core.bridge.studio.StudioChannel>>()
+        val repo = object : net.alummahnow.core.bridge.studio.StudioRepository by FakeRepository() {
+            override suspend fun channels(): List<net.alummahnow.core.bridge.studio.StudioChannel> =
+                if (session.active.value?.userId == "uA") gateA.await() else gateB.await()
+        }
+        val vm = ChannelsViewModel(session, repo)
+        assertTrue(vm.state.value is ChannelsUiState.Loading)
+
+        // Switch to account B before account A's channels load finishes.
+        session.switchTo("uB")
+        // Complete account A's stale request first; it must be ignored and never set activeChannelId on B.
+        gateA.complete(listOf(sampleChannels[0].copy(id = "ch-a")))
+        assertNull(session.active.value?.activeChannelId)
+        assertTrue(vm.state.value is ChannelsUiState.Loading)
+
+        // Now complete account B's request.
+        gateB.complete(listOf(sampleChannels[1].copy(id = "ch-b")))
+        val content = vm.state.value as ChannelsUiState.Content
+        assertEquals(listOf("ch-b"), content.channels.map { it.id })
+        assertEquals("ch-b", content.selectedId)
+        assertEquals("ch-b", session.active.value?.activeChannelId)
+    }
+
     // --- UI behaviour ---
 
     @Test

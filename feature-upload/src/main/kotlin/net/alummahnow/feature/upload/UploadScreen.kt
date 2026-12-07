@@ -41,6 +41,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -49,6 +51,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -114,7 +118,17 @@ class UploadActions(
 @Composable
 fun UploadRoute(viewModel: UploadViewModel, modifier: Modifier = Modifier, termsRefused: Set<String> = emptySet()) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) { viewModel.refreshPlaylists() }
+    LaunchedEffect(state.queuedCount) {
+        val count = state.queuedCount
+        if (count <= 0) return@LaunchedEffect
+        val text = resources.aunPlural(R.plurals.upload_queued, count, count)
+        viewModel.consumeQueued()
+        snackbar.showSnackbar(text)
+    }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         viewModel.addFiles(
@@ -124,31 +138,33 @@ fun UploadRoute(viewModel: UploadViewModel, modifier: Modifier = Modifier, terms
             }
         )
     }
-    UploadScreen(
-        state = state,
-        titles = viewModel.titles(state),
-        actions = UploadActions(
-            onPick = { picker.launch(arrayOf("video/*")) },
-            onRemoveFile = viewModel::removeFile,
-            onTitle = viewModel::setTitle,
-            onForm = viewModel::updateForm,
-            onTogglePlaylist = viewModel::togglePlaylist,
-            onStart = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !UploadNotifications.canNotify(context)) {
-                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-                viewModel.start()
-            },
-            onPause = viewModel::pause,
-            onResume = viewModel::resume,
-            onRetry = viewModel::retry,
-            onCancel = viewModel::cancel,
-            onRemove = viewModel::remove,
-            defaultSchedule = viewModel::defaultScheduleTime
-        ),
-        modifier = modifier,
-        termsRefused = termsRefused
-    )
+    Box(modifier.fillMaxSize()) {
+        UploadScreen(
+            state = state,
+            titles = viewModel.titles(state),
+            actions = UploadActions(
+                onPick = { picker.launch(arrayOf("video/*")) },
+                onRemoveFile = viewModel::removeFile,
+                onTitle = viewModel::setTitle,
+                onForm = viewModel::updateForm,
+                onTogglePlaylist = viewModel::togglePlaylist,
+                onStart = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !UploadNotifications.canNotify(context)) {
+                        notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    viewModel.start()
+                },
+                onPause = viewModel::pause,
+                onResume = viewModel::resume,
+                onRetry = viewModel::retry,
+                onCancel = viewModel::cancel,
+                onRemove = viewModel::remove,
+                defaultSchedule = viewModel::defaultScheduleTime
+            ),
+            termsRefused = termsRefused
+        )
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
 }
 
 /** [termsRefused]: uploads the server refused because the Terms were not accepted; their rows say so. */
@@ -216,7 +232,7 @@ private fun Form(state: UploadUiState, titles: List<String>, actions: UploadActi
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { actions.onRemoveFile(i) }) {
-                            Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_remove_file_cd, f.name))
+                            Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_remove_file_cd, isolate(f.name)))
                         }
                     }
                     OutlinedTextField(
@@ -304,13 +320,6 @@ private fun SetForAllSection(state: UploadUiState, actions: UploadActions) {
                 uploadText(it),
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.testTag("upload-error").semantics { liveRegion = LiveRegionMode.Assertive }
-            )
-        }
-        if (state.queuedCount > 0) {
-            Text(
-                aunPlural(R.plurals.upload_queued, state.queuedCount, state.queuedCount),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
         FanousButton(
@@ -481,26 +490,26 @@ private fun QueueRow(item: UploadItem, actions: UploadActions, termsRefused: Boo
                 }
                 when (item.phase) {
                     UploadPhase.UPLOADING, UploadPhase.QUEUED, UploadPhase.WAITING -> IconButton(onClick = { actions.onPause(item.id) }) {
-                        Icon(Icons.Filled.Pause, contentDescription = aunString(R.string.upload_pause_cd, item.title))
+                        Icon(Icons.Filled.Pause, contentDescription = aunString(R.string.upload_pause_cd, isolate(item.title)))
                     }
                     UploadPhase.PAUSED -> IconButton(onClick = { actions.onResume(item.id) }) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = aunString(R.string.upload_resume_cd, item.title))
+                        Icon(Icons.Filled.PlayArrow, contentDescription = aunString(R.string.upload_resume_cd, isolate(item.title)))
                     }
                     UploadPhase.FAILED -> IconButton(
                         onClick = { actions.onRetry(item.id) },
                         modifier = Modifier.testTag("upload-retry-${item.id}")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = aunString(R.string.upload_retry_cd, item.title))
+                        Icon(Icons.Filled.Refresh, contentDescription = aunString(R.string.upload_retry_cd, isolate(item.title)))
                     }
                     else -> Unit
                 }
                 if (item.isFinished) {
                     IconButton(onClick = { actions.onRemove(item.id) }) {
-                        Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_dismiss_cd, item.title))
+                        Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_dismiss_cd, isolate(item.title)))
                     }
                 } else if (item.phase != UploadPhase.FINISHING) {
                     IconButton(onClick = onCancel, modifier = Modifier.testTag("upload-cancel-${item.id}")) {
-                        Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_cancel_cd, item.title))
+                        Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_cancel_cd, isolate(item.title)))
                     }
                 }
             }
@@ -550,7 +559,7 @@ private fun TitlePatternField(state: UploadUiState, actions: UploadActions) {
                 selected = false,
                 onClick = { actions.onForm { it.copy(titlePattern = (it.titlePattern + " " + token).trim()) } },
                 label = { Text(isolate(token)) },
-                modifier = Modifier.semantics { contentDescription = resources.aunString(R.string.upload_insert_token_cd, token) }
+                modifier = Modifier.semantics { contentDescription = resources.aunString(R.string.upload_insert_token_cd, isolate(token)) }
             )
         }
     }

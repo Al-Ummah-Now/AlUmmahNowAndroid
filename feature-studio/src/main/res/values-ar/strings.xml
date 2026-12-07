@@ -13,6 +13,7 @@
     <string name="studio_account_active">مسجّل الدخول</string>
     <string name="studio_account_reauth">سجّل الدخول مرة أخرى</string>
     <string name="studio_account_menu_cd">الحساب والقناة</string>
+    <string name="studio_account_menu_channel_cd">%1$s، %2$s</string>
     <string name="studio_sign_out">تسجيل الخروج</string>
     <string name="studio_sign_out_cd">تسجيل الخروج من %1$s</string>
     <string name="studio_sign_out_title">تسجيل الخروج من %1$s؟</string>
@@ -32,7 +33,7 @@
     <string name="studio_error_invalid">راجع البيانات وحاول مرة أخرى.</string>
     <string name="studio_tab_content">المحتوى</string>
     <string name="studio_tab_upload">رفع</string>
-    <string name="studio_tab_analytics">الإحصاءات</string>
+    <string name="studio_tab_analytics">التحليلات</string>
     <string name="studio_status_published">منشورة</string>
     <string name="studio_status_scheduled">مجدولة</string>
     <string name="studio_status_drafts">مسودات</string>
@@ -313,7 +314,7 @@
     <string name="studio_held_pending">جارٍ تنفيذ الإجراء…</string>
     <string name="studio_held_reason">اختر سبب البلاغ</string>
     <string name="studio_held_details">تفاصيل إضافية (اختيارية)</string>
-    <string name="studio_held_details_limit">الحد الأقصى ٥٬٠٠٠ حرف.</string>
+    <string name="studio_held_details_limit">الحد الأقصى %1$s حرف.</string>
     <string name="studio_held_send">إرسال البلاغ</string>
     <string name="studio_held_child_safety">سلامة الأطفال</string>
     <string name="studio_held_inappropriate">محتوى غير لائق</string>

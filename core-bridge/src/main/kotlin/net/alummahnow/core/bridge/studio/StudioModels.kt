@@ -30,8 +30,12 @@ data class StudioChannel(
 
     companion object {
         const val VIDEO_UPLOAD = "video.upload"
+        const val VIDEO_VIEW_PRIVATE = "video.view_private"
         const val VIDEO_EDIT = "video.edit"
         const val VIDEO_DELETE = "video.delete"
+        const val VIDEO_SCHEDULE = "video.schedule"
+        const val PLAYLIST_MANAGE = "playlist.manage"
+        const val COMMENT_MODERATE = "comment.moderate"
         const val ANALYTICS_VIEW = "analytics.view"
     }
 }
@@ -40,10 +44,13 @@ enum class ChannelRole(val apiValue: String) {
     OWNER("owner"),
     ADMIN("admin"),
     EDITOR("editor"),
-    MODERATOR("moderator");
+    MODERATOR("moderator"),
+
+    /** Unrecognized or omitted role: grants nothing on its own (fail closed; only explicit capabilities apply). */
+    UNKNOWN("");
 
     companion object {
-        fun from(value: String?): ChannelRole = entries.firstOrNull { it.apiValue == value } ?: OWNER
+        fun from(value: String?): ChannelRole = entries.firstOrNull { it != UNKNOWN && it.apiValue == value } ?: UNKNOWN
     }
 }
 

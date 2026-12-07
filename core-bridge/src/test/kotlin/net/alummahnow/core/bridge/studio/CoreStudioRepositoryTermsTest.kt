@@ -105,4 +105,59 @@ class CoreStudioRepositoryTermsTest {
         assertTrue(failure(AunException.Conflict(null, "The Terms of Service were updated")) is StudioError.TermsChanged)
         assertEquals(503, (failure(AunException.Http(503u, null, "x")) as CoreError.Http).code)
     }
+
+    @Test
+    fun `softDeleteSupported caches per channel so feature off on one channel never disables another`() = runTest {
+        val calls = mutableListOf<String>()
+        val repo = CoreStudioRepository(
+            client = { error("unused") },
+            executePath = { call ->
+                val ch = call.pathParams.getValue("id")
+                calls += ch
+                if (ch == "ch-off") {
+                    throw AunException.NotFound("feature_off", "feature off")
+                }
+                """{"success":true,"items":[]}"""
+            }
+        )
+        assertEquals(false, repo.softDeleteSupported("ch-off"))
+        assertEquals(true, repo.softDeleteSupported("ch-on"))
+        // Subsequent calls use the per-channel cache.
+        assertEquals(false, repo.softDeleteSupported("ch-off"))
+        assertEquals(true, repo.softDeleteSupported("ch-on"))
+        assertEquals(listOf("ch-off", "ch-on"), calls)
+    }
+
+    @Test
+    fun `bulkUpdate sends the channelId header`() = runTest {
+        val calls = mutableListOf<PathCall>()
+        val repo = CoreStudioRepository(
+            client = { error("unused") },
+            executePath = { call ->
+                calls += call
+                """{"success":true,"results":[{"videoId":"v1","success":true}]}"""
+            }
+        )
+        val result = repo.bulkUpdate(listOf("v1"), "ch-42", BulkChanges(isPublic = false))
+        assertEquals(1, result.succeeded)
+        assertEquals(1, calls.size)
+        assertEquals("POST", calls[0].method)
+        assertEquals("/api/videos/bulk-update", calls[0].pathTemplate)
+        assertEquals("ch-42", calls[0].headers["channelId"])
+    }
+
+    @Test
+    fun `legacy channels fallback assigns OWNER role for scope mine`() = runTest {
+        val repo = CoreStudioRepository(
+            client = { error("unused") },
+            executePath = { call ->
+                if (call.pathTemplate == "/api/channels/access") {
+                    throw AunException.NotFound(null, "not found")
+                }
+                """{"cursor":"","limit":100,"data":[{"id":"c1","name":"Legacy Channel"}]}"""
+            }
+        )
+        val channels = repo.channels()
+        assertEquals(ChannelRole.OWNER, channels.single().role)
+    }
 }

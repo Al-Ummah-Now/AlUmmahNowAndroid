@@ -118,7 +118,7 @@ private fun ChannelRow(channel: StudioChannel, selected: Boolean, onClick: () ->
                 )
                 val details = buildList {
                     channel.handle?.let { add(isolate("@$it")) }
-                    add(stringResource(roleLabel(channel.role)))
+                    roleLabel(channel.role)?.let { add(stringResource(it)) }
                     if (channel.isMain) add(stringResource(R.string.studio_channel_main))
                     if (channel.isSuspended) add(stringResource(R.string.studio_channel_suspended))
                 }
@@ -152,9 +152,10 @@ fun ChannelAvatar(channel: StudioChannel, sizeDp: Int) {
     }
 }
 
-fun roleLabel(role: ChannelRole): Int = when (role) {
+fun roleLabel(role: ChannelRole): Int? = when (role) {
     ChannelRole.OWNER -> R.string.studio_role_owner
     ChannelRole.ADMIN -> R.string.studio_role_admin
     ChannelRole.EDITOR -> R.string.studio_role_editor
     ChannelRole.MODERATOR -> R.string.studio_role_moderator
+    ChannelRole.UNKNOWN -> null
 }

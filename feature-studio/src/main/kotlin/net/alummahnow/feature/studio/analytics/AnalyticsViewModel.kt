@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
+import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.hidesFeature
 import net.alummahnow.feature.studio.attempt
@@ -33,22 +34,29 @@ data class AnalyticsUiState(
 }
 
 /** Channel analytics. Studio creates it with the channel, so a "not here" answer removes the tab before anyone opens it. */
-class AnalyticsViewModel(private val repository: StudioRepository, private val channelId: String) : ViewModel() {
-    private val mutableState = MutableStateFlow(AnalyticsUiState())
+class AnalyticsViewModel(
+    private val repository: StudioRepository,
+    private val channelId: String,
+    private val canView: Boolean = true
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(
+        if (canView) AnalyticsUiState() else AnalyticsUiState(loading = false, checked = true, hidden = true)
+    )
     val state: StateFlow<AnalyticsUiState> = mutableState.asStateFlow()
     private var job: Job? = null
 
     init {
-        load()
+        if (canView) load()
     }
 
     fun setRange(range: AnalyticsRange) {
-        if (range == mutableState.value.range) return
+        if (!canView || range == mutableState.value.range) return
         mutableState.update { it.copy(range = range) }
         load()
     }
 
     fun load() {
+        if (!canView) return
         job?.cancel()
         val range = mutableState.value.range
         mutableState.update { it.copy(loading = true, error = null) }
@@ -57,7 +65,7 @@ class AnalyticsViewModel(private val repository: StudioRepository, private val c
                 onSuccess = { d -> mutableState.update { it.copy(loading = false, data = d, checked = true, hidden = false) } },
                 onFailure = { e ->
                     mutableState.update {
-                        if (e.hidesFeature() || e is CoreError.NotFound) {
+                        if (e.hidesFeature() || e is CoreError.NotFound || e is StudioError.Forbidden) {
                             it.copy(loading = false, checked = true, hidden = true)
                         } else {
                             it.copy(loading = false, checked = true, error = e.studioMessage())

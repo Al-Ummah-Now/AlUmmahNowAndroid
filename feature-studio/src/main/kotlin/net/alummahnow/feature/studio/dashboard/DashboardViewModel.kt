@@ -76,7 +76,11 @@ sealed interface DashboardUiState {
  * a "not here" answer (404, `feature_off`, 402, 403) hides its section, any other failure says so with a retry, and
  * a cancelled load that nothing replaced ends in an error with a retry.
  */
-class DashboardViewModel(private val repository: StudioRepository, private val channelId: String) : ViewModel() {
+class DashboardViewModel(
+    private val repository: StudioRepository,
+    private val channelId: String,
+    private val canModerateComments: Boolean = true
+) : ViewModel() {
     private val mutableState = MutableStateFlow<DashboardUiState>(DashboardUiState.Loading)
     val state: StateFlow<DashboardUiState> = mutableState.asStateFlow()
     private var job: Job? = null
@@ -131,7 +135,7 @@ class DashboardViewModel(private val repository: StudioRepository, private val c
     }
 
     private fun commentActionState(): DashboardUiState.Content? =
-        (mutableState.value as? DashboardUiState.Content)?.takeUnless { it.loadingMoreComments }
+        if (!canModerateComments) null else (mutableState.value as? DashboardUiState.Content)?.takeUnless { it.loadingMoreComments }
 
     private fun affectedCommentIds(summary: CommentsSummary, comment: HeldComment, action: HeldCommentAction): Set<String> =
         when (action) {
@@ -167,7 +171,7 @@ class DashboardViewModel(private val repository: StudioRepository, private val c
         }
 
     fun loadMoreComments() {
-        val state = mutableState.value as? DashboardUiState.Content ?: return
+        val state = (mutableState.value as? DashboardUiState.Content)?.takeIf { canModerateComments } ?: return
         val summary = (state.comments as? DashboardSection.Ready)?.value ?: return
         val cursor = summary.nextCursor ?: return
         if (state.loadingMoreComments || state.pendingComments.isNotEmpty()) return
@@ -227,10 +231,14 @@ class DashboardViewModel(private val repository: StudioRepository, private val c
                 }
             }
             val comments = async {
-                section("held comments") {
-                    val summary = repository.commentsSummary(channelId)
-                    hiddenCommentIds.clear()
-                    mergeHeldPage(emptyList(), summary)
+                if (!canModerateComments) {
+                    DashboardSection.Hidden
+                } else {
+                    section("held comments") {
+                        val summary = repository.commentsSummary(channelId)
+                        hiddenCommentIds.clear()
+                        mergeHeldPage(emptyList(), summary)
+                    }
                 }
             }
             val drafts = async { section("drafts") { list(ContentStatus.DRAFTS) } }
