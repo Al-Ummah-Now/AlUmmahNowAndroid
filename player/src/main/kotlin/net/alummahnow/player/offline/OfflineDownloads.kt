@@ -490,7 +490,7 @@ class OfflineDownloadStore(
 }
 
 internal fun sha256Hex(value: String): String =
-    MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+    MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
 
 internal fun writeFileAtomic(file: File, text: String) {
     file.parentFile?.mkdirs()
