@@ -70,7 +70,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     onCommentAction: (String, HeldCommentAction) -> Unit = { _, _ -> },
     onMoreComments: () -> Unit = {},
-    onOpenVideo: ((String) -> Unit)? = {}
+    onOpenVideo: ((String) -> Unit)? = null
 ) {
     // The page paints its own background in every state (as Content and Analytics), whatever draws behind it.
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

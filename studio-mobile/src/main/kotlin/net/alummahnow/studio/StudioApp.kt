@@ -1,5 +1,8 @@
 package net.alummahnow.studio
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -128,6 +132,7 @@ fun StudioApp(
     val deletion: AccountDeletionViewModel = viewModel {
         AccountDeletionViewModel(session, container.deletion, forgetClient = container::forget)
     }
+    val scopeStore: StudioScopeStore = viewModel()
     val deletionState by deletion.state.collectAsStateWithLifecycle()
     val deletionRecords by container.deletionRecords.records.collectAsStateWithLifecycle()
     val openDeletions = deletionRecords.filter { it.stage != DeletionStage.DELETED }
@@ -195,7 +200,7 @@ fun StudioApp(
         return
     }
 
-    val accountStoreOwner = rememberScopedViewModelStoreOwner(current.userId)
+    val accountStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_ACCOUNT, current.userId)
     val pinnedRepo = remember(container, current.userId) { container.repositoryFor(current.userId) }
     val channels: ChannelsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "channels-${current.userId}") {
         ChannelsViewModel(session, pinnedRepo, current.userId)
@@ -257,7 +262,7 @@ fun StudioApp(
     var tab by rememberSaveable(current.userId, selected?.id) { mutableStateOf(StudioTab.DASHBOARD) }
     var editing by rememberSaveable(current.userId, selected?.id) { mutableStateOf<String?>(null) }
     val channelScope = if (selected != null) {
-        val channelStoreOwner = rememberScopedViewModelStoreOwner(current.userId, selected.id)
+        val channelStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${selected.id}")
         val key = "${current.userId}-${selected.id}"
         val canUpload = selected.can(StudioChannel.VIDEO_UPLOAD)
         val canEdit = selected.can(StudioChannel.VIDEO_EDIT)
@@ -351,7 +356,11 @@ fun StudioApp(
                 ChannelPickerScreen(channelsState, onSelect = channels::select, onRetry = channels::load, modifier = body)
             } else if (openVideo != null) {
                 val editKey = "${current.userId}-${channelScope.channel.id}"
-                val editStoreOwner = rememberScopedViewModelStoreOwner(current.userId, channelScope.channel.id, openVideo)
+                val editStoreOwner = rememberRetainedScopeOwner(
+                    scopeStore,
+                    SCOPE_EDIT,
+                    "${current.userId}:${channelScope.channel.id}:$openVideo"
+                )
                 val edit: VideoEditViewModel =
                     viewModel(viewModelStoreOwner = editStoreOwner, key = "edit-$editKey-$openVideo") {
                         VideoEditViewModel(pinnedRepo, channelScope.channel.id, openVideo, canEdit = channelScope.canEdit)
@@ -403,7 +412,7 @@ fun StudioApp(
                                         scope.launch { snackbar.showSnackbar(resources.getString(R.string.studio_export_gone)) }
                                     }
                                 }
-                                UploadRoute(upload, termsRefused = termsRefused)
+                                UploadRoute(upload, termsRefused = termsRefused, snackbarHostState = snackbar)
                             }
                         }
                         StudioTab.ANALYTICS -> {
@@ -615,16 +624,79 @@ private class ChannelScopeState(
     val canEdit: Boolean
 )
 
-/** A disposable [ViewModelStoreOwner] scoped to [keys]; leaving composition clears its ViewModels and coroutines. */
-@Composable
-private fun rememberScopedViewModelStoreOwner(vararg keys: Any?): ViewModelStoreOwner {
-    val owner = remember(*keys) {
-        object : ViewModelStoreOwner {
-            override val viewModelStore = ViewModelStore()
+private const val SCOPE_ACCOUNT = "account"
+private const val SCOPE_CHANNEL = "channel"
+private const val SCOPE_EDIT = "edit"
+
+/**
+ * Retains per-scope [ViewModelStore]s inside the Activity's [ViewModelStore] so configuration changes (rotation,
+ * dark mode, locale) preserve active ViewModels while account/channel switches, sign-out, closing edit, or Activity
+ * destruction clear the replaced scope immediately.
+ */
+internal class StudioScopeStore : ViewModel() {
+    private class Entry(val key: String, val owner: ScopedViewModelStoreOwner)
+
+    private class ScopedViewModelStoreOwner : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
+    private val slots = mutableMapOf<String, Entry>()
+
+    fun ownerFor(slot: String, key: String): ViewModelStoreOwner {
+        val existing = slots[slot]
+        if (existing != null && existing.key == key) return existing.owner
+        existing?.owner?.viewModelStore?.clear()
+        val created = Entry(key, ScopedViewModelStoreOwner())
+        slots[slot] = created
+        return created.owner
+    }
+
+    fun clearIfMatching(slot: String, key: String) {
+        val existing = slots[slot] ?: return
+        if (existing.key == key) {
+            slots.remove(slot)
+            existing.owner.viewModelStore.clear()
         }
     }
-    DisposableEffect(owner) {
-        onDispose { owner.viewModelStore.clear() }
+
+    override fun onCleared() {
+        slots.values.forEach { it.owner.viewModelStore.clear() }
+        slots.clear()
+    }
+}
+
+/**
+ * Returns a [ViewModelStoreOwner] retained in [store] under [slot] + [key]. Changing [key] clears the old store;
+ * leaving composition clears it only when the Activity is not undergoing a configuration change.
+ */
+@Composable
+internal fun rememberRetainedScopeOwner(
+    store: StudioScopeStore,
+    slot: String,
+    key: String,
+    isChangingConfigurations: () -> Boolean = defaultIsChangingConfigurations()
+): ViewModelStoreOwner {
+    val owner = remember(store, slot, key) { store.ownerFor(slot, key) }
+    DisposableEffect(store, slot, key) {
+        onDispose {
+            if (!isChangingConfigurations()) {
+                store.clearIfMatching(slot, key)
+            }
+        }
     }
     return owner
+}
+
+@Composable
+private fun defaultIsChangingConfigurations(): () -> Boolean {
+    val activity = LocalContext.current.findActivity()
+    return remember(activity) {
+        { activity?.isChangingConfigurations == true }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -3,6 +3,7 @@ package net.alummahnow.feature.studio.content
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -442,20 +444,15 @@ private fun VideoRow(
             .then(if (selected) Modifier.border(2.dp, f.colors.primary.color, shape) else Modifier)
             .clip(shape)
             .then(
-                if (canTap || canSelect) {
-                    Modifier.combinedClickable(
-                        enabled = canTap || canSelect,
-                        onClick = {
-                            if (selecting || deleted) {
-                                if (canSelect) actions.onToggle(v.id)
-                            } else if (canEdit) {
-                                actions.onEdit(v.id)
-                            }
-                        },
+                when {
+                    canTap -> Modifier.combinedClickable(
+                        onClick = { if (selecting || deleted) actions.onToggle(v.id) else actions.onEdit(v.id) },
                         onLongClick = if (canSelect) ({ actions.onToggle(v.id) }) else null
                     )
-                } else {
-                    Modifier
+                    canSelect -> Modifier.pointerInput(v.id) {
+                        detectTapGestures(onLongPress = { actions.onToggle(v.id) })
+                    }
+                    else -> Modifier
                 }
             )
             .semantics {

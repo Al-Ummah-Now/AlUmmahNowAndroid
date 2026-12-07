@@ -74,6 +74,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.VideoCategories
@@ -116,18 +118,27 @@ class UploadActions(
 
 /** Wires [UploadViewModel] to the system picker and the notification permission. */
 @Composable
-fun UploadRoute(viewModel: UploadViewModel, modifier: Modifier = Modifier, termsRefused: Set<String> = emptySet()) {
+fun UploadRoute(
+    viewModel: UploadViewModel,
+    modifier: Modifier = Modifier,
+    termsRefused: Set<String> = emptySet(),
+    snackbarHostState: SnackbarHostState? = null
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val localSnackbar = remember { SnackbarHostState() }
+    val hostState = snackbarHostState ?: localSnackbar
     LaunchedEffect(viewModel) { viewModel.refreshPlaylists() }
     LaunchedEffect(state.queuedCount) {
         val count = state.queuedCount
         if (count <= 0) return@LaunchedEffect
         val text = resources.aunPlural(R.plurals.upload_queued, count, count)
-        viewModel.consumeQueued()
-        snackbar.showSnackbar(text)
+        try {
+            hostState.showSnackbar(text)
+        } finally {
+            withContext(NonCancellable) { viewModel.consumeQueued() }
+        }
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
@@ -138,32 +149,32 @@ fun UploadRoute(viewModel: UploadViewModel, modifier: Modifier = Modifier, terms
             }
         )
     }
-    Box(modifier.fillMaxSize()) {
-        UploadScreen(
-            state = state,
-            titles = viewModel.titles(state),
-            actions = UploadActions(
-                onPick = { picker.launch(arrayOf("video/*")) },
-                onRemoveFile = viewModel::removeFile,
-                onTitle = viewModel::setTitle,
-                onForm = viewModel::updateForm,
-                onTogglePlaylist = viewModel::togglePlaylist,
-                onStart = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !UploadNotifications.canNotify(context)) {
-                        notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    viewModel.start()
-                },
-                onPause = viewModel::pause,
-                onResume = viewModel::resume,
-                onRetry = viewModel::retry,
-                onCancel = viewModel::cancel,
-                onRemove = viewModel::remove,
-                defaultSchedule = viewModel::defaultScheduleTime
-            ),
-            termsRefused = termsRefused
-        )
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    val actions = UploadActions(
+        onPick = { picker.launch(arrayOf("video/*")) },
+        onRemoveFile = viewModel::removeFile,
+        onTitle = viewModel::setTitle,
+        onForm = viewModel::updateForm,
+        onTogglePlaylist = viewModel::togglePlaylist,
+        onStart = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !UploadNotifications.canNotify(context)) {
+                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            viewModel.start()
+        },
+        onPause = viewModel::pause,
+        onResume = viewModel::resume,
+        onRetry = viewModel::retry,
+        onCancel = viewModel::cancel,
+        onRemove = viewModel::remove,
+        defaultSchedule = viewModel::defaultScheduleTime
+    )
+    if (snackbarHostState == null) {
+        Box(modifier.fillMaxSize()) {
+            UploadScreen(state = state, titles = viewModel.titles(state), actions = actions, termsRefused = termsRefused)
+            SnackbarHost(localSnackbar, Modifier.align(Alignment.BottomCenter))
+        }
+    } else {
+        UploadScreen(state = state, titles = viewModel.titles(state), actions = actions, modifier = modifier, termsRefused = termsRefused)
     }
 }
 

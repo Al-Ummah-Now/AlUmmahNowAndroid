@@ -600,6 +600,25 @@ class CoreUploadQueueTest {
         assertEquals(false, requests[1].isPublic)
     }
 
+    @Test
+    fun `applyAfterUpload returns early without creating a repository when no follow-up settings exist`() = runTest {
+        var repoRequested = 0
+        val queue = queue(
+            repositoryFor = {
+                repoRequested++
+                error("should not be called when draft has no post-upload settings")
+            }
+        )
+        queue.enqueue(listOf(draft()))
+        val engine = engines.getOrPut("a") { FakeEngine() }
+        engine.next = UploadState.UPLOADING to null
+        var rounds = 0
+        queue.process {
+            if (++rounds == 1) engine.finishAll(videoId = "vid-1")
+        }
+        assertEquals(0, repoRequested)
+    }
+
     /** aun-upload's engine as the queue uses it; its uploads end as [next] says. */
     private class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = linkedMapOf()) :
         UploadEngineInterface by unusedEngine() {

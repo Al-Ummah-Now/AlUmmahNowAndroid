@@ -56,11 +56,10 @@ class ChannelsViewModel(
         mutableState.value = ChannelsUiState.Loading
         loadJob = viewModelScope.launch {
             val result = attempt("studio", "channels") { repository.channels() }
-            if (session.active.value?.userId != startedUserId) return@launch
+            val active = session.active.value
+            if (active?.userId != startedUserId) return@launch
             mutableState.value = result.fold(
                 onSuccess = { channels ->
-                    val active = session.active.value
-                    if (active?.userId != startedUserId) return@launch
                     val remembered = active.activeChannelId
                     // The remembered channel; with a single channel, that one; otherwise ask.
                     val selected = channels.firstOrNull { it.id == remembered }?.id
@@ -87,8 +86,12 @@ class ChannelsViewModel(
         mutableState.value = s.copy(selectedId = null)
     }
 
-    class Factory(private val session: AccountSession, private val repository: StudioRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val session: AccountSession,
+        private val repository: StudioRepository,
+        private val accountUserId: String? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = ChannelsViewModel(session, repository) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = ChannelsViewModel(session, repository, accountUserId) as T
     }
 }

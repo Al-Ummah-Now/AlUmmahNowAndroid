@@ -275,6 +275,23 @@ class HiddenFeaturesTest {
     }
 
     @Test
+    fun `content with delete but without edit has no dead click action on video rows`() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        compose.setContent {
+            AunTheme {
+                ContentScreen(
+                    ContentUiState(videos = sampleVideos, loading = false, canEdit = false, canDelete = true),
+                    noop
+                )
+            }
+        }
+        val rowSemantics = compose.onNodeWithTag("video-v1").fetchSemanticsNode().config
+        assertFalse(androidx.compose.ui.semantics.SemanticsActions.OnClick in rowSemantics)
+        assertTrue(androidx.compose.ui.semantics.SemanticsActions.OnLongClick in rowSemantics)
+        compose.onNodeWithTag("select-v1").assertExists()
+    }
+
+    @Test
     fun `analytics that loads shows the tab, and a dropped connection keeps it with a retry`() = runTest(dispatcher) {
         val repo = FakeRepository()
         val vm = AnalyticsViewModel(repo, "c1")

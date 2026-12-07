@@ -167,7 +167,7 @@ class UploadViewModel(
                 timezone = schedule?.zone?.id
             )
         }
-        mutableState.update { it.copy(submitting = true, error = null) }
+        mutableState.update { it.copy(submitting = true, error = null, queuedCount = 0) }
         viewModelScope.launch {
             runCatching { queue.enqueue(drafts) }.fold(
                 onSuccess = {

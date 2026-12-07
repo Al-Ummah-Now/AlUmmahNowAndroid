@@ -382,6 +382,7 @@ class CoreUploadQueue(
 
     private suspend fun applyAfterUpload(videoId: String, f: FollowUp) {
         val d = f.draft
+        if (d.language == null && d.playlistIds.isEmpty() && d.scheduleAtIso == null) return
         val repo = repositoryFor(d.userId)
         if (d.language != null) repo.update(videoId, d.channelId, VideoEdit(language = d.language))
         if (d.playlistIds.isNotEmpty()) repo.addToPlaylists(videoId, d.channelId, d.playlistIds, "${d.batchId}-${d.index}")
