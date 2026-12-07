@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Custom Tabs providers (package visibility, Android 11+), for browser sign-in. -->
     <queries>
@@ -60,5 +61,20 @@
                 <data android:pathPrefix="/ar/studio/" />
             </intent-filter>
         </activity>
+        <!-- E22 push: refreshes the registration on a new token and shows pushes that arrive in the foreground. -->
+        <service
+            android:name=".StudioMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- The server sends no channel id; background pushes go to the app's own channel, not "Miscellaneous". -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="general" />
+        <meta-data
+            android:name="firebase_analytics_collection_deactivated"
+            android:value="true" />
     </application>
 </manifest>

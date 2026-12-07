@@ -1,6 +1,8 @@
 package net.alummahnow.studio
 
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadQueue
@@ -32,6 +34,11 @@ interface StudioContainer {
 
     /** For work that must finish although the screen that asked for it is gone (the last sign-out, a deletion). */
     val appScope: CoroutineScope
+
+    /** FCM registration for the active account (`E22`). Null without Firebase config, and in tests. */
+    val push: PushRegistration? get() = null
+
+    fun pushLocale(): String = Locale.getDefault().toLanguageTag()
 
     /** Drops what is held for a signed-out account. */
     fun forget(userId: String)

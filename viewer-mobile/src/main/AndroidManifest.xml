@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Package visibility (Android 11+): find a browser for site links the app has no screen for. -->
     <queries>
@@ -67,6 +68,21 @@
                 <data android:pathPattern="/ar/@.*" />
                 <data android:pathPattern="/@.*" />
             </intent-filter>
+            <!-- Canonical short links (Epic 22 / #20): verified against https://${shortLinkHost}/.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${shortLinkHost}" />
+                <data android:pathPrefix="/v/" />
+                <data android:pathPrefix="/s/" />
+                <data android:pathPrefix="/e/" />
+                <data android:pathPrefix="/c/" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/l/" />
+                <data android:pathPattern="/@.*" />
+            </intent-filter>
         </activity>
 
         <service
@@ -78,6 +94,22 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- E22 push: refreshes the registration on a new token and shows pushes that arrive in the foreground. -->
+        <service
+            android:name=".ViewerMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- The server sends no channel id; background pushes go to the app's own channel, not "Miscellaneous". -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="general" />
+        <meta-data
+            android:name="firebase_analytics_collection_deactivated"
+            android:value="true" />
 
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"

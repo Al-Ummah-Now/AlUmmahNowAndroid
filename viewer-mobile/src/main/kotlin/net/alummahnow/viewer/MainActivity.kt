@@ -1,5 +1,6 @@
 package net.alummahnow.viewer
 
+import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -7,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,14 +16,17 @@ import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +53,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.auth.AuthState
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.links.ShortLinks
@@ -73,6 +79,7 @@ import net.alummahnow.feature.watch.WatchScreen
 import net.alummahnow.feature.watch.WatchUiState
 import net.alummahnow.feature.watch.WatchViewModel
 import net.alummahnow.player.ui.rememberMediaController
+import net.alummahnow.push.AppPushNotifications
 
 class MainActivity : ComponentActivity() {
     /** True while a video is playing on the watch page, so leaving the app enters picture-in-picture. */
@@ -89,6 +96,7 @@ class MainActivity : ComponentActivity() {
         val pipListener = Consumer<PictureInPictureModeChangedInfo> { inPip.value = it.isInPictureInPictureMode }
         addOnPictureInPictureModeChangedListener(pipListener)
         val container = (application as AunViewerApp).container
+        AppPushNotifications.ensureChannel(this)
         if (savedInstanceState == null) handle(intent)
         setContent {
             val theme by container.displayPrefs.theme.collectAsState(initial = null)
@@ -112,16 +120,20 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    /**
+     * Site links, `alummahnow.link` short links (with `?t=`) and push taps. The app keeps the person's own language
+     * setting; a link's `?lang` only decides which site page a browser fallback shows.
+     */
     private fun handle(intent: Intent?) {
-        val url = intent?.data?.toString() ?: return
-        when (val link = AppLinkParser.parse(url, BuildConfig.WEB_HOST)) {
-            is AppLink.Video -> links.trySend(Routes.watch(link.id))
-            is AppLink.Short -> links.trySend(Routes.watch(link.id))
-            is AppLink.Live -> links.trySend(Routes.live(link.id))
-            // No native screen for these yet: show the page on the site instead of a dead end.
-            is AppLink.Playlist, is AppLink.Post, is AppLink.Channel -> openInBrowser(url)
+        val url = intent?.let { AppPushNotifications.launchUri(BuildConfig.WEB_HOST, it) }?.toString() ?: return
+        val invocation = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST, BuildConfig.SHORT_LINK_HOST) ?: return
+        val route = linkRoute(invocation.link, invocation.startSeconds)
+        when {
+            route != null -> links.trySend(route)
             // The viewer has no sign-in; the app simply opens.
-            is AppLink.AuthCallback, is AppLink.Studio, null -> Unit
+            invocation.link is AppLink.AuthCallback || invocation.link is AppLink.Studio -> Unit
+            // No native screen for these yet: show the page on the site instead of a dead end.
+            else -> openInBrowser(url)
         }
     }
 
@@ -183,11 +195,23 @@ class MainActivity : ComponentActivity() {
 
 object Routes {
     const val HOME = "home"
-    const val WATCH = "watch/{id}"
-    fun watch(id: String) = "watch/$id"
+    const val WATCH = "watch/{id}?t={t}"
+
+    /** [startSeconds] is a link's `?t=`: where playback starts. */
+    fun watch(id: String, startSeconds: Long? = null) =
+        if (startSeconds != null && startSeconds > 0) "watch/$id?t=$startSeconds" else "watch/$id"
     const val LIVE_LIST = "live"
     const val LIVE = "live/{id}"
     fun live(id: String) = "live/$id"
+}
+
+/** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
+internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = when (link) {
+    is AppLink.Video -> Routes.watch(link.id, startSeconds)
+    is AppLink.Short -> Routes.watch(link.id)
+    is AppLink.Live -> Routes.live(link.id)
+    is AppLink.Playlist, is AppLink.Post, is AppLink.Channel, is AppLink.ChannelId,
+    is AppLink.AuthCallback, is AppLink.Studio -> null
 }
 
 @Composable
@@ -227,6 +251,45 @@ internal fun ViewerNavHost(
         if (!openInBrowser(url)) Toast.makeText(context, R.string.settings_no_browser, Toast.LENGTH_SHORT).show()
     }
 
+    /** A site path from a notification or event: in the app when it has the screen, else on the site. */
+    val openSitePath: (String) -> Unit = { path ->
+        val url = "${BuildConfig.WEB_BASE_URL}$path"
+        val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
+        if (route != null) nav.navigate(route) { launchSingleTop = true } else openPage(url)
+    }
+    val signedIn = container.authState.collectAsStateWithLifecycle().value is AuthState.SignedIn
+    var notificationsOpen by remember { mutableStateOf(false) }
+    var eventsOpen by remember { mutableStateOf(false) }
+    var badgeCount by remember { mutableIntStateOf(0) }
+    var eventCalendarEnabled by remember { mutableStateOf(false) }
+    var quietHoursEnabled by remember { mutableStateOf(false) }
+    val push = container.pushRegistration
+    val pushPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && push != null) scope.launch { push.register(container.pushLocale()) }
+    }
+    LaunchedEffect(container, signedIn) {
+        container.events?.let { events ->
+            runCatching { events.viewerFeatures() }.onSuccess {
+                eventCalendarEnabled = it.eventCalendar
+                quietHoursEnabled = it.quietHours
+            }
+        }
+        val notifications = container.notifications
+        if (signedIn && notifications != null) {
+            runCatching { badgeCount = notifications.badge().visibleCount }
+            when {
+                push == null -> Unit
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
+                    pushPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else -> push.register(container.pushLocale())
+            }
+        } else {
+            badgeCount = 0
+            notificationsOpen = false
+        }
+    }
+
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog))
@@ -258,14 +321,24 @@ internal fun ViewerNavHost(
                     )
                 },
                 hasLive = filteredLive.isNotEmpty(),
-                allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true
+                allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true,
+                notificationBadgeCount = badgeCount,
+                onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
+                onOpenEvents = if (eventCalendarEnabled && container.events != null) ({ eventsOpen = true }) else null
             )
         }
         composable(
             Routes.WATCH,
-            arguments = listOf(navArgument("id") { type = NavType.StringType })
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("t") {
+                    type = NavType.LongType
+                    defaultValue = 0L
+                }
+            )
         ) { entry ->
             val id = entry.arguments?.getString("id").orEmpty()
+            val startSeconds = entry.arguments?.getLong("t") ?: 0L
             val vm: WatchViewModel = viewModel(key = id, factory = WatchViewModel.Factory(container.catalog, id))
             val state by vm.state.collectAsStateWithLifecycle()
             val filteredState = remember(state, blockedEntries) {
@@ -315,7 +388,8 @@ internal fun ViewerNavHost(
                 onRetry = vm::load,
                 safety = safety,
                 isChannelBlocked = isChannelBlocked,
-                onUnblockChannel = currentVideo?.summary?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } }
+                onUnblockChannel = currentVideo?.summary?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
+                startPositionMs = startSeconds * MILLIS_PER_SECOND
             )
         }
         composable(Routes.LIVE_LIST) {
@@ -346,6 +420,30 @@ internal fun ViewerNavHost(
                 onNavigateBack = { nav.popBackStack() }
             )
         }
+    }
+    val notifications = container.notifications
+    if (notificationsOpen && signedIn && notifications != null) {
+        NotificationsSheet(
+            repository = notifications,
+            quietHoursEnabled = quietHoursEnabled,
+            onBadgeChange = { badgeCount = it },
+            onOpenAction = { path ->
+                notificationsOpen = false
+                openSitePath(path)
+            },
+            onDismiss = { notificationsOpen = false }
+        )
+    }
+    val events = container.events
+    if (eventsOpen && eventCalendarEnabled && events != null) {
+        EventsCalendarSheet(
+            repository = events,
+            onOpenEvent = { event ->
+                eventsOpen = false
+                openSitePath(event.watchPath)
+            },
+            onDismiss = { eventsOpen = false }
+        )
     }
     if (settingsOpen) {
         DisplaySettingsSheet(
@@ -504,3 +602,5 @@ private fun PipEligibility(player: Player?, onPipEligible: (Boolean) -> Unit) {
         }
     }
 }
+
+private const val MILLIS_PER_SECOND = 1_000L

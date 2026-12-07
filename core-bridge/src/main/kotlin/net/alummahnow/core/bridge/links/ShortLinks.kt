@@ -75,6 +75,21 @@ object ShortLinks {
         return if (query.isEmpty()) url else query.joinToString("&", prefix = "$url?")
     }
 
+    /** Parses a `?t=` value: `120`, `120s`, `2m30s` or `1h2m3s` (1..86400 seconds), else null. */
+    fun parseTimestampSeconds(raw: String?): Long? {
+        val trimmed = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        val total = trimmed.removeSuffix("s").toLongOrNull() ?: HMS_REGEX.matchEntire(trimmed)?.let { match ->
+            val (h, m, s) = match.destructured
+            (h.toLongOrNull() ?: 0L) * SECONDS_PER_HOUR + (m.toLongOrNull() ?: 0L) * SECONDS_PER_MINUTE + (s.toLongOrNull() ?: 0L)
+        }
+        return total?.takeIf { it in 1..MAX_TIMESTAMP_SECONDS }
+    }
+
+    private const val MAX_TIMESTAMP_SECONDS = 86_400L
+    private const val SECONDS_PER_HOUR = 3_600L
+    private const val SECONDS_PER_MINUTE = 60L
+    private val HMS_REGEX = Regex("^(?:(\\d{1,2})h)?(?:(\\d{1,2})m)?(?:(\\d{1,2})s?)?$")
+
     private fun validatedId(target: Target): String? =
         if (target.kind == Kind.HANDLE) {
             target.id.removePrefix("@").takeIf(handlePattern::matches)

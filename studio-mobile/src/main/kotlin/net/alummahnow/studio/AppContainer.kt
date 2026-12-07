@@ -14,6 +14,8 @@ import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
+import net.alummahnow.core.bridge.notifications.PushRegistration
+import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
@@ -32,6 +34,7 @@ import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.feature.editor.editorExportDir
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.integrity.PlayIntegrityTokenSource
+import net.alummahnow.push.FirebasePushTokens
 
 /** Manual DI for Studio. Everything network- or token-related goes through aun-core. */
 class AppContainer(context: Context) : StudioContainer {
@@ -154,6 +157,16 @@ class AppContainer(context: Context) : StudioContainer {
             override suspend fun endSession(userId: String) = session.removeLocally(userId)
         }
     )
+
+    private val pushTokens = FirebasePushTokens(context, BuildConfig.FIREBASE_CONFIGURED)
+    override val push: PushRegistration? = PushRegistration(
+        app = "studio",
+        registrar = CorePushRegistrar { call -> activeClient().requestPath(call) },
+        tokens = pushTokens,
+        installIds = SharedPrefsInstallIdStore(context, "studio_push"),
+        appVersion = BuildConfig.VERSION_NAME,
+        available = pushTokens::available
+    ).takeIf { BuildConfig.FIREBASE_CONFIGURED }
 
     companion object {
         const val REDIRECT_URI = "alummahnow-studio://auth/callback"

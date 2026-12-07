@@ -101,6 +101,7 @@ core-bridge/                Kotlin interfaces in front of every aun-core call; A
 design/                     Fanous theme (vendored registry), components, format/ (AunFormat, aunString, aunPlural)
 player/                     Media3: AunPlaybackService (MediaLibraryService), CastPlayer, controller helpers
 integrity-play/             Play Integrity token source
+push/                       E22 push (FCM token, foreground notifications) for the viewer and Studio
 feature-home/, feature-watch/, feature-live/   viewer screens and view-models
 feature-tv/                 TV screens (placeholder)
 feature-studio/, feature-upload/, feature-editor/, feature-passkey/   Studio
