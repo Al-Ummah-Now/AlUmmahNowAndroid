@@ -24,7 +24,11 @@ import org.json.JSONObject
  */
 class ViewerFeaturesCache(private val dir: File) {
     private fun fileFor(userId: String): File {
-        val hash = MessageDigest.getInstance("SHA-256").digest(userId.toByteArray()).joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
+        val digest = MessageDigest.getInstance("SHA-256").digest(userId.toByteArray())
+        val hash = digest.joinToString("") { byte ->
+            val v = byte.toInt()
+            "${HEX_DIGITS[(v ushr NIBBLE_SHIFT) and NIBBLE_MASK]}${HEX_DIGITS[v and NIBBLE_MASK]}"
+        }
         return File(dir, "${hash.take(HASH_CHARS)}.json")
     }
 
