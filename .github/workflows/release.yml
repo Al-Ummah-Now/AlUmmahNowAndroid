@@ -132,6 +132,8 @@ jobs:
       VERSION: ${{ needs.verify.outputs.name }}
       # Every dated tag is a full release, whatever key signed the APK
       CHANNEL: stable
+      # upload or prerelease: only the upload key's APK is signed with the key Android installs trust (#95)
+      SIGNING_KEY: ${{ needs.github-release.outputs.kind }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -148,8 +150,11 @@ jobs:
           set -euo pipefail
           apk="dist/AlUmmahNowStudio-$VERSION.apk"
           test -s "$apk"
-          # Only the production APK: the QA APK and the AAB are not downloads for people
-          jq -n --arg file "$apk" '[{app: "studio", platform: "android", kind: "apk", file: $file}]' > artifacts.json
+          case "$SIGNING_KEY" in upload|prerelease) ;; *) echo "::error::unknown signing key kind '$SIGNING_KEY'"; exit 1 ;; esac
+          # Only the production APK: the QA APK and the AAB are not downloads for people.
+          # A pre-release-key APK is marked osSigned:false so the download page doesn't call it OS-signed.
+          jq -n --arg file "$apk" --arg key "$SIGNING_KEY" \
+            '[{app: "studio", platform: "android", kind: "apk", file: $file, osSigned: ($key == "upload")}]' > artifacts.json
           node scripts/app-release.mjs build --repo AlUmmahNowAndroid --tag "$GITHUB_REF_NAME" --version "$VERSION" --channel "$CHANNEL" \
             --notes-en studio-mobile/src/main/play/release-notes/en-US/internal.txt \
             --notes-ar studio-mobile/src/main/play/release-notes/ar/internal.txt \
