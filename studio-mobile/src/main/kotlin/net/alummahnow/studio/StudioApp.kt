@@ -1,5 +1,8 @@
 package net.alummahnow.studio
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +41,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,6 +62,7 @@ import net.alummahnow.core.bridge.studio.deletion.DeletionStage
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.components.FanousHeaderTitle
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
@@ -124,6 +132,7 @@ fun StudioApp(
     val deletion: AccountDeletionViewModel = viewModel {
         AccountDeletionViewModel(session, container.deletion, forgetClient = container::forget)
     }
+    val scopeStore: StudioScopeStore = viewModel()
     val deletionState by deletion.state.collectAsStateWithLifecycle()
     val deletionRecords by container.deletionRecords.records.collectAsStateWithLifecycle()
     val openDeletions = deletionRecords.filter { it.stage != DeletionStage.DELETED }
@@ -191,16 +200,20 @@ fun StudioApp(
         return
     }
 
-    val channels: ChannelsViewModel = viewModel { ChannelsViewModel(session, container.repository) }
+    val accountStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_ACCOUNT, current.userId)
+    val pinnedRepo = remember(container, current.userId) { container.repositoryFor(current.userId) }
+    val channels: ChannelsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "channels-${current.userId}") {
+        ChannelsViewModel(session, pinnedRepo, current.userId)
+    }
     val channelsState by channels.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     var sheetOpen by remember { mutableStateOf(false) }
     var telemetryEnabled by remember { mutableStateOf(container.isTelemetryEnabled()) }
-    val termsModel: CreatorTermsViewModel = viewModel(key = "terms-${current.userId}") {
+    val termsModel: CreatorTermsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "terms-${current.userId}") {
         // Pinned to this account: an acceptance can never be recorded for another one after a switch.
-        CreatorTermsViewModel(container.repositoryFor(current.userId))
+        CreatorTermsViewModel(pinnedRepo)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { termsModel.refresh() }
     val termsState by termsModel.state.collectAsStateWithLifecycle()
@@ -246,26 +259,89 @@ fun StudioApp(
         }
     }
 
-    var tab by rememberSaveable(selected?.id) { mutableStateOf(StudioTab.DASHBOARD) }
+    var tab by rememberSaveable(current.userId, selected?.id) { mutableStateOf(StudioTab.DASHBOARD) }
+    var editing by rememberSaveable(current.userId, selected?.id) { mutableStateOf<String?>(null) }
+    val channelScope = if (selected != null) {
+        val channelStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${selected.id}")
+        val key = "${current.userId}-${selected.id}"
+        val canUpload = selected.can(StudioChannel.VIDEO_UPLOAD)
+        val canEdit = selected.can(StudioChannel.VIDEO_EDIT)
+        val canDelete = selected.can(StudioChannel.VIDEO_DELETE)
+        val canViewAnalytics = selected.can(StudioChannel.ANALYTICS_VIEW)
+        val canModerateComments = selected.can(StudioChannel.COMMENT_MODERATE)
+        LaunchedEffect(pendingLink, selected.id, canEdit) {
+            val link = pendingLink ?: return@LaunchedEffect
+            if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
+            link.section?.let { tab = it.toTab() }
+            if (canEdit) link.videoId?.let { editing = it }
+            pendingLink = null
+        }
+        val content: ContentViewModel = viewModel(viewModelStoreOwner = channelStoreOwner, key = "content-$key") {
+            ContentViewModel(pinnedRepo, selected.id, canEdit = canEdit, canDelete = canDelete)
+        }
+        // Per account and channel, so a switch reads features again; re-read whenever the app is back in front.
+        val featuresModel: StudioFeaturesViewModel =
+            viewModel(viewModelStoreOwner = channelStoreOwner, key = "features-$key") {
+                StudioFeaturesViewModel(pinnedRepo, selected.id)
+            }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { featuresModel.refresh() }
+        val features by featuresModel.state.collectAsStateWithLifecycle()
+        // Made with the channel, so a "not here" answer removes the tab before anyone taps it.
+        val analytics: AnalyticsViewModel =
+            viewModel(viewModelStoreOwner = channelStoreOwner, key = "analytics-$key") {
+                AnalyticsViewModel(pinnedRepo, selected.id, canView = canViewAnalytics)
+            }
+        val analyticsState by analytics.state.collectAsStateWithLifecycle()
+        val dashboard: DashboardViewModel =
+            viewModel(viewModelStoreOwner = channelStoreOwner, key = "dashboard-$key") {
+                DashboardViewModel(pinnedRepo, selected.id, canModerateComments = canModerateComments)
+            }
+        val dashboardState by dashboard.state.collectAsStateWithLifecycle()
+        val dashboardVisible = (dashboardState as? DashboardUiState.Content)?.nothingLeft != true
+        val tabs = studioTabs(
+            features,
+            analyticsState.visible,
+            dashboardVisible,
+            canUpload = canUpload,
+            canViewAnalytics = canViewAnalytics
+        )
+        // A tab that went away (or a link to one) falls back to the first one there: Content when the Dashboard is gone.
+        val shown = if (tab in tabs) tab else tabs.first()
+        ChannelScopeState(
+            channel = selected,
+            storeOwner = channelStoreOwner,
+            content = content,
+            analytics = analytics,
+            dashboard = dashboard,
+            tabs = tabs,
+            shown = shown,
+            canEdit = canEdit
+        )
+    } else {
+        null
+    }
+    val openVideo = editing?.takeIf { channelScope?.canEdit == true }
     // The refusal is explained on the Upload tab, by the gate; anywhere else, say where to go.
     val refusedGate = (termsState as? CreatorTermsUiState.Required)?.uploadRefused == true
     LaunchedEffect(refusedGate) {
-        if (refusedGate && tab != StudioTab.UPLOAD) {
+        if (refusedGate && (channelScope?.shown ?: tab) != StudioTab.UPLOAD) {
             snackbar.showSnackbar(resources.getString(R.string.studio_upload_refused_terms))
         }
     }
     val wide = LocalConfiguration.current.screenWidthDp.dp >= RAIL_BREAKPOINT
     Scaffold(
         topBar = {
-            StudioTopBar(
-                title = if (selected == null) stringResource(R.string.app_name) else stringResource(tab.label),
-                // Phones: identity at the end of the header. Large screens: in the rail's header instead.
-                identity = if (wide && selected != null) null else selected,
-                railAligned = wide && selected != null,
-                onAccount = { sheetOpen = true }
-            )
+            if (openVideo == null) {
+                StudioTopBar(
+                    title = if (channelScope == null) stringResource(R.string.app_name) else stringResource(channelScope.shown.label),
+                    // Phones: identity at the end of the header. Large screens: in the rail's header instead.
+                    identity = if (wide && selected != null) null else selected,
+                    railAligned = wide && selected != null,
+                    onAccount = { sheetOpen = true }
+                )
+            }
         },
-        snackbarHost = { StudioSnackbar(snackbar, aboveBar = !wide && selected != null) }
+        snackbarHost = { StudioSnackbar(snackbar, aboveBar = !wide && selected != null && openVideo == null) }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (openDeletion != null) {
@@ -276,113 +352,115 @@ fun StudioApp(
                 )
             }
             val body = Modifier.fillMaxWidth().weight(1f)
-            if (selected == null) {
+            if (channelScope == null) {
                 ChannelPickerScreen(channelsState, onSelect = channels::select, onRetry = channels::load, modifier = body)
-            } else {
-                var editing by rememberSaveable(selected.id) { mutableStateOf<String?>(null) }
-                LaunchedEffect(pendingLink, selected.id) {
-                    val link = pendingLink ?: return@LaunchedEffect
-                    if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
-                    link.section?.let { tab = it.toTab() }
-                    link.videoId?.let { editing = it }
-                    pendingLink = null
-                }
-                val key = "${current.userId}-${selected.id}"
-                val content: ContentViewModel = viewModel(key = "content-$key") { ContentViewModel(container.repository, selected.id) }
-                // Per account and channel, so a switch reads features again; re-read whenever the app is back in front.
-                val featuresModel: StudioFeaturesViewModel =
-                    viewModel(key = "features-$key") { StudioFeaturesViewModel(container.repository, selected.id) }
-                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { featuresModel.refresh() }
-                val features by featuresModel.state.collectAsStateWithLifecycle()
-                // Made with the channel, so a "not here" answer removes the tab before anyone taps it.
-                val analytics: AnalyticsViewModel =
-                    viewModel(key = "analytics-$key") { AnalyticsViewModel(container.repository, selected.id) }
-                val analyticsState by analytics.state.collectAsStateWithLifecycle()
-                val dashboard: DashboardViewModel =
-                    viewModel(key = "dashboard-$key") { DashboardViewModel(container.repositoryFor(current.userId), selected.id) }
-                val dashboardState by dashboard.state.collectAsStateWithLifecycle()
-                val dashboardVisible = (dashboardState as? DashboardUiState.Content)?.nothingLeft != true
-                val tabs = studioTabs(features, analyticsState.visible, dashboardVisible)
-                // A tab that went away (or a link to one) falls back to the first one there: Content when the Dashboard is gone.
-                val shown = if (tab in tabs) tab else tabs.first()
-                val openVideo = editing
-                if (openVideo != null) {
-                    val edit: VideoEditViewModel = viewModel(key = "edit-$key-$openVideo") {
-                        VideoEditViewModel(container.repository, selected.id, openVideo)
+            } else if (openVideo != null) {
+                val editKey = "${current.userId}-${channelScope.channel.id}"
+                val editStoreOwner = rememberRetainedScopeOwner(
+                    scopeStore,
+                    SCOPE_EDIT,
+                    "${current.userId}:${channelScope.channel.id}:$openVideo"
+                )
+                val edit: VideoEditViewModel =
+                    viewModel(viewModelStoreOwner = editStoreOwner, key = "edit-$editKey-$openVideo") {
+                        VideoEditViewModel(pinnedRepo, channelScope.channel.id, openVideo, canEdit = channelScope.canEdit)
                     }
-                    val editState by edit.state.collectAsStateWithLifecycle()
-                    VideoEditScreen(editState, edit::update, edit::save, edit::load, onClose = {
+                val editState by edit.state.collectAsStateWithLifecycle()
+                VideoEditScreen(
+                    editState,
+                    edit::update,
+                    edit::save,
+                    edit::load,
+                    onClose = {
                         editing = null
-                        content.load()
-                    }, modifier = body)
-                } else {
-                    StudioHome(
-                        tabs,
-                        shown,
-                        onSelect = { tab = it },
-                        modifier = body,
-                        railHeader = { IdentityButton(selected, onClick = { sheetOpen = true }) }
-                    ) { t ->
-                        when (t) {
-                            StudioTab.CONTENT -> ContentRoute(content, onEdit = { editing = it })
-                            StudioTab.UPLOAD -> {
-                                StudioUploadTab(
-                                    termsState = termsState,
-                                    onRetryTerms = termsModel::load,
-                                    onAgreeTerms = termsModel::accept,
-                                    onOpenUrl = ::openExternalLink,
-                                    webHost = BuildConfig.WEB_HOST
-                                ) {
-                                    val upload: UploadViewModel = viewModel(key = "upload-$key") {
-                                        UploadViewModel(container.uploads, container.repository, selected.id, selected.name)
+                        channelScope.content.load()
+                    },
+                    modifier = body,
+                    canEdit = channelScope.canEdit
+                )
+            } else {
+                val activeChannel = channelScope.channel
+                val channelKey = "${current.userId}-${activeChannel.id}"
+                val channelDisplayName = activeChannel.localizedName(currentLocale().language)
+                StudioHome(
+                    channelScope.tabs,
+                    channelScope.shown,
+                    onSelect = { tab = it },
+                    modifier = body,
+                    railHeader = { IdentityButton(activeChannel, onClick = { sheetOpen = true }) }
+                ) { t ->
+                    when (t) {
+                        StudioTab.CONTENT -> ContentRoute(channelScope.content, onEdit = { if (channelScope.canEdit) editing = it })
+                        StudioTab.UPLOAD -> {
+                            StudioUploadTab(
+                                termsState = termsState,
+                                onRetryTerms = termsModel::load,
+                                onAgreeTerms = termsModel::accept,
+                                onOpenUrl = ::openExternalLink,
+                                webHost = BuildConfig.WEB_HOST
+                            ) {
+                                val upload: UploadViewModel =
+                                    viewModel(viewModelStoreOwner = channelScope.storeOwner, key = "upload-$channelKey") {
+                                        UploadViewModel(container.uploads, pinnedRepo, activeChannel.id, channelDisplayName)
                                     }
-                                    val mine = current.userId to selected.id
-                                    LaunchedEffect(mine, mine in exportsWaiting) {
-                                        if (mine !in exportsWaiting) return@LaunchedEffect
-                                        val taken = container.exports.take(current.userId, selected.id)
-                                        if (taken.files.isNotEmpty()) upload.addFiles(taken.files)
-                                        if (taken.missing > 0) {
-                                            scope.launch { snackbar.showSnackbar(resources.getString(R.string.studio_export_gone)) }
-                                        }
+                                val mine = current.userId to activeChannel.id
+                                LaunchedEffect(mine, mine in exportsWaiting) {
+                                    if (mine !in exportsWaiting) return@LaunchedEffect
+                                    val taken = container.exports.take(current.userId, activeChannel.id)
+                                    if (taken.files.isNotEmpty()) upload.addFiles(taken.files)
+                                    if (taken.missing > 0) {
+                                        scope.launch { snackbar.showSnackbar(resources.getString(R.string.studio_export_gone)) }
                                     }
-                                    UploadRoute(upload, termsRefused = termsRefused)
                                 }
+                                UploadRoute(upload, termsRefused = termsRefused, snackbarHostState = snackbar)
                             }
-                            StudioTab.ANALYTICS -> AnalyticsScreen(analyticsState, analytics::setRange, analytics::load)
-                            StudioTab.EDITOR -> {
-                                val editor: EditorViewModel = viewModel(key = "editor-$key") {
+                        }
+                        StudioTab.ANALYTICS -> {
+                            val analyticsState by channelScope.analytics.state.collectAsStateWithLifecycle()
+                            AnalyticsScreen(
+                                analyticsState,
+                                channelScope.analytics::setRange,
+                                channelScope.analytics::load
+                            )
+                        }
+                        StudioTab.EDITOR -> {
+                            val editor: EditorViewModel =
+                                viewModel(viewModelStoreOwner = channelScope.storeOwner, key = "editor-$channelKey") {
                                     EditorViewModel(
                                         RetrieverDurationProbe(appContext),
                                         TransformerExport(appContext),
                                         exportDir = { container.exports.dir(current.userId) }
                                     )
                                 }
-                                // The same view model the Upload tab uses, so the export joins its queue.
-                                val upload: UploadViewModel = viewModel(key = "upload-$key") {
-                                    UploadViewModel(container.uploads, container.repository, selected.id, selected.name)
+                            // The same view model the Upload tab uses, so the export joins its queue.
+                            val upload: UploadViewModel =
+                                viewModel(viewModelStoreOwner = channelScope.storeOwner, key = "upload-$channelKey") {
+                                    UploadViewModel(container.uploads, pinnedRepo, activeChannel.id, channelDisplayName)
                                 }
-                                // Until the Terms are accepted, an export waits for this account and channel.
-                                val send: ((String, String, Long) -> Unit)? = if (StudioTab.UPLOAD in tabs) {
-                                    { uri, name, size ->
-                                        val file = PickedFile(uri, name, size, "video/mp4")
-                                        if (termsState == CreatorTermsUiState.Accepted) {
-                                            upload.addFiles(listOf(file))
-                                        } else {
-                                            container.exports.add(current.userId, selected.id, file)
-                                        }
-                                        tab = StudioTab.UPLOAD
+                            // Until the Terms are accepted, an export waits for this account and channel.
+                            val send: ((String, String, Long) -> Unit)? = if (StudioTab.UPLOAD in channelScope.tabs) {
+                                { uri, name, size ->
+                                    val file = PickedFile(uri, name, size, "video/mp4")
+                                    if (termsState == CreatorTermsUiState.Accepted) {
+                                        upload.addFiles(listOf(file))
+                                    } else {
+                                        container.exports.add(current.userId, activeChannel.id, file)
                                     }
-                                } else {
-                                    null
+                                    tab = StudioTab.UPLOAD
                                 }
-                                EditorRoute(editor, onSendToUpload = send)
+                            } else {
+                                null
                             }
-                            StudioTab.DASHBOARD -> DashboardScreen(
+                            EditorRoute(editor, onSendToUpload = send)
+                        }
+                        StudioTab.DASHBOARD -> {
+                            val dashboardState by channelScope.dashboard.state.collectAsStateWithLifecycle()
+                            DashboardScreen(
                                 dashboardState,
-                                onRetry = dashboard::load,
-                                onCommentAction = dashboard::actOnComment,
-                                onMoreComments = dashboard::loadMoreComments,
-                                onOpenVideo = { editing = it }
+                                onRetry = channelScope.dashboard::load,
+                                onCommentAction = channelScope.dashboard::actOnComment,
+                                onMoreComments = channelScope.dashboard::loadMoreComments,
+                                onOpenVideo = if (channelScope.canEdit) ({ editing = it }) else null
                             )
                         }
                     }
@@ -522,14 +600,103 @@ internal fun StudioTopBar(title: String, identity: StudioChannel?, railAligned: 
 @Composable
 internal fun IdentityButton(channel: StudioChannel, onClick: () -> Unit) {
     val name = channel.localizedName(currentLocale().language)
-    val label = stringResource(net.alummahnow.feature.studio.R.string.studio_account_menu_cd)
+    val label = stringResource(StudioR.string.studio_account_menu_cd)
+    val description = aunString(StudioR.string.studio_account_menu_channel_cd, label, AunFormat.isolate(name))
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = "$label, $name" }
+            .semantics { contentDescription = description }
             .testTag("account-button"),
         contentAlignment = Alignment.Center
     ) { ChannelAvatar(channel, 36) }
+}
+
+private class ChannelScopeState(
+    val channel: StudioChannel,
+    val storeOwner: ViewModelStoreOwner,
+    val content: ContentViewModel,
+    val analytics: AnalyticsViewModel,
+    val dashboard: DashboardViewModel,
+    val tabs: List<StudioTab>,
+    val shown: StudioTab,
+    val canEdit: Boolean
+)
+
+private const val SCOPE_ACCOUNT = "account"
+private const val SCOPE_CHANNEL = "channel"
+private const val SCOPE_EDIT = "edit"
+
+/**
+ * Retains per-scope [ViewModelStore]s inside the Activity's [ViewModelStore] so configuration changes (rotation,
+ * dark mode, locale) preserve active ViewModels while account/channel switches, sign-out, closing edit, or Activity
+ * destruction clear the replaced scope immediately.
+ */
+internal class StudioScopeStore : ViewModel() {
+    private class Entry(val key: String, val owner: ScopedViewModelStoreOwner)
+
+    private class ScopedViewModelStoreOwner : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
+    private val slots = mutableMapOf<String, Entry>()
+
+    fun ownerFor(slot: String, key: String): ViewModelStoreOwner {
+        val existing = slots[slot]
+        if (existing != null && existing.key == key) return existing.owner
+        existing?.owner?.viewModelStore?.clear()
+        val created = Entry(key, ScopedViewModelStoreOwner())
+        slots[slot] = created
+        return created.owner
+    }
+
+    fun clearIfMatching(slot: String, key: String) {
+        val existing = slots[slot] ?: return
+        if (existing.key == key) {
+            slots.remove(slot)
+            existing.owner.viewModelStore.clear()
+        }
+    }
+
+    override fun onCleared() {
+        slots.values.forEach { it.owner.viewModelStore.clear() }
+        slots.clear()
+    }
+}
+
+/**
+ * Returns a [ViewModelStoreOwner] retained in [store] under [slot] + [key]. Changing [key] clears the old store;
+ * leaving composition clears it only when the Activity is not undergoing a configuration change.
+ */
+@Composable
+internal fun rememberRetainedScopeOwner(
+    store: StudioScopeStore,
+    slot: String,
+    key: String,
+    isChangingConfigurations: () -> Boolean = defaultIsChangingConfigurations()
+): ViewModelStoreOwner {
+    val owner = remember(store, slot, key) { store.ownerFor(slot, key) }
+    DisposableEffect(store, slot, key) {
+        onDispose {
+            if (!isChangingConfigurations()) {
+                store.clearIfMatching(slot, key)
+            }
+        }
+    }
+    return owner
+}
+
+@Composable
+private fun defaultIsChangingConfigurations(): () -> Boolean {
+    val activity = LocalContext.current.findActivity()
+    return remember(activity) {
+        { activity?.isChangingConfigurations == true }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

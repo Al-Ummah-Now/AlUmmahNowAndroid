@@ -32,6 +32,8 @@ import net.alummahnow.core.bridge.studio.HeldComment
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.numberLabel
 import net.alummahnow.feature.studio.R
 
 private enum class CommentDialog { REMOVE, REPORT, HIDE }
@@ -145,7 +147,7 @@ private fun ReportCommentDialog(onDismiss: () -> Unit, onReport: (HeldCommentAct
                     label = { Text(stringResource(R.string.studio_held_details)) },
                     isError = details.length > REPORT_DETAILS_LIMIT,
                     supportingText = if (details.length > REPORT_DETAILS_LIMIT) {
-                        { Text(stringResource(R.string.studio_held_details_limit)) }
+                        { Text(aunString(R.string.studio_held_details_limit, numberLabel(REPORT_DETAILS_LIMIT.toLong()))) }
                     } else {
                         null
                     },

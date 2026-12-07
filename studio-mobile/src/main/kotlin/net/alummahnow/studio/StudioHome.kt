@@ -63,12 +63,18 @@ enum class StudioTab(val label: Int, val icon: ImageVector) {
  * only while something on it is left (otherwise Content opens first). The Editor works on the device (export and
  * share), so it stays.
  */
-fun studioTabs(features: UserFeatures, analyticsVisible: Boolean, dashboardVisible: Boolean = true): List<StudioTab> =
+fun studioTabs(
+    features: UserFeatures,
+    analyticsVisible: Boolean,
+    dashboardVisible: Boolean = true,
+    canUpload: Boolean = true,
+    canViewAnalytics: Boolean = true
+): List<StudioTab> =
     StudioTab.entries.filter {
         when (it) {
             StudioTab.DASHBOARD -> dashboardVisible
-            StudioTab.UPLOAD -> features.upload
-            StudioTab.ANALYTICS -> analyticsVisible
+            StudioTab.UPLOAD -> features.upload && canUpload
+            StudioTab.ANALYTICS -> analyticsVisible && canViewAnalytics
             StudioTab.CONTENT, StudioTab.EDITOR -> true
         }
     }

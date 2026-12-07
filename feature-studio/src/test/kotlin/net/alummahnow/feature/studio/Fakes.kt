@@ -146,7 +146,7 @@ class FakeRepository : StudioRepository {
     var creatorAccessError: Exception? = null
     var acceptTermsError: Exception? = null
     var acceptTermsCalls = 0
-    val bulkCalls = mutableListOf<Pair<List<String>, BulkChanges>>()
+    val bulkCalls = mutableListOf<Triple<List<String>, String, BulkChanges>>()
     val queries = mutableListOf<ContentQuery>()
 
     override suspend fun channels(): List<StudioChannel> {
@@ -235,9 +235,9 @@ class FakeRepository : StudioRepository {
         return updated
     }
 
-    override suspend fun bulkUpdate(ids: List<String>, changes: BulkChanges): BulkResult {
+    override suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges): BulkResult {
         bulkError?.let { throw it }
-        bulkCalls += ids to changes
+        bulkCalls += Triple(ids, channelId, changes)
         ids.forEach { id ->
             val i = videos.indexOfFirst { it.id == id }
             if (i >= 0) {

@@ -45,8 +45,6 @@ dependencies {
     implementation(project(":feature-editor"))
     implementation(libs.androidx.browser)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(project(":feature-editor"))
-    implementation(project(":feature-live"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)

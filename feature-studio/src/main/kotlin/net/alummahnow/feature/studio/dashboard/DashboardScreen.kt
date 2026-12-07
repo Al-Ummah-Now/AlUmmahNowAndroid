@@ -70,7 +70,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     onCommentAction: (String, HeldCommentAction) -> Unit = { _, _ -> },
     onMoreComments: () -> Unit = {},
-    onOpenVideo: (String) -> Unit = {}
+    onOpenVideo: ((String) -> Unit)? = null
 ) {
     // The page paints its own background in every state (as Content and Analytics), whatever draws behind it.
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -228,7 +228,7 @@ private fun VideosSection(
     @StringRes empty: Int,
     section: DashboardSection<List<StudioVideo>>,
     onRetry: () -> Unit,
-    onOpenVideo: (String) -> Unit,
+    onOpenVideo: ((String) -> Unit)?,
     tag: String
 ) {
     if (section == DashboardSection.Hidden) return
@@ -253,14 +253,14 @@ private fun VideosSection(
  * date, so rows match in height); the whole row opens the video's editor.
  */
 @Composable
-private fun DashboardVideoRow(v: StudioVideo, onOpenVideo: (String) -> Unit) {
+private fun DashboardVideoRow(v: StudioVideo, onOpenVideo: ((String) -> Unit)?) {
     val f = LocalFanous.current
     val title = v.titleLocalized[currentLocale().language]?.takeIf { it.isNotBlank() } ?: v.title
     val narrow = LocalConfiguration.current.screenWidthDp < NARROW_DP
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button) { onOpenVideo(v.id) }
+            .then(if (onOpenVideo != null) Modifier.clickable(role = Role.Button) { onOpenVideo(v.id) } else Modifier)
             .padding(vertical = FanousTokens.Spacing.sm)
             .testTag("dashboard-video-${v.id}"),
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md),

@@ -210,6 +210,88 @@ class HiddenFeaturesTest {
     }
 
     @Test
+    fun `analytics without capability never probes and stays hidden`() = runTest(dispatcher) {
+        var analyticsCalls = 0
+        val repo = object : net.alummahnow.core.bridge.studio.StudioRepository by FakeRepository() {
+            override suspend fun analytics(
+                channelId: String,
+                range: net.alummahnow.core.bridge.studio.AnalyticsRange
+            ): net.alummahnow.core.bridge.studio.ChannelAnalytics {
+                analyticsCalls++
+                return sampleAnalytics
+            }
+        }
+        val vm = AnalyticsViewModel(repo, "c1", canView = false)
+        vm.load()
+        advanceUntilIdle()
+        assertEquals(0, analyticsCalls)
+        assertTrue(vm.state.value.hidden)
+        assertFalse(vm.state.value.visible)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `analytics answering forbidden hides the tab instead of showing an error`() = runTest(dispatcher) {
+        val vm = AnalyticsViewModel(FakeRepository().apply { analyticsError = StudioError.Forbidden() }, "c1")
+        advanceUntilIdle()
+        assertTrue(vm.state.value.hidden)
+        assertFalse(vm.state.value.visible)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `content without delete capability hides Recently deleted and does not probe soft delete`() = runTest(dispatcher) {
+        var softDeleteProbed = 0
+        val repo = object : net.alummahnow.core.bridge.studio.StudioRepository by FakeRepository() {
+            override suspend fun softDeleteSupported(channelId: String): Boolean {
+                softDeleteProbed++
+                return true
+            }
+        }
+        val vm = ContentViewModel(repo, "c1", canEdit = true, canDelete = false)
+        advanceUntilIdle()
+        assertEquals(0, softDeleteProbed)
+        assertFalse(ContentStatus.DELETED in vm.state.value.tabs)
+        vm.toggle("v1")
+        vm.delete()
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.videos.size)
+    }
+
+    @Test
+    fun `content without edit or delete capability disables selection and edit controls`() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        compose.setContent {
+            AunTheme {
+                ContentScreen(
+                    ContentUiState(videos = sampleVideos, loading = false, canEdit = false, canDelete = false),
+                    noop
+                )
+            }
+        }
+        compose.onAllNodesWithTag("select-v1").assertCountEquals(0)
+        compose.onAllNodesWithTag("bulk-edit").assertCountEquals(0)
+        compose.onAllNodesWithTag("bulk-delete").assertCountEquals(0)
+    }
+
+    @Test
+    fun `content with delete but without edit has no dead click action on video rows`() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        compose.setContent {
+            AunTheme {
+                ContentScreen(
+                    ContentUiState(videos = sampleVideos, loading = false, canEdit = false, canDelete = true),
+                    noop
+                )
+            }
+        }
+        val rowSemantics = compose.onNodeWithTag("video-v1").fetchSemanticsNode().config
+        assertFalse(androidx.compose.ui.semantics.SemanticsActions.OnClick in rowSemantics)
+        assertTrue(androidx.compose.ui.semantics.SemanticsActions.OnLongClick in rowSemantics)
+        compose.onNodeWithTag("select-v1").assertExists()
+    }
+
+    @Test
     fun `analytics that loads shows the tab, and a dropped connection keeps it with a retry`() = runTest(dispatcher) {
         val repo = FakeRepository()
         val vm = AnalyticsViewModel(repo, "c1")

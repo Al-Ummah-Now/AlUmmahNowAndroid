@@ -19,7 +19,9 @@ data class UploadDraft(
     val playlistIds: List<String> = emptyList(),
     /** ISO 8601 UTC: publish then (the video uploads private and is scheduled). */
     val scheduleAtIso: String? = null,
-    val timezone: String? = null
+    val timezone: String? = null,
+    val titleLocalized: Map<String, String> = emptyMap(),
+    val descriptionLocalized: Map<String, String> = emptyMap()
 )
 
 enum class UploadPhase { PREPARING, QUEUED, WAITING, UPLOADING, FINISHING, PAUSED, DONE, FAILED, CANCELLED }

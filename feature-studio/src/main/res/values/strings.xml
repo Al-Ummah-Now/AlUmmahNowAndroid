@@ -13,6 +13,7 @@
     <string name="studio_account_active">Signed in</string>
     <string name="studio_account_reauth">Sign in again</string>
     <string name="studio_account_menu_cd">Account and channel</string>
+    <string name="studio_account_menu_channel_cd">%1$s, %2$s</string>
     <string name="studio_sign_out">Sign out</string>
     <string name="studio_sign_out_cd">Sign out of %1$s</string>
     <string name="studio_sign_out_title">Sign out of %1$s?</string>
@@ -265,7 +266,7 @@
     <string name="studio_held_pending">Working…</string>
     <string name="studio_held_reason">Choose a reason</string>
     <string name="studio_held_details">Additional details (optional)</string>
-    <string name="studio_held_details_limit">Enter no more than 5,000 characters.</string>
+    <string name="studio_held_details_limit">Enter no more than %1$s characters.</string>
     <string name="studio_held_send">Send report</string>
     <string name="studio_held_child_safety">Child safety</string>
     <string name="studio_held_inappropriate">Inappropriate content</string>

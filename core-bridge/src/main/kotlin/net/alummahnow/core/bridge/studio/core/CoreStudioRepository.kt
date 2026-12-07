@@ -3,6 +3,7 @@ package net.alummahnow.core.bridge.studio.core
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,6 +29,7 @@ import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.BulkResult
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
+import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.CommentModeration
 import net.alummahnow.core.bridge.studio.CommentReportReason
 import net.alummahnow.core.bridge.studio.CommentsSummary
@@ -105,7 +107,9 @@ class CoreStudioRepository(
     override suspend fun channels(): List<StudioChannel> = try {
         StudioMappers.channels(call("GET", "/api/channels/access"))
     } catch (e: CoreError.NotFound) {
+        // Legacy fallback before /api/channels/access shipped: scope=mine only lists owned channels.
         StudioMappers.channels(call("GET", "/api/channels", query = mapOf("scope" to "mine", "limit" to "100")))
+            .map { if (it.role == ChannelRole.UNKNOWN) it.copy(role = ChannelRole.OWNER) else it }
     }
 
     override suspend fun creatorAccess(): CreatorAccess =
@@ -333,7 +337,7 @@ class CoreStudioRepository(
         return J.parse(res).unwrap().obj()?.let(StudioMappers::video) ?: video(id)
     }
 
-    override suspend fun bulkUpdate(ids: List<String>, changes: BulkChanges): BulkResult {
+    override suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges): BulkResult {
         require(ids.size <= BulkChanges.MAX_BULK) { "at most ${BulkChanges.MAX_BULK} videos" }
         val body = buildJsonObject {
             put("videoIds", JsonArray(ids.map(::JsonPrimitive)))
@@ -347,19 +351,22 @@ class CoreStudioRepository(
                 }
             )
         }
-        return StudioMappers.bulk(call("POST", "/api/videos/bulk-update", body = body, idempotent = true), ids)
+        return StudioMappers.bulk(
+            call("POST", "/api/videos/bulk-update", body = body, channelId = channelId, idempotent = true),
+            ids
+        )
     }
 
-    @Volatile private var softDelete: Boolean? = null
+    private val softDeleteByChannel = ConcurrentHashMap<String, Boolean>()
 
-    override suspend fun softDeleteSupported(channelId: String): Boolean = softDelete ?: try {
+    override suspend fun softDeleteSupported(channelId: String): Boolean = softDeleteByChannel[channelId] ?: try {
         call("GET", "/api/channels/{id}/deleted-videos", mapOf("id" to channelId), mapOf("limit" to "1"))
         true
     } catch (e: CoreError.NotFound) {
         false
     } catch (e: StudioError.FeatureOff) {
         false
-    }.also { softDelete = it }
+    }.also { softDeleteByChannel[channelId] = it }
 
     override suspend fun delete(ids: List<String>, channelId: String): BulkResult {
         val body = buildJsonObject { put("videoIds", JsonArray(ids.map(::JsonPrimitive))) }

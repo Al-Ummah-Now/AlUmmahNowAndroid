@@ -61,7 +61,8 @@ fun VideoEditScreen(
     onSave: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canEdit: Boolean = true
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
     val back = { if (state.dirty) confirmDiscard = true else onClose() }
@@ -91,7 +92,7 @@ fun VideoEditScreen(
                             max = 720.dp
                         ).fillMaxWidth().verticalScroll(rememberScrollState()).padding(FanousTokens.Spacing.lg),
                         verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-                    ) { Fields(state, onChange, onSave) }
+                    ) { Fields(state, onChange, onSave, canEdit) }
                 }
             }
         }
@@ -111,7 +112,7 @@ fun VideoEditScreen(
 }
 
 @Composable
-private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -> Unit, onSave: () -> Unit) {
+private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -> Unit, onSave: () -> Unit, canEdit: Boolean) {
     val f = state.form
     OutlinedTextField(
         value = f.title,
@@ -173,7 +174,7 @@ private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -
             }
         )
     }
-    Button(onClick = onSave, enabled = state.dirty && !state.saving, modifier = Modifier.fillMaxWidth().testTag("edit-save")) {
+    Button(onClick = onSave, enabled = canEdit && state.dirty && !state.saving, modifier = Modifier.fillMaxWidth().testTag("edit-save")) {
         Text(stringResource(R.string.studio_save))
     }
 }

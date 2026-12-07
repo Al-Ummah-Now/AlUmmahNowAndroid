@@ -40,12 +40,13 @@ class CoreUploadQueueTest {
 
     private fun queue(
         isBlocked: (String) -> Boolean = { blocked && it == "a" },
-        onWorkNeeded: () -> Unit = {}
+        onWorkNeeded: () -> Unit = {},
+        repositoryFor: (String) -> net.alummahnow.core.bridge.studio.StudioRepository = { error("no repository") }
     ) = CoreUploadQueue(
         context = context,
         activeUserId = { active },
         clientFor = { error("no client") },
-        repository = { error("no repository") },
+        repositoryFor = repositoryFor,
         onWorkNeeded = {
             workAsked++
             onWorkNeeded()
@@ -530,6 +531,94 @@ class CoreUploadQueueTest {
         assertTrue(held(queue).isSuccess)
     }
 
+    @Test
+    fun `applyAfterUpload routes post-upload writes to the upload owner repository even after account switch`() = runTest {
+        val calls = mutableListOf<String>()
+        val repoFactory: (String) -> net.alummahnow.core.bridge.studio.StudioRepository = { userId ->
+            Proxy.newProxyInstance(
+                net.alummahnow.core.bridge.studio.StudioRepository::class.java.classLoader,
+                arrayOf(net.alummahnow.core.bridge.studio.StudioRepository::class.java)
+            ) { _, method, args ->
+                calls += "$userId:${method.name}:${args?.getOrNull(0)}"
+                when (method.name) {
+                    "update" -> net.alummahnow.core.bridge.studio.StudioVideo("vid-1", "Talk")
+                    else -> Unit
+                }
+            } as net.alummahnow.core.bridge.studio.StudioRepository
+        }
+        val queue = queue(repositoryFor = repoFactory)
+        queue.enqueue(
+            listOf(
+                draft().copy(
+                    language = "ar",
+                    playlistIds = listOf("pl-1"),
+                    scheduleAtIso = "2026-12-20T10:00:00Z",
+                    timezone = "UTC"
+                )
+            )
+        )
+        val engine = engines.getOrPut("a") { FakeEngine() }
+        engine.next = UploadState.UPLOADING to null
+        // Switch active account to "b" while "a"'s upload is running.
+        active = "b"
+        var rounds = 0
+        queue.process {
+            if (++rounds == 1) engine.finishAll(videoId = "vid-1")
+        }
+        assertEquals(
+            listOf("a:update:vid-1", "a:addToPlaylists:vid-1", "a:schedule:vid-1"),
+            calls
+        )
+    }
+
+    @Test
+    fun `stage forwards visibility and localized title and description to UploadRequest`() = runTest {
+        val queue = queue()
+        queue.enqueue(
+            listOf(
+                draft().copy(
+                    visibility = net.alummahnow.core.bridge.studio.Visibility.PRIVATE,
+                    titleLocalized = mapOf("ar" to "مرئي السيرة"),
+                    descriptionLocalized = mapOf("ar" to "وصف")
+                ),
+                draft().copy(
+                    visibility = net.alummahnow.core.bridge.studio.Visibility.PUBLIC,
+                    scheduleAtIso = "2026-12-20T10:00:00Z",
+                    timezone = "UTC"
+                )
+            )
+        )
+        queue.run(UploadState.PAUSED)
+        val requests = engines.getValue("a").requests
+        assertEquals(2, requests.size)
+        assertEquals(net.alummahnow.core.Visibility.PRIVATE, requests[0].visibility)
+        assertEquals(false, requests[0].isPublic)
+        assertEquals(mapOf("ar" to "مرئي السيرة"), requests[0].titleLocalized)
+        assertEquals(mapOf("ar" to "وصف"), requests[0].descriptionLocalized)
+        // Scheduled uploads upload as private until their scheduled time.
+        assertEquals(net.alummahnow.core.Visibility.PRIVATE, requests[1].visibility)
+        assertEquals(false, requests[1].isPublic)
+    }
+
+    @Test
+    fun `applyAfterUpload returns early without creating a repository when no follow-up settings exist`() = runTest {
+        var repoRequested = 0
+        val queue = queue(
+            repositoryFor = {
+                repoRequested++
+                error("should not be called when draft has no post-upload settings")
+            }
+        )
+        queue.enqueue(listOf(draft()))
+        val engine = engines.getOrPut("a") { FakeEngine() }
+        engine.next = UploadState.UPLOADING to null
+        var rounds = 0
+        queue.process {
+            if (++rounds == 1) engine.finishAll(videoId = "vid-1")
+        }
+        assertEquals(0, repoRequested)
+    }
+
     /** aun-upload's engine as the queue uses it; its uploads end as [next] says. */
     private class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = linkedMapOf()) :
         UploadEngineInterface by unusedEngine() {
@@ -539,7 +628,9 @@ class CoreUploadQueueTest {
         val requests = mutableListOf<UploadRequest>()
         val actions = mutableListOf<String>()
 
-        fun finishAll() = uploads.keys.toList().forEach { set(it, UploadState.DONE) }
+        fun finishAll(videoId: String? = null) = uploads.keys.toList().forEach {
+            uploads[it] = uploads.getValue(it).copy(state = UploadState.DONE, videoId = videoId ?: uploads.getValue(it).videoId)
+        }
 
         /** What ends, in this order, while the store is tried again after a shutdown: nothing opens before. */
         val requestsOut = ArrayDeque<() -> Unit>()

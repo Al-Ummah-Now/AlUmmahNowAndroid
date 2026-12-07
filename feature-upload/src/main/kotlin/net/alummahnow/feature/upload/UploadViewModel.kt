@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,13 +65,34 @@ class UploadViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(UploadUiState())
     val state: StateFlow<UploadUiState> = mutableState.asStateFlow()
+    private var playlistsJob: Job? = null
+    private var playlistsLoaded = false
 
     init {
         viewModelScope.launch { queue.items.collect { items -> mutableState.update { it.copy(queue = items) } } }
-        viewModelScope.launch {
+        loadPlaylists()
+    }
+
+    /** Retries playlist loading when a previous attempt failed or returned empty, or when [force] is true. */
+    fun refreshPlaylists(force: Boolean = false) {
+        val hasPopulatedPlaylists = playlistsLoaded && mutableState.value.playlists.isNotEmpty()
+        if (!force && (playlistsJob?.isActive == true || hasPopulatedPlaylists)) return
+        loadPlaylists()
+    }
+
+    private fun loadPlaylists() {
+        playlistsJob?.cancel()
+        playlistsJob = viewModelScope.launch {
             runCatching { repository.playlists(channelId) }
-                .onSuccess { p -> mutableState.update { it.copy(playlists = p) } }
-                .onFailure { if (it is CancellationException) throw it else AunLog.w("upload", "playlists unavailable") }
+                .onSuccess { p ->
+                    playlistsLoaded = true
+                    mutableState.update { it.copy(playlists = p) }
+                }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    playlistsLoaded = false
+                    AunLog.w("upload", "playlists unavailable")
+                }
         }
     }
 
@@ -145,7 +167,7 @@ class UploadViewModel(
                 timezone = schedule?.zone?.id
             )
         }
-        mutableState.update { it.copy(submitting = true, error = null) }
+        mutableState.update { it.copy(submitting = true, error = null, queuedCount = 0) }
         viewModelScope.launch {
             runCatching { queue.enqueue(drafts) }.fold(
                 onSuccess = {

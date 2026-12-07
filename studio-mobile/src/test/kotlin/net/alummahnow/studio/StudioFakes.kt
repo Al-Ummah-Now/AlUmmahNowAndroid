@@ -9,6 +9,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.ContentCounts
+import net.alummahnow.core.bridge.studio.ContentPage
+import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
@@ -16,6 +19,7 @@ import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadQueue
@@ -73,15 +77,30 @@ class FakeSession(vararg ids: String) : AccountSession {
 class FakeStudioRepository(private val channel: StudioChannel) : StudioRepository by unused() {
     var termsAccepted: Boolean? = true
     var termsVersion: String? = "v1"
+    var canUpload = true
+    var hideDashboard = false
+    var featuresResult = UserFeatures(setOf(UserFeatures.UPLOAD))
+    var videos: List<StudioVideo> = emptyList()
     var reads = 0
     var accepts = 0
     override suspend fun channels() = listOf(channel)
-    override suspend fun features(channelId: String?) = UserFeatures(setOf(UserFeatures.UPLOAD))
+    override suspend fun features(channelId: String?) = featuresResult
     override suspend fun playlists(channelId: String): List<StudioPlaylist> = emptyList()
+    override suspend fun counts(channelId: String): ContentCounts? =
+        if (hideDashboard) null else throw CoreError.Unavailable("counts")
+    override suspend fun content(query: ContentQuery): ContentPage = when {
+        hideDashboard -> throw StudioError.FeatureOff()
+        videos.isNotEmpty() -> ContentPage(videos, null)
+        else -> throw CoreError.Unavailable("content")
+    }
+    override suspend fun commentsSummary(channelId: String, cursor: String?) =
+        if (hideDashboard) throw StudioError.FeatureOff() else throw CoreError.Unavailable("commentsSummary")
+    override suspend fun video(id: String): StudioVideo =
+        videos.firstOrNull { it.id == id } ?: throw CoreError.NotFound(id)
     override suspend fun creatorAccess(): CreatorAccess {
         reads++
         return CreatorAccess(
-            canUpload = true,
+            canUpload = canUpload && !hideDashboard,
             canCreateChannel = true,
             tierName = null,
             termsAccepted = termsAccepted,

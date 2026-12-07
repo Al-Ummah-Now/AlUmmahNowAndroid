@@ -76,4 +76,20 @@ class StudioTabsTest {
         compose.onNodeWithTag("tab-upload").assertExists()
         compose.onNodeWithTag("tab-analytics").assertExists()
     }
+
+    @Test fun `role capabilities gate Upload and Analytics even when server features are on`() {
+        val allOn = UserFeatures(setOf(UserFeatures.UPLOAD))
+        assertEquals(
+            listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.ANALYTICS, StudioTab.EDITOR),
+            studioTabs(allOn, analyticsVisible = true, canUpload = false, canViewAnalytics = true)
+        )
+        assertEquals(
+            listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.UPLOAD, StudioTab.EDITOR),
+            studioTabs(allOn, analyticsVisible = true, canUpload = true, canViewAnalytics = false)
+        )
+        assertEquals(
+            listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.EDITOR),
+            studioTabs(allOn, analyticsVisible = true, canUpload = false, canViewAnalytics = false)
+        )
+    }
 }

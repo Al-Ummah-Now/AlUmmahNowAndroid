@@ -3,6 +3,7 @@ package net.alummahnow.feature.studio.content
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -145,10 +147,10 @@ class ContentActions(
 fun ContentViewModel.actions(onEdit: (String) -> Unit) = ContentActions(
     onStatus = ::setStatus,
     onQuery = ::setQuery,
-    // A video suggestion opens that video; other suggestions search for their text.
+    // A video suggestion opens that video when editable; otherwise searches for its text.
     onPickSuggestion = { s ->
         val id = s.videoId
-        if (id != null) {
+        if (id != null && state.value.canEdit) {
             clearSuggestions()
             onEdit(id)
         } else {
@@ -348,30 +350,36 @@ private fun SelectionBar(state: ContentUiState, deleted: Boolean, onBulkEdit: ()
             )
         }
         if (deleted) {
-            FanousButton(
-                stringResource(R.string.studio_restore),
-                actions.onRestore,
-                kind = FanousButtonKind.Primary,
-                icon = Icons.Filled.Restore,
-                enabled = !state.busy,
-                modifier = Modifier.testTag("bulk-restore")
-            )
+            if (state.canDelete) {
+                FanousButton(
+                    stringResource(R.string.studio_restore),
+                    actions.onRestore,
+                    kind = FanousButtonKind.Primary,
+                    icon = Icons.Filled.Restore,
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("bulk-restore")
+                )
+            }
         } else {
-            FanousButton(
-                stringResource(R.string.studio_delete),
-                onDelete,
-                kind = FanousButtonKind.Destructive,
-                enabled = !state.busy,
-                modifier = Modifier.testTag("bulk-delete")
-            )
-            FanousButton(
-                stringResource(R.string.studio_bulk_edit),
-                onBulkEdit,
-                kind = FanousButtonKind.Primary,
-                icon = Icons.Filled.Edit,
-                enabled = !state.busy,
-                modifier = Modifier.testTag("bulk-edit")
-            )
+            if (state.canDelete) {
+                FanousButton(
+                    stringResource(R.string.studio_delete),
+                    onDelete,
+                    kind = FanousButtonKind.Destructive,
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("bulk-delete")
+                )
+            }
+            if (state.canEdit) {
+                FanousButton(
+                    stringResource(R.string.studio_bulk_edit),
+                    onBulkEdit,
+                    kind = FanousButtonKind.Primary,
+                    icon = Icons.Filled.Edit,
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("bulk-edit")
+                )
+            }
         }
     }
 }
@@ -391,6 +399,9 @@ private fun VideoList(state: ContentUiState, actions: ContentActions, onDeleteFo
                 selecting = state.selecting,
                 deleted = state.status == ContentStatus.DELETED,
                 busy = state.busy,
+                canEdit = state.canEdit,
+                canDelete = state.canDelete,
+                canSelect = state.canSelect,
                 queueMinutes = state.reviewQueueMinutes,
                 actions = actions,
                 onDeleteForever = { onDeleteForever(v) }
@@ -412,6 +423,9 @@ private fun VideoRow(
     selecting: Boolean,
     deleted: Boolean,
     busy: Boolean,
+    canEdit: Boolean,
+    canDelete: Boolean,
+    canSelect: Boolean,
     queueMinutes: Int?,
     actions: ContentActions,
     onDeleteForever: () -> Unit
@@ -422,21 +436,32 @@ private fun VideoRow(
     val selectedState = aunPlural(R.plurals.studio_selected_count, 1, 1)
     val f = LocalFanous.current
     val shape = RoundedCornerShape(FanousTokens.Radius.lg)
+    val canTap = if (selecting || deleted) canSelect else canEdit
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .fanousMaterial(FanousMaterialKind.Card, shape)
             .then(if (selected) Modifier.border(2.dp, f.colors.primary.color, shape) else Modifier)
             .clip(shape)
-            .combinedClickable(
-                onClick = { if (selecting || deleted) actions.onToggle(v.id) else actions.onEdit(v.id) },
-                onLongClick = { actions.onToggle(v.id) }
+            .then(
+                when {
+                    canTap -> Modifier.combinedClickable(
+                        onClick = { if (selecting || deleted) actions.onToggle(v.id) else actions.onEdit(v.id) },
+                        onLongClick = if (canSelect) ({ actions.onToggle(v.id) }) else null
+                    )
+                    canSelect -> Modifier.pointerInput(v.id) {
+                        detectTapGestures(onLongPress = { actions.onToggle(v.id) })
+                    }
+                    else -> Modifier
+                }
             )
             .semantics {
                 if (selected) stateDescription = selectedState
-                onLongClick(label = selectLabel) {
-                    actions.onToggle(v.id)
-                    true
+                if (canSelect) {
+                    onLongClick(label = selectLabel) {
+                        actions.onToggle(v.id)
+                        true
+                    }
                 }
             }
             .testTag("video-${v.id}")
@@ -459,22 +484,26 @@ private fun VideoRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(gap)
             ) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = { actions.onToggle(v.id) },
-                    modifier = Modifier.testTag("select-${v.id}").semantics { contentDescription = selectLabel }
-                )
+                if (canSelect) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { actions.onToggle(v.id) },
+                        modifier = Modifier.testTag("select-${v.id}").semantics { contentDescription = selectLabel }
+                    )
+                }
                 Thumbnail(v.thumbnailUrl, v.durationSeconds?.toLong(), Modifier.width(thumbnail))
                 if (stacked) Spacer(Modifier.weight(1f)) else words(Modifier.weight(1f))
                 if (deleted) {
-                    IconButton(onClick = onDeleteForever, modifier = Modifier.testTag("forever-${v.id}")) {
-                        Icon(
-                            Icons.Filled.DeleteForever,
-                            contentDescription = stringResource(R.string.studio_delete_forever),
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                    if (canDelete) {
+                        IconButton(onClick = onDeleteForever, modifier = Modifier.testTag("forever-${v.id}")) {
+                            Icon(
+                                Icons.Filled.DeleteForever,
+                                contentDescription = stringResource(R.string.studio_delete_forever),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
-                } else if (!selecting) {
+                } else if (!selecting && canEdit) {
                     IconButton(onClick = { actions.onEdit(v.id) }) {
                         Icon(
                             Icons.Filled.Edit,
@@ -491,7 +520,7 @@ private fun VideoRow(
                         .padding(start = FanousTokens.Spacing.md, end = FanousTokens.Spacing.md, bottom = FanousTokens.Spacing.md)
                 )
             }
-            if (!selecting && v.status == ContentStatus.NOT_APPROVED) ReviewActions(v, enabled = !busy, actions)
+            if (!selecting && canEdit && v.status == ContentStatus.NOT_APPROVED) ReviewActions(v, enabled = !busy, actions)
         }
     }
 }

@@ -30,6 +30,32 @@ class StudioMappersTest {
 
         val paged = StudioMappers.channels("""{"cursor":"","limit":10,"data":[{"id":"c3","name":"Mine"}]}""")
         assertEquals("c3", paged.single().id)
+        assertEquals(ChannelRole.UNKNOWN, paged.single().role)
+    }
+
+    @Test
+    fun `unknown or missing channel role fails closed and honors only explicit capabilities`() {
+        assertEquals(ChannelRole.UNKNOWN, ChannelRole.from(null))
+        assertEquals(ChannelRole.UNKNOWN, ChannelRole.from(""))
+        assertEquals(ChannelRole.UNKNOWN, ChannelRole.from("future_role"))
+        assertEquals(ChannelRole.OWNER, ChannelRole.from("owner"))
+        assertEquals(ChannelRole.MODERATOR, ChannelRole.from("moderator"))
+
+        val unknownNoCaps = StudioChannel("c1", "Shared", role = ChannelRole.UNKNOWN)
+        assertFalse(unknownNoCaps.can(StudioChannel.VIDEO_UPLOAD))
+        assertFalse(unknownNoCaps.can(StudioChannel.VIDEO_EDIT))
+        assertFalse(unknownNoCaps.can(StudioChannel.VIDEO_DELETE))
+        assertFalse(unknownNoCaps.can(StudioChannel.ANALYTICS_VIEW))
+        assertFalse(unknownNoCaps.can(StudioChannel.COMMENT_MODERATE))
+
+        val unknownWithCap = StudioChannel("c2", "Shared", role = ChannelRole.UNKNOWN, capabilities = setOf(StudioChannel.COMMENT_MODERATE))
+        assertTrue(unknownWithCap.can(StudioChannel.COMMENT_MODERATE))
+        assertFalse(unknownWithCap.can(StudioChannel.VIDEO_EDIT))
+        assertFalse(unknownWithCap.can(StudioChannel.ANALYTICS_VIEW))
+
+        val owner = StudioChannel("c3", "Owned", role = ChannelRole.OWNER)
+        assertTrue(owner.can(StudioChannel.ANALYTICS_VIEW))
+        assertTrue(owner.can(StudioChannel.COMMENT_MODERATE))
     }
 
     @Test

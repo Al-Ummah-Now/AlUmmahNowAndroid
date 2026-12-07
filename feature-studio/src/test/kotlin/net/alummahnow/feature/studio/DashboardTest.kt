@@ -147,6 +147,21 @@ class DashboardTest {
     }
 
     @Test
+    fun `without comment moderate capability dashboard hides comments without probing`() = runTest(dispatcher) {
+        var commentsCalls = 0
+        val repo = object : net.alummahnow.core.bridge.studio.StudioRepository by FakeRepository() {
+            override suspend fun commentsSummary(channelId: String, cursor: String?): CommentsSummary {
+                commentsCalls++
+                return CommentsSummary(1, 1)
+            }
+        }
+        val vm = DashboardViewModel(repo, "c1", canModerateComments = false)
+        advanceUntilIdle()
+        assertEquals(0, commentsCalls)
+        assertEquals(DashboardSection.Hidden, content(vm).comments)
+    }
+
+    @Test
     fun `sections with no data are plain empty states, not hidden`() = runTest(dispatcher) {
         val vm = DashboardViewModel(FakeRepository().apply { comments = CommentsSummary(0, 0) }, "c1")
         advanceUntilIdle()

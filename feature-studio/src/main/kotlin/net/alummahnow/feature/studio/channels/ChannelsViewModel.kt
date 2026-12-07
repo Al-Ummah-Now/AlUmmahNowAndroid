@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,23 +28,39 @@ sealed interface ChannelsUiState {
 /** The active account's channels and the selected one (remembered per account in aun-auth). */
 class ChannelsViewModel(
     private val session: AccountSession,
-    private val repository: StudioRepository
+    private val repository: StudioRepository,
+    private val accountUserId: String? = null
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ChannelsUiState>(ChannelsUiState.Loading)
     val state: StateFlow<ChannelsUiState> = mutableState.asStateFlow()
+    private var loadJob: Job? = null
 
     init {
         viewModelScope.launch {
-            session.active.distinctUntilChangedBy { it?.userId }.collect { if (it != null) load() }
+            session.active.distinctUntilChangedBy { it?.userId }.collect { account ->
+                val expected = accountUserId
+                if (account != null && (expected == null || account.userId == expected)) {
+                    load()
+                } else {
+                    loadJob?.cancel()
+                    mutableState.value = ChannelsUiState.Loading
+                }
+            }
         }
     }
 
     fun load() {
+        loadJob?.cancel()
+        val startedUserId = accountUserId ?: session.active.value?.userId ?: return
+        if (session.active.value?.userId != startedUserId) return
         mutableState.value = ChannelsUiState.Loading
-        viewModelScope.launch {
-            mutableState.value = attempt("studio", "channels") { repository.channels() }.fold(
+        loadJob = viewModelScope.launch {
+            val result = attempt("studio", "channels") { repository.channels() }
+            val active = session.active.value
+            if (active?.userId != startedUserId) return@launch
+            mutableState.value = result.fold(
                 onSuccess = { channels ->
-                    val remembered = session.active.value?.activeChannelId
+                    val remembered = active.activeChannelId
                     // The remembered channel; with a single channel, that one; otherwise ask.
                     val selected = channels.firstOrNull { it.id == remembered }?.id
                         ?: if (channels.size == 1) channels.first().id else null
@@ -57,6 +74,7 @@ class ChannelsViewModel(
     }
 
     fun select(channelId: String) {
+        if (accountUserId != null && session.active.value?.userId != accountUserId) return
         val s = mutableState.value as? ChannelsUiState.Content ?: return
         runCatching { session.setActiveChannel(channelId) }.onFailure { AunLog.e("studio", "remember channel failed", it) }
         mutableState.value = s.copy(selectedId = channelId)
@@ -68,8 +86,12 @@ class ChannelsViewModel(
         mutableState.value = s.copy(selectedId = null)
     }
 
-    class Factory(private val session: AccountSession, private val repository: StudioRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val session: AccountSession,
+        private val repository: StudioRepository,
+        private val accountUserId: String? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = ChannelsViewModel(session, repository) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = ChannelsViewModel(session, repository, accountUserId) as T
     }
 }
