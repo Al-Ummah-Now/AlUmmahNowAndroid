@@ -18,6 +18,18 @@ android {
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
     androidResources { generateLocaleConfig = true }
+    // E14-D7: the car metadata and voice-search filter stay out of every build until the Android Auto
+    // form factor is opted in on Play Console. -Paun.enableAndroidAuto=true adds the overlay to the build-type
+    // source sets, whose manifests MERGE with main (main keeps MainActivity, the service and permissions).
+    val enableAndroidAuto = (project.findProperty("aun.enableAndroidAuto") as String?)?.toBoolean() ?: false
+    if (enableAndroidAuto) {
+        listOf("debug", "release").forEach { buildType ->
+            sourceSets.getByName(buildType) {
+                manifest.srcFile("src/androidAuto/AndroidManifest.xml")
+                res.srcDir("src/androidAuto/res")
+            }
+        }
+    }
 }
 
 play {

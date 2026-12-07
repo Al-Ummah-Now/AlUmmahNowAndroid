@@ -8,6 +8,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.SafeInput
@@ -19,6 +23,7 @@ import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.studio.UserFeatures
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -61,6 +66,66 @@ class TemporaryCatalogRepository(
         val safeId = SafeInput.requirePathSegment(id, "videoId")
         val dto = get<VideoDto>(base.newBuilder().addPathSegments("api/videos").addPathSegment(safeId).build(), what = "video $safeId")
         return dto.toDetail()
+    }
+
+    override suspend fun audioStream(videoId: String, bearerToken: String?): AudioStream {
+        val safeId = SafeInput.requirePathSegment(videoId, "videoId")
+        // E14-D3: the route is signed-in only. Without a token the answer is a refusal, never a fallback.
+        if (bearerToken.isNullOrBlank()) return AudioStream.Refused(status = 401, code = "unauthorized")
+        val url = base.newBuilder()
+            .addPathSegments("api/v1/videos")
+            .addPathSegment(safeId)
+            .addPathSegment("audio")
+            .build()
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer $bearerToken")
+            .build()
+        return withContext(Dispatchers.IO) {
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body.string()
+                val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+                if (!resp.isSuccessful) {
+                    return@use AudioStream.Refused(resp.code, (root?.get("code") as? JsonPrimitive)?.contentOrNull)
+                }
+                // Spec response: `{ videoId, format: "hls", url, contentType, trackId?, tracks }`.
+                val streamUrl = (root?.get("url") as? JsonPrimitive)?.contentOrNull
+                if (streamUrl.isNullOrBlank() || !SafeInput.isSafeBrowserUrl(streamUrl)) {
+                    AudioStream.Refused(resp.code, "invalid_response")
+                } else {
+                    AudioStream.Available(streamUrl, (root["trackId"] as? JsonPrimitive)?.contentOrNull)
+                }
+            }
+        }
+    }
+
+    override suspend fun viewerFeatures(bearerToken: String?): UserFeatures? = withContext(Dispatchers.IO) {
+        val url = base.newBuilder().addPathSegments("api/me/features").build()
+        val reqBuilder = Request.Builder().url(url).header("Accept", "application/json")
+        if (!bearerToken.isNullOrBlank()) reqBuilder.header("Authorization", "Bearer $bearerToken")
+        runCatching {
+            client.newCall(reqBuilder.build()).execute().use { resp ->
+                when {
+                    // The server answered "not for you": that is an answer (everything off), not a failure.
+                    resp.code == 401 || resp.code == 403 -> UserFeatures.NONE
+                    !resp.isSuccessful -> null
+                    else -> parseFeatures(resp.body.string())
+                }
+            }
+        }.onFailure { AunLog.w("catalog", "features fetch failed", "error" to it.message) }
+            .getOrNull()
+    }
+
+    private fun parseFeatures(body: String): UserFeatures? {
+        val root = json.parseToJsonElement(body) as? JsonObject ?: return null
+        val container = (root["result"] as? JsonObject) ?: (root["data"] as? JsonObject) ?: root
+        val flags = (container["features"] as? JsonObject) ?: return null
+        val on = flags.entries
+            .filter { (_, v) -> (v as? JsonPrimitive)?.booleanOrNull == true }
+            .map { (k, _) -> k }
+            .toSet()
+        return UserFeatures(on)
     }
 
     override suspend fun related(video: VideoDetail, limit: Int): List<VideoSummary> {

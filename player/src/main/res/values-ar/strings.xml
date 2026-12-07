@@ -19,4 +19,7 @@
     <string name="aun_player_error">لا يمكن تشغيل هذا المرئي الآن.</string>
     <string name="aun_player_seek">تقديم أو ترجيع</string>
     <string name="aun_player_quran_credit_browser">المصدر: مؤسسة القرآن، يُفتح في المتصفح</string>
+    <string name="aun_car_continue">متابعة الاستماع</string>
+    <string name="aun_car_downloads">التنزيلات</string>
+    <string name="aun_car_recitation">التلاوة</string>
 </resources>

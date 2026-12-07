@@ -19,4 +19,7 @@
     <string name="aun_player_error">This video can\'t be played right now.</string>
     <string name="aun_player_seek">Seek</string>
     <string name="aun_player_quran_credit_browser">Source: Quran Foundation, opens in browser</string>
+    <string name="aun_car_continue">Continue listening</string>
+    <string name="aun_car_downloads">Downloads</string>
+    <string name="aun_car_recitation">Recitation</string>
 </resources>

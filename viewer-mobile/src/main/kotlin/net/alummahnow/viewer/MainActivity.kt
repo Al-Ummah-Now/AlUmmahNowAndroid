@@ -2,6 +2,7 @@ package net.alummahnow.viewer
 
 import android.Manifest
 import android.app.PictureInPictureParams
+import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -12,6 +13,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -39,6 +41,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.navigation.NavType
@@ -125,6 +128,10 @@ class MainActivity : ComponentActivity() {
      * setting; a link's `?lang` only decides which site page a browser fallback shows.
      */
     private fun handle(intent: Intent?) {
+        if (intent?.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
+            playFromSearch(intent.getStringExtra(SearchManager.QUERY))
+            return
+        }
         val url = intent?.let { AppPushNotifications.launchUri(BuildConfig.WEB_HOST, it) }?.toString() ?: return
         val invocation = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST, BuildConfig.SHORT_LINK_HOST) ?: return
         val route = linkRoute(invocation.link, invocation.startSeconds)
@@ -134,6 +141,22 @@ class MainActivity : ComponentActivity() {
             invocation.link is AppLink.AuthCallback || invocation.link is AppLink.Studio -> Unit
             // No native screen for these yet: show the page on the site instead of a dead end.
             else -> openInBrowser(url)
+        }
+    }
+
+    /**
+     * "Play X" voice search (only declared in Android Auto builds, E14-D7): opens the best match on the
+     * watch page. An empty query or no match just opens the app.
+     */
+    private fun playFromSearch(query: String?) {
+        val needle = query?.trim().orEmpty()
+        if (needle.isEmpty()) return
+        val catalog = (application as AunViewerApp).container.catalog
+        lifecycleScope.launch {
+            val match = runCatching { catalog.search(needle, limit = 1).firstOrNull() }
+                .onFailure { AunLog.w("links", "voice search failed", "error" to it.message) }
+                .getOrNull()
+            match?.let { links.trySend(Routes.watch(it.id)) }
         }
     }
 
