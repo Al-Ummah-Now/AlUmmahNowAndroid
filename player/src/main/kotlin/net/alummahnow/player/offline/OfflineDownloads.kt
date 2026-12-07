@@ -489,8 +489,15 @@ class OfflineDownloadStore(
     }
 }
 
+private const val HEX_DIGITS = "0123456789abcdef"
+private const val NIBBLE_SHIFT = 4
+private const val NIBBLE_MASK = 0x0f
+
 internal fun sha256Hex(value: String): String =
-    MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
+    MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { byte ->
+        val v = byte.toInt()
+        "${HEX_DIGITS[(v ushr NIBBLE_SHIFT) and NIBBLE_MASK]}${HEX_DIGITS[v and NIBBLE_MASK]}"
+    }
 
 internal fun writeFileAtomic(file: File, text: String) {
     file.parentFile?.mkdirs()
