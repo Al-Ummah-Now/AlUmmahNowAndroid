@@ -10,10 +10,13 @@
  *   build --repo <repo> --tag <tag> --channel stable|beta --notes-en <file> --notes-ar <file>
  *         --artifacts <spec.json> [--version <v>] [--stores <stores.json>] [--yanked v1,v2]
  *         [--published-at <iso>] [--private] --out <app-release.json>
- *       Write app-release.json. spec.json: [{ "app", "platform", "arch"?, "kind", "file" }]; each
+ *       Write app-release.json. spec.json: [{ "app", "platform", "arch"?, "kind", "file", "osSigned"? }]; each
  *       file is hashed (SHA-256) and listed under this repo's release for the tag (or, with
  *       --private, the private admin bucket). The version is the tag's (prefixes v, admin-v,
  *       admin-windows-v; a trailing -N is the 4th part: v1.2.3-4 → 1.2.3.4); --version must match it.
+ *       osSigned (boolean, optional) is copied to the artifact: false when the file is not signed with
+ *       the key the OS or store trusts (an Android APK signed with the CI pre-release key); left out,
+ *       the server assumes the platform default.
  *   sign --in <file> [--key-env NAME]... [--require]
  *       Write <file>.sig with one signature per key read from the named environment variables
  *       (default UPDATE_SIGNING_KEY). With no key set: prints a ::notice:: and writes nothing,
@@ -163,6 +166,7 @@ export function buildManifest(o) {
 	const artifacts = o.artifacts.map((a, i) => {
 		if (!APPS.includes(a.app) || !PLATFORMS.includes(a.platform) || !KINDS.includes(a.kind)) throw new UsageError(`artifact ${i}: bad app, platform or kind`);
 		if (a.arch !== undefined && !ARCHES.includes(a.arch)) throw new UsageError(`artifact ${i}: bad arch`);
+		if (a.osSigned !== undefined && typeof a.osSigned !== 'boolean') throw new UsageError(`artifact ${i}: osSigned must be true or false`);
 		if (o.private && a.app !== 'admin') throw new UsageError(`artifact ${i}: only admin builds go to the private bucket`);
 		if (tag.adminOnly && a.app !== 'admin') throw new UsageError(`artifact ${i}: an ${tag.prefix} tag releases only the Admin app`);
 		const bytes = readFileSync(a.file);
@@ -175,6 +179,7 @@ export function buildManifest(o) {
 			url: prefix + encodeURIComponent(basename(a.file)),
 			sha256: createHash('sha256').update(bytes).digest('hex'),
 			size: bytes.byteLength,
+			...(a.osSigned !== undefined ? { osSigned: a.osSigned } : {}),
 		};
 	});
 	const stores = (o.stores ?? []).map((s, i) => {

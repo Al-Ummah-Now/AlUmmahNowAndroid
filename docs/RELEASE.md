@@ -27,7 +27,8 @@ tags; a pre-release is only for a build someone explicitly wants tested first, a
 Until the owner provides the upload key, the APK is signed with the CI **pre-release key** (`AUN_PRERELEASE_*` secrets, alias `aun-prerelease`, certificate SHA-256
 `5A:1B:3D:2B:57:6E:9A:2D:F0:BF:1B:E3:F1:8C:40:20:13:F9:5C:09:EA:EE:7C:F7:31:10:C4:2F:B5:69:DD:C0`).
 Testers can install and update it from the release page. Play never accepts it, and a copy installed
-from Play can't be updated with it (or the other way round).
+from Play can't be updated with it (or the other way round). Its entry in `app-release.json` says `osSigned: false`, so
+the download page doesn't present it as OS-signed; an upload-key APK says `osSigned: true`.
 
 Every CI run also uploads `studio-apks-debug-signed`: QA debug plus QA/prod **release** (R8) APKs
 signed with that run's debug key, for quick testing.
