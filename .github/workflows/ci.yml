@@ -86,6 +86,19 @@ jobs:
         # Every app × flavour in one build ran D8/R8 out of the 4 GB heap (OutOfMemoryError on main, 2026-11-15)
         # and then stalled. The runner has 16 GB: a bigger heap and three workers keep it inside that.
         run: ./gradlew assembleDebug bundleRelease :viewer-instant:checkInstantSize --max-workers=3 "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - name: Android Auto build merges the overlay (E14-D7)
+        # The car overlay must merge with the main manifest, never replace it: the flagged build keeps
+        # MainActivity, the playback service and the permissions, and gains only the car metadata.
+        run: |
+          m=viewer-mobile/build/intermediates/merged_manifest/qaDebug/processQaDebugMainManifest/AndroidManifest.xml
+          ./gradlew :viewer-mobile:processQaDebugMainManifest -Paun.enableAndroidAuto=true --max-workers=3
+          for needle in 'net.alummahnow.viewer.MainActivity' 'net.alummahnow.player.AunPlaybackService' \
+            'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK' 'com.google.android.gms.car.application' \
+            'android.media.action.MEDIA_PLAY_FROM_SEARCH'; do
+            grep -q "$needle" "$m" || { echo "missing $needle in Android Auto build"; exit 1; }
+          done
+          ./gradlew :viewer-mobile:processQaDebugMainManifest --max-workers=3
+          if grep -q 'com.google.android.gms.car.application' "$m"; then echo "car metadata leaked into the default build"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: debug-apks

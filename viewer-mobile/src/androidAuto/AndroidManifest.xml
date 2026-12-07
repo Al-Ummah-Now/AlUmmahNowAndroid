@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Opt-in Android Auto manifest overlay (E14-D7).
+    Merged (never replacing main) into viewer-mobile only when built with -Paun.enableAndroidAuto=true,
+    after the Google Play Console Android Auto form-factor opt-in is complete.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="net.alummahnow.viewer.MainActivity"
+            android:exported="true">
+            <!-- "Play X" voice search: MainActivity plays the top match (MainActivity.handle). -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+    </application>
+</manifest>
