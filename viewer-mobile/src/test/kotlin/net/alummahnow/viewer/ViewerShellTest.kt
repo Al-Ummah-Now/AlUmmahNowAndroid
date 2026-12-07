@@ -119,6 +119,23 @@ class ViewerShellTest {
     }
 
     @Test
+    fun aLinkTimestampStartsPlaybackThere() {
+        show()
+        waitForText("Blocked video")
+        go(Routes.watch("v-2", startSeconds = 90))
+        compose.waitUntil(TIMEOUT_MS) { "setMediaItem v-2" in player.calls }
+        assertTrue("start 90000" in player.calls)
+    }
+
+    @Test
+    fun linksRouteToNativeScreensOrTheSite() {
+        assertEquals("watch/v-1?t=90", linkRoute(net.alummahnow.core.bridge.links.AppLink.Video("v-1"), 90))
+        assertEquals("watch/v-1", linkRoute(net.alummahnow.core.bridge.links.AppLink.Short("v-1"), 90))
+        assertEquals("live/s-1", linkRoute(net.alummahnow.core.bridge.links.AppLink.Live("s-1")))
+        assertEquals(null, linkRoute(net.alummahnow.core.bridge.links.AppLink.Playlist("p-1")))
+    }
+
+    @Test
     fun blockingOnWatchStopsPlaybackAndHidesTheChannelEverywhere() {
         show()
         waitForText("Blocked video")
@@ -337,6 +354,7 @@ private class RecordingPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
     }
     override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
         calls += "setMediaItem ${mediaItem.mediaId}"
+        calls += "start $startPositionMs"
         super.setMediaItem(mediaItem, startPositionMs)
     }
     override fun prepare() {

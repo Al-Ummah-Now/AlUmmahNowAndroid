@@ -98,7 +98,9 @@ fun WatchScreen(
     modifier: Modifier = Modifier,
     safety: WatchSafetyActions? = null,
     isChannelBlocked: Boolean = false,
-    onUnblockChannel: (() -> Unit)? = null
+    onUnblockChannel: (() -> Unit)? = null,
+    /** Where a fresh load starts (a link's `?t=`), in ms. Ignored when the player already has this video. */
+    startPositionMs: Long = 0L
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -117,7 +119,7 @@ fun WatchScreen(
                         onUnblock = onUnblockChannel
                     )
                 } else {
-                    if (player != null) PlayVideoEffect(player, state.video)
+                    if (player != null) PlayVideoEffect(player, state.video, startPositionMs)
                     val playerBox: @Composable (Modifier) -> Unit = { m ->
                         PlayerArea(
                             player,
@@ -176,7 +178,7 @@ private fun BlockedChannelView(channelName: String?, onUnblock: (() -> Unit)?) {
 
 /** Loads the video into the shared player once; returning to the same video keeps the position. */
 @Composable
-private fun PlayVideoEffect(player: Player, video: VideoDetail) {
+private fun PlayVideoEffect(player: Player, video: VideoDetail, startPositionMs: Long) {
     val locale = currentLocale()
     LaunchedEffect(player, video.id) {
         if (player.currentMediaItem?.mediaId != video.id) {
@@ -184,7 +186,8 @@ private fun PlayVideoEffect(player: Player, video: VideoDetail) {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setPreferredTextLanguage(locale.language)
                 .build()
-            player.setMediaItem(MediaItems.playable(video, locale))
+            val item = MediaItems.playable(video, locale)
+            if (startPositionMs > 0 && !video.isShort) player.setMediaItem(item, startPositionMs) else player.setMediaItem(item)
             player.prepare()
             player.playWhenReady = true
         }

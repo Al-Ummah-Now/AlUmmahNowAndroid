@@ -30,6 +30,7 @@ include(":core-bridge")
 include(":design")
 include(":player")
 include(":integrity-play")
+include(":push")
 
 // Features
 include(":feature-home")
@@ -43,6 +44,7 @@ include(":feature-passkey")
 
 // Apps
 include(":viewer-mobile")
+include(":viewer-instant")
 include(":viewer-tv")
 include(":studio-mobile")
 include(":admin-mobile")

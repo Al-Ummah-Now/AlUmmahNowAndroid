@@ -1,8 +1,13 @@
 package net.alummahnow.studio
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -229,6 +234,20 @@ fun StudioApp(
     }
     val termsRefused by termsModel.refusedForTerms.collectAsStateWithLifecycle()
     val exportsWaiting by container.exports.waiting.collectAsStateWithLifecycle()
+    // E22 push follows the active account: registering again on a switch moves this install to it.
+    val push = container.push
+    val pushPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && push != null) scope.launch { push.register(container.pushLocale()) }
+    }
+    LaunchedEffect(push, current.userId) {
+        when {
+            push == null -> Unit
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
+                pushPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else -> push.register(container.pushLocale())
+        }
+    }
 
     fun openExternalLink(url: String) {
         if (!openInBrowser(url)) {
@@ -486,6 +505,8 @@ fun StudioApp(
                 sheetOpen = false
                 // Signing out the last account removes this screen: the rest must still run.
                 container.appScope.launch {
+                    // While the account's token still works: the server row goes and the install id rotates.
+                    if (userId == current.userId) push?.unregisterBeforeSignOut()
                     attempt("auth", "sign-out") { session.signOut(userId) }.fold(
                         onSuccess = { logoutUrl ->
                             container.forget(userId)

@@ -5,14 +5,15 @@ import java.net.URISyntaxException
 import java.net.URLDecoder
 
 /**
- * An in-app destination for a link to the videos site (Android App Links) or a custom-scheme link.
+ * An in-app destination for a link to the videos site (Android App Links), `alummahnow.link` short links, or a
+ * custom-scheme link.
  *
  * The site paths each app claims are fixed by the server's `assetlinks.json` table (NAT-REL contract):
  * viewer: `/app/auth/callback`, `/{en,ar}/video/…`, `/shorts/…`, `/live/…`, `/playlist/…`, `/post/…`, `/@…` (each also
  * without the locale prefix); Studio: `/app/studio/…` and `/{en,ar}/studio/…`.
  */
 sealed interface AppLink {
-    /** `en` or `ar` when the link carried a locale prefix, else null. */
+    /** `en` or `ar` when the link carried a locale prefix or `?lang=`, else null. */
     val lang: String?
 
     data class Video(val id: String, override val lang: String? = null) : AppLink
@@ -23,6 +24,9 @@ sealed interface AppLink {
 
     /** A channel page, `/@handle` (the handle without `@`, percent-decoded: handles may be Arabic). */
     data class Channel(val handle: String, override val lang: String? = null) : AppLink
+
+    /** A channel page addressed by channel id (`/c/{id}` or `/channel/{id}`). */
+    data class ChannelId(val id: String, override val lang: String? = null) : AppLink
 
     /** `/app/auth/callback?…`: the sign-in redirect over https. [query] is the raw query string. */
     data class AuthCallback(val query: String?) : AppLink {
@@ -40,38 +44,84 @@ sealed interface AppLink {
 
 enum class StudioSection { DASHBOARD, CONTENT, ANALYTICS }
 
+/** Parsed link together with optional playback query parameters (`?t=`, `?list=`, `?index=`, `?lang=`). */
+data class AppLinkInvocation(
+    val link: AppLink,
+    val startSeconds: Long? = null,
+    val playlistId: String? = null,
+    val playlistIndex: Int? = null,
+    val lang: String? = link.lang
+)
+
 /** Parses links into [AppLink]s. Pure JVM (no android.net.Uri), so it is unit-tested directly. */
 object AppLinkParser {
     private val LOCALES = setOf("en", "ar")
 
     /**
-     * Parses [link] if it is `https://[webHost]/…` (case-insensitive host) or one of the app's custom schemes
-     * (`alummahnow://watch/{id}`). Anything else, including other hosts and plain http, is null.
+     * Parses [link] if it is `https://[webHost]/…`, `https://[shortLinkHost]/…` (case-insensitive host), or one of
+     * the app's custom schemes (`alummahnow://watch/{id}`). Anything else, including other hosts and plain http, is null.
      */
-    fun parse(link: String, webHost: String): AppLink? {
+    fun parse(link: String, webHost: String, shortLinkHost: String? = null): AppLink? =
+        parseInvocation(link, webHost, shortLinkHost)?.link
+
+    fun parseInvocation(link: String, webHost: String, shortLinkHost: String? = null): AppLinkInvocation? {
         val uri = try {
             URI(link.trim())
         } catch (_: URISyntaxException) {
             return null
         }
-        return when (uri.scheme?.lowercase()) {
-            "https" -> if (uri.rawUserInfo == null && uri.host.equals(webHost, ignoreCase = true)) {
-                parsePath(uri.rawPath.orEmpty(), uri.rawQuery)
-            } else {
-                null
+        val queryMap = parseQuery(uri.rawQuery)
+        val queryLang = queryMap["lang"]?.takeIf { it in LOCALES }
+        val appLink = when (uri.scheme?.lowercase()) {
+            "https" -> when {
+                uri.rawUserInfo != null -> null
+                uri.host.equals(webHost, ignoreCase = true) -> parsePath(uri.rawPath.orEmpty(), uri.rawQuery, queryLang)
+                shortLinkHost != null && uri.host.equals(shortLinkHost, ignoreCase = true) ->
+                    parseShortPath(uri.rawPath.orEmpty(), queryLang)
+                else -> null
             }
             CUSTOM_SCHEME -> parseCustom(uri)
             else -> null
-        }
+        } ?: return null
+
+        val startSeconds = ShortLinks.parseTimestampSeconds(queryMap["t"])
+        val playlistId = queryMap["list"]?.takeIf(::isSafeId)
+        val playlistIndex = queryMap["index"]?.toIntOrNull()?.takeIf { it >= 0 }
+        return AppLinkInvocation(
+            link = appLink,
+            startSeconds = startSeconds,
+            playlistId = playlistId,
+            playlistIndex = if (playlistId != null) playlistIndex else null,
+            lang = appLink.lang ?: queryLang
+        )
     }
 
     private fun parseCustom(uri: URI): AppLink? {
         if (uri.host != "watch") return null
-        val id = segments(uri.rawPath.orEmpty()).firstOrNull()?.takeIf(::isId) ?: return null
+        val id = segments(uri.rawPath.orEmpty()).firstOrNull()?.takeIf(::isSafeId) ?: return null
         return AppLink.Video(id)
     }
 
-    private fun parsePath(rawPath: String, rawQuery: String?): AppLink? {
+    private fun parseShortPath(rawPath: String, queryLang: String?): AppLink? {
+        val all = segments(rawPath)
+        val head = all.firstOrNull()
+        val id = all.getOrNull(1)?.takeIf { all.size == 2 && isSafeId(it) }
+        return when {
+            head == null -> null
+            head.startsWith("@") && all.size == 1 ->
+                head.substring(1).takeIf(::isSafeHandle)?.let { AppLink.Channel(it, queryLang) }
+            id == null -> null
+            head == "v" -> AppLink.Video(id, queryLang)
+            head == "s" -> AppLink.Short(id, queryLang)
+            head == "e" -> AppLink.Live(id, queryLang)
+            head == "c" -> AppLink.ChannelId(id, queryLang)
+            head == "p" -> AppLink.Post(id, queryLang)
+            head == "l" -> AppLink.Playlist(id, queryLang)
+            else -> null
+        }
+    }
+
+    private fun parsePath(rawPath: String, rawQuery: String?, queryLang: String?): AppLink? {
         val all = segments(rawPath)
         if (all.size >= 2 && all[0] == "app") {
             return when {
@@ -80,19 +130,21 @@ object AppLinkParser {
                 else -> null
             }
         }
-        val lang = all.firstOrNull()?.takeIf { it in LOCALES }
-        val rest = if (lang != null) all.drop(1) else all
+        val pathLang = all.firstOrNull()?.takeIf { it in LOCALES }
+        val rest = if (pathLang != null) all.drop(1) else all
+        val lang = pathLang ?: queryLang
         val head = rest.firstOrNull() ?: return null
-        val id = rest.getOrNull(1)?.takeIf(::isId)
+        val id = rest.getOrNull(1)?.takeIf(::isSafeId)
         return when {
-            head.startsWith("@") -> head.substring(1).takeIf(::isHandle)?.let { AppLink.Channel(it, lang) }
-            head == "studio" && lang != null -> studio(rest.drop(1), lang)
+            head.startsWith("@") -> head.substring(1).takeIf(::isSafeHandle)?.let { AppLink.Channel(it, lang) }
+            head == "studio" && pathLang != null -> studio(rest.drop(1), pathLang)
             id == null -> null
             head == "video" -> AppLink.Video(id, lang)
             head == "shorts" -> AppLink.Short(id, lang)
             head == "live" -> AppLink.Live(id, lang)
             head == "playlist" -> AppLink.Playlist(id, lang)
             head == "post" -> AppLink.Post(id, lang)
+            head == "channel" -> AppLink.ChannelId(id, lang)
             else -> null
         }
     }
@@ -102,15 +154,15 @@ object AppLinkParser {
      * `/studio/{channel}/{dashboard|analytics}`, `/studio/{channel}/content/videos[/{id}/edit]`.
      */
     private fun studio(s: List<String>, lang: String?): AppLink.Studio {
-        val first = s.firstOrNull()?.takeIf(::isId) ?: return AppLink.Studio(lang = lang)
+        val first = s.firstOrNull()?.takeIf(::isSafeId) ?: return AppLink.Studio(lang = lang)
         return when (first) {
-            "video" -> AppLink.Studio(videoId = s.getOrNull(1)?.takeIf(::isId), lang = lang)
+            "video" -> AppLink.Studio(videoId = s.getOrNull(1)?.takeIf(::isSafeId), lang = lang)
             "go" -> AppLink.Studio(lang = lang)
             else -> when (s.getOrNull(1)) {
                 null, "dashboard" -> AppLink.Studio(first, StudioSection.DASHBOARD, lang = lang)
                 "analytics" -> AppLink.Studio(first, StudioSection.ANALYTICS, lang = lang)
                 "content" -> {
-                    val video = if (s.getOrNull(2) == "videos") s.getOrNull(3)?.takeIf(::isId) else null
+                    val video = if (s.getOrNull(2) == "videos") s.getOrNull(3)?.takeIf(::isSafeId) else null
                     AppLink.Studio(first, StudioSection.CONTENT, video, lang)
                 }
                 else -> AppLink.Studio(first, lang = lang)
@@ -119,14 +171,32 @@ object AppLinkParser {
     }
 
     /** Ids go into in-app routes: only URL-safe id characters, so a decoded `/`, `?` or `%` can't forge a route. */
-    private fun isId(s: String): Boolean = ID.matches(s)
+    internal fun isSafeId(s: String): Boolean = ID.matches(s)
 
     /** Handles may be Arabic; they only ever leave the app as the original URL, but still no separators or control chars. */
-    private fun isHandle(s: String): Boolean =
+    internal fun isSafeHandle(s: String): Boolean =
         s.length in 1..MAX_HANDLE &&
             s != "." &&
             s != ".." &&
             s.none { it in HANDLE_STOPS || it.isWhitespace() || it < ' ' || it == '\u007F' }
+
+    private fun parseQuery(rawQuery: String?): Map<String, String> {
+        if (rawQuery.isNullOrBlank()) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (pair in rawQuery.split('&')) {
+            if (pair.isEmpty()) continue
+            val idx = pair.indexOf('=')
+            val rawKey = if (idx >= 0) pair.substring(0, idx) else pair
+            val rawVal = if (idx >= 0) pair.substring(idx + 1) else ""
+            val key = decodeSegment(rawKey)
+            if (key.isNotEmpty() && key !in out) {
+                out[key] = decodeSegment(rawVal)
+            }
+        }
+        return out
+    }
+
+    private fun decodeSegment(s: String): String = URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
 
     private const val HANDLE_STOPS = "/?#\\"
 
@@ -134,7 +204,7 @@ object AppLinkParser {
     private const val MAX_HANDLE = 100
 
     private fun segments(rawPath: String): List<String> =
-        rawPath.split('/').filter { it.isNotEmpty() }.map { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }
+        rawPath.split('/').filter { it.isNotEmpty() }.map(::decodeSegment)
 
     const val CUSTOM_SCHEME = "alummahnow"
 }
