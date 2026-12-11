@@ -99,7 +99,6 @@ class MainActivity : ComponentActivity() {
         val pipListener = Consumer<PictureInPictureModeChangedInfo> { inPip.value = it.isInPictureInPictureMode }
         addOnPictureInPictureModeChangedListener(pipListener)
         val container = (application as AunViewerApp).container
-        AppPushNotifications.ensureChannel(this)
         if (savedInstanceState == null) handle(intent)
         setContent {
             val theme by container.displayPrefs.theme.collectAsState(initial = null)

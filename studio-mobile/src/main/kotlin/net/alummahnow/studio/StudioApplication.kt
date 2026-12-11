@@ -30,7 +30,7 @@ class StudioApplication :
         container = AppContainer(this)
         CoreTelemetryService.installUncaughtExceptionHandler(container.telemetry)
         UploadNotifications.ensureChannel(this)
-        AppPushNotifications.ensureChannel(this)
+        AppPushNotifications.ensureChannels(this)
         // A deletion that succeeded just before the app was killed: its uploads, session and record go first.
         if (container.deletionRecords.records.value.any { it.stage == DeletionStage.DELETED }) {
             runBlocking(Dispatchers.IO) { container.deletion.finishCleanups() }

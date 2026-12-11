@@ -95,9 +95,13 @@
     <string name="aun_quiet_hours_prayer">إيقاف التنبيهات في أوقات الصلاة</string>
     <string name="aun_quiet_hours_note">تبقى الإشعارات الاختيارية في صندوقك خلال ساعات الهدوء، بينما تصل إشعارات الحساب والأمان دائماً.</string>
     <string name="aun_notif_channel_live">البث المباشر</string>
+    <string name="aun_notif_channel_live_description">تنبيهات عند بدء البث المباشر أو اقتراب موعده</string>
     <string name="aun_notif_channel_new_videos">المرئيات الجديدة</string>
+    <string name="aun_notif_channel_new_videos_description">المرئيات الجديدة ومنشورات القنوات وآخر أخبار المرئيات التي ترفعها</string>
     <string name="aun_notif_channel_comments">التعليقات والردود</string>
+    <string name="aun_notif_channel_comments_description">التعليقات والردود والمشتركون الجدد في قناتك</string>
     <string name="aun_notif_channel_account">الحساب والأمان</string>
+    <string name="aun_notif_channel_account_description">مستجدات الحساب والأمان والمراجعة</string>
     <string name="aun_events">الفعاليات القادمة</string>
     <string name="aun_events_subtitle">البثوث المباشرة المجدولة والعروض الأولى والحلقات</string>
     <string name="aun_events_empty">لا توجد فعاليات قادمة عبر الإنترنت حالياً.</string>
@@ -143,6 +147,7 @@
     <string name="notification_channelMoveCancelled">أُلغي نقل قناة</string>
     <string name="notification_channelMoveStopped">أوقف الفريق نقل قناة</string>
     <string name="aun_notif_channel_general">الإشعارات</string>
+    <string name="aun_notif_channel_general_description">إشعارات أخرى من التطبيق</string>
     <string name="aun_notifications_load_more">عرض المزيد</string>
     <string name="aun_notifications_unread">غير مقروء</string>
     <string name="aun_quiet_hours_start">يبدأ</string>

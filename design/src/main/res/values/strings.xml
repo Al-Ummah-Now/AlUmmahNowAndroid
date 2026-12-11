@@ -91,9 +91,13 @@
     <string name="aun_quiet_hours_prayer">Pause during prayer times</string>
     <string name="aun_quiet_hours_note">Optional notifications wait in your inbox during quiet hours. Account and security notices still arrive.</string>
     <string name="aun_notif_channel_live">Live streams</string>
+    <string name="aun_notif_channel_live_description">Alerts when a live stream starts or is about to begin</string>
     <string name="aun_notif_channel_new_videos">New videos</string>
+    <string name="aun_notif_channel_new_videos_description">New videos, channel posts, and updates about your uploads</string>
     <string name="aun_notif_channel_comments">Comments and replies</string>
+    <string name="aun_notif_channel_comments_description">Comments, replies, and new subscribers to your channel</string>
     <string name="aun_notif_channel_account">Account and security</string>
+    <string name="aun_notif_channel_account_description">Account, security, and review updates</string>
     <string name="aun_events">Upcoming events</string>
     <string name="aun_events_subtitle">Scheduled live streams, premieres, and halqas</string>
     <string name="aun_events_empty">No upcoming online events right now.</string>
@@ -139,6 +143,7 @@
     <string name="notification_channelMoveCancelled">A channel move was cancelled</string>
     <string name="notification_channelMoveStopped">The team stopped a channel move</string>
     <string name="aun_notif_channel_general">Notifications</string>
+    <string name="aun_notif_channel_general_description">Other notifications from the app</string>
     <string name="aun_notifications_load_more">Load more</string>
     <string name="aun_notifications_unread">Unread</string>
     <string name="aun_quiet_hours_start">Starts</string>

@@ -16,8 +16,8 @@ import net.alummahnow.design.format.NotificationTexts
 /**
  * Push notifications for the viewer and Studio (`E22`).
  *
- * - The server sends no `channel_id`, so every push lands in [CHANNEL_GENERAL]. Each app's manifest names it as
- *   FCM's default channel, so background pushes never fall into FCM's "Miscellaneous" channel.
+ * - Both apps register the server's Android channel IDs at startup. [show] uses the same channel in the foreground.
+ *   [CHANNEL_GENERAL] is also the manifest default for pushes with missing or unknown channel IDs.
  * - The server sends `body_loc_key = notification_<key>`. The system resolves that string while the app is in the
  *   background. In the foreground, FCM calls the app instead, and [show] posts the same text from the key.
  * - A tap opens the app on the server's site-relative `url` (`data.url`); anything else opens the app's home.
@@ -27,17 +27,47 @@ object AppPushNotifications {
     private val SAFE_ID = Regex("^[A-Za-z0-9_-]{8,64}$")
     private val SAFE_KEY = Regex("^[A-Za-z][A-Za-z0-9]{0,63}$")
 
-    fun ensureChannel(context: Context) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
-            CHANNEL_GENERAL,
-            context.getString(R.string.aun_notif_channel_general),
+    private data class Channel(val name: Int, val description: Int, val importance: Int)
+
+    private val channels = mapOf(
+        CHANNEL_GENERAL to Channel(
+            R.string.aun_notif_channel_general,
+            R.string.aun_notif_channel_general_description,
             NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-            setShowBadge(true)
-        }
-        nm.createNotificationChannel(channel)
+        ),
+        "live" to Channel(
+            R.string.aun_notif_channel_live,
+            R.string.aun_notif_channel_live_description,
+            NotificationManager.IMPORTANCE_HIGH
+        ),
+        "new_videos" to Channel(
+            R.string.aun_notif_channel_new_videos,
+            R.string.aun_notif_channel_new_videos_description,
+            NotificationManager.IMPORTANCE_DEFAULT
+        ),
+        "comments" to Channel(
+            R.string.aun_notif_channel_comments,
+            R.string.aun_notif_channel_comments_description,
+            NotificationManager.IMPORTANCE_DEFAULT
+        ),
+        "account" to Channel(
+            R.string.aun_notif_channel_account,
+            R.string.aun_notif_channel_account_description,
+            NotificationManager.IMPORTANCE_HIGH
+        )
+    )
+
+    fun ensureChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannels(
+            channels.map { (id, spec) ->
+                NotificationChannel(id, context.getString(spec.name), spec.importance).apply {
+                    description = context.getString(spec.description)
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                    setShowBadge(true)
+                }
+            }
+        )
     }
 
     /** The app link a push opens: `https://<webHost><url>` for a site-relative path, else null (opens home). */
@@ -54,7 +84,7 @@ object AppPushNotifications {
         intent.data ?: intent.getStringExtra("url")?.takeIf { intent.hasExtra("notificationId") }?.let { openUri(webHost, it) }
 
     /** Shows one foreground push. [launch] is the activity to open; the message text never comes from the payload. */
-    fun show(context: Context, payload: Map<String, String>, launch: Class<*>, webHost: String) {
+    fun show(context: Context, payload: Map<String, String>, launch: Class<*>, webHost: String, channelId: String?) {
         val id = payload["notificationId"]?.takeIf { SAFE_ID.matches(it) } ?: return
         val key = payload["key"]?.takeIf { SAFE_KEY.matches(it) } ?: ""
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -62,7 +92,7 @@ object AppPushNotifications {
         ) {
             return
         }
-        ensureChannel(context)
+        ensureChannels(context)
         val intent = Intent(context, launch).apply {
             action = Intent.ACTION_VIEW
             data = openUri(webHost, payload["url"])
@@ -74,7 +104,7 @@ object AppPushNotifications {
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notification = Notification.Builder(context, CHANNEL_GENERAL)
+        val notification = Notification.Builder(context, channelId?.takeIf { it in channels } ?: CHANNEL_GENERAL)
             .setSmallIcon(R.drawable.aun_launcher_foreground)
             .setContentText(context.getString(NotificationTexts.resFor(key)))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
