@@ -11,6 +11,7 @@ import net.alummahnow.player.PlayerDependencies
 import net.alummahnow.player.offline.DownloadSyncExecutor
 import net.alummahnow.player.offline.OfflineDownloadStore
 import net.alummahnow.player.offline.PlaybackResumeStore
+import net.alummahnow.push.AppPushNotifications
 
 class AunViewerApp : Application(), PlayerDependencies {
     lateinit var container: AppContainer
@@ -29,6 +30,7 @@ class AunViewerApp : Application(), PlayerDependencies {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        AppPushNotifications.ensureChannels(this)
         AunLog.enabled = BuildConfig.DEBUG || BuildConfig.ENV_NAME == "qa"
         container = AppContainer(this)
         CoreTelemetryService.installUncaughtExceptionHandler(container.telemetry)

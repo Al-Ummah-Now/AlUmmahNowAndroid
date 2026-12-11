@@ -59,6 +59,6 @@ class StudioMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        AppPushNotifications.show(this, message.data, MainActivity::class.java, BuildConfig.WEB_HOST)
+        AppPushNotifications.show(this, message.data, MainActivity::class.java, BuildConfig.WEB_HOST, message.notification?.channelId)
     }
 }
