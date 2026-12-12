@@ -1,5 +1,6 @@
 package net.alummahnow.feature.duplicates
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +81,29 @@ fun ConfidenceBadge(confidence: DuplicateConfidence, modifier: Modifier = Modifi
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Non-interactive status badge (subtle tinted fill, no button outline) for states such as "Kept". */
+@Composable
+fun StatusBadge(
+    text: String,
+    tintColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier
+            .background(tintColor.copy(alpha = 0.14f), RoundedCornerShape(FanousTokens.Radius.sm))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = tintColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

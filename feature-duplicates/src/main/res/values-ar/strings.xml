@@ -99,13 +99,21 @@
         <item quantity="many">إزالة %1$d عنصرًا مكرّرًا؟</item>
         <item quantity="other">إزالة %1$d عنصر مكرّر؟</item>
     </plurals>
+    <plurals name="dup_days">
+        <item quantity="zero">لا أيام</item>
+        <item quantity="one">يوم واحد</item>
+        <item quantity="two">يومان</item>
+        <item quantity="few">%1$d أيام</item>
+        <item quantity="many">%1$d يومًا</item>
+        <item quantity="other">%1$d يوم</item>
+    </plurals>
 
     <!-- Confirmation dialogs -->
-    <string name="dup_confirm_remove_body">تُنقَل المرئيات المحدّدة إلى سلة المحذوفات ويمكن استعادتها خلال %1$d يومًا، ويبقى المرئي المحتفظ به كما هو.</string>
+    <string name="dup_confirm_remove_body">تُنقَل المرئيات المحدّدة إلى سلة المحذوفات ويمكن استعادتها خلال %1$s، ويبقى المرئي المحتفظ به كما هو.</string>
     <string name="dup_confirm_dismiss_title">تحديدها كمرئيات مختلفة؟</string>
     <string name="dup_confirm_dismiss_body">لن تُقترح هذه المرئيات المتطابقة معًا مرة أخرى.</string>
     <string name="dup_bulk_title">إزالة جميع النسخ المطابقة</string>
-    <string name="dup_bulk_summary">سيُنقَل %1$s ضمن %2$s إلى سلة المحذوفات. يُحتفَظ بمرئي واحد مقترح أو مثبّت في كل مجموعة مطابقة، ويمكن استعادة المرئيات المحذوفة خلال %3$d يومًا.</string>
+    <string name="dup_bulk_summary">سيُنقَل %1$s ضمن %2$s إلى سلة المحذوفات. يُحتفَظ بمرئي واحد مقترح أو مثبّت في كل مجموعة مطابقة، ويمكن استعادة المرئيات المحذوفة خلال %3$s.</string>
     <string name="dup_bulk_zero">لا توجد نسخ مطابقة مؤهّلة للإزالة الجماعية حاليًا.</string>
     <string name="dup_bulk_loading">جارٍ التحقق من النسخ المطابقة…</string>
     <string name="dup_confirm_playlist_remove_body">ستُزال التكرارات الإضافية من قائمة التشغيل هذه، وتبقى العناصر المحتفظ بها بالترتيب نفسه.</string>
@@ -132,6 +140,8 @@
     <!-- Playlist duplicates & Library -->
     <string name="dup_playlist_heading">العناصر المكرّرة في قائمة التشغيل</string>
     <string name="dup_playlist_choose_keeper">اختر العنصر الذي تريد الاحتفاظ به.</string>
+    <string name="dup_playlist_kept_badge">سيُحتفظ به</string>
+    <string name="dup_playlist_remove_label">سيُزال</string>
     <string name="dup_playlist_position">الموضع %1$d</string>
     <string name="dup_playlist_added">أُضيف %1$s</string>
     <string name="dup_playlist_unavailable_video">مرئي غير متاح</string>
