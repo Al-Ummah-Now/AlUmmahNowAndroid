@@ -278,6 +278,8 @@ data class UserFeatures(val enabled: Set<String>) {
     val quietHours: Boolean get() = QUIET_HOURS in enabled
     val listenMode: Boolean get() = LISTEN_MODE in enabled
     val offlineDownloads: Boolean get() = OFFLINE_DOWNLOADS in enabled
+    val duplicates: Boolean get() = DUPLICATES in enabled
+    val studioDuplicates: Boolean get() = STUDIO_DUPLICATES in enabled
 
     companion object {
         const val UPLOAD = "upload"
@@ -285,6 +287,8 @@ data class UserFeatures(val enabled: Set<String>) {
         const val QUIET_HOURS = "quietHours"
         const val LISTEN_MODE = "listenMode"
         const val OFFLINE_DOWNLOADS = "offlineDownloads"
+        const val DUPLICATES = "duplicates"
+        const val STUDIO_DUPLICATES = "studioDuplicates"
 
         /** Every feature hidden: what the app uses before it has read the answer. */
         val NONE = UserFeatures(emptySet())

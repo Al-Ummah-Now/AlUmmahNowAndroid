@@ -48,6 +48,7 @@ dependencies {
     implementation(project(":push"))
     implementation(project(":feature-upload"))
     implementation(project(":feature-studio"))
+    implementation(project(":feature-duplicates"))
     implementation(project(":feature-editor"))
     implementation(libs.androidx.browser)
     implementation(libs.androidx.lifecycle.runtime.compose)

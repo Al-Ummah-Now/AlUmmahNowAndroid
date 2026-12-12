@@ -81,11 +81,12 @@ class FakeStudioRepository(private val channel: StudioChannel) : StudioRepositor
     var hideDashboard = false
     var featuresResult = UserFeatures(setOf(UserFeatures.UPLOAD))
     var videos: List<StudioVideo> = emptyList()
+    var playlistsResult: List<StudioPlaylist> = emptyList()
     var reads = 0
     var accepts = 0
     override suspend fun channels() = listOf(channel)
     override suspend fun features(channelId: String?) = featuresResult
-    override suspend fun playlists(channelId: String): List<StudioPlaylist> = emptyList()
+    override suspend fun playlists(channelId: String): List<StudioPlaylist> = playlistsResult
     override suspend fun counts(channelId: String): ContentCounts? =
         if (hideDashboard) null else throw CoreError.Unavailable("counts")
     override suspend fun content(query: ContentQuery): ContentPage = when {

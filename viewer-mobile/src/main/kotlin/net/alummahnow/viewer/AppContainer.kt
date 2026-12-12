@@ -9,6 +9,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
+import net.alummahnow.core.ApiClient
+import net.alummahnow.core.ApiClientConfig
+import net.alummahnow.core.TokenSource
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.auth.AuthBridge
 import net.alummahnow.core.bridge.auth.AuthState
@@ -16,6 +20,8 @@ import net.alummahnow.core.bridge.auth.GuestOnlyAuthBridge
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.downloads.HttpDownloadsApi
+import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
+import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.live.HttpLiveRepository
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.notifications.EventsRepository
@@ -49,6 +55,9 @@ interface ViewerContainer {
     /** The public events calendar (`E22` §7). */
     val events: EventsRepository? get() = null
 
+    /** Signed-in viewer library duplicate cleanup (`AUN-DUPLICATES`). */
+    val duplicates: DuplicatesRepository? get() = null
+
     /** The account state; the bell, inbox and push registration exist only while signed in. */
     val authState: StateFlow<AuthState> get() = GuestState
 
@@ -74,6 +83,24 @@ class AppContainer(context: Context) : ViewerContainer {
     override val notifications: NotificationsRepository =
         HttpNotificationsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)
     override val events: EventsRepository = HttpEventsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)
+    private val coreApiClient: ApiClient by lazy {
+        ApiClient(
+            ApiClientConfig(
+                baseUrl = BuildConfig.API_BASE_URL,
+                userAgent = "AlUmmahNow-Viewer-Android/${BuildConfig.VERSION_NAME}",
+                locale = null,
+                timeoutMs = null,
+                maxAttempts = null,
+                client = AunClient.value("viewer", BuildConfig.VERSION_NAME)
+            ),
+            object : TokenSource {
+                override fun accessToken(): String? = runBlocking { auth.accessToken() }
+                override fun refresh(): String? = null
+            }
+        )
+    }
+
+    override val duplicates: DuplicatesRepository = CoreDuplicatesRepository { coreApiClient }
 
     /** FCM registration (`app: "viewer"`). Null when the build has no Firebase config. */
     private val pushTokens = FirebasePushTokens(context, BuildConfig.FIREBASE_CONFIGURED)

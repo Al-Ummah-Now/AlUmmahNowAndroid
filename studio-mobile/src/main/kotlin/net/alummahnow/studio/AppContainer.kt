@@ -14,6 +14,8 @@ import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
+import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
+import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.studio.AccountSession
@@ -65,6 +67,7 @@ class AppContainer(context: Context) : StudioContainer {
 
     override fun forget(userId: String) {
         synchronized(clients) { clients.remove(userId) }?.close()
+        synchronized(duplicateRepos) { duplicateRepos.remove(userId) }
     }
 
     private fun activeClient(): ApiClient = clientFor(session.active.value?.userId ?: throw CoreError.NotSignedIn())
@@ -79,6 +82,12 @@ class AppContainer(context: Context) : StudioContainer {
     override val repository: StudioRepository = CoreStudioRepository(::activeClient, proofs)
 
     override fun repositoryFor(userId: String): StudioRepository = CoreStudioRepository({ clientFor(userId) }, proofs)
+
+    private val duplicateRepos = mutableMapOf<String, DuplicatesRepository>()
+
+    override fun duplicatesFor(userId: String): DuplicatesRepository = synchronized(duplicateRepos) {
+        duplicateRepos.getOrPut(userId) { CoreDuplicatesRepository { clientFor(userId) } }
+    }
 
     override val exports = PendingExports(editorExportDir(context), File(context.filesDir, "pending-exports.json"))
 
