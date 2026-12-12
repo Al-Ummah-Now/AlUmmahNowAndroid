@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Exact contract strings -->
+    <string name="dup_title">المرئيات المكرّرة</string>
+    <string name="dup_find_duplicates">البحث عن التكرارات</string>
+    <string name="dup_remove_duplicates">إزالة التكرارات</string>
+    <string name="dup_scan_now">افحص الآن</string>
+    <string name="dup_last_scanned">آخر فحص</string>
+    <string name="dup_compare_videos">مقارنة المرئيات</string>
+    <string name="dup_keep_this_one">احتفظ بهذا المرئي</string>
+    <string name="dup_not_duplicates">مرئيات مختلفة</string>
+    <string name="dup_remove_all_exact">إزالة جميع النسخ المطابقة</string>
+    <string name="dup_move_to_trash">انقل إلى سلة المحذوفات</string>
+    <string name="dup_trash">سلة المحذوفات</string>
+    <string name="dup_restore">استعادة</string>
+    <string name="dup_empty_groups">لم نجد مرئيات مكرّرة</string>
+    <string name="dup_empty_playlist">لم نجد تكرارات</string>
+    <string name="dup_scan_in_progress">الفحص جارٍ</string>
+    <string name="dup_retry">أعد المحاولة</string>
+
+    <!-- Confidence labels -->
+    <string name="dup_confidence_all">الكل</string>
+    <string name="dup_confidence_exact">مطابق</string>
+    <string name="dup_confidence_likely">مرجّح</string>
+    <string name="dup_confidence_possible">محتمل</string>
+
+    <!-- Navigation & section headers -->
+    <string name="dup_back_cd">رجوع</string>
+    <string name="dup_videos_tab">المرئيات</string>
+    <string name="dup_playlists_tab">قوائم التشغيل</string>
+    <string name="dup_all_channels">جميع القنوات</string>
+    <string name="dup_channel_filter_label">القناة</string>
+    <string name="dup_last_scanned_at">آخر فحص %1$s</string>
+    <string name="dup_never_scanned">لم يُجرَ فحص بعد</string>
+    <string name="dup_load_more">تحميل المزيد</string>
+    <string name="dup_compare_action">قارن</string>
+    <string name="dup_suggested_keeper">المرئي المقترح للاحتفاظ به</string>
+    <string name="dup_pinned_keeper">المرئي المثبّت للاحتفاظ به</string>
+    <string name="dup_clear_pin">استخدم الاقتراح التلقائي</string>
+    <string name="dup_cross_channel_badge">عبر القنوات</string>
+    <string name="dup_select_to_remove">حدّد للنقل إلى سلة المحذوفات</string>
+    <string name="dup_direct_match_required">غير مطابق مباشرةً للمرئي المحتفظ به</string>
+    <string name="dup_unavailable">غير متاح</string>
+    <string name="dup_none">لا يوجد</string>
+
+    <!-- Compare metadata field labels -->
+    <string name="dup_field_duration">المدة</string>
+    <string name="dup_field_size">الحجم</string>
+    <string name="dup_field_views">المشاهدات</string>
+    <string name="dup_field_uploaded">تاريخ الرفع</string>
+    <string name="dup_field_captions">الترجمات النصية</string>
+    <string name="dup_field_playlists">قوائم التشغيل</string>
+    <string name="dup_field_visibility">الظهور</string>
+    <string name="dup_visibility_public">عام</string>
+    <string name="dup_visibility_unlisted">غير مدرج</string>
+    <string name="dup_visibility_private">خاص</string>
+    <string name="dup_visibility_draft">مسودة</string>
+    <string name="dup_title_lang_en">العنوان بالإنجليزية</string>
+    <string name="dup_title_lang_ar">العنوان بالعربية</string>
+
+    <!-- Counts & plurals -->
+    <plurals name="dup_video_count">
+        <item quantity="zero">لا مرئيات</item>
+        <item quantity="one">مرئي واحد</item>
+        <item quantity="two">مرئيان</item>
+        <item quantity="few">%1$d مرئيات</item>
+        <item quantity="many">%1$d مرئيًا</item>
+        <item quantity="other">%1$d مرئي</item>
+    </plurals>
+    <plurals name="dup_group_count">
+        <item quantity="zero">لا مجموعات</item>
+        <item quantity="one">مجموعة واحدة</item>
+        <item quantity="two">مجموعتان</item>
+        <item quantity="few">%1$d مجموعات</item>
+        <item quantity="many">%1$d مجموعة</item>
+        <item quantity="other">%1$d مجموعة</item>
+    </plurals>
+    <plurals name="dup_remove_entries_button">
+        <item quantity="zero">إزالة التكرارات</item>
+        <item quantity="one">إزالة عنصر واحد</item>
+        <item quantity="two">إزالة عنصرين</item>
+        <item quantity="few">إزالة %1$d عناصر</item>
+        <item quantity="many">إزالة %1$d عنصرًا</item>
+        <item quantity="other">إزالة %1$d عنصر</item>
+    </plurals>
+    <plurals name="dup_confirm_remove_title">
+        <item quantity="zero">نقل المرئيات إلى سلة المحذوفات؟</item>
+        <item quantity="one">نقل مرئي واحد إلى سلة المحذوفات؟</item>
+        <item quantity="two">نقل مرئيين إلى سلة المحذوفات؟</item>
+        <item quantity="few">نقل %1$d مرئيات إلى سلة المحذوفات؟</item>
+        <item quantity="many">نقل %1$d مرئيًا إلى سلة المحذوفات؟</item>
+        <item quantity="other">نقل %1$d مرئي إلى سلة المحذوفات؟</item>
+    </plurals>
+    <plurals name="dup_confirm_playlist_remove_title">
+        <item quantity="zero">إزالة التكرارات؟</item>
+        <item quantity="one">إزالة عنصر مكرّر واحد؟</item>
+        <item quantity="two">إزالة عنصرين مكرّرين؟</item>
+        <item quantity="few">إزالة %1$d عناصر مكرّرة؟</item>
+        <item quantity="many">إزالة %1$d عنصرًا مكرّرًا؟</item>
+        <item quantity="other">إزالة %1$d عنصر مكرّر؟</item>
+    </plurals>
+
+    <!-- Confirmation dialogs -->
+    <string name="dup_confirm_remove_body">تُنقَل المرئيات المحدّدة إلى سلة المحذوفات ويمكن استعادتها خلال %1$d يومًا، ويبقى المرئي المحتفظ به كما هو.</string>
+    <string name="dup_confirm_dismiss_title">تحديدها كمرئيات مختلفة؟</string>
+    <string name="dup_confirm_dismiss_body">لن تُقترح هذه المرئيات المتطابقة معًا مرة أخرى.</string>
+    <string name="dup_bulk_title">إزالة جميع النسخ المطابقة</string>
+    <string name="dup_bulk_summary">سيُنقَل %1$s ضمن %2$s إلى سلة المحذوفات. يُحتفَظ بمرئي واحد مقترح أو مثبّت في كل مجموعة مطابقة، ويمكن استعادة المرئيات المحذوفة خلال %3$d يومًا.</string>
+    <string name="dup_bulk_zero">لا توجد نسخ مطابقة مؤهّلة للإزالة الجماعية حاليًا.</string>
+    <string name="dup_bulk_loading">جارٍ التحقق من النسخ المطابقة…</string>
+    <string name="dup_confirm_playlist_remove_body">ستُزال التكرارات الإضافية من قائمة التشغيل هذه، وتبقى العناصر المحتفظ بها بالترتيب نفسه.</string>
+
+    <!-- Trash -->
+    <string name="dup_trash_empty">سلة المحذوفات فارغة.</string>
+    <string name="dup_trash_restore_until">يمكن الاستعادة حتى %1$s</string>
+    <string name="dup_trash_kept_video">المرئي المحتفظ به: %1$s</string>
+    <string name="dup_trash_keeper_deleted">حُذف المرئي المحتفظ به</string>
+    <string name="dup_trash_restored_notice">تمت استعادة المرئي.</string>
+
+    <!-- Job states -->
+    <string name="dup_job_queued">في قائمة الانتظار…</string>
+    <string name="dup_job_running_remove">جارٍ نقل المرئيات المكرّرة إلى سلة المحذوفات…</string>
+    <string name="dup_job_running_bulk">جارٍ إزالة جميع النسخ المطابقة…</string>
+    <string name="dup_job_running_playlist">جارٍ إزالة التكرارات من قائمة التشغيل…</string>
+    <string name="dup_job_running_restore">جارٍ استعادة المرئي…</string>
+    <string name="dup_job_progress">%1$d من %2$d</string>
+    <string name="dup_job_failed">لم يكتمل الإجراء.</string>
+    <string name="dup_job_succeeded_scan">اكتمل الفحص.</string>
+    <string name="dup_job_succeeded_remove">نُقلت إلى سلة المحذوفات.</string>
+    <string name="dup_job_succeeded_playlist">أُزيلت التكرارات.</string>
+
+    <!-- Playlist duplicates & Library -->
+    <string name="dup_playlist_heading">العناصر المكرّرة في قائمة التشغيل</string>
+    <string name="dup_playlist_choose_keeper">اختر العنصر الذي تريد الاحتفاظ به.</string>
+    <string name="dup_playlist_position">الموضع %1$d</string>
+    <string name="dup_playlist_added">أُضيف %1$s</string>
+    <string name="dup_playlist_unavailable_video">مرئي غير متاح</string>
+    <string name="dup_studio_playlists_empty">لا توجد قوائم تشغيل في هذه القناة بعد.</string>
+    <string name="dup_viewer_library_title">قوائم التشغيل الخاصة بك</string>
+    <string name="dup_viewer_library_cd">قوائم التشغيل الخاصة بك</string>
+    <string name="dup_viewer_watch_later">المشاهدة لاحقًا</string>
+    <string name="dup_viewer_personal_playlists">قوائم التشغيل الشخصية</string>
+    <string name="dup_viewer_library_empty">لا توجد قوائم تشغيل شخصية بعد.</string>
+    <string name="dup_close_cd">إغلاق</string>
+
+    <!-- Friendly localized API error messages -->
+    <string name="dup_err_invalid_request">راجع اختيارك وحاول مرة أخرى.</string>
+    <string name="dup_err_invalid_cursor">تغيّرت هذه القائمة. حدّث لعرض أحدث العناصر.</string>
+    <string name="dup_err_auth">سجّل الدخول لإدارة المرئيات المكرّرة.</string>
+    <string name="dup_err_forbidden">ليست لديك صلاحية لتنفيذ هذا الإجراء.</string>
+    <string name="dup_err_deleted_by_admin">أزال المشرف هذا المرئي ولا يمكن استعادته من هنا.</string>
+    <string name="dup_err_not_found">لم يعد هذا العنصر متاحًا.</string>
+    <string name="dup_err_stale_revision">تغيّرت هذه القائمة. حمّلنا أحدث نسخة لتتمكن من مراجعتها مجددًا.</string>
+    <string name="dup_err_idempotency_conflict">حُفظ تغيير مختلف بالفعل. راجع الحالة الأحدث وحاول مرة أخرى.</string>
+    <string name="dup_err_ineligible_selection">لم يعد بالإمكان إزالة بعض المرئيات المحدّدة. راجع القائمة المحدّثة.</string>
+    <string name="dup_err_job_in_progress">هناك إجراء قيد التنفيذ بالفعل. انتظر حتى يكتمل.</string>
+    <string name="dup_err_not_deleted">تمت استعادة هذا المرئي بالفعل.</string>
+    <string name="dup_err_preview_expired">انتهت صلاحية المعاينة. افتح الإزالة الجماعية مرة أخرى للحصول على عدد محدّث.</string>
+    <string name="dup_err_restore_window_expired">انتهت مهلة الاستعادة، لذا لم يعد بالإمكان استعادة هذا المرئي.</string>
+    <string name="dup_err_rate_limited">طلبات كثيرة جدًا. انتظر قليلًا وحاول مرة أخرى.</string>
+    <string name="dup_err_service_unavailable">الخدمة غير متاحة مؤقتًا. حاول مرة أخرى بعد قليل.</string>
+</resources>

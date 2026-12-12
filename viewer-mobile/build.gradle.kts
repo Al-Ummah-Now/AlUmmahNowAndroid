@@ -46,6 +46,7 @@ dependencies {
     implementation(project(":feature-home"))
     implementation(project(":feature-live"))
     implementation(project(":feature-watch"))
+    implementation(project(":feature-duplicates"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)

@@ -58,19 +58,32 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
+import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.StudioSection
 import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.core.bridge.studio.StudioPlaylist
+import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.components.FanousHeaderTitle
+import net.alummahnow.design.components.FanousTabRow
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
+import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
+import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
+import net.alummahnow.feature.duplicates.R as DupR
+import net.alummahnow.feature.duplicates.StudioDuplicatesRoute
+import net.alummahnow.feature.duplicates.StudioDuplicatesViewModel
+import net.alummahnow.feature.duplicates.StudioPlaylistsScreen
+import net.alummahnow.feature.duplicates.duplicateErrorMessageRes
 import net.alummahnow.feature.editor.EditorRoute
 import net.alummahnow.feature.editor.EditorViewModel
 import net.alummahnow.feature.editor.RetrieverDurationProbe
@@ -207,6 +220,7 @@ fun StudioApp(
 
     val accountStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_ACCOUNT, current.userId)
     val pinnedRepo = remember(container, current.userId) { container.repositoryFor(current.userId) }
+    val pinnedDuplicates = remember(container, current.userId) { container.duplicatesFor(current.userId) }
     val channels: ChannelsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "channels-${current.userId}") {
         ChannelsViewModel(session, pinnedRepo, current.userId)
     }
@@ -288,6 +302,11 @@ fun StudioApp(
         val canDelete = selected.can(StudioChannel.VIDEO_DELETE)
         val canViewAnalytics = selected.can(StudioChannel.ANALYTICS_VIEW)
         val canModerateComments = selected.can(StudioChannel.COMMENT_MODERATE)
+        val canViewDuplicates = selected.can(StudioChannel.VIDEO_VIEW_PRIVATE)
+        val canManagePlaylists = selected.can(StudioChannel.PLAYLIST_MANAGE)
+        val accessibleDuplicateChannels = (channelsState as? ChannelsUiState.Content)?.channels
+            ?.filter { it.can(StudioChannel.VIDEO_VIEW_PRIVATE) }
+            .orEmpty()
         LaunchedEffect(pendingLink, selected.id, canEdit) {
             val link = pendingLink ?: return@LaunchedEffect
             if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
@@ -332,9 +351,15 @@ fun StudioApp(
             content = content,
             analytics = analytics,
             dashboard = dashboard,
+            featuresModel = featuresModel,
+            features = features,
+            accessibleDuplicateChannels = accessibleDuplicateChannels,
             tabs = tabs,
             shown = shown,
-            canEdit = canEdit
+            canEdit = canEdit,
+            canDelete = canDelete,
+            canViewDuplicates = canViewDuplicates,
+            canManagePlaylists = canManagePlaylists
         )
     } else {
         null
@@ -409,7 +434,13 @@ fun StudioApp(
                     railHeader = { IdentityButton(activeChannel, onClick = { sheetOpen = true }) }
                 ) { t ->
                     when (t) {
-                        StudioTab.CONTENT -> ContentRoute(channelScope.content, onEdit = { if (channelScope.canEdit) editing = it })
+                        StudioTab.CONTENT -> StudioContentTab(
+                            scopeState = channelScope,
+                            channelKey = channelKey,
+                            repository = pinnedRepo,
+                            duplicatesRepository = pinnedDuplicates,
+                            onEditVideo = { if (channelScope.canEdit) editing = it }
+                        )
                         StudioTab.UPLOAD -> {
                             StudioUploadTab(
                                 termsState = termsState,
@@ -640,10 +671,161 @@ private class ChannelScopeState(
     val content: ContentViewModel,
     val analytics: AnalyticsViewModel,
     val dashboard: DashboardViewModel,
+    val featuresModel: StudioFeaturesViewModel,
+    val features: UserFeatures,
+    val accessibleDuplicateChannels: List<StudioChannel>,
     val tabs: List<StudioTab>,
     val shown: StudioTab,
-    val canEdit: Boolean
+    val canEdit: Boolean,
+    val canDelete: Boolean,
+    val canViewDuplicates: Boolean,
+    val canManagePlaylists: Boolean
 )
+
+private enum class ContentSubSection { VIDEOS, DUPLICATES, PLAYLISTS }
+
+/**
+ * Studio Content tab: Videos (always), plus Duplicates and Playlists when `studioDuplicates` is enabled
+ * for this creator and the channel role grants the corresponding capability.
+ */
+@Composable
+private fun StudioContentTab(
+    scopeState: ChannelScopeState,
+    channelKey: String,
+    repository: StudioRepository,
+    duplicatesRepository: DuplicatesRepository,
+    onEditVideo: (String) -> Unit
+) {
+    val duplicatesFeatureOn = scopeState.features.studioDuplicates
+    val sections = buildList {
+        add(ContentSubSection.VIDEOS)
+        if (duplicatesFeatureOn && scopeState.canViewDuplicates) add(ContentSubSection.DUPLICATES)
+        if (duplicatesFeatureOn && scopeState.canManagePlaylists) add(ContentSubSection.PLAYLISTS)
+    }
+    var section by rememberSaveable(channelKey) { mutableStateOf(ContentSubSection.VIDEOS) }
+    val activeSection = if (section in sections) section else ContentSubSection.VIDEOS
+    var inspectingPlaylist by rememberSaveable(channelKey) { mutableStateOf<Pair<String, String>?>(null) }
+
+    if (sections.size <= 1) {
+        ContentRoute(scopeState.content, onEdit = onEditVideo)
+        return
+    }
+
+    val openPlaylist = inspectingPlaylist
+    if (activeSection == ContentSubSection.PLAYLISTS && openPlaylist != null) {
+        val (playlistId, playlistTitle) = openPlaylist
+        val vm: PlaylistDuplicatesViewModel = viewModel(
+            viewModelStoreOwner = scopeState.storeOwner,
+            key = "pl-dup-$channelKey-$playlistId"
+        ) {
+            PlaylistDuplicatesViewModel(
+                repository = duplicatesRepository,
+                collectionType = DuplicatePlaylistCollectionType.CHANNEL,
+                collectionId = playlistId,
+                collectionTitle = playlistTitle,
+                featureEnabled = duplicatesFeatureOn,
+                onFeatureOff = {
+                    inspectingPlaylist = null
+                    scopeState.featuresModel.refresh()
+                }
+            )
+        }
+        LaunchedEffect(duplicatesFeatureOn) { vm.setFeatureEnabled(duplicatesFeatureOn) }
+        PlaylistDuplicatesRoute(viewModel = vm, onBack = { inspectingPlaylist = null })
+        return
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        FanousTabRow(
+            labels = sections.map {
+                stringResource(
+                    when (it) {
+                        ContentSubSection.VIDEOS -> DupR.string.dup_videos_tab
+                        ContentSubSection.DUPLICATES -> DupR.string.dup_title
+                        ContentSubSection.PLAYLISTS -> DupR.string.dup_playlists_tab
+                    }
+                )
+            },
+            selected = sections.indexOf(activeSection),
+            onSelect = { idx ->
+                inspectingPlaylist = null
+                section = sections[idx]
+            },
+            tag = { i ->
+                if (i == null) "content-section-more" else "content-section-${sections[i].name.lowercase()}"
+            }
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (activeSection) {
+                ContentSubSection.VIDEOS -> ContentRoute(scopeState.content, onEdit = onEditVideo)
+                ContentSubSection.DUPLICATES -> {
+                    val vm: StudioDuplicatesViewModel = viewModel(
+                        viewModelStoreOwner = scopeState.storeOwner,
+                        key = "duplicates-$channelKey"
+                    ) {
+                        StudioDuplicatesViewModel(
+                            repository = duplicatesRepository,
+                            availableChannels = scopeState.accessibleDuplicateChannels,
+                            initialChannelId = scopeState.channel.id,
+                            featureEnabled = duplicatesFeatureOn,
+                            canEdit = scopeState.canEdit,
+                            canDelete = scopeState.canDelete,
+                            onFeatureOff = scopeState.featuresModel::refresh
+                        )
+                    }
+                    LaunchedEffect(duplicatesFeatureOn) { vm.setFeatureEnabled(duplicatesFeatureOn) }
+                    StudioDuplicatesRoute(viewModel = vm)
+                }
+                ContentSubSection.PLAYLISTS -> {
+                    StudioPlaylistsTab(
+                        channelId = scopeState.channel.id,
+                        repository = repository,
+                        duplicatesEnabled = duplicatesFeatureOn,
+                        onFindDuplicates = { pl, title -> inspectingPlaylist = pl.id to title }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioPlaylistsTab(
+    channelId: String,
+    repository: StudioRepository,
+    duplicatesEnabled: Boolean,
+    onFindDuplicates: (StudioPlaylist, String) -> Unit
+) {
+    var playlists by remember(channelId) { mutableStateOf<List<StudioPlaylist>>(emptyList()) }
+    var loading by remember(channelId) { mutableStateOf(true) }
+    var errorRes by remember(channelId) { mutableStateOf<Int?>(null) }
+    var attempt by remember(channelId) { mutableStateOf(0) }
+    val language = currentLocale().language
+
+    LaunchedEffect(channelId, repository, attempt) {
+        loading = true
+        errorRes = null
+        runCatching { repository.playlists(channelId) }.fold(
+            onSuccess = {
+                playlists = it
+                loading = false
+            },
+            onFailure = { e ->
+                loading = false
+                errorRes = e.duplicateErrorMessageRes()
+            }
+        )
+    }
+
+    StudioPlaylistsScreen(
+        playlists = playlists,
+        loading = loading,
+        errorRes = errorRes,
+        duplicatesEnabled = duplicatesEnabled,
+        onRetry = { attempt++ },
+        onFindDuplicates = { pl -> onFindDuplicates(pl, pl.localizedTitle(language)) }
+    )
+}
 
 private const val SCOPE_ACCOUNT = "account"
 private const val SCOPE_CHANNEL = "channel"

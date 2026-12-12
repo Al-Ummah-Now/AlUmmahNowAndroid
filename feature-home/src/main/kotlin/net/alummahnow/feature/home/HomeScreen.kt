@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -88,7 +89,8 @@ fun HomeScreen(
     allBlocked: Boolean = false,
     notificationBadgeCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null,
-    onOpenEvents: (() -> Unit)? = null
+    onOpenEvents: (() -> Unit)? = null,
+    onOpenLibrary: (() -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -105,7 +107,8 @@ fun HomeScreen(
                                 onOpenSettings = onOpenSettings,
                                 notificationBadgeCount = notificationBadgeCount,
                                 onOpenNotifications = onOpenNotifications,
-                                onOpenEvents = onOpenEvents
+                                onOpenEvents = onOpenEvents,
+                                onOpenLibrary = onOpenLibrary
                             )
                         }
                         item(key = "live") { liveRail(cardWidth) }
@@ -186,7 +189,8 @@ private fun HomeHeader(
     onOpenSettings: () -> Unit,
     notificationBadgeCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null,
-    onOpenEvents: (() -> Unit)? = null
+    onOpenEvents: (() -> Unit)? = null,
+    onOpenLibrary: (() -> Unit)? = null
 ) {
     Row(
         Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md),
@@ -200,6 +204,15 @@ private fun HomeHeader(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f).semantics { heading() }
         )
+        if (onOpenLibrary != null) {
+            IconButton(onClick = onOpenLibrary) {
+                Icon(
+                    Icons.Filled.VideoLibrary,
+                    contentDescription = stringResource(R.string.home_library_cd),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+        }
         if (onOpenEvents != null) {
             IconButton(onClick = onOpenEvents) {
                 Icon(

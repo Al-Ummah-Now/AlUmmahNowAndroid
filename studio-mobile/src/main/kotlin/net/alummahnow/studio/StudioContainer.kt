@@ -2,6 +2,8 @@ package net.alummahnow.studio
 
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import net.alummahnow.core.bridge.duplicates.DemoDuplicatesRepository
+import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.StudioRepository
@@ -22,6 +24,9 @@ interface StudioContainer {
 
     /** Acts as [userId] only, whoever is active: for a record that must never land on another account. */
     fun repositoryFor(userId: String): StudioRepository
+
+    /** Duplicate-management client scoped to [userId]. */
+    fun duplicatesFor(userId: String): DuplicatesRepository = DemoDuplicatesRepository()
 
     /** Deletions that started on this device, and the one way to run them. */
     val deletionRecords: DeletionRecords

@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.auth.AuthState
+import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.links.ShortLinks
@@ -65,6 +66,10 @@ import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
+import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
+import net.alummahnow.feature.duplicates.ViewerLibraryScreen
+import net.alummahnow.feature.duplicates.ViewerLibraryViewModel
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
@@ -225,6 +230,10 @@ object Routes {
     const val LIVE_LIST = "live"
     const val LIVE = "live/{id}"
     fun live(id: String) = "live/$id"
+    const val LIBRARY = "library"
+    const val PLAYLIST_DUPLICATES = "library/duplicates/{type}/{id}?title={title}"
+    fun playlistDuplicates(type: DuplicatePlaylistCollectionType, id: String, title: String): String =
+        "library/duplicates/${type.apiValue}/${Uri.encode(id)}?title=${Uri.encode(title)}"
 }
 
 /** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
@@ -285,16 +294,32 @@ internal fun ViewerNavHost(
     var badgeCount by remember { mutableIntStateOf(0) }
     var eventCalendarEnabled by remember { mutableStateOf(false) }
     var quietHoursEnabled by remember { mutableStateOf(false) }
+    var duplicatesEnabled by remember { mutableStateOf(false) }
     val push = container.pushRegistration
     val pushPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && push != null) scope.launch { push.register(container.pushLocale()) }
+    }
+    fun refreshViewerFeatures() {
+        scope.launch {
+            container.events?.let { events ->
+                runCatching { events.viewerFeatures() }.onSuccess {
+                    eventCalendarEnabled = it.eventCalendar
+                    quietHoursEnabled = it.quietHours
+                    duplicatesEnabled = signedIn && it.duplicates
+                }
+            }
+        }
     }
     LaunchedEffect(container, signedIn) {
         container.events?.let { events ->
             runCatching { events.viewerFeatures() }.onSuccess {
                 eventCalendarEnabled = it.eventCalendar
                 quietHoursEnabled = it.quietHours
+                duplicatesEnabled = signedIn && it.duplicates
             }
+        }
+        if (!signedIn) {
+            duplicatesEnabled = false
         }
         val notifications = container.notifications
         if (signedIn && notifications != null) {
@@ -346,7 +371,12 @@ internal fun ViewerNavHost(
                 allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true,
                 notificationBadgeCount = badgeCount,
                 onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
-                onOpenEvents = if (eventCalendarEnabled && container.events != null) ({ eventsOpen = true }) else null
+                onOpenEvents = if (eventCalendarEnabled && container.events != null) ({ eventsOpen = true }) else null,
+                onOpenLibrary = if (signedIn && duplicatesEnabled && container.duplicates != null) {
+                    { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
+                } else {
+                    null
+                }
             )
         }
         composable(
@@ -441,6 +471,76 @@ internal fun ViewerNavHost(
                 rememberPlayer = rememberPlayer,
                 onNavigateBack = { nav.popBackStack() }
             )
+        }
+        composable(Routes.LIBRARY) {
+            val dupRepo = container.duplicates
+            if (!signedIn || !duplicatesEnabled || dupRepo == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm: ViewerLibraryViewModel = viewModel(key = "viewer-library") {
+                    ViewerLibraryViewModel(
+                        repository = dupRepo,
+                        featureEnabled = true,
+                        onFeatureOff = {
+                            duplicatesEnabled = false
+                            refreshViewerFeatures()
+                            nav.popBackStack()
+                        }
+                    )
+                }
+                val state by vm.state.collectAsStateWithLifecycle()
+                ViewerLibraryScreen(
+                    state = state,
+                    onBack = { nav.popBackStack() },
+                    onRetry = vm::load,
+                    onRemoveDuplicates = { col ->
+                        val title = col.displayTitle(locale.language)
+                        nav.navigate(Routes.playlistDuplicates(col.type, col.id, title)) { launchSingleTop = true }
+                    },
+                    applySystemBarPadding = true
+                )
+            }
+        }
+        composable(
+            Routes.PLAYLIST_DUPLICATES,
+            arguments = listOf(
+                navArgument("type") { type = NavType.StringType },
+                navArgument("id") { type = NavType.StringType },
+                navArgument("title") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                }
+            )
+        ) { entry ->
+            val dupRepo = container.duplicates
+            val type = DuplicatePlaylistCollectionType.from(entry.arguments?.getString("type"))
+            val id = entry.arguments?.getString("id").orEmpty()
+            val title = entry.arguments?.getString("title").orEmpty()
+            val eligible = type == DuplicatePlaylistCollectionType.PERSONAL || type == DuplicatePlaylistCollectionType.WATCH_LATER
+            val canOpen = signedIn && duplicatesEnabled && dupRepo != null
+            if (!canOpen || !eligible || id.isBlank()) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm: PlaylistDuplicatesViewModel = viewModel(key = "pl-dup-${type.apiValue}-$id") {
+                    PlaylistDuplicatesViewModel(
+                        repository = dupRepo,
+                        collectionType = type,
+                        collectionId = id,
+                        collectionTitle = title,
+                        featureEnabled = true,
+                        onFeatureOff = {
+                            duplicatesEnabled = false
+                            refreshViewerFeatures()
+                            nav.popBackStack(Routes.HOME, inclusive = false)
+                        }
+                    )
+                }
+                PlaylistDuplicatesRoute(
+                    viewModel = vm,
+                    onBack = { nav.popBackStack() },
+                    applySystemBarPadding = true
+                )
+            }
         }
     }
     val notifications = container.notifications

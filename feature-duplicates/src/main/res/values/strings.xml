@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Exact contract strings -->
+    <string name="dup_title">Duplicates</string>
+    <string name="dup_find_duplicates">Find duplicates</string>
+    <string name="dup_remove_duplicates">Remove duplicates</string>
+    <string name="dup_scan_now">Scan now</string>
+    <string name="dup_last_scanned">Last scanned</string>
+    <string name="dup_compare_videos">Compare videos</string>
+    <string name="dup_keep_this_one">Keep this one</string>
+    <string name="dup_not_duplicates">Not duplicates</string>
+    <string name="dup_remove_all_exact">Remove all exact duplicates</string>
+    <string name="dup_move_to_trash">Move to trash</string>
+    <string name="dup_trash">Trash</string>
+    <string name="dup_restore">Restore</string>
+    <string name="dup_empty_groups">No duplicate videos found</string>
+    <string name="dup_empty_playlist">No repeated entries found</string>
+    <string name="dup_scan_in_progress">Scan in progress</string>
+    <string name="dup_retry">Retry</string>
+
+    <!-- Confidence labels -->
+    <string name="dup_confidence_all">All</string>
+    <string name="dup_confidence_exact">Exact</string>
+    <string name="dup_confidence_likely">Likely</string>
+    <string name="dup_confidence_possible">Possible</string>
+
+    <!-- Navigation & section headers -->
+    <string name="dup_back_cd">Back</string>
+    <string name="dup_videos_tab">Videos</string>
+    <string name="dup_playlists_tab">Playlists</string>
+    <string name="dup_all_channels">All channels</string>
+    <string name="dup_channel_filter_label">Channel</string>
+    <string name="dup_last_scanned_at">Last scanned %1$s</string>
+    <string name="dup_never_scanned">Not scanned yet</string>
+    <string name="dup_load_more">Load more</string>
+    <string name="dup_compare_action">Compare</string>
+    <string name="dup_suggested_keeper">Suggested keeper</string>
+    <string name="dup_pinned_keeper">Pinned keeper</string>
+    <string name="dup_clear_pin">Use suggested keeper</string>
+    <string name="dup_cross_channel_badge">Cross-channel</string>
+    <string name="dup_select_to_remove">Select to move to trash</string>
+    <string name="dup_direct_match_required">Not directly matched to the kept video</string>
+    <string name="dup_unavailable">Unavailable</string>
+    <string name="dup_none">None</string>
+
+    <!-- Compare metadata field labels -->
+    <string name="dup_field_duration">Duration</string>
+    <string name="dup_field_size">Size</string>
+    <string name="dup_field_views">Views</string>
+    <string name="dup_field_uploaded">Uploaded</string>
+    <string name="dup_field_captions">Captions</string>
+    <string name="dup_field_playlists">Playlists</string>
+    <string name="dup_field_visibility">Visibility</string>
+    <string name="dup_visibility_public">Public</string>
+    <string name="dup_visibility_unlisted">Unlisted</string>
+    <string name="dup_visibility_private">Private</string>
+    <string name="dup_visibility_draft">Draft</string>
+    <string name="dup_title_lang_en">English title</string>
+    <string name="dup_title_lang_ar">Arabic title</string>
+
+    <!-- Counts & plurals -->
+    <plurals name="dup_video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="dup_group_count">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
+    </plurals>
+    <plurals name="dup_remove_entries_button">
+        <item quantity="one">Remove %1$d entry</item>
+        <item quantity="other">Remove %1$d entries</item>
+    </plurals>
+    <plurals name="dup_confirm_remove_title">
+        <item quantity="one">Move %1$d video to trash?</item>
+        <item quantity="other">Move %1$d videos to trash?</item>
+    </plurals>
+    <plurals name="dup_confirm_playlist_remove_title">
+        <item quantity="one">Remove %1$d repeated entry?</item>
+        <item quantity="other">Remove %1$d repeated entries?</item>
+    </plurals>
+
+    <!-- Confirmation dialogs -->
+    <string name="dup_confirm_remove_body">Selected videos move to Trash and can be restored for %1$d days. The kept video stays intact.</string>
+    <string name="dup_confirm_dismiss_title">Mark as not duplicates?</string>
+    <string name="dup_confirm_dismiss_body">These matched videos will not be suggested together again.</string>
+    <string name="dup_bulk_title">Remove all exact duplicates</string>
+    <string name="dup_bulk_summary">Move %1$s across %2$s to Trash. One suggested or pinned video is kept in each exact group, and removed videos can be restored for %3$d days.</string>
+    <string name="dup_bulk_zero">No exact duplicates are eligible for bulk removal right now.</string>
+    <string name="dup_bulk_loading">Checking exact duplicates…</string>
+    <string name="dup_confirm_playlist_remove_body">Extra occurrences will be removed from this playlist. Your kept entries stay in order.</string>
+
+    <!-- Trash -->
+    <string name="dup_trash_empty">Trash is empty.</string>
+    <string name="dup_trash_restore_until">Restore by %1$s</string>
+    <string name="dup_trash_kept_video">Kept: %1$s</string>
+    <string name="dup_trash_keeper_deleted">Kept video was deleted</string>
+    <string name="dup_trash_restored_notice">Video restored.</string>
+
+    <!-- Job states -->
+    <string name="dup_job_queued">Queued…</string>
+    <string name="dup_job_running_remove">Moving duplicates to trash…</string>
+    <string name="dup_job_running_bulk">Removing exact duplicates…</string>
+    <string name="dup_job_running_playlist">Removing repeated entries…</string>
+    <string name="dup_job_running_restore">Restoring video…</string>
+    <string name="dup_job_progress">%1$d of %2$d</string>
+    <string name="dup_job_failed">Action did not finish.</string>
+    <string name="dup_job_succeeded_scan">Scan finished.</string>
+    <string name="dup_job_succeeded_remove">Moved to trash.</string>
+    <string name="dup_job_succeeded_playlist">Repeated entries removed.</string>
+
+    <!-- Playlist duplicates & Library -->
+    <string name="dup_playlist_heading">Repeated playlist entries</string>
+    <string name="dup_playlist_choose_keeper">Choose the entry to keep.</string>
+    <string name="dup_playlist_position">Position %1$d</string>
+    <string name="dup_playlist_added">Added %1$s</string>
+    <string name="dup_playlist_unavailable_video">Unavailable video</string>
+    <string name="dup_studio_playlists_empty">No playlists in this channel yet.</string>
+    <string name="dup_viewer_library_title">Your playlists</string>
+    <string name="dup_viewer_library_cd">Your playlists</string>
+    <string name="dup_viewer_watch_later">Watch later</string>
+    <string name="dup_viewer_personal_playlists">Personal playlists</string>
+    <string name="dup_viewer_library_empty">No personal playlists yet.</string>
+    <string name="dup_close_cd">Close</string>
+
+    <!-- Friendly localized API error messages (never raw server text) -->
+    <string name="dup_err_invalid_request">Check your selection and try again.</string>
+    <string name="dup_err_invalid_cursor">This list changed. Refresh to load the latest items.</string>
+    <string name="dup_err_auth">Sign in to manage duplicates.</string>
+    <string name="dup_err_forbidden">You do not have permission for this action.</string>
+    <string name="dup_err_deleted_by_admin">This video was removed by an administrator and cannot be restored here.</string>
+    <string name="dup_err_not_found">This item is no longer available.</string>
+    <string name="dup_err_stale_revision">This list changed. We loaded the latest version so you can review it again.</string>
+    <string name="dup_err_idempotency_conflict">A different change was already saved. Review the latest state and try again.</string>
+    <string name="dup_err_ineligible_selection">Some selected videos can no longer be removed. Review the updated list.</string>
+    <string name="dup_err_job_in_progress">An action is already running. Wait for it to finish.</string>
+    <string name="dup_err_not_deleted">This video was already restored.</string>
+    <string name="dup_err_preview_expired">That preview expired. Open bulk removal again for a fresh count.</string>
+    <string name="dup_err_restore_window_expired">The restore window has passed, so this video can no longer be restored.</string>
+    <string name="dup_err_rate_limited">Too many requests. Wait a moment and try again.</string>
+    <string name="dup_err_service_unavailable">The service is temporarily unavailable. Try again shortly.</string>
+</resources>

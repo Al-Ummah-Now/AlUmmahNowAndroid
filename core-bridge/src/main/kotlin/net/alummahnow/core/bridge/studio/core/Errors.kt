@@ -16,6 +16,7 @@ internal fun mapCoreError(e: Throwable): Throwable = when (e) {
     is AunException.InvalidInput -> StudioError.Invalid(e.detail)
     is AunException.Conflict -> CoreError.Http(HTTP_CONFLICT)
     is AunException.RateLimited -> CoreError.Http(HTTP_TOO_MANY)
+    is AunException.Api -> if (e.body.code == FEATURE_OFF) StudioError.FeatureOff() else CoreError.Http(e.status.toInt())
     is AunException.Http -> mapHttp(e)
     is AunException -> CoreError.Http(0).also { it.initCause(e) }
     else -> e
@@ -34,6 +35,7 @@ private fun mapHttp(e: AunException.Http): Throwable = when (e.status.toInt()) {
  */
 internal fun isFeatureOff(e: Throwable): Boolean = when (e) {
     is AunException.NotFound -> e.code == FEATURE_OFF || e.detail.contains(FEATURE_OFF)
+    is AunException.Api -> e.body.code == FEATURE_OFF
     is AunException.Http -> e.code == FEATURE_OFF
     else -> false
 }
