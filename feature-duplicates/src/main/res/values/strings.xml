@@ -79,13 +79,17 @@
         <item quantity="one">Remove %1$d repeated entry?</item>
         <item quantity="other">Remove %1$d repeated entries?</item>
     </plurals>
+    <plurals name="dup_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
 
     <!-- Confirmation dialogs -->
-    <string name="dup_confirm_remove_body">Selected videos move to Trash and can be restored for %1$d days. The kept video stays intact.</string>
+    <string name="dup_confirm_remove_body">Selected videos move to Trash and can be restored for %1$s. The kept video stays intact.</string>
     <string name="dup_confirm_dismiss_title">Mark as not duplicates?</string>
     <string name="dup_confirm_dismiss_body">These matched videos will not be suggested together again.</string>
     <string name="dup_bulk_title">Remove all exact duplicates</string>
-    <string name="dup_bulk_summary">Move %1$s across %2$s to Trash. One suggested or pinned video is kept in each exact group, and removed videos can be restored for %3$d days.</string>
+    <string name="dup_bulk_summary">Move %1$s across %2$s to Trash. One suggested or pinned video is kept in each exact group, and removed videos can be restored for %3$s.</string>
     <string name="dup_bulk_zero">No exact duplicates are eligible for bulk removal right now.</string>
     <string name="dup_bulk_loading">Checking exact duplicates…</string>
     <string name="dup_confirm_playlist_remove_body">Extra occurrences will be removed from this playlist. Your kept entries stay in order.</string>
@@ -112,6 +116,8 @@
     <!-- Playlist duplicates & Library -->
     <string name="dup_playlist_heading">Repeated playlist entries</string>
     <string name="dup_playlist_choose_keeper">Choose the entry to keep.</string>
+    <string name="dup_playlist_kept_badge">Kept</string>
+    <string name="dup_playlist_remove_label">Remove</string>
     <string name="dup_playlist_position">Position %1$d</string>
     <string name="dup_playlist_added">Added %1$s</string>
     <string name="dup_playlist_unavailable_video">Unavailable video</string>

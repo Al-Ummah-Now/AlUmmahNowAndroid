@@ -390,18 +390,30 @@ private fun PlaylistGroupCard(
                     }
                 }
                 if (isKeeper) {
-                    StatusPill(
-                        text = stringResource(R.string.dup_keep_this_one),
-                        borderColor = f.colors.successText.color,
-                        textColor = f.colors.successText.color
+                    StatusBadge(
+                        text = stringResource(R.string.dup_playlist_kept_badge),
+                        tintColor = f.colors.successText.color
                     )
                 } else {
-                    Checkbox(
-                        checked = isRemoving,
-                        onCheckedChange = if (!busy) ({ onToggleRemove(entry.id) }) else null,
-                        enabled = !busy,
-                        modifier = Modifier.testTag("playlist-remove-check-${entry.id}")
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clickable(enabled = !busy, role = Role.Checkbox) { onToggleRemove(entry.id) }
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dup_playlist_remove_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = f.colors.textSecondary.color
+                        )
+                        Checkbox(
+                            checked = isRemoving,
+                            onCheckedChange = if (!busy) ({ onToggleRemove(entry.id) }) else null,
+                            enabled = !busy,
+                            modifier = Modifier.testTag("playlist-remove-check-${entry.id}")
+                        )
+                    }
                 }
             }
             if (idx < group.entries.lastIndex) {

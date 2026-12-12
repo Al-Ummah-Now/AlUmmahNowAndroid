@@ -59,7 +59,7 @@ fun dateLabel(date: LocalDate, style: FormatStyle = FormatStyle.MEDIUM): String 
 fun dateTimeLabel(dateTime: ZonedDateTime): String = AunFormat.dateTime(dateTime, currentLocale())
 
 /**
- * A file size ("734 MB" / «٧٣٤ م.ب»): the number, a no-break space, then the unit, kept in its own direction
+ * A file size ("734 MB" / «٧٣٤ ميغابايت»): the number, a no-break space, then the unit, kept in its own direction
  * ([isolate]), so in an Arabic line the unit stays after the number and in a mixed line the size cannot pull its
  * neighbours into it.
  */

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -30,12 +31,14 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,7 +46,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.duplicates.DuplicateGroup
 import net.alummahnow.core.bridge.duplicates.DuplicateVideoSummary
@@ -248,9 +253,10 @@ fun DuplicateCompareScreen(
 
     if (confirmRemove && group != null) {
         val count = selectedRemoveIds.size
+        val retentionDays = aunPlural(R.plurals.dup_days, DUPLICATES_RETENTION_DAYS, DUPLICATES_RETENTION_DAYS)
         ConfirmDialog(
             title = aunPlural(R.plurals.dup_confirm_remove_title, count, count),
-            message = aunString(R.string.dup_confirm_remove_body, DUPLICATES_RETENTION_DAYS),
+            message = aunString(R.string.dup_confirm_remove_body, retentionDays),
             confirmLabel = stringResource(R.string.dup_move_to_trash),
             onConfirm = {
                 confirmRemove = false
@@ -350,8 +356,22 @@ private fun CompareVideoCard(
             Spacer(Modifier.height(KEEPER_BADGE_RESERVE_HEIGHT))
         }
 
-        BilingualTitleBlock(preview = member.preview, showSecondary = true, maxPrimaryLines = 3)
+        BilingualTitleBlock(preview = member.preview, showSecondary = false, maxPrimaryLines = 3)
         Spacer(Modifier.height(FanousTokens.Spacing.sm))
+
+        val secondaryTitle = member.preview.secondaryTitle(locale.language)
+        if (secondaryTitle != null) {
+            val secondaryLang = if (locale.language == "ar") "en" else "ar"
+            val secondaryLabel = stringResource(
+                if (secondaryLang == "ar") R.string.dup_title_lang_ar else R.string.dup_title_lang_en
+            )
+            val secondaryDir = if (secondaryLang == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
+            MetadataRow(
+                label = secondaryLabel,
+                value = secondaryTitle,
+                valueLayoutDirection = secondaryDir
+            )
+        }
 
         val durationText = member.durationSeconds?.let { durationLabel(it) } ?: unavailable
         val sizeText = member.sizeBytes?.let { fileSizeLabel(it) } ?: unavailable
@@ -443,8 +463,15 @@ private fun CompareVideoCard(
 }
 
 @Composable
-private fun MetadataRow(label: String, value: String, showDivider: Boolean = true) {
+private fun MetadataRow(
+    label: String,
+    value: String,
+    showDivider: Boolean = true,
+    valueLayoutDirection: LayoutDirection? = null
+) {
     val f = LocalFanous.current
+    val outerDir = LocalLayoutDirection.current
+    val columnAlign = if (outerDir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -459,12 +486,22 @@ private fun MetadataRow(label: String, value: String, showDivider: Boolean = tru
                 color = f.colors.textSecondary.color,
                 modifier = Modifier.weight(0.42f)
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodySmall,
-                color = f.colors.textPrimary.color,
-                modifier = Modifier.weight(0.58f)
-            )
+            Box(Modifier.weight(0.58f)) {
+                val content: @Composable () -> Unit = {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = f.colors.textPrimary.color,
+                        textAlign = columnAlign,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (valueLayoutDirection != null) {
+                    CompositionLocalProvider(LocalLayoutDirection provides valueLayoutDirection, content = content)
+                } else {
+                    content()
+                }
+            }
         }
         if (showDivider) {
             HorizontalDivider(color = f.colors.divider.color)

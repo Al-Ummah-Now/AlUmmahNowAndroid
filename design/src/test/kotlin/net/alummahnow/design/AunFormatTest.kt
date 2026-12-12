@@ -132,7 +132,7 @@ class AunFormatTest {
         // Re-audit 3 (#53): «عند ٠:٤٢» rendered as «٠:٤٢عند» inside a right-to-left isolate; Arabic with digits takes RLMs.
         assertEquals("\u200Fعند\u00A0\u2066٠:٤٢\u2069\u200F", AunFormat.isolate("عند\u00A0" + AunFormat.isolate("٠:٤٢")))
         assertEquals("\u2066at\u00A0\u20660:42\u2069\u2069", AunFormat.isolate("at\u00A0" + AunFormat.isolate("0:42")))
-        assertEquals("\u200F٧٣٤\u00A0م.ب\u200F", AunFormat.isolate("٧٣٤\u00A0م.ب"))
+        assertEquals("\u200F٧٣٤\u00A0ميغابايت\u200F", AunFormat.isolate("٧٣٤\u00A0ميغابايت"))
         // Only the nested isolate has letters: the outer one is left-to-right, as FSI would be.
         assertEquals("\u2066\u2067سورة الكهف\u2069.mp4\u2069", AunFormat.isolate(AunFormat.isolate("سورة الكهف") + ".mp4"))
         assertEquals("\u2066٨٢٪\u2069", AunFormat.isolate("٨٢٪"))
@@ -150,8 +150,8 @@ class AunFormatTest {
     }
 
     @Test fun `only a decimal point between digits becomes the Arabic decimal separator`() {
-        assertEquals("٧٣٤ م.ب", AunFormat.decimal("734 م.ب", ar))
-        assertEquals("١٫٥ م.ب", AunFormat.decimal("1.5 م.ب", ar))
+        assertEquals("٧٣٤ ميغابايت", AunFormat.decimal("734 ميغابايت", ar))
+        assertEquals("١٫٥ أ.ب", AunFormat.decimal("1.5 أ.ب", ar))
         assertEquals("1.5 MB", AunFormat.decimal("1.5 MB", en))
     }
 

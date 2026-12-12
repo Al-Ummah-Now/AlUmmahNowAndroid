@@ -451,15 +451,7 @@ private fun DuplicateGroupCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onCompare)
-            .testTag("dup-group-${group.id}"),
-        actions = {
-            FanousButton(
-                text = stringResource(R.string.dup_compare_action),
-                onClick = onCompare,
-                kind = FanousButtonKind.Ghost,
-                modifier = Modifier.testTag("dup-compare-${group.id}")
-            )
-        }
+            .testTag("dup-group-${group.id}")
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -493,6 +485,18 @@ private fun DuplicateGroupCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        Spacer(Modifier.height(FanousTokens.Spacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            FanousButton(
+                text = stringResource(R.string.dup_compare_action),
+                onClick = onCompare,
+                kind = FanousButtonKind.Secondary,
+                modifier = Modifier.testTag("dup-compare-${group.id}")
+            )
         }
     }
 }
@@ -698,8 +702,13 @@ private fun BulkRemoveConfirmDialog(
                     } else {
                         val videos = aunPlural(R.plurals.dup_video_count, preview.videoCount, preview.videoCount)
                         val groups = aunPlural(R.plurals.dup_group_count, preview.groupCount, preview.groupCount)
+                        val retentionDays = aunPlural(
+                            R.plurals.dup_days,
+                            DUPLICATES_RETENTION_DAYS,
+                            DUPLICATES_RETENTION_DAYS
+                        )
                         Text(
-                            text = aunString(R.string.dup_bulk_summary, videos, groups, DUPLICATES_RETENTION_DAYS),
+                            text = aunString(R.string.dup_bulk_summary, videos, groups, retentionDays),
                             modifier = Modifier.testTag("bulk-preview-counts")
                         )
                     }
