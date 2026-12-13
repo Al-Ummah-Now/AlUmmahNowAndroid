@@ -10,7 +10,7 @@ data class QualityOption(val height: Int?, val groupIndex: Int = -1, val trackIn
     val isAuto: Boolean get() = height == null
 }
 
-/** A subtitle choice. [language] null means Off. */
+/** A subtitle choice. [language] null means Off; [label] tells a language's own and automatic captions apart. */
 data class SubtitleOption(val language: String?, val label: String?)
 
 /** Playback speeds offered in the UI (spec 13.2: 0.5–2×, pitch-corrected by ExoPlayer). */
@@ -49,13 +49,13 @@ object TrackOptions {
         return builder.build()
     }
 
-    /** Off first, then one entry per subtitle language. */
+    /** Off first, then the tracks in the server's order: a language can have the creator's captions and the automatic ones. */
     fun subtitles(tracks: Tracks): List<SubtitleOption> {
         val languages = tracks.groups
             .filter { it.type == C.TRACK_TYPE_TEXT }
             .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it) } }
             .mapNotNull { f -> f.language?.let { SubtitleOption(it, f.label) } }
-            .distinctBy { it.language }
+            .distinct()
         return listOf(SubtitleOption(null, null)) + languages
     }
 
@@ -66,13 +66,18 @@ object TrackOptions {
         return SubtitleOption(format?.language, format?.label)
     }
 
-    fun applySubtitle(params: TrackSelectionParameters, option: SubtitleOption): TrackSelectionParameters =
-        if (option.language == null) {
-            params.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        } else {
-            params.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                .setPreferredTextLanguage(option.language)
-                .build()
+    /** The language is kept as the preference for the next video; the override picks this very track in this one. */
+    fun applySubtitle(params: TrackSelectionParameters, tracks: Tracks, option: SubtitleOption): TrackSelectionParameters {
+        val builder = params.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        if (option.language == null) return builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(option.language)
+        tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.forEach { group ->
+            val index = (0 until group.length).firstOrNull {
+                val format = group.getTrackFormat(it)
+                format.language == option.language && format.label == option.label
+            }
+            if (index != null) return builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
         }
+        return builder.build()
+    }
 }

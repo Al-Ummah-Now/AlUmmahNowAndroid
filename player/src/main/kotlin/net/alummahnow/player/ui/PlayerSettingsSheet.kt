@@ -70,8 +70,8 @@ fun PlayerSettingsContent(player: Player, ui: PlayerUiState) {
             val selected = TrackOptions.selectedSubtitle(ui.params, ui.tracks)
             subtitles.forEach { option ->
                 val label = option.label ?: option.language ?: stringResource(R.string.aun_player_subtitles_off)
-                Choice(label, selected = option.language == selected.language) {
-                    player.trackSelectionParameters = TrackOptions.applySubtitle(player.trackSelectionParameters, option)
+                Choice(label, selected = option == selected) {
+                    player.trackSelectionParameters = TrackOptions.applySubtitle(player.trackSelectionParameters, ui.tracks, option)
                 }
             }
         }
