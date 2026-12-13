@@ -75,13 +75,33 @@ class PlayerLogicTest {
         assertEquals(listOf(null, "en", "ar"), options.map { it.language })
         assertEquals("en", TrackOptions.selectedSubtitle(TrackSelectionParameters.DEFAULT, tracks).language)
 
-        val off = TrackOptions.applySubtitle(TrackSelectionParameters.DEFAULT, options[0])
+        val off = TrackOptions.applySubtitle(TrackSelectionParameters.DEFAULT, tracks, options[0])
         assertTrue(C.TRACK_TYPE_TEXT in off.disabledTrackTypes)
         assertEquals(null, TrackOptions.selectedSubtitle(off, tracks).language)
 
-        val arabic = TrackOptions.applySubtitle(off, options[2])
+        val arabic = TrackOptions.applySubtitle(off, tracks, options[2])
         assertFalse(C.TRACK_TYPE_TEXT in arabic.disabledTrackTypes)
         assertEquals(listOf("ar"), arabic.preferredTextLanguages)
+    }
+
+    @Test fun `a language's own and automatic captions are both offered and each can be chosen`() {
+        val own = TrackGroup("en", text("en", "English"))
+        val automatic = TrackGroup("en-machine", text("en", "English (auto-translated)"))
+        val both = Tracks(
+            ImmutableList.of(
+                Tracks.Group(own, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)),
+                Tracks.Group(automatic, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(false))
+            )
+        )
+        val options = TrackOptions.subtitles(both)
+        assertEquals(listOf(null, "English", "English (auto-translated)"), options.map { it.label })
+        assertEquals(options[1], TrackOptions.selectedSubtitle(TrackSelectionParameters.DEFAULT, both))
+
+        val machine = TrackOptions.applySubtitle(TrackSelectionParameters.DEFAULT, both, options[2])
+        assertEquals(listOf(0), machine.overrides[automatic]?.trackIndices)
+        val back = TrackOptions.applySubtitle(machine, both, options[1])
+        assertEquals(setOf(own), back.overrides.keys)
+        assertTrue(TrackOptions.applySubtitle(back, both, options[0]).overrides.isEmpty())
     }
 
     @Test fun `playable media item carries HLS, VTT subtitles and localized metadata`() {
