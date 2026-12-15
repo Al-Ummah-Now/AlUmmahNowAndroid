@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,6 +72,8 @@ import net.alummahnow.design.format.fileSizeLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.LocalFanous
+import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
 
 /** Where a file is picked from: the Photo Picker's videos, or the system's file browser (Downloads, Drive, a USB stick…). */
@@ -318,15 +322,19 @@ private fun Picked(state: ReuploadUiState, actions: ReuploadActions) {
 private fun Mismatch(state: ReuploadUiState) {
     val check = state.check ?: return
     val file = state.picked ?: return
+    // A warning, not an error: the file can still be sent. Amber (the theme's accent) as the web's warning boxes.
+    val colors = LocalFanous.current.colors
+    val accent = colors.accent.color
     Surface(
         Modifier.fillMaxWidth().testTag("reupload-mismatch").semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(FanousTokens.Radius.lg),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer
+        color = accent.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surface),
+        contentColor = colors.textPrimary.color,
+        border = BorderStroke(1.dp, accent)
     ) {
         Column(Modifier.padding(FanousTokens.Spacing.lg), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                 Text(
                     stringResource(R.string.studio_reupload_warn_title),
                     style = MaterialTheme.typography.titleSmall,
@@ -338,7 +346,11 @@ private fun Mismatch(state: ReuploadUiState) {
                 Text(aunString(R.string.studio_reupload_warn_size, fileSizeLabel(file.sizeBytes), fileSizeLabel(known)))
             }
             if (check.nameDiffers) Text(aunString(R.string.studio_reupload_warn_name, isolate(state.lookFor)))
-            Text(stringResource(R.string.studio_reupload_warn_hint), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.studio_reupload_warn_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary.color
+            )
         }
     }
 }
