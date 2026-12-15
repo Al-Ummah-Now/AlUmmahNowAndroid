@@ -26,6 +26,8 @@
     <string name="account_menu_cd">الحساب</string>
     <string name="account_menu_named_cd">%1$s، %2$s</string>
     <string name="account_reauth">سجّل الدخول مجددًا</string>
+    <string name="account_edit_profile">تعديل الملف الشخصي</string>
+    <string name="account_privacy">الخصوصية والبيانات</string>
     <string name="account_sign_out">تسجيل الخروج</string>
     <string name="account_sign_out_title">تسجيل الخروج من %1$s؟</string>
     <string name="account_sign_in_body">سجّل الدخول لتُعجب بالمرئيات، وتشترك في القنوات، وتحفظ في قوائم التشغيل، ويُحفظ سجل مشاهدتك، كما في الموقع.</string>

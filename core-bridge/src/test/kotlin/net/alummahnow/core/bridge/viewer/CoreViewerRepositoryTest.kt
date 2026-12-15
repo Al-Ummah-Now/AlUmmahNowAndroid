@@ -187,6 +187,50 @@ class CoreViewerRepositoryTest {
     }
 
     @Test
+    fun `sends each profile text plain and in both languages`() = runTest {
+        val repo = repository { """{"success":true,"result":{"profile":{"id":"u1"}}}""" }
+        repo.updateProfile(
+            ProfileEdit(
+                displayName = LocalText(),
+                firstName = LocalText("", "سلمى"),
+                lastName = LocalText("Haddad", ""),
+                bio = LocalText(" Hello ", "مرحبًا"),
+                timezone = "Asia/Amman"
+            )
+        )
+        assertEquals("PUT", calls.single().method)
+        assertEquals(
+            """{"displayName":"","displayNameLocalized":{"en":"","ar":""},""" +
+                """"firstName":"سلمى","firstNameLocalized":{"en":"","ar":"سلمى"},""" +
+                """"lastName":"Haddad","lastNameLocalized":{"en":"Haddad","ar":""},""" +
+                """"bio":"Hello","bioLocalized":{"en":"Hello","ar":"مرحبًا"},"timezone":"Asia/Amman"}""",
+            calls.single().bodyJson
+        )
+    }
+
+    @Test
+    fun `removes a picture with an empty url`() = runTest {
+        val repo = repository { """{"success":true,"result":{"profile":{"id":"u1","coverUrl":""}}}""" }
+        val profile = repo.removeImage(ProfileImage.COVER)
+        assertEquals("""{"coverUrl":""}""", calls.single().bodyJson)
+        assertNull(profile.coverUrl)
+    }
+
+    @Test
+    fun `reads the localized texts the way the web does`() = runTest {
+        val repo = repository {
+            """{"success":true,"result":{"profile":{"id":"u1","firstName":"سلمى",""" +
+                """"firstNameLocalized":{"ar":"سلمى"},"bio":"Hi","bioLocalized":{"en":"Hi","ar":"أهلًا"},""" +
+                """"coverUrl":"https://images.example.test/c.jpg","timezone":"Africa/Cairo"}}}"""
+        }
+        val profile = repo.profile()
+        assertEquals(LocalText("", "سلمى"), profile.firstNameText)
+        assertEquals(LocalText("Hi", "أهلًا"), profile.bioText)
+        assertEquals("https://images.example.test/c.jpg", profile.coverUrl)
+        assertEquals("Africa/Cairo", profile.timezone)
+    }
+
+    @Test
     fun `keeps the profile's https avatar only`() = runTest {
         val repo = repository {
             """{"success":true,"result":{"profile":{"id":"u1","displayName":"Salma",""" +

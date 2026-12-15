@@ -18,7 +18,7 @@ question ids, which change; fill the form from the tables below (about five minu
 | Delete account URL | `https://profile.auth.alummahnow.net/delete-account` | AlUmmahNowAuth |
 | Delete data without deleting the account (URL) | `https://videos.alummahnow.net/en/settings/privacy` (export, erase data, consent; the same page the viewer's Privacy & data links to) | AlUmmahNow `apps/web` settings/privacy |
 | Data shared with third parties? | **No** for every type. Bunny / Cloudflare store and deliver media for us (service providers, which Play does not count as sharing) | — |
-| Crash logs, diagnostics, analytics, advertising ID | **Not collected** by any app: logging goes to the device log only (`core-bridge/.../AunLog.kt`); no analytics, crash-reporting or ads SDK in `gradle/libs.versions.toml` | — |
+| Crash logs, diagnostics, analytics, advertising ID | Viewer: crash logs and diagnostics **only after the person opts in** (Diagnostics & crash reports, off by default; rows below). No advertising ID and no ads or third-party analytics SDK in any app. TV, Studio and Admin also carry the same opt-in switch: their answers are tracked in the issue linked from "Keep it true" | `CoreTelemetryService.kt` |
 | Location, contacts, messages, audio, calendar, health, financial info | **Not collected** | no such permissions in any `AndroidManifest.xml` |
 
 ## TV (`net.alummahnow.tv`)
@@ -33,6 +33,10 @@ question ids, which change; fill the form from the tables below (about five minu
 | Device or other IDs | Yes | No | No | Optional | App functionality | signed in, with notifications allowed: the FCM registration token, a random install id, locale and app version (`PushRegistration`, `HttpAppPushRegistrar`); removed at sign-out |
 | Device or other IDs (live viewer ID) | Yes | No | Yes | Required | App functionality | only while a live stream plays: the live viewer ID below (`LiveWatchViewModel.kt`, `HttpLiveRepository.kt`) |
 | App info and performance → Other app performance data | Yes | No | Yes | Required | Fraud prevention, security, and compliance | only when the videos admin turns Android attestation on: a Play Integrity verdict (no device id) is exchanged for a short-lived proof before account deletion and viewer writes (likes, votes, subscriptions, saves, comments, chat) (`PlayIntegrityProofProvider.kt`) |
+| Personal info → Name | Yes | No | No | Optional | App functionality, Account management | signed in only: the first, last and display name and the bio the person types in Account → Edit profile, in English, Arabic or both (`PUT /api/profile`, as the website's profile editor), shown on their comments, posts and profile (`ProfileViewModel.kt`, `CoreViewerRepository.kt`) |
+| Photos and videos → Photos | Yes | No | No | Optional | App functionality, Account management | signed in only, when the person picks one in Edit profile: the profile photo and the cover photo, cropped on the device (800×800 and 2560×640 JPEG, at most 5 MB) and uploaded to `/api/profile/avatar` or `/api/profile/cover`; Remove deletes it from the profile. Only the picture picked through the system photo picker, no photo permission (`ImageCrop.kt`, `HttpAvatarUploader`) |
+| App info and performance → Crash logs | Yes | No | No | Optional | Analytics | only after the person turns on Diagnostics & crash reports (off by default; in the settings sheet and in Privacy & data): a scrubbed crash report, kept on the device until sent; turning it off deletes what is waiting (`CoreTelemetryService.kt`, `AunViewerApp.kt`) |
+| App info and performance → Diagnostics | Yes | No | No | Optional | Analytics | the same switch: basic usage and playback metrics with no personal data or viewing history (`CoreTelemetryService.kt`) |
 | App activity → App interactions | Yes | No | No | Optional | App functionality, Personalization | signed in only: likes (of videos, comments and community posts), poll votes in posts, subscriptions and the bell, Watch later and playlist saves, and watch history (how far each video was watched; the person can pause it, remove entries or clear it in You → History, and the site uses it for recommendations, as on the website) (`CoreViewerRepository.kt`, `ViewerEngagement.kt`) |
 | App activity → Other user-generated content | Yes | No | No | Optional | App functionality | signed in only: comments and replies the person writes (public on the video or community post, as on the website; edit or delete them in the app), live chat messages they send (public in the stream's chat and its replay), reports they send (reason and optional details), and the titles of playlists they create from Save (`CoreViewerRepository.kt`, `CommentsSheet.kt`, `ChatComposer.kt`). Posting in public is the person's own act, so it is not *shared* in Play's sense |
 
@@ -43,7 +47,10 @@ password. Theme and language choices (`DisplayPrefsStore.kt`) and the list of bl
 (`ViewerBlockStore.kt`, which Block user on a comment adds to) stay on the device, as does which account accepted the Terms
 (`ViewerTermsStore.kt`). Report on a video or channel opens the public report page in the browser (`ViewerReportUrls`);
 Report on a comment sends the website's report from the app.
-Account → Delete account erases the account and its data (the same flow as Studio).
+Account → Delete account erases the account and its data (the same flow as Studio). Account → Privacy & data downloads
+the account's data (`GET /api/privacy/export`, saved where the person picks) and erases it without closing the account
+(`DELETE /api/privacy/data`, after typing the confirm word), as the website's Settings → Privacy & data does; it also holds
+the Diagnostics & crash reports switch.
 
 The **live viewer ID**: while a live stream plays, a random ID
 (`LiveWatchViewModel.kt`, `HttpLiveRepository.beat`), so that the people watching can be counted. It is new for each live

@@ -15,12 +15,14 @@ import net.alummahnow.core.bridge.viewer.CommunityPost
 import net.alummahnow.core.bridge.viewer.ErasePass
 import net.alummahnow.core.bridge.viewer.LibraryPage
 import net.alummahnow.core.bridge.viewer.LibraryVideo
+import net.alummahnow.core.bridge.viewer.LocalText
 import net.alummahnow.core.bridge.viewer.PlaylistVisibility
 import net.alummahnow.core.bridge.viewer.Poll
 import net.alummahnow.core.bridge.viewer.PollOption
 import net.alummahnow.core.bridge.viewer.PostType
 import net.alummahnow.core.bridge.viewer.PostsPage
 import net.alummahnow.core.bridge.viewer.ProfileEdit
+import net.alummahnow.core.bridge.viewer.ProfileImage
 import net.alummahnow.core.bridge.viewer.ReportReason
 import net.alummahnow.core.bridge.viewer.ReportTarget
 import net.alummahnow.core.bridge.viewer.SentChatMessage
@@ -311,9 +313,62 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         reason: ReportReason,
         details: String?
     ) = write("report:${target.apiValue}:$id")
-    override suspend fun profile() = ViewerProfile("u1", "Salma", null, null, null, null, null, null)
-    override suspend fun updateProfile(edit: ProfileEdit) = profile()
-    override suspend fun uploadAvatar(image: AvatarImage) = profile()
-    override suspend fun exportData() = "{}"
-    override suspend fun eraseData(resumeToken: String?) = ErasePass(true, null)
+    var profileState = ViewerProfile(
+        id = "u-salma",
+        displayName = me.displayName,
+        firstName = "Salma",
+        lastName = "Haddad",
+        handle = "salma",
+        bio = "Recitations and khutbahs I come back to.",
+        avatarUrl = null,
+        email = "salma@example.com",
+        coverUrl = BrandChannel.kahf.thumbnailUrl,
+        timezone = "Asia/Amman",
+        displayNameText = LocalText(""),
+        firstNameText = LocalText("Salma", "سلمى"),
+        lastNameText = LocalText("Haddad", "حداد"),
+        bioText = LocalText("Recitations and khutbahs I come back to.", "تلاوات وخطب أعود إليها.")
+    )
+
+    /** How many erase passes the fake needs before it is complete. */
+    var erasePasses = 1
+
+    override suspend fun profile(): ViewerProfile {
+        failNext?.let {
+            failNext = null
+            throw it
+        }
+        return profileState
+    }
+    override suspend fun updateProfile(edit: ProfileEdit): ViewerProfile {
+        write("profile:${edit.firstName.en}/${edit.firstName.ar}:${edit.bio.primary}:${edit.timezone}")
+        profileState = profileState.copy(
+            firstNameText = edit.firstName,
+            lastNameText = edit.lastName,
+            displayNameText = edit.displayName,
+            bioText = edit.bio,
+            timezone = edit.timezone
+        )
+        return profileState
+    }
+    override suspend fun uploadImage(kind: ProfileImage, image: AvatarImage): ViewerProfile {
+        write("upload:${kind.name.lowercase()}:${image.mimeType}")
+        val url = "https://images.example.test/${kind.name.lowercase()}.jpg"
+        profileState = if (kind == ProfileImage.AVATAR) profileState.copy(avatarUrl = url) else profileState.copy(coverUrl = url)
+        return profileState
+    }
+    override suspend fun removeImage(kind: ProfileImage): ViewerProfile {
+        write("remove:${kind.name.lowercase()}")
+        profileState = if (kind == ProfileImage.AVATAR) profileState.copy(avatarUrl = null) else profileState.copy(coverUrl = null)
+        return profileState
+    }
+    override suspend fun exportData(): String {
+        write("export")
+        return """{"profile":{"id":"u-salma"}}"""
+    }
+    override suspend fun eraseData(resumeToken: String?): ErasePass {
+        write("erase:${resumeToken.orEmpty()}")
+        erasePasses--
+        return if (erasePasses <= 0) ErasePass(true, null) else ErasePass(false, "r$erasePasses")
+    }
 }

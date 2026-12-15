@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -105,7 +107,7 @@ internal fun ViewerAccountControl(
     }
 }
 
-/** The account sheet: who is signed in, Sign out, Delete account (Studio's deletion flow). */
+/** The account sheet: who is signed in, Edit profile, Privacy & data, Sign out, Delete account (Studio's deletion flow). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ViewerAccountSheet(
@@ -114,14 +116,16 @@ internal fun ViewerAccountSheet(
     onSignInAgain: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onEditProfile: (() -> Unit)? = null,
+    onPrivacy: (() -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("account-sheet"),
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        ViewerAccountSheetContent(account, deletionStarted, onSignInAgain, onSignOut, onDeleteAccount)
+        ViewerAccountSheetContent(account, deletionStarted, onSignInAgain, onSignOut, onDeleteAccount, onEditProfile, onPrivacy)
     }
 }
 
@@ -131,7 +135,9 @@ internal fun ViewerAccountSheetContent(
     deletionStarted: Boolean,
     onSignInAgain: () -> Unit,
     onSignOut: () -> Unit,
-    onDeleteAccount: () -> Unit
+    onDeleteAccount: () -> Unit,
+    onEditProfile: (() -> Unit)? = null,
+    onPrivacy: (() -> Unit)? = null
 ) {
     Column(
         Modifier
@@ -174,6 +180,10 @@ internal fun ViewerAccountSheetContent(
         if (account.needsReauth) {
             SheetAction(Icons.AutoMirrored.Filled.Login, stringResource(R.string.account_reauth), "account-reauth", onClick = onSignInAgain)
         }
+        onEditProfile?.let {
+            SheetAction(Icons.Filled.Edit, stringResource(R.string.account_edit_profile), "account-edit-profile", onClick = it)
+        }
+        onPrivacy?.let { SheetAction(Icons.Filled.PrivacyTip, stringResource(R.string.account_privacy), "account-privacy", onClick = it) }
         SheetAction(Icons.AutoMirrored.Filled.Logout, stringResource(R.string.account_sign_out), "account-sign-out", onClick = onSignOut)
         HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.xs))
         SheetAction(

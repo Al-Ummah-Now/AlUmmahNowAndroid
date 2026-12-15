@@ -64,7 +64,10 @@ interface ViewerRepository {
     // Profile and privacy
     suspend fun profile(): ViewerProfile
     suspend fun updateProfile(edit: ProfileEdit): ViewerProfile
-    suspend fun uploadAvatar(image: AvatarImage): ViewerProfile
+    suspend fun uploadImage(kind: ProfileImage, image: AvatarImage): ViewerProfile
+
+    /** Removes the avatar or the cover (`PUT /api/profile` with an empty URL, as the web does). */
+    suspend fun removeImage(kind: ProfileImage): ViewerProfile
 
     /** `GET /api/privacy/export`, following resume tokens: the account's data as JSON text. */
     suspend fun exportData(): String
