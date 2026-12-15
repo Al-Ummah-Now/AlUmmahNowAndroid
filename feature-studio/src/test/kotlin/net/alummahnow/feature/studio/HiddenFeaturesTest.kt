@@ -179,14 +179,14 @@ class HiddenFeaturesTest {
         RuntimeEnvironment.setQualifiers("en-ldltr")
         var state by mutableStateOf(ContentUiState(videos = sampleVideos, loading = false))
         compose.setContent { AunTheme { ContentScreen(state, noop) } }
-        compose.onNodeWithTag("status-published").assertExists()
-        // Not in the row, and not under More either.
-        compose.onNodeWithTag("status-more").performClick()
-        compose.onNodeWithTag("status-failed").assertExists()
-        compose.onAllNodesWithTag("status-deleted").assertCountEquals(0)
+        // Not among the statuses of the one Filters sheet.
+        compose.onNodeWithTag("filters-button").performClick()
+        compose.onNodeWithTag("sheet-status-published").assertExists()
+        compose.onNodeWithTag("sheet-status-failed").assertExists()
+        compose.onAllNodesWithTag("sheet-status-deleted").assertCountEquals(0)
         state = state.copy(softDelete = true)
         compose.waitForIdle()
-        compose.onNodeWithTag("status-deleted").assertExists()
+        compose.onNodeWithTag("sheet-status-deleted").assertExists()
     }
 
     // --- Analytics ---

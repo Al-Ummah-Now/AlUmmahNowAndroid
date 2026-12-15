@@ -61,7 +61,7 @@ class StudioPlaylistSuggestTest {
     @Test
     fun playlistsTabAndBannerAreHiddenWhenTheSwitchIsOff() {
         launch(StudioChannel("c1", "Al Ummah Now", role = ChannelRole.OWNER), setOf(UserFeatures.UPLOAD))
-        waitFor("status-published")
+        waitFor("filter-bar")
         compose.onAllNodesWithTag("content-section-playlists").assertCountEquals(0)
     }
 
@@ -69,7 +69,7 @@ class StudioPlaylistSuggestTest {
     fun moderatorSeesNoPlaylistsEvenWithTheSwitchOn() {
         val mod = StudioChannel("c1", "Al Ummah Now", role = ChannelRole.MODERATOR, capabilities = setOf(StudioChannel.COMMENT_MODERATE))
         launch(mod, setOf(UserFeatures.PLAYLIST_SUGGESTIONS))
-        waitFor("status-published")
+        waitFor("filter-bar")
         compose.onAllNodesWithTag("content-section-playlists").assertCountEquals(0)
     }
 

@@ -56,6 +56,8 @@ enum class ChannelRole(val apiValue: String) {
 
 /** Studio content tabs, the server's statuses in its order. [DELETED] lists soft-deleted videos that can still be restored. */
 enum class ContentStatus(val apiValue: String) {
+    /** Every video of the channel but the deleted ones, whatever its status: the list's default where the server has it. */
+    ALL("all"),
     PUBLISHED("published"),
     SCHEDULED("scheduled"),
     DRAFTS("drafts"),
@@ -67,6 +69,12 @@ enum class ContentStatus(val apiValue: String) {
     /** A reviewer turned it down. */
     NOT_APPROVED("not_approved"),
     FAILED("failed"),
+
+    /**
+     * Not a status of a video: every video of the channel with a problem the creator can act on, whatever its own status,
+     * each with its [AttentionReason]s (AlUmmahNow `docs/studio/VIDEO-FILTERS.md`). Offered only where the server counts it.
+     */
+    NEEDS_ATTENTION("needs_attention"),
     DELETED("deleted");
 
     companion object {
@@ -100,19 +108,89 @@ data class VideoReview(
     }
 }
 
+/** Why a video needs attention, in the order a row lists them (the most blocking first): the server's codes. */
+enum class AttentionReason(val apiValue: String) {
+    FAILED("failed"),
+    NOT_APPROVED("not_approved"),
+    STUCK("stuck"),
+    DELIVERY("delivery"),
+    CAPTION_FAILED("caption_failed"),
+    PLACEHOLDER_TITLE("placeholder_title"),
+    MISSING_THUMBNAIL("missing_thumbnail"),
+    THUMBNAIL_MISMATCH("thumbnail_mismatch"),
+    DUPLICATE("duplicate");
+
+    companion object {
+        fun from(value: String?): AttentionReason? = entries.firstOrNull { it.apiValue == value }
+    }
+}
+
 enum class VisibilityFilter(val apiValue: String) { ALL("all"), PUBLIC("public"), PRIVATE("private") }
 
 enum class ContentSort(val apiValue: String) { NEWEST("newest"), OLDEST("oldest"), VIEWS("views"), TITLE("title") }
+
+/** Videos or Shorts (`type`). */
+enum class ContentTypeFilter(val apiValue: String) { ALL("all"), VIDEOS("videos"), SHORTS("shorts") }
+
+/** `duration`: under [MEDIUM_MINUTES], [MEDIUM_MINUTES] to [LONG_MINUTES], over [LONG_MINUTES] minutes. */
+enum class DurationFilter(val apiValue: String) {
+    ALL("all"),
+    SHORT("short"),
+    MEDIUM("medium"),
+    LONG("long");
+
+    companion object {
+        const val MEDIUM_MINUTES = 4
+        const val LONG_MINUTES = 20
+    }
+}
+
+/** `uploaded`: within the last N days. */
+enum class UploadedFilter(val apiValue: String) { ALL("all"), DAYS_7("7d"), DAYS_30("30d"), DAYS_90("90d"), DAYS_365("365d") }
+
+/**
+ * The Videos list's filters (`GET /api/channels/{id}/content`, the web's params). A filter at its default is not set and
+ * is not sent. Sort is not a filter: it orders whatever the filters leave.
+ */
+data class VideoFilters(
+    val visibility: VisibilityFilter = VisibilityFilter.ALL,
+    val type: ContentTypeFilter = ContentTypeFilter.ALL,
+    val duration: DurationFilter = DurationFilter.ALL,
+    val uploaded: UploadedFilter = UploadedFilter.ALL,
+    val category: String = "",
+    val language: String = "",
+    val hasTitleSuggestion: Boolean = false,
+    /** Only videos in an open duplicate group of the channel (the server's duplicates review). */
+    val hasDuplicates: Boolean = false
+) {
+    /** The query parameters of the filters that are set. */
+    fun params(): Map<String, String> = buildMap {
+        if (visibility != VisibilityFilter.ALL) put("visibility", visibility.apiValue)
+        if (type != ContentTypeFilter.ALL) put("type", type.apiValue)
+        if (duration != DurationFilter.ALL) put("duration", duration.apiValue)
+        if (uploaded != UploadedFilter.ALL) put("uploaded", uploaded.apiValue)
+        if (category.isNotEmpty()) put("category", category)
+        if (language.isNotEmpty()) put("language", language)
+        if (hasTitleSuggestion) put("hasTitleSuggestion", "true")
+        if (hasDuplicates) put(HAS_DUPLICATES_PARAM, "true")
+    }
+
+    companion object {
+        const val HAS_DUPLICATES_PARAM = "duplicates"
+    }
+}
 
 data class ContentQuery(
     val channelId: String,
     val status: ContentStatus = ContentStatus.PUBLISHED,
     val text: String = "",
-    val visibility: VisibilityFilter = VisibilityFilter.ALL,
+    val filters: VideoFilters = VideoFilters(),
     val sort: ContentSort = ContentSort.NEWEST,
     val cursor: String? = null,
     val limit: Int = 30
-)
+) {
+    val visibility: VisibilityFilter get() = filters.visibility
+}
 
 /** Video visibility as the API models it: `isPublic` (+ `isDraft` once drafts ship). */
 enum class Visibility { PUBLIC, PRIVATE }
@@ -141,7 +219,11 @@ data class StudioVideo(
     /** ISO 8601: restore is possible until then (30 days after delete). */
     val restorableUntil: String? = null,
     val uploadFailureReason: String? = null,
-    val review: VideoReview? = null
+    val review: VideoReview? = null,
+    /** Why it needs attention (empty when nothing does, or the server predates it). */
+    val attention: List<AttentionReason> = emptyList(),
+    /** Its open duplicate group, when it is in one: the Possible duplicate chip opens that group. */
+    val duplicateGroupId: String? = null
 )
 
 data class ContentPage(
@@ -158,8 +240,28 @@ data class ContentCounts(
     val processing: Int = 0,
     val failed: Int = 0,
     val inReview: Int = 0,
-    val notApproved: Int = 0
-)
+    val notApproved: Int = 0,
+    /** Null where the server predates Needs attention: then neither it nor the Uploaded filter is offered. */
+    val needsAttention: Int? = null,
+    /** Videos in an open duplicate group; null where the server predates the Has duplicates filter (then not offered). */
+    val duplicates: Int? = null,
+    /** Every video but the deleted; null where the server predates the All list (then Published is the default). */
+    val all: Int? = null
+) {
+    /** How many there are with [status]; null for the lists the server does not count (Recently deleted). */
+    fun of(status: ContentStatus): Int? = when (status) {
+        ContentStatus.ALL -> all
+        ContentStatus.PUBLISHED -> published
+        ContentStatus.SCHEDULED -> scheduled
+        ContentStatus.DRAFTS -> drafts
+        ContentStatus.PROCESSING -> processing
+        ContentStatus.IN_REVIEW -> inReview
+        ContentStatus.NOT_APPROVED -> notApproved
+        ContentStatus.FAILED -> failed
+        ContentStatus.NEEDS_ATTENTION -> needsAttention
+        ContentStatus.DELETED -> null
+    }
+}
 
 /** A single-video edit (`PUT /api/videos/{id}`): only non-null fields change. */
 data class VideoEdit(

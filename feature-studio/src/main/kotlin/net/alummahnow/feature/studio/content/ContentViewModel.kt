@@ -18,11 +18,14 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.BulkResult
+import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentQuery
+import net.alummahnow.core.bridge.studio.ContentSort
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioSuggestion
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.VideoFilters
 import net.alummahnow.core.bridge.studio.hidesFeature
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.attempt
@@ -43,7 +46,8 @@ sealed interface ContentNotice {
 data class AppealState(val videoId: String, val sending: Boolean = false, val failed: Boolean = false)
 
 data class ContentUiState(
-    val status: ContentStatus = ContentStatus.PUBLISHED,
+    /** All by default (owner 2026-12-15); Published where the server has no All list ([allUnsupported]). */
+    val status: ContentStatus = ContentStatus.ALL,
     val query: String = "",
     val suggestions: List<StudioSuggestion> = emptyList(),
     val videos: List<StudioVideo> = emptyList(),
@@ -65,9 +69,56 @@ data class ContentUiState(
     /** The review tabs that hold a video. Empty where review is off: its tabs are not there at all. */
     val reviewTabs: Set<ContentStatus> = emptySet(),
     val canEdit: Boolean = true,
-    val canDelete: Boolean = true
+    val canDelete: Boolean = true,
+    /** The list's filters (the web's params); sort orders whatever they leave. */
+    val filters: VideoFilters = VideoFilters(),
+    val sort: ContentSort = ContentSort.NEWEST,
+    /** How many videos each list holds (`/content/summary`); null until known, or where the server has none. */
+    val counts: ContentCounts? = null,
+    /** The server predates the All list: Published is the default, and All is not offered. */
+    val allUnsupported: Boolean = false
 ) {
+    /** The status the list goes back to when its chip is removed, it is tapped again, or Clear all. */
+    val defaultStatus: ContentStatus get() = if (allUnsupported) ContentStatus.PUBLISHED else ContentStatus.ALL
+
     val selecting: Boolean get() = selected.isNotEmpty()
+
+    /** The server lists Needs attention (and takes `uploaded`): it counts it. */
+    val attentionSupported: Boolean get() = counts?.needsAttention != null
+
+    /**
+     * The filters offered here: none in Recently deleted (its list takes none), Uploaded only where the server takes it,
+     * Has title suggestion to roles that can edit, Has duplicates where the server counts it.
+     */
+    val offeredFilters: List<VideoFilterKey>
+        get() = if (status == ContentStatus.DELETED) {
+            emptyList()
+        } else {
+            VideoFilterKey.entries.filter {
+                when (it) {
+                    VideoFilterKey.UPLOADED -> attentionSupported
+                    VideoFilterKey.HAS_TITLE_SUGGESTION -> canEdit
+                    VideoFilterKey.HAS_DUPLICATES -> counts?.duplicates != null
+                    else -> true
+                }
+            }
+        }
+
+    /** The filters that are set, in menu order: one chip each. */
+    val activeFilters: List<VideoFilterKey> get() = filters.active(offeredFilters)
+
+    /** The status is a chip of its own while it is not the default (docs/studio/VIDEO-FILTERS.md §1). */
+    val statusSet: Boolean get() = status != defaultStatus
+
+    /** How many chips are set: the phone's "Filters (n)". */
+    val chipCount: Int get() = activeFilters.size + if (statusSet) 1 else 0
+
+    /** Something Clear all would clear: a chip, or text in the search (never the sort). */
+    val anythingToClear: Boolean get() = chipCount > 0 || query.isNotBlank()
+
+    /** Rows show why they need attention in Needs attention, and in the Has duplicates list. */
+    val showsReasons: Boolean
+        get() = status == ContentStatus.NEEDS_ATTENTION || (filters.hasDuplicates && VideoFilterKey.HAS_DUPLICATES in offeredFilters)
     val canSelect: Boolean get() = if (status == ContentStatus.DELETED) canDelete else canEdit || canDelete
 
     /**
@@ -78,6 +129,8 @@ data class ContentUiState(
         get() = ContentStatus.entries.filter {
             when (it) {
                 ContentStatus.DELETED -> canDelete && softDelete
+                ContentStatus.ALL -> !allUnsupported
+                ContentStatus.NEEDS_ATTENTION -> attentionSupported || it == status
                 in REVIEW_TABS -> it in reviewTabs || it == status
                 else -> true
             }
@@ -101,7 +154,7 @@ class ContentViewModel(
     private var countsJob: Job? = null
 
     /** What the list shows now: more of it is asked for with the same words, whatever was typed since. */
-    private var listed = ContentQuery(channelId, ContentStatus.PUBLISHED)
+    private var listed = ContentQuery(channelId, ContentStatus.ALL)
     private var suggestJob: Job? = null
 
     init {
@@ -118,12 +171,65 @@ class ContentViewModel(
         }
     }
 
+    /**
+     * Opens where a reason is fixed when that is one of these lists (Failed, Not approved, Processing): true when it did.
+     * The others open the video's editor or the duplicates review, which the screen's caller owns.
+     */
+    fun openReasonList(reason: net.alummahnow.core.bridge.studio.AttentionReason): Boolean {
+        val status = when (reason) {
+            net.alummahnow.core.bridge.studio.AttentionReason.FAILED -> ContentStatus.FAILED
+            net.alummahnow.core.bridge.studio.AttentionReason.NOT_APPROVED -> ContentStatus.NOT_APPROVED
+            net.alummahnow.core.bridge.studio.AttentionReason.STUCK -> ContentStatus.PROCESSING
+            else -> return false
+        }
+        if (status !in mutableState.value.tabs) return false
+        setStatus(status)
+        return true
+    }
+
     fun setStatus(status: ContentStatus) {
         if (status == mutableState.value.status || status !in mutableState.value.tabs) return
         mutableState.update {
             it.copy(status = status, selected = emptySet(), videos = emptyList(), cursor = null, reviewQueueMinutes = null)
         }
         load()
+    }
+
+    /** New filters: the list reloads from its first page, and a selection made in the old one is let go. */
+    fun setFilters(filters: VideoFilters) {
+        if (filters == mutableState.value.filters) return
+        mutableState.update { it.copy(filters = filters, selected = emptySet(), cursor = null) }
+        loadList()
+    }
+
+    fun setFilter(key: VideoFilterKey, value: String) = setFilters(mutableState.value.filters.with(key, value))
+
+    fun clearFilter(key: VideoFilterKey) = setFilters(mutableState.value.filters.cleared(key))
+
+    /** Clear all: every filter, the search, and the status back to Published; never the sort (VIDEO-FILTERS.md §1). */
+    fun clearAllFilters() {
+        val s = mutableState.value
+        if (s.filters == VideoFilters() && s.query.isEmpty() && !s.statusSet) return
+        suggestJob?.cancel()
+        mutableState.update {
+            it.copy(
+                status = it.defaultStatus,
+                filters = VideoFilters(),
+                query = "",
+                suggestions = emptyList(),
+                selected = emptySet(),
+                cursor = null,
+                videos = if (it.statusSet) emptyList() else it.videos,
+                reviewQueueMinutes = if (it.statusSet) null else it.reviewQueueMinutes
+            )
+        }
+        load()
+    }
+
+    fun setSort(sort: ContentSort) {
+        if (sort == mutableState.value.sort) return
+        mutableState.update { it.copy(sort = sort, cursor = null) }
+        loadList()
     }
 
     fun setQuery(text: String) {
@@ -162,7 +268,9 @@ class ContentViewModel(
                     ContentStatus.IN_REVIEW.takeIf { (c?.inReview ?: 0) > 0 },
                     ContentStatus.NOT_APPROVED.takeIf { (c?.notApproved ?: 0) > 0 }
                 )
-                mutableState.update { it.copy(reviewTabs = there) }
+                mutableState.update { it.copy(reviewTabs = there, counts = c) }
+                // A summary without "all" is a server without the All list: Published is the default there.
+                if (c != null && c.all == null) allGone()
             }
         }
     }
@@ -171,7 +279,8 @@ class ContentViewModel(
         loadJob?.cancel()
         moreJob?.cancel() // its page belongs to the list this one replaces
         val s = mutableState.value
-        val query = ContentQuery(channelId, s.status, s.query)
+        // A filter the server can't take (an older one) is never sent, whatever was set before it was known.
+        val query = ContentQuery(channelId, s.status, s.query, s.filters.onlyOffered(s.offeredFilters), s.sort)
         listed = query
         mutableState.update { it.copy(loading = true, error = null) }
         val current = viewModelScope.launch {
@@ -194,6 +303,9 @@ class ContentViewModel(
                 onFailure = { e ->
                     if (e.hidesFeature() && s.status == ContentStatus.DELETED) {
                         softDeleteGone()
+                    } else if (s.status == ContentStatus.ALL && s.counts?.all == null && e.isBadRequest()) {
+                        // An older server refuses status=all (it never counted it): it has no All list
+                        allGone()
                     } else {
                         mutableState.update { it.copy(loading = false, error = e.studioMessage()) }
                     }
@@ -221,13 +333,31 @@ class ContentViewModel(
                 busy = false,
                 loading = false,
                 notice = null,
-                status = if (wasDeleted) ContentStatus.PUBLISHED else it.status,
+                status = if (wasDeleted) it.defaultStatus else it.status,
                 selected = if (wasDeleted) emptySet() else it.selected,
                 videos = if (wasDeleted) emptyList() else it.videos
             )
         }
         if (wasDeleted) load()
     }
+
+    /** No All list on this server: Published becomes the default, and the list moves there if it showed All. */
+    private fun allGone() {
+        val wasAll = mutableState.value.status == ContentStatus.ALL
+        if (mutableState.value.allUnsupported && !wasAll) return
+        mutableState.update {
+            it.copy(
+                allUnsupported = true,
+                status = if (wasAll) ContentStatus.PUBLISHED else it.status,
+                videos = if (wasAll) emptyList() else it.videos,
+                selected = if (wasAll) emptySet() else it.selected
+            )
+        }
+        if (wasAll) loadList()
+    }
+
+    private fun Throwable.isBadRequest() =
+        (this is CoreError.Http && code == BAD_REQUEST) || this is net.alummahnow.core.bridge.studio.StudioError.Invalid
 
     /** A failed action: hidden features vanish quietly, anything else is said in the snackbar. */
     private fun actionFailed(e: Throwable) {
@@ -420,5 +550,6 @@ class ContentViewModel(
         const val SEARCH_DEBOUNCE_MS = 400L
         const val SUGGEST_DEBOUNCE_MS = 150L
         const val CONFLICT = 409
+        const val BAD_REQUEST = 400
     }
 }

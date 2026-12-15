@@ -173,7 +173,7 @@ class StudioQaFlowTest {
     private fun serverSays(videoId: String, channel: String, title: String): String = runBlocking {
         val repository = app.container.repository
         val record = runCatching { repository.video(videoId) }.fold({ "status=${it.status} public=${it.isPublic}" }, { "$it" })
-        val lists = (ContentStatus.entries - ContentStatus.DELETED).map { status ->
+        val lists = (ContentStatus.entries - ContentStatus.DELETED - ContentStatus.NEEDS_ATTENTION).map { status ->
             val named = runCatching { repository.content(ContentQuery(channel, status, title)).items }
             val all = runCatching { repository.content(ContentQuery(channel, status)).items }
             "${status.apiValue}: ${size(named)} with the title, ${size(all)} on the first page"
@@ -203,18 +203,36 @@ class StudioQaFlowTest {
     }
 
     /**
-     * Taps a status tab; one that doesn't fit the row is in its More menu. A tab that isn't there fails the test, unless
-     * it is [optional] and one of the review tabs, which are only there with a video in them.
+     * Picks a status in the one filter control: the phone's Filters sheet, or the tablet's Filter menu. A status that is
+     * already chosen is left as it is (choosing it again would deselect it). A status that isn't offered fails the test,
+     * unless it is [optional] and one of the review lists, which are only there with a video in them.
      */
     private fun openTab(tag: String, optional: Boolean = false) {
-        val menu = !has(tag) && has("status-more")
-        if (menu) compose.onNodeWithTag("status-more").performClick()
-        if (optional && tag in REVIEW_TABS && !has(tag)) {
-            if (menu) device.pressBack() // closes it
-            return
+        val status = tag.removePrefix("status-")
+        val sheet = has("filters-button")
+        if (sheet) {
+            compose.onNodeWithTag("filters-button").performClick()
+        } else {
+            compose.onNodeWithTag("filter-menu").performClick()
+            compose.onNodeWithTag("filter-group-status").performClick()
         }
-        compose.onNodeWithTag(tag).performClick()
+        val option = if (sheet) "sheet-status-$status" else "filter-option-status-$status"
+        compose.waitUntil(LIST_TIMEOUT_MS) { has(if (sheet) "sheet-done" else "filter-menu-list") }
+        when {
+            optional && tag in REVIEW_TABS && !has(option) -> Unit
+            chosen(option) -> Unit
+            else -> compose.onNodeWithTag(option).performClick()
+        }
+        if (sheet) {
+            compose.onNodeWithTag("sheet-done").performClick()
+        } else if (has("filter-menu-list")) {
+            device.pressBack()
+        }
     }
+
+    private fun chosen(tag: String): Boolean = runCatching {
+        compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true
+    }.getOrDefault(false)
 
     private fun deleteFromList(videoId: String) {
         compose.onNodeWithTag("video-$videoId").performTouchInput { longClick() }

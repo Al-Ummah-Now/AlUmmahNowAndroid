@@ -727,11 +727,22 @@ private fun StudioContentTab(
     var picking by rememberSaveable(channelKey) { mutableStateOf<Pair<String, String>?>(null) }
     var addedTo by rememberSaveable(channelKey) { mutableStateOf<String?>(null) }
 
+    // A Possible duplicate chip on a video opens the duplicates review at its group.
+    var openDuplicateGroup by rememberSaveable(channelKey) { mutableStateOf<String?>(null) }
+    val onOpenDuplicates: ((String?) -> Unit)? = if (ContentSubSection.DUPLICATES in sections) {
+        { groupId ->
+            openDuplicateGroup = groupId
+            section = ContentSubSection.DUPLICATES
+        }
+    } else {
+        null
+    }
+
     // Each visit to Choose videos starts fresh (a new key), so a finished pick is never replayed.
     var pickVisit by rememberSaveable(channelKey) { mutableStateOf(0) }
 
     if (sections.size <= 1) {
-        ContentRoute(scopeState.content, onEdit = onEditVideo)
+        ContentRoute(scopeState.content, onEdit = onEditVideo, onOpenDuplicates = onOpenDuplicates)
         return
     }
 
@@ -833,7 +844,7 @@ private fun StudioContentTab(
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (activeSection) {
-                ContentSubSection.VIDEOS -> ContentRoute(scopeState.content, onEdit = onEditVideo)
+                ContentSubSection.VIDEOS -> ContentRoute(scopeState.content, onEdit = onEditVideo, onOpenDuplicates = onOpenDuplicates)
                 ContentSubSection.DUPLICATES -> {
                     val vm: StudioDuplicatesViewModel = viewModel(
                         viewModelStoreOwner = scopeState.storeOwner,
@@ -850,6 +861,10 @@ private fun StudioContentTab(
                         )
                     }
                     LaunchedEffect(duplicatesFeatureOn) { vm.setFeatureEnabled(duplicatesFeatureOn) }
+                    LaunchedEffect(openDuplicateGroup) {
+                        openDuplicateGroup?.let { vm.openGroup(it) }
+                        openDuplicateGroup = null
+                    }
                     StudioDuplicatesRoute(viewModel = vm)
                 }
                 ContentSubSection.PLAYLISTS -> {

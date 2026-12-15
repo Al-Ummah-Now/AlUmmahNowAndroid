@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.AnalyticsRange
+import net.alummahnow.core.bridge.studio.AttentionReason
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.BulkItemResult
 import net.alummahnow.core.bridge.studio.BulkResult
@@ -31,6 +32,7 @@ import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.VideoReview
+import net.alummahnow.core.bridge.studio.VisibilityFilter
 import net.alummahnow.fixtures.BrandChannel
 
 val sampleAccount = StudioAccount("u1", "Amina Yusuf", "amina.yusuf@example.org", null, null, false)
@@ -139,6 +141,9 @@ class FakeRepository : StudioRepository {
     var commentsError: Exception? = null
     var countsError: Exception? = null
     var countsMissing = false
+
+    /** A server with the All list, Needs attention and the duplicates count (docs/studio/VIDEO-FILTERS.md); else an older one. */
+    var newServer = false
     var canUpload = true
     var termsAccepted: Boolean? = true
     var termsVersion: String? = "v1"
@@ -183,9 +188,21 @@ class FakeRepository : StudioRepository {
         queries += query
         contentAnswer(query)?.let { return it }
         if (query.status == ContentStatus.DELETED) deletedError?.let { throw it }
-        contentErrors[query.status]?.let { throw it }
-        val source = if (query.status == ContentStatus.DELETED) deleted else videos.filter { it.status == query.status }
+        // An older server refuses the views it doesn't have
+        val refused = CoreError.Http(400).takeIf { !newServer && query.status in setOf(ContentStatus.ALL, ContentStatus.NEEDS_ATTENTION) }
+        (contentErrors[query.status] ?: refused)?.let { throw it }
+        val source = when (query.status) {
+            ContentStatus.DELETED -> deleted
+            ContentStatus.ALL -> videos
+            ContentStatus.NEEDS_ATTENTION -> videos.filter { it.attention.isNotEmpty() }
+            else -> videos.filter { it.status == query.status }
+        }
+        val f = query.filters
         val found = source.filter { query.text.isBlank() || it.title.contains(query.text, ignoreCase = true) }
+            .filter { f.visibility == VisibilityFilter.ALL || it.isPublic == (f.visibility == VisibilityFilter.PUBLIC) }
+            .filter { f.category.isEmpty() || it.category == f.category }
+            .filter { f.language.isEmpty() || it.language == f.language }
+            .filter { !f.hasDuplicates || AttentionReason.DUPLICATE in it.attention }
         return ContentPage(found, null, reviewQueueMinutes)
     }
 
@@ -212,7 +229,10 @@ class FakeRepository : StudioRepository {
         processing = 0,
         failed = 1,
         inReview = videos.count { it.status == ContentStatus.IN_REVIEW },
-        notApproved = videos.count { it.status == ContentStatus.NOT_APPROVED }
+        notApproved = videos.count { it.status == ContentStatus.NOT_APPROVED },
+        all = videos.size.takeIf { newServer },
+        needsAttention = videos.count { it.attention.isNotEmpty() }.takeIf { newServer },
+        duplicates = videos.count { AttentionReason.DUPLICATE in it.attention }.takeIf { newServer }
     )
 
     override suspend fun suggestions(channelId: String, text: String) =

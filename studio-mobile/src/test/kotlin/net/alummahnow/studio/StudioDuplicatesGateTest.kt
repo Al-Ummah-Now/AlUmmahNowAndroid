@@ -55,7 +55,7 @@ class StudioDuplicatesGateTest {
     fun duplicatesAndPlaylistsSubTabsStayHiddenWhenFeatureIsOff() {
         val owner = StudioChannel("c1", "Al Ummah Now", role = ChannelRole.OWNER)
         launchStudio(owner, UserFeatures(setOf(UserFeatures.UPLOAD)))
-        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag("status-published")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag("filter-bar")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("content-section-duplicates").assertCountEquals(0)
         compose.onAllNodesWithTag("content-section-playlists").assertCountEquals(0)
     }
@@ -64,7 +64,7 @@ class StudioDuplicatesGateTest {
     fun moderatorSeesNoDuplicatesOrPlaylistsEvenWhenFeatureIsOn() {
         val mod = StudioChannel("c1", "Al Ummah Now", role = ChannelRole.MODERATOR, capabilities = setOf(StudioChannel.COMMENT_MODERATE))
         launchStudio(mod, UserFeatures(setOf(UserFeatures.STUDIO_DUPLICATES)))
-        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag("status-published")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag("filter-bar")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("content-section-duplicates").assertCountEquals(0)
         compose.onAllNodesWithTag("content-section-playlists").assertCountEquals(0)
     }

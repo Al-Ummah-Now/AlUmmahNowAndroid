@@ -65,6 +65,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.ZoneId
+import net.alummahnow.core.bridge.studio.AttentionReason
 import net.alummahnow.core.bridge.studio.BulkChanges
+import net.alummahnow.core.bridge.studio.ContentSort
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.design.components.ConfirmDialog
@@ -80,7 +83,6 @@ import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousMaterialKind
-import net.alummahnow.design.components.FanousTabRow
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.components.fanousMaterial
 import net.alummahnow.design.format.AunFormat
@@ -97,9 +99,17 @@ import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.studioText
 
-/** Wires [ContentViewModel]; [onEdit] opens the single-video editor. */
+/**
+ * Wires [ContentViewModel]; [onEdit] opens the single-video editor, [onOpenDuplicates] the duplicates review at a group
+ * (null where this role or plan has none: a Possible duplicate chip then opens the editor).
+ */
 @Composable
-fun ContentRoute(viewModel: ContentViewModel, onEdit: (String) -> Unit, modifier: Modifier = Modifier) {
+fun ContentRoute(
+    viewModel: ContentViewModel,
+    onEdit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenDuplicates: ((groupId: String?) -> Unit)? = null
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -116,7 +126,7 @@ fun ContentRoute(viewModel: ContentViewModel, onEdit: (String) -> Unit, modifier
         snackbar.showSnackbar(text)
     }
     Box(modifier.fillMaxSize()) {
-        ContentScreen(state, viewModel.actions(onEdit))
+        ContentScreen(state, viewModel.actions(onEdit, onOpenDuplicates))
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -141,10 +151,18 @@ class ContentActions(
     val onResubmit: (String) -> Unit = {},
     val onAppeal: (String) -> Unit = {},
     val onSendAppeal: (String) -> Unit = {},
-    val onCloseAppeal: () -> Unit = {}
+    val onCloseAppeal: () -> Unit = {},
+    val onFilter: (VideoFilterKey, String) -> Unit = { _, _ -> },
+    val onClearFilter: (VideoFilterKey) -> Unit = {},
+    val onClearAll: () -> Unit = {},
+    val onSort: (ContentSort) -> Unit = {},
+    /** Opens where [AttentionReason] of a video is fixed. */
+    val onReason: (StudioVideo, AttentionReason) -> Unit = { _, _ -> },
+    /** Whether that place can be opened here (an editor for a role that can't edit can't). */
+    val canOpenReason: (StudioVideo, AttentionReason) -> Boolean = { _, _ -> false }
 )
 
-fun ContentViewModel.actions(onEdit: (String) -> Unit) = ContentActions(
+fun ContentViewModel.actions(onEdit: (String) -> Unit, onOpenDuplicates: ((String?) -> Unit)? = null) = ContentActions(
     onStatus = ::setStatus,
     onQuery = ::setQuery,
     // A video suggestion opens that video when editable; otherwise searches for its text.
@@ -170,18 +188,23 @@ fun ContentViewModel.actions(onEdit: (String) -> Unit) = ContentActions(
     onResubmit = ::resubmit,
     onAppeal = { openAppeal(it) },
     onSendAppeal = ::sendAppeal,
-    onCloseAppeal = { closeAppeal() }
-)
-
-private val tabLabels = mapOf(
-    ContentStatus.PUBLISHED to R.string.studio_status_published,
-    ContentStatus.SCHEDULED to R.string.studio_status_scheduled,
-    ContentStatus.DRAFTS to R.string.studio_status_drafts,
-    ContentStatus.PROCESSING to R.string.studio_status_processing,
-    ContentStatus.IN_REVIEW to R.string.studio_status_in_review,
-    ContentStatus.NOT_APPROVED to R.string.studio_status_not_approved,
-    ContentStatus.FAILED to R.string.studio_status_failed,
-    ContentStatus.DELETED to R.string.studio_status_deleted
+    onCloseAppeal = { closeAppeal() },
+    onFilter = ::setFilter,
+    onClearFilter = ::clearFilter,
+    onClearAll = ::clearAllFilters,
+    onSort = ::setSort,
+    onReason = { v, r ->
+        when {
+            r == AttentionReason.DUPLICATE && onOpenDuplicates != null -> onOpenDuplicates(v.duplicateGroupId)
+            openReasonList(r) -> Unit
+            state.value.canEdit -> onEdit(v.id)
+        }
+    },
+    canOpenReason = { _, r ->
+        (r == AttentionReason.DUPLICATE && onOpenDuplicates != null) ||
+            r in setOf(AttentionReason.FAILED, AttentionReason.NOT_APPROVED, AttentionReason.STUCK) ||
+            state.value.canEdit
+    }
 )
 
 @Composable
@@ -190,21 +213,15 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmForever by remember { mutableStateOf<StudioVideo?>(null) }
     val deleted = state.status == ContentStatus.DELETED
-    val tabs = state.tabs.map { it to tabLabels.getValue(it) }
+    val wide = LocalConfiguration.current.screenWidthDp >= WIDE_DP
 
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
-            // Status chips, the selected one gold (as Apple's), in one row; those without room are under More.
-            FanousTabRow(
-                labels = tabs.map { (_, label) -> stringResource(label) },
-                selected = tabs.indexOfFirst { (status, _) -> status == state.status },
-                onSelect = { actions.onStatus(tabs[it].first) },
-                tag = { if (it == null) "status-more" else "status-${tabs[it].first.apiValue}" }
-            )
+            // One filter bar (docs/studio/VIDEO-FILTERS.md): status, every filter and sort behind one Filter control.
             if (state.selecting) {
                 SelectionBar(state, deleted, onBulkEdit = { bulkOpen = true }, onDelete = { confirmDelete = true }, actions = actions)
             } else {
-                SearchBox(state, actions)
+                VideoFilterBar(state, actions, wide) { SearchBox(state, actions, it) }
             }
             when {
                 state.error != null && state.videos.isEmpty() -> ErrorState(studioText(state.error), actions.onRetry)
@@ -215,21 +232,35 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
                     Modifier.fillMaxSize().padding(FanousTokens.Spacing.xl),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        if (state.query.isBlank()) {
-                            stringResource(
-                                when (state.status) {
-                                    ContentStatus.IN_REVIEW -> R.string.studio_empty_in_review
-                                    ContentStatus.NOT_APPROVED -> R.string.studio_empty_not_approved
-                                    else -> R.string.studio_content_empty
-                                }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+                    ) {
+                        Text(
+                            when {
+                                state.activeFilters.isNotEmpty() -> stringResource(R.string.studio_empty_filtered)
+                                state.query.isNotBlank() -> aunString(R.string.studio_content_empty_search, isolate(state.query))
+                                else -> stringResource(
+                                    when (state.status) {
+                                        ContentStatus.IN_REVIEW -> R.string.studio_empty_in_review
+                                        ContentStatus.NOT_APPROVED -> R.string.studio_empty_not_approved
+                                        ContentStatus.NEEDS_ATTENTION -> R.string.studio_empty_needs_attention
+                                        else -> R.string.studio_content_empty
+                                    }
+                                )
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("content-empty")
+                        )
+                        if (state.activeFilters.isNotEmpty() || state.query.isNotBlank()) {
+                            FanousButton(
+                                stringResource(R.string.studio_filter_clear_all),
+                                actions.onClearAll,
+                                modifier = Modifier.testTag("empty-clear-all")
                             )
-                        } else {
-                            aunString(R.string.studio_content_empty_search, isolate(state.query))
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.testTag("content-empty")
-                    )
+                        }
+                    }
                 }
                 else -> VideoList(state, actions, onDeleteForever = { confirmForever = it })
             }
@@ -271,9 +302,9 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
 }
 
 @Composable
-private fun SearchBox(state: ContentUiState, actions: ContentActions) {
+private fun SearchBox(state: ContentUiState, actions: ContentActions, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
-    Column(Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)) {
+    Column(modifier) {
         OutlinedTextField(
             value = state.query,
             onValueChange = actions.onQuery,
@@ -403,6 +434,10 @@ private fun VideoList(state: ContentUiState, actions: ContentActions, onDeleteFo
                 canDelete = state.canDelete,
                 canSelect = state.canSelect,
                 queueMinutes = state.reviewQueueMinutes,
+                // A list that mixes statuses says each row's own; All only when it is not Published, the usual case
+                showStatus = state.status == ContentStatus.NEEDS_ATTENTION ||
+                    (state.status == ContentStatus.ALL && v.status != ContentStatus.PUBLISHED),
+                showReasons = state.showsReasons,
                 actions = actions,
                 onDeleteForever = { onDeleteForever(v) }
             )
@@ -427,6 +462,8 @@ private fun VideoRow(
     canDelete: Boolean,
     canSelect: Boolean,
     queueMinutes: Int?,
+    showStatus: Boolean,
+    showReasons: Boolean,
     actions: ContentActions,
     onDeleteForever: () -> Unit
 ) {
@@ -477,7 +514,7 @@ private fun VideoRow(
             else -> 120.dp
         }
         val gap = if (compact) FanousTokens.Spacing.sm else FanousTokens.Spacing.md
-        val words: @Composable (Modifier) -> Unit = { VideoWords(v, title, deleted, queueMinutes, if (stacked) 4 else 2, it) }
+        val words: @Composable (Modifier) -> Unit = { VideoWords(v, title, deleted, queueMinutes, if (stacked) 4 else 2, showStatus, it) }
         Column {
             Row(
                 Modifier.padding(FanousTokens.Spacing.sm),
@@ -519,6 +556,9 @@ private fun VideoRow(
                         .fillMaxWidth()
                         .padding(start = FanousTokens.Spacing.md, end = FanousTokens.Spacing.md, bottom = FanousTokens.Spacing.md)
                 )
+            }
+            if (showReasons && !deleted) {
+                AttentionChips(v.attention, { actions.canOpenReason(v, it) }, { actions.onReason(v, it) }, "attention-${v.id}")
             }
             if (!selecting && canEdit && v.status == ContentStatus.NOT_APPROVED) ReviewActions(v, enabled = !busy, actions)
         }
@@ -566,7 +606,15 @@ private fun keepLastTwoWordsTogether(title: String, style: TextStyle, width: Int
 
 /** A row's title, where its review is, its details and its date. */
 @Composable
-private fun VideoWords(v: StudioVideo, title: String, deleted: Boolean, queueMinutes: Int?, lines: Int, modifier: Modifier = Modifier) {
+private fun VideoWords(
+    v: StudioVideo,
+    title: String,
+    deleted: Boolean,
+    queueMinutes: Int?,
+    lines: Int,
+    showStatus: Boolean,
+    modifier: Modifier = Modifier
+) {
     val f = LocalFanous.current
     Column(modifier) {
         VideoTitle(title, v.id, lines)
@@ -579,7 +627,7 @@ private fun VideoWords(v: StudioVideo, title: String, deleted: Boolean, queueMin
             )
         }
         Text(
-            meta(v, deleted),
+            meta(v, deleted, showStatus),
             style = MaterialTheme.typography.bodySmall,
             color = f.colors.textSecondary.color,
             maxLines = lines,
@@ -601,8 +649,11 @@ private fun VideoWords(v: StudioVideo, title: String, deleted: Boolean, queueMin
 }
 
 @Composable
-private fun meta(v: StudioVideo, deleted: Boolean): String {
+private fun meta(v: StudioVideo, deleted: Boolean, showStatus: Boolean): String {
     val parts = mutableListOf<String>()
+    // A list that mixes statuses (All, Needs attention) says each row's own first
+    // A draft says Draft below
+    v.status?.takeIf { showStatus && !deleted && !v.isDraft }?.let { statusLabels[it] }?.let { parts += stringResource(it) }
     if (deleted) {
         v.restorableUntil?.let { parts += aunString(R.string.studio_restorable_until, formatDate(it)) }
     } else {
