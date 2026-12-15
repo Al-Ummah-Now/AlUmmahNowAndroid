@@ -27,6 +27,8 @@ jobs:
         run: python3 scripts/check-display-format.py
       - name: Release script tests (app-release.mjs)
         run: node --test scripts/app-release.test.mjs
+      - name: Play upload script tests (play-publish.sh: re-runs, 403 permission lines)
+        run: scripts/play-publish.test.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

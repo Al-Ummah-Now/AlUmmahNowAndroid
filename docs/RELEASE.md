@@ -16,7 +16,7 @@ is missing: that step is skipped with a `::notice::` naming what is missing.
 | `github-release` → `publish` | GitHub Release with `AlUmmahNowStudio-<v>.apk` (prod), `-qa.apk`, `.aab`, `app-release.json` + `.sig`, `SHA256SUMS.txt` | the upload key secrets, **or** the pre-release key secrets (set) |
 | `manifest` → `sign` | `app-release.json` (wiki AUN-APP-UPDATES §3.1) listing only the production APK (`studio` / `android` / `apk`; channel `stable`), notes from `studio-mobile/src/main/play/release-notes/`. `sign` is the only job with the key, for a tag whose commit is on `main`, and checks the signature against the `update-keys` release's key list. The videos site's app downloads list the APK from it | secret `UPDATE_SIGNING_KEY` in the environment `update-signing` (set). Without it the tag **fails** and nothing is released |
 | `play` → build | signed prod bundles for viewer, TV (Google), Studio as the `play-bundles` artifact (for each app's first manual upload), and the signed Fire TV APK as `fire-tv-apk` | the four `AUN_UPLOAD_*` secrets |
-| `play` → upload | per app (`scripts/play-publish.sh`): bundle, then listing texts, then listing graphics, each its own Play edit (a listing failure never loses the bundle; a new language such as `ar` is created before its images) to the Play **internal** track. Texts and checked-in graphics from `src/main/play/`, screenshots generated in the job | the above + `PLAY_SERVICE_ACCOUNT_JSON` + that app's repo variable `PLAY_VIEWER_READY` / `PLAY_TV_READY` / `PLAY_STUDIO_READY` = `true` |
+| `play` → upload | per app (`scripts/play-publish.sh`): bundle, then listing texts, then listing graphics, each its own Play edit (a listing failure never loses the bundle; a new language such as `ar` is created before its images) to the Play **internal** track. Re-running the job is safe: a bundle Play already has (same version code) is noted and skipped, and the listing steps still run. A 403 prints the Play Console permission the step needs (see below). Texts and checked-in graphics from `src/main/play/`, screenshots generated in the job | the above + `PLAY_SERVICE_ACCOUNT_JSON` + that app's repo variable `PLAY_VIEWER_READY` / `PLAY_TV_READY` / `PLAY_STUDIO_READY` = `true` |
 | `play` → Admin | Admin bundle to internal testing (never an artifact) | the above + `ADMIN_PLAY_READY=true`; Firebase from `ADMIN_GOOGLE_SERVICES_JSON` |
 | `amazon` | Fire TV APK into the app's open Amazon Appstore edit (not submitted for review) | the build step + `AMAZON_APPSTORE_CLIENT_ID`, `AMAZON_APPSTORE_CLIENT_SECRET`, `AMAZON_APPSTORE_APP_ID` |
 
@@ -126,7 +126,10 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
    `net.alummahnow.tv` (Al Ummah Now TV) and `net.alummahnow.studio` (Al Ummah Now Studio). Accept **Play App Signing**.
 2. Google Cloud → enable the **Google Play Android Developer API** → create a service account → JSON key.
    Play Console → Users and permissions → invite the service account email → **Release manager** on the three apps
-   (and Admin). Secret **`PLAY_SERVICE_ACCOUNT_JSON`** = the whole JSON (environment `play-release`).
+   (and Admin), or at least these app permissions: **Release to testing tracks** (bundle upload) and **Manage store
+   presence** (store listing texts and graphics). Without the second the job uploads the bundle, then fails the
+   listing with 403 PERMISSION_DENIED and says which permission to grant; grant it and re-run the `play` job.
+   Secret **`PLAY_SERVICE_ACCOUNT_JSON`** = the whole JSON (environment `play-release`).
 3. Push a tag. Download the `play-bundles` artifact from the run. For each app: Testing → Internal testing → Create
    release → upload its `.aab` (Play requires the first upload by hand) → add testers.
 4. Repo Settings → Variables → set `PLAY_VIEWER_READY=true`, `PLAY_STUDIO_READY=true` (and `PLAY_TV_READY=true` once
