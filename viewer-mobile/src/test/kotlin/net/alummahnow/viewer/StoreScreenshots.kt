@@ -1,104 +1,106 @@
 package net.alummahnow.viewer
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import net.alummahnow.core.bridge.model.Chapter
-import net.alummahnow.core.bridge.model.LocalizedText
-import net.alummahnow.core.bridge.model.Rail
-import net.alummahnow.core.bridge.model.RailKind
-import net.alummahnow.core.bridge.model.VideoDetail
-import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.home.HomeScreen
-import net.alummahnow.feature.home.HomeUiState
+import net.alummahnow.feature.live.LiveListScreen
+import net.alummahnow.feature.live.LiveListUiState
+import net.alummahnow.feature.live.LiveRail
+import net.alummahnow.feature.live.LiveWatchScreen
+import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.watch.WatchScreen
 import net.alummahnow.feature.watch.WatchUiState
+import net.alummahnow.fixtures.PausedPlayer
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Viewer store screenshots (phone, 7" and 10" tablets; en + ar) from the real screens with fixture data. */
+/**
+ * Viewer store screenshots (phone, 7" and 10" tablets; en + ar) from the real screens with [StoreCatalog]'s fixtures:
+ * title-card thumbnails, and a loaded player paused partway in (its poster, play button and seek bar) instead of a
+ * connecting loader. Best first, dark and light mixed: Play shows the first ones in the listing.
+ */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class StoreScreenshots {
     @Before fun enabled() = StoreShots.assumeEnabled()
 
-    /** The brand channel's official name in each language: a frame shows the one in its language. */
-    private fun channel(locale: StoreLocale) = if (locale == StoreLocale.AR) "الأمة الآن" else "Al Ummah Now"
+    private fun home(arabic: Boolean): @Composable () -> Unit = {
+        val live = StoreCatalog.liveStreams(arabic)
+        HomeScreen(
+            StoreCatalog.home(arabic),
+            onVideoClick = {},
+            onRetry = {},
+            onOpenSettings = {},
+            liveRail = { width -> LiveRail(live, onOpen = {}, onSeeAll = {}, cardWidth = width) },
+            hasLive = true
+        )
+    }
 
-    private fun video(id: String, en: String, ar: String, views: Long, duration: Long, category: String) = VideoSummary(
-        id = id,
-        title = LocalizedText(en, mapOf("ar" to ar)),
-        thumbnailUrl = null,
-        durationSeconds = duration,
-        views = views,
-        channelId = "c1",
-        channelName = channel(StoreLocale.EN),
-        publishedAt = null,
-        category = category
-    )
+    private fun watch(state: WatchUiState.Content, positionMs: Long): @Composable () -> Unit = {
+        val video = state.video
+        val player = remember { PausedPlayer(video.id, (video.summary.durationSeconds ?: 0) * MS_PER_S, positionMs) }
+        WatchScreen(state, player = player, isFullscreen = false, isInPictureInPicture = false, onToggleFullscreen = {
+        }, onVideoClick = {}, onRetry = {})
+    }
 
-    // The same videos, views and durations as the Studio and screen fixtures.
-    private val videos = listOf(
-        video("v1", "Introduction to Tafsir", "مقدمة في التفسير", 1_520, 1_830, "quran_tafsir"),
-        video("v5", "Friday khutbah: patience", "خطبة الجمعة: الصبر", 1_310, 1_260, "khutbah"),
-        video("v2", "Ramadan reminders", "تذكيرات رمضان", 12_000, 45, "ramadan"),
-        video("v4", "Surat Al-Kahf recitation", "تلاوة سورة الكهف", 8_020, 2_710, "quran_recitation"),
-        video("v3", "Fiqh of Prayer", "فقه الصلاة", 2_140, 3_725, "fiqh")
-    )
+    private fun liveWithChat(arabic: Boolean): @Composable () -> Unit = {
+        val content = StoreCatalog.liveWithChat(arabic)
+        val player = remember { PausedPlayer(content.stream.id, LIVE_WINDOW_MS, LIVE_POSITION_MS) }
+        LiveWatchScreen(
+            LiveWatchUiState.Content(content),
+            player = player,
+            isFullscreen = false,
+            isInPictureInPicture = false,
+            onToggleFullscreen = {},
+            onReturnToLive = {},
+            onRetry = {}
+        )
+    }
 
-    private fun videos(locale: StoreLocale) = videos.map { it.copy(channelName = channel(locale)) }
+    private fun liveList(arabic: Boolean): @Composable () -> Unit = {
+        LiveListScreen(LiveListUiState.Content(StoreCatalog.liveList(arabic)), onOpen = {}, onEvent = {}, onRetry = {})
+    }
 
-    private fun home(locale: StoreLocale) =
-        HomeUiState.Content(listOf(Rail(RailKind.TRENDING, videos(locale)), Rail(RailKind.RECENT, videos(locale).reversed())))
-
-    private fun watch(locale: StoreLocale) = WatchUiState.Content(
-        VideoDetail(
-            summary = videos(locale)[0],
-            description = LocalizedText(
-                "An introduction to tafsir, uploaded to the Al Ummah Now channel.",
-                mapOf("ar" to "مقدمة في التفسير، مرفوعة على قناة الأمة الآن.")
-            ),
-            playUrl = null,
-            availableResolutions = listOf("360p", "720p", "1080p"),
-            chapters = listOf(
-                Chapter("c1", 0.0, 120.0, LocalizedText("Introduction", mapOf("ar" to "المقدمة"))),
-                Chapter("c2", 120.0, 900.0, LocalizedText("What is tafsir?", mapOf("ar" to "ما هو التفسير؟")))
-            ),
-            subtitles = emptyList(),
-            likes = 214,
-            tags = emptyList(),
-            isLive = false,
-            isReady = true
-        ),
-        videos(locale).drop(1)
-    )
-
-    private fun set(locale: StoreLocale, device: StoreDevice, modes: List<ThemeMode>) {
-        var n = 1
-        modes.forEach { mode ->
-            val m = mode.name.lowercase()
-            StoreShots.shoot("%02d-home-$m".format(n++), locale, device, mode) {
-                HomeScreen(home(locale), onVideoClick = {}, onRetry = {}, onOpenSettings = {})
-            }
-            StoreShots.shoot("%02d-watch-$m".format(n++), locale, device, mode) {
-                WatchScreen(watch(locale), player = null, isFullscreen = false, isInPictureInPicture = false, onToggleFullscreen = {
-                }, onVideoClick = {}, onRetry = {})
+    private fun set(locale: StoreLocale, device: StoreDevice) {
+        val arabic = locale == StoreLocale.AR
+        val shots = listOf(
+            Triple("home", ThemeMode.DARK, home(arabic)),
+            Triple("watch", ThemeMode.DARK, watch(StoreCatalog.watchKahf(arabic), StoreCatalog.KAHF_POSITION_MS)),
+            Triple("live-chat", ThemeMode.DARK, liveWithChat(arabic)),
+            Triple("watch", ThemeMode.LIGHT, watch(StoreCatalog.watchLanterns(arabic), StoreCatalog.LANTERNS_POSITION_MS)),
+            Triple("live", ThemeMode.LIGHT, liveList(arabic)),
+            Triple("home", ThemeMode.LIGHT, home(arabic))
+        )
+        shots.forEachIndexed { i, (name, mode, content) ->
+            StoreShots.shoot("%02d-%s-%s".format(i + 1, name, mode.name.lowercase()), locale, device, mode) {
+                WithFixtureImages(content)
             }
         }
     }
 
-    @Test fun phoneEn() = set(StoreLocale.EN, StoreDevice.PHONE, listOf(ThemeMode.DARK, ThemeMode.LIGHT))
+    @Test fun phoneEn() = set(StoreLocale.EN, StoreDevice.PHONE)
 
-    @Test fun phoneAr() = set(StoreLocale.AR, StoreDevice.PHONE, listOf(ThemeMode.DARK, ThemeMode.LIGHT))
+    @Test fun phoneAr() = set(StoreLocale.AR, StoreDevice.PHONE)
 
-    @Test fun tablet7En() = set(StoreLocale.EN, StoreDevice.TABLET_7, listOf(ThemeMode.DARK))
+    @Test fun tablet7En() = set(StoreLocale.EN, StoreDevice.TABLET_7)
 
-    @Test fun tablet7Ar() = set(StoreLocale.AR, StoreDevice.TABLET_7, listOf(ThemeMode.DARK))
+    @Test fun tablet7Ar() = set(StoreLocale.AR, StoreDevice.TABLET_7)
 
-    @Test fun tablet10En() = set(StoreLocale.EN, StoreDevice.TABLET_10, listOf(ThemeMode.DARK))
+    @Test fun tablet10En() = set(StoreLocale.EN, StoreDevice.TABLET_10)
 
-    @Test fun tablet10Ar() = set(StoreLocale.AR, StoreDevice.TABLET_10, listOf(ThemeMode.DARK))
+    @Test fun tablet10Ar() = set(StoreLocale.AR, StoreDevice.TABLET_10)
+
+    private companion object {
+        const val MS_PER_S = 1_000L
+
+        /** The live stream's seekable window and where the player is in it: on air for 42 minutes. */
+        const val LIVE_WINDOW_MS = 3_600_000L
+        const val LIVE_POSITION_MS = 2_538_000L
+    }
 }

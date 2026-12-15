@@ -17,9 +17,15 @@ The Admin review frames ("frames, flagged first") use the same card style: FRAME
 (FixtureReviewService) a card per frame time, its title with the scene under it, written to
 admin-mobile/src/test/resources/frames/<subject>-<second>.jpg and .en.jpg. The glow moves from frame to frame.
 
+The viewer's Play store screenshots (viewer-mobile StoreScreenshots.kt) use STORE below: the same card with original
+artwork behind the title (a masjid, a lantern, an eight-point star pattern, a crescent, dunes or a row of arches, all
+drawn here as SVG: no photos, no faces), at 4x so a 10" tablet's player stays sharp. They are written to
+viewer-mobile/src/test/resources/thumbs/<name>.jpg and .en.jpg; keep the titles in step with StoreCatalog.kt.
+
 Needs macOS: headless Google Chrome draws each card and `sips` encodes the JPEG.
 Usage: scripts/title-cards.py [repo root]           (every card)
        scripts/title-cards.py --frames [repo root]  (only the Admin review frames)
+       scripts/title-cards.py --store [repo root]   (only the viewer's store-screenshot cards)
 """
 import html
 import pathlib
@@ -93,7 +99,7 @@ PAGE = """<!doctype html>
   .rule {{ display: block; width: 56px; height: 3px; margin-top: 12px; background: #e6a744; border-radius: 1.5px; }}
   .scene {{ display: block; margin-top: 14px; font-size: 20px; font-weight: 600; color: #f2dcae; }}
 </style></head>
-<body><div class="card"><div class="title"><span id="t">{title}</span><span class="rule"></span>{scene}</div></div>
+<body><div class="card">{art}<div class="title"><span id="t">{title}</span><span class="rule"></span>{scene}</div></div>
 <script>
   // Shrink a long title to fit one line; below MIN it wraps to two lines instead.
   const box = document.querySelector('.title'), t = document.getElementById('t'), MAX = 29, MIN = 22, WRAP = 25;
@@ -110,9 +116,10 @@ FONTS = {
 }
 
 
-def page(lang: str, title: str, c0: str, c1: str, scene: str = "", glow: int | None = None) -> str:
+def page(lang: str, title: str, c0: str, c1: str, scene: str = "", glow: int | None = None, art: str = "") -> str:
     arabic = lang == "ar"
     return PAGE.format(
+        art=art,
         lang=lang,
         dir="rtl" if arabic else "ltr",
         w=WIDTH,
@@ -129,11 +136,11 @@ def page(lang: str, title: str, c0: str, c1: str, scene: str = "", glow: int | N
     )
 
 
-def render(html_path: pathlib.Path, png: pathlib.Path) -> None:
+def render(html_path: pathlib.Path, png: pathlib.Path, scale: int = SCALE) -> None:
     subprocess.run(
         [
             CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-color-profile=srgb",
-            "--force-device-scale-factor=1", f"--window-size={WIDTH * SCALE},{HEIGHT * SCALE}",
+            "--force-device-scale-factor=1", f"--window-size={WIDTH * scale},{HEIGHT * scale}",
             "--virtual-time-budget=2000", f"--screenshot={png}", html_path.as_uri(),
         ],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -186,8 +193,139 @@ def frames() -> None:
     print(f"{count} review frames in admin-mobile")
 
 
+
+# The viewer's store screenshots: name: (English title, Arabic title, top-start colour, bottom-end colour, motif)
+STORE = {
+    "kahf": ("Surat Al-Kahf, full recitation", "سورة الكهف كاملة", "#0b2546", "#1f5a6b", "star"),
+    "kinship": ("Friday khutbah: ties of kinship", "خطبة الجمعة: صلة الرحم", "#0e322e", "#3f5a33", "masjid"),
+    "lanterns": ("Old Cairo's lantern market", "سوق الفوانيس في القاهرة القديمة", "#2a1730", "#8a4f22", "lantern"),
+    "ramadan": ("Getting ready for Ramadan", "الاستعداد لرمضان", "#161a3a", "#4b3b6e", "crescent"),
+    "hijrah": ("The story of the Hijrah", "قصة الهجرة", "#2b1d16", "#8c5a2b", "dunes"),
+    "asr": ("Reflections on Surat Al-Asr", "تأملات في سورة العصر", "#10283a", "#2f5560", "arches"),
+    "juzamma": ("Juz Amma, calm recitation", "جزء عمّ بتلاوة هادئة", "#0d2230", "#2d4b5e", "crescent"),
+    "townmasjid": ("Building a masjid in a small town", "بناء مسجد في بلدة صغيرة", "#13283a", "#5c4a2c", "masjid"),
+    "maghrib": ("Questions after Maghrib", "أسئلة بعد المغرب", "#1d1a2e", "#6b4a2a", "lantern"),
+    "jumuah": ("Jumu'ah from Masjid Al-Huda", "الجمعة من مسجد الهدى", "#0f2c2a", "#4d5d36", "arches"),
+    "hijrah2": ("The story of the Hijrah, part 2", "قصة الهجرة، الجزء الثاني", "#291a1a", "#7d4a2a", "dunes"),
+}
+STORE_SCALE = 4
+# Posters for the players in the store screenshots: the card's artwork without the title, as a paused video frame shows.
+STORE_FRAMES = ["kahf", "lanterns", "maghrib"]
+GOLD = "#e6a744"
+
+
+def motif(kind: str, full: bool = False) -> str:
+    """The artwork behind a store card, drawn on the end half of a 400x225 card (English: right; mirrored for Arabic)."""
+    shade, line, glow = "rgba(4, 10, 18, 0.42)", "rgba(240, 200, 120, 0.55)", "rgba(255, 196, 92, 0.85)"
+    if kind == "masjid":
+        return f"""
+          <circle cx="300" cy="62" r="5" fill="none" stroke="{line}" stroke-width="2"/>
+          <path d="M300 70 v10" stroke="{line}" stroke-width="2"/>
+          <path d="M248 160 C248 110 300 92 300 80 C300 92 352 110 352 160 Z" fill="{shade}" stroke="{line}" stroke-width="1.5"/>
+          <rect x="226" y="158" width="148" height="70" fill="{shade}" stroke="{line}" stroke-width="1.5"/>
+          <path d="M214 228 V112 l6 -16 l6 16 V228 Z M374 228 V112 l6 -16 l6 16 V228 Z" fill="{shade}" stroke="{line}" stroke-width="1.5"/>
+          <path d="M284 228 V196 a16 16 0 0 1 32 0 V228 Z" fill="{glow}" opacity="0.75"/>
+          <path d="M244 192 a8 8 0 0 1 16 0 v14 h-16 Z M340 192 a8 8 0 0 1 16 0 v14 h-16 Z" fill="{glow}" opacity="0.55"/>"""
+    if kind == "lantern":
+        # Hung below the title line, so the cord never crosses a long title.
+        return f"""<g transform="translate(66 52) scale(0.8)">
+          <path d="M318 0 V34" stroke="{line}" stroke-width="1.5"/>
+          <circle cx="318" cy="38" r="4" fill="none" stroke="{line}" stroke-width="1.5"/>
+          <path d="M290 72 L318 42 L346 72 Z" fill="{shade}" stroke="{line}" stroke-width="1.5"/>
+          <rect x="284" y="72" width="68" height="8" rx="2" fill="{shade}" stroke="{line}" stroke-width="1.5"/>
+          <path d="M290 80 H346 L340 162 H296 Z" fill="{shade}" stroke="{line}" stroke-width="1.5"/>
+          <path d="M306 150 V104 a12 14 0 0 1 24 0 V150 Z" fill="{glow}"/>
+          <path d="M294 92 h6 v50 h-4 Z M342 92 h-6 v50 h4 Z" fill="{glow}" opacity="0.5"/>
+          <path d="M296 162 H340 L330 178 H306 Z" fill="{shade}" stroke="{line}" stroke-width="1.5"/>
+          <circle cx="318" cy="127" r="60" fill="url(#halo)"/></g>"""
+    if kind == "star":
+        star = "M0 -26 L7 -7 L26 0 L7 7 L0 26 L-7 7 L-26 0 L-7 -7 Z"
+        square = "M-18 -18 H18 V18 H-18 Z"
+        cells = []
+        # A card tiles the end half below the title; a frame tiles the whole picture, fading out from the centre.
+        rows, cols, x0, y0 = (6, 9, -26, -10) if full else (3, 4, 236, 100)
+        for row in range(rows):
+            for col in range(cols):
+                x, y = x0 + col * 52 + (26 if row % 2 else 0), y0 + row * 52
+                cells.append(f'<g transform="translate({x} {y})"><path d="{square}" transform="rotate(45)" fill="none" '
+                             f'stroke="{line}" stroke-width="1.2"/><path d="{square}" fill="none" stroke="{line}" '
+                             f'stroke-width="1.2"/><path d="{star}" fill="{glow}" opacity="0.18"/></g>')
+        return f'<g mask="url(#{"spot" if full else "fade"})">{"".join(cells)}</g>'
+    if kind == "crescent":
+        stars = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#f6e8c9" opacity="{o}"/>' for x, y, r, o in
+                        [(236, 120, 1.6, 0.8), (262, 178, 1.2, 0.6), (372, 150, 1.8, 0.8), (380, 44, 1.2, 0.6), (250, 70, 1, 0.5),
+                         (352, 200, 1.4, 0.7)])
+        return f"""
+          <circle cx="310" cy="112" r="70" fill="url(#halo)"/>
+          <path d="M330 58 A56 56 0 1 0 330 166 A44 44 0 1 1 330 58 Z" fill="{glow}" opacity="0.9"/>
+          <path d="M352 88 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3 Z" fill="#f6e8c9"/>{stars}"""
+    if kind == "dunes":
+        return f"""
+          <circle cx="320" cy="118" r="30" fill="{glow}" opacity="0.85"/>
+          <circle cx="320" cy="118" r="70" fill="url(#halo)"/>
+          <path d="M180 170 C240 140 290 150 330 160 C360 168 380 158 400 150 V225 H180 Z" fill="rgba(60, 32, 14, 0.55)"/>
+          <path d="M200 196 C250 172 300 178 340 190 C370 198 390 190 400 186 V225 H200 Z" fill="rgba(30, 16, 8, 0.6)"/>
+          <path d="M262 150 l4 -10 l4 10 M274 152 l3 -7 l3 7" stroke="{line}" stroke-width="1.5" fill="none"/>"""
+    if kind == "arches":
+        arches = "".join(f'<path d="M{x} 225 V150 Q{x} 112 {x + 24} 100 Q{x + 48} 112 {x + 48} 150 V225" fill="{shade}" '
+                         f'stroke="{line}" stroke-width="1.5"/><path d="M{x + 14} 225 V160 Q{x + 14} 136 {x + 24} 128 '
+                         f'Q{x + 34} 136 {x + 34} 160 V225 Z" fill="{glow}" opacity="0.35"/>' for x in (206, 254, 302, 350))
+        return f'<circle cx="300" cy="150" r="90" fill="url(#halo)"/>{arches}'
+    raise ValueError(kind)
+
+
+def art(kind: str, arabic: bool, frame: bool = False) -> str:
+    # A frame centres the artwork a little larger; a card keeps it on the end side, away from the title.
+    # A lantern stays off centre in a frame, so the player's play button does not cover it.
+    centred = ' transform="translate(-30 -10)"' if kind == "lantern" else ' transform="translate(-145 -49) scale(1.15)"'
+    mirror = centred if frame else ' transform="translate(400 0) scale(-1 1)"' if arabic else ""
+    body = motif(kind, full=True) if frame and kind == "star" else f"<g{mirror}>{motif(kind)}</g>"
+    return f"""<svg viewBox="0 0 400 225" width="400" height="225" style="position:absolute;left:0;top:0">
+      <defs>
+        <radialGradient id="halo"><stop offset="0" stop-color="rgba(255, 196, 92, 0.45)"/>
+          <stop offset="1" stop-color="rgba(255, 196, 92, 0)"/></radialGradient>
+        <linearGradient id="fadeg" x1="0" x2="1"><stop offset="0.45" stop-color="#000"/><stop offset="0.85" stop-color="#fff"/></linearGradient>
+        <mask id="fade"><rect width="400" height="225" fill="url(#fadeg)"/></mask>
+        <radialGradient id="spotg"><stop offset="0.2" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
+        <mask id="spot"><rect width="400" height="225" fill="url(#spotg)"/></mask>
+      </defs>
+      {body}</svg>"""
+
+
+def store() -> None:
+    out = ROOT / "viewer-mobile/src/test/resources/thumbs"
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = pathlib.Path(tmp)
+        for name, (en, ar, c0, c1, kind) in STORE.items():
+            for lang, title, suffix in (("ar", ar, ".jpg"), ("en", en, ".en.jpg")):
+                src, png = work / f"{name}-{lang}.html", work / f"{name}-{lang}.png"
+                html_text = page(lang, title, c0, c1, art=art(kind, lang == "ar")).replace(f"zoom: {SCALE}", f"zoom: {STORE_SCALE}")
+                src.write_text(html_text, encoding="utf-8")
+                render(src, png, STORE_SCALE)
+                subprocess.run(
+                    ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", str(png), "--out", str(out / f"{name}{suffix}")],
+                    check=True, stdout=subprocess.DEVNULL,
+                )
+        for name in STORE_FRAMES:
+            en, ar, c0, c1, kind = STORE[name]
+            for lang, suffix in (("ar", ".jpg"), ("en", ".en.jpg")):
+                src, png = work / f"{name}-frame-{lang}.html", work / f"{name}-frame-{lang}.png"
+                html_text = page(lang, "", c0, c1, glow=50, art=art(kind, False, frame=True))
+                html_text = html_text.replace(f"zoom: {SCALE}", f"zoom: {STORE_SCALE}").replace("</style>", ".title { display: none; }</style>")
+                src.write_text(html_text, encoding="utf-8")
+                render(src, png, STORE_SCALE)
+                subprocess.run(
+                    ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", str(png), "--out", str(out / f"{name}-frame{suffix}")],
+                    check=True, stdout=subprocess.DEVNULL,
+                )
+    print(f"{(len(STORE) + len(STORE_FRAMES)) * 2} store cards and frames in viewer-mobile")
+
+
 if __name__ == "__main__":
     if "--frames" in sys.argv:
         frames()
+    elif "--store" in sys.argv:
+        store()
     else:
         main()
