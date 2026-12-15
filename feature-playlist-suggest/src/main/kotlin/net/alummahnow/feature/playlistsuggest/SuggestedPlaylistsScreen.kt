@@ -117,13 +117,14 @@ fun SuggestedPlaylistsRoute(
     onOpenPlaylist: (id: String, name: String) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val language = currentLocale().language
     SuggestedPlaylistsScreen(
         state = state,
         actions = viewModel.asActions(),
         onBack = onBack,
         onOpenPlaylist = { created ->
             viewModel.clearCreated()
-            onOpenPlaylist(created.playlistId, created.name)
+            onOpenPlaylist(created.playlistId, created.nameIn(language))
         }
     )
 }
@@ -350,7 +351,7 @@ private fun CreatedCard(created: CreatedNotice, onOpenPlaylist: (CreatedNotice) 
         }
     ) {
         Text(
-            text = aunString(R.string.pls_created, isolate(created.name)),
+            text = aunString(R.string.pls_created, isolate(created.nameIn(currentLocale().language))),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = f.colors.successText.color

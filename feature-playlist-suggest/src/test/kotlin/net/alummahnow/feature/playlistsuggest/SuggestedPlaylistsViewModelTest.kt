@@ -81,6 +81,8 @@ class SuggestedPlaylistsViewModelTest {
         assertNull(s.review)
         assertFalse(s.items.any { it.id == FIQH_ID })
         assertEquals("Fiqh of Purification", s.created?.name)
+        // An Arabic UI names the new playlist in Arabic.
+        assertEquals("فقه الطهارة", s.created?.nameIn("ar"))
         assertTrue("create:unlisted:11" in repo.calls)
         assertTrue(repo.calls.any { it.startsWith("accept:$FIQH_ID:") })
 

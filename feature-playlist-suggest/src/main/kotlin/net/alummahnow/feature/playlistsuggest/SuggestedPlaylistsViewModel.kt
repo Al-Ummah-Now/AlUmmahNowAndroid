@@ -41,7 +41,14 @@ data class SuggestionReview(
 }
 
 /** "Created “name”" with Open playlist, after a suggestion became a playlist. */
-data class CreatedNotice(val playlistId: String, val name: String)
+data class CreatedNotice(val playlistId: String, val name: String, val nameEn: String? = null, val nameAr: String? = null) {
+    /** The name in the UI language when the creator gave one, so an Arabic line never carries a Latin name it need not. */
+    fun nameIn(language: String): String = when (language) {
+        "ar" -> nameAr
+        "en" -> nameEn
+        else -> null
+    }?.takeIf { it.isNotBlank() } ?: name
+}
 
 data class SuggestedPlaylistsUiState(
     val status: SuggestionStatus = SuggestionStatus.OPEN,
@@ -254,7 +261,12 @@ class SuggestedPlaylistsViewModel(
                         s.copy(
                             review = null,
                             items = s.items.filterNot { it.id == r.id },
-                            created = CreatedNotice(playlist.id, playlist.title.ifBlank { r.titleEn.ifBlank { r.titleAr } })
+                            created = CreatedNotice(
+                                playlistId = playlist.id,
+                                name = playlist.title.ifBlank { r.titleEn.ifBlank { r.titleAr } },
+                                nameEn = r.titleEn.trim().ifBlank { null },
+                                nameAr = r.titleAr.trim().ifBlank { null }
+                            )
                         )
                     }
                 }
