@@ -1,0 +1,74 @@
+package net.alummahnow.core.bridge.viewer
+
+/**
+ * Everything a signed-in viewer does (likes, subscriptions, playlists, history, comments, live chat, posts, reports,
+ * profile, privacy), as the videos API serves it to the web. Every call needs a signed-in account
+ * ([net.alummahnow.core.bridge.CoreError.NotSignedIn] otherwise); a refusal the server explains is [ViewerRejected].
+ */
+@Suppress("TooManyFunctions") // One facade per signed-in surface, as the web's lib/api.
+interface ViewerRepository {
+    // Subscriptions
+    suspend fun subscription(channelId: String): SubscriptionState
+    suspend fun setSubscribed(channelId: String, subscribed: Boolean): SubscriptionState
+    suspend fun bell(channelId: String): BellLevel?
+    suspend fun setBell(channelId: String, level: BellLevel)
+    suspend fun subscriptions(page: Int): List<SubscribedChannel>
+
+    // Likes and saving
+    suspend fun reaction(videoId: String, userId: String): VideoReaction
+    suspend fun setLiked(videoId: String, liked: Boolean)
+    suspend fun inWatchLater(videoId: String): Boolean
+    suspend fun setWatchLater(videoId: String, saved: Boolean)
+    suspend fun playlists(): List<ViewerPlaylist>
+    suspend fun setInPlaylist(playlistId: String, videoId: String, inPlaylist: Boolean)
+    suspend fun createPlaylist(title: String, visibility: PlaylistVisibility, videoId: String?): ViewerPlaylist
+
+    // History and library
+    suspend fun recordProgress(videoId: String, positionSeconds: Long, durationSeconds: Long)
+    suspend fun history(cursor: String?): LibraryPage
+    suspend fun removeFromHistory(videoId: String)
+    suspend fun clearHistory()
+    suspend fun historyPaused(): Boolean
+    suspend fun setHistoryPaused(paused: Boolean)
+    suspend fun liked(cursor: String?): LibraryPage
+    suspend fun watchLater(cursor: String?): LibraryPage
+
+    // Video comments
+    suspend fun comments(videoId: String, sort: CommentSort, cursor: String?): CommentsPage
+    suspend fun replies(videoId: String, commentId: String, cursor: String?): CommentsPage
+    suspend fun postComment(videoId: String, text: String, parentId: String?): ViewerComment
+    suspend fun editComment(videoId: String, commentId: String, text: String)
+    suspend fun deleteComment(videoId: String, commentId: String)
+    suspend fun setCommentLiked(videoId: String, commentId: String, liked: Boolean): Long
+
+    // Live chat
+    suspend fun chatPermissions(streamId: String): ChatPermissions
+    suspend fun sendChat(streamId: String, text: String): SentChatMessage
+    suspend fun moderateChat(streamId: String, messageId: String, action: ChatModeration)
+
+    // Community posts
+    suspend fun posts(channelId: String, page: Int): PostsPage
+    suspend fun post(postId: String): CommunityPost
+    suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long
+    suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll?
+    suspend fun postComments(channelId: String, postId: String, sort: CommentSort, cursor: String?): CommentsPage
+    suspend fun postReplies(channelId: String, postId: String, commentId: String, cursor: String?): CommentsPage
+    suspend fun postPostComment(channelId: String, postId: String, text: String, parentId: String?): ViewerComment
+    suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String)
+    suspend fun deletePostComment(channelId: String, postId: String, commentId: String)
+    suspend fun setPostCommentLiked(channelId: String, postId: String, commentId: String, liked: Boolean): Long
+
+    // Reports
+    suspend fun report(target: ReportTarget, id: String, reason: ReportReason, details: String?)
+
+    // Profile and privacy
+    suspend fun profile(): ViewerProfile
+    suspend fun updateProfile(edit: ProfileEdit): ViewerProfile
+    suspend fun uploadAvatar(image: AvatarImage): ViewerProfile
+
+    /** `GET /api/privacy/export`, following resume tokens: the account's data as JSON text. */
+    suspend fun exportData(): String
+
+    /** One pass of `DELETE /api/privacy/data` (erase the Videos data, keep the account). */
+    suspend fun eraseData(resumeToken: String?): ErasePass
+}
