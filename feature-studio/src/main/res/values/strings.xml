@@ -338,4 +338,5 @@
     <string name="studio_language_name_en" translatable="false">English</string>
     <string name="studio_language_name_ur" translatable="false">اردو</string>
     <string name="studio_language_name_fr" translatable="false">Français</string>
+    <string name="studio_empty_all">No videos yet.</string>
 </resources>
