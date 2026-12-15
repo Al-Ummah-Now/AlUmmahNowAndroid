@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -139,7 +142,10 @@ fun VideoPickerScreen(state: VideoPickerUiState, actions: VideoPickerActions, on
                             }
                             val columns = if (wide) 2 else 1
                             items(state.videos.chunked(columns), key = { row -> row.joinToString("|") { it.id } }) { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+                                Row(
+                                    Modifier.height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+                                ) {
                                     row.forEach { m ->
                                         val inPlaylist = m.id in state.existing
                                         MemberCheckRow(
@@ -151,7 +157,7 @@ fun VideoPickerScreen(state: VideoPickerUiState, actions: VideoPickerActions, on
                                             trailingNote = if (inPlaylist) stringResource(R.string.pls_picker_in_this_playlist) else null,
                                             thumbWidth = 96.dp,
                                             tag = "picker-video-${m.id}",
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f).fillMaxHeight()
                                         )
                                     }
                                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -238,7 +244,7 @@ private fun SuggestedList(state: VideoPickerUiState, actions: VideoPickerActions
         Text(stringResource(R.string.pls_picker_help), style = MaterialTheme.typography.bodySmall, color = f.colors.textSecondary.color)
         val columns = if (wide) 2 else 1
         state.suggested.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
                 row.forEach { s ->
                     MemberCheckRow(
                         member = s.member,
@@ -248,7 +254,7 @@ private fun SuggestedList(state: VideoPickerUiState, actions: VideoPickerActions
                         enabled = !state.adding,
                         thumbWidth = 96.dp,
                         tag = "picker-suggested-${s.member.id}",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

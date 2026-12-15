@@ -83,6 +83,11 @@ class SuggestedPlaylistsViewModelTest {
         assertEquals("Fiqh of Purification", s.created?.name)
         assertTrue("create:unlisted:11" in repo.calls)
         assertTrue(repo.calls.any { it.startsWith("accept:$FIQH_ID:") })
+
+        // The confirmation belongs to the Suggested list: switching filters clears it.
+        vm.selectStatus(SuggestionStatus.DISMISSED)
+        advanceUntilIdle()
+        assertNull(vm.state.value.created)
     }
 
     @Test
