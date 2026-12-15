@@ -18,6 +18,8 @@ import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
+import net.alummahnow.core.bridge.playlistsuggest.CorePlaylistSuggestRepository
+import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
@@ -68,6 +70,7 @@ class AppContainer(context: Context) : StudioContainer {
     override fun forget(userId: String) {
         synchronized(clients) { clients.remove(userId) }?.close()
         synchronized(duplicateRepos) { duplicateRepos.remove(userId) }
+        synchronized(suggestRepos) { suggestRepos.remove(userId) }
     }
 
     private fun activeClient(): ApiClient = clientFor(session.active.value?.userId ?: throw CoreError.NotSignedIn())
@@ -87,6 +90,12 @@ class AppContainer(context: Context) : StudioContainer {
 
     override fun duplicatesFor(userId: String): DuplicatesRepository = synchronized(duplicateRepos) {
         duplicateRepos.getOrPut(userId) { CoreDuplicatesRepository { clientFor(userId) } }
+    }
+
+    private val suggestRepos = mutableMapOf<String, PlaylistSuggestRepository>()
+
+    override fun playlistSuggestFor(userId: String): PlaylistSuggestRepository = synchronized(suggestRepos) {
+        suggestRepos.getOrPut(userId) { CorePlaylistSuggestRepository { clientFor(userId) } }
     }
 
     override val exports = PendingExports(editorExportDir(context), File(context.filesDir, "pending-exports.json"))

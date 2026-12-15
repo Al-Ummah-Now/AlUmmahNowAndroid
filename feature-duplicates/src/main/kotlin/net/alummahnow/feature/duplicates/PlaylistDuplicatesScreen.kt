@@ -434,9 +434,11 @@ fun StudioPlaylistsScreen(
     duplicatesEnabled: Boolean,
     onRetry: () -> Unit,
     onFindDuplicates: (StudioPlaylist) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
+    onAddVideos: ((StudioPlaylist) -> Unit)? = null,
+    addVideosLabel: String? = null
 ) {
-    val f = LocalFanous.current
     val language = currentLocale().language
 
     Surface(
@@ -445,44 +447,82 @@ fun StudioPlaylistsScreen(
             .testTag("studio-playlists-screen"),
         color = MaterialTheme.colorScheme.background
     ) {
-        when {
-            errorRes != null && playlists.isEmpty() -> DuplicateErrorCard(stringResource(errorRes), onRetry)
-            loading && playlists.isEmpty() -> FullScreenLoading()
-            playlists.isEmpty() -> DuplicateEmptyState(stringResource(R.string.dup_studio_playlists_empty))
-            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                val columns = if (maxWidth >= COMPARE_WIDE_BREAKPOINT_DP.dp) 2 else 1
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(FanousTokens.Spacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-                ) {
-                    if (columns > 1) {
-                        items(playlists.chunked(columns), key = { row -> row.joinToString("-") { it.id } }) { row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-                            ) {
-                                row.forEach { playlist ->
-                                    StudioPlaylistCard(
-                                        playlist = playlist,
-                                        language = language,
-                                        duplicatesEnabled = duplicatesEnabled,
-                                        onFindDuplicates = { onFindDuplicates(playlist) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        Column(Modifier.fillMaxSize()) {
+            if (header != null) {
+                Box(Modifier.padding(start = FanousTokens.Spacing.lg, end = FanousTokens.Spacing.lg, top = FanousTokens.Spacing.lg)) {
+                    header()
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                StudioPlaylistsBody(
+                    playlists,
+                    loading,
+                    errorRes,
+                    duplicatesEnabled,
+                    onRetry,
+                    onFindDuplicates,
+                    onAddVideos,
+                    addVideosLabel,
+                    language
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioPlaylistsBody(
+    playlists: List<StudioPlaylist>,
+    loading: Boolean,
+    errorRes: Int?,
+    duplicatesEnabled: Boolean,
+    onRetry: () -> Unit,
+    onFindDuplicates: (StudioPlaylist) -> Unit,
+    onAddVideos: ((StudioPlaylist) -> Unit)?,
+    addVideosLabel: String?,
+    language: String
+) {
+    when {
+        errorRes != null && playlists.isEmpty() -> DuplicateErrorCard(stringResource(errorRes), onRetry)
+        loading && playlists.isEmpty() -> FullScreenLoading()
+        playlists.isEmpty() -> DuplicateEmptyState(stringResource(R.string.dup_studio_playlists_empty))
+        else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+            val columns = if (maxWidth >= COMPARE_WIDE_BREAKPOINT_DP.dp) 2 else 1
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(FanousTokens.Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+            ) {
+                if (columns > 1) {
+                    items(playlists.chunked(columns), key = { row -> row.joinToString("-") { it.id } }) { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+                        ) {
+                            row.forEach { playlist ->
+                                StudioPlaylistCard(
+                                    playlist = playlist,
+                                    language = language,
+                                    duplicatesEnabled = duplicatesEnabled,
+                                    onFindDuplicates = { onFindDuplicates(playlist) },
+                                    onAddVideos = onAddVideos?.let { add -> { add(playlist) } },
+                                    addVideosLabel = addVideosLabel,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                    } else {
-                        items(playlists, key = { it.id }) { playlist ->
-                            StudioPlaylistCard(
-                                playlist = playlist,
-                                language = language,
-                                duplicatesEnabled = duplicatesEnabled,
-                                onFindDuplicates = { onFindDuplicates(playlist) }
-                            )
-                        }
+                    }
+                } else {
+                    items(playlists, key = { it.id }) { playlist ->
+                        StudioPlaylistCard(
+                            playlist = playlist,
+                            language = language,
+                            duplicatesEnabled = duplicatesEnabled,
+                            onFindDuplicates = { onFindDuplicates(playlist) },
+                            onAddVideos = onAddVideos?.let { add -> { add(playlist) } },
+                            addVideosLabel = addVideosLabel
+                        )
                     }
                 }
             }
@@ -496,20 +536,35 @@ private fun StudioPlaylistCard(
     language: String,
     duplicatesEnabled: Boolean,
     onFindDuplicates: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddVideos: (() -> Unit)? = null,
+    addVideosLabel: String? = null
 ) {
     val f = LocalFanous.current
+    val canAdd = onAddVideos != null && addVideosLabel != null
     FanousCard(
         modifier = modifier.fillMaxWidth().testTag("studio-playlist-${playlist.id}"),
-        actions = if (duplicatesEnabled) {
+        actions = if (duplicatesEnabled || canAdd) {
             {
-                FanousButton(
-                    text = stringResource(R.string.dup_find_duplicates),
-                    onClick = onFindDuplicates,
-                    kind = FanousButtonKind.Primary,
-                    wrap = true,
-                    modifier = Modifier.testTag("studio-playlist-find-dup-${playlist.id}")
-                )
+                if (canAdd) {
+                    FanousButton(
+                        text = addVideosLabel.orEmpty(),
+                        onClick = { onAddVideos?.invoke() },
+                        kind = if (duplicatesEnabled) FanousButtonKind.Secondary else FanousButtonKind.Primary,
+                        wrap = true,
+                        modifier = Modifier.testTag("studio-playlist-add-videos-${playlist.id}")
+                    )
+                }
+                if (canAdd && duplicatesEnabled) Spacer(Modifier.width(FanousTokens.Spacing.sm))
+                if (duplicatesEnabled) {
+                    FanousButton(
+                        text = stringResource(R.string.dup_find_duplicates),
+                        onClick = onFindDuplicates,
+                        kind = FanousButtonKind.Primary,
+                        wrap = true,
+                        modifier = Modifier.testTag("studio-playlist-find-dup-${playlist.id}")
+                    )
+                }
             }
         } else {
             null

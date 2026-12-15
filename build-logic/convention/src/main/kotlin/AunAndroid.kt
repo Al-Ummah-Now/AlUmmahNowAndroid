@@ -18,9 +18,12 @@ internal fun Project.configureAndroidCommon(ext: CommonExtension) {
     ext.testOptions.unitTests.isIncludeAndroidResources = true
     // `-PaunStoreScreenshots=true` turns on the store screenshot generators (StoreScreenshots tests; off otherwise).
     val storeScreenshots = providers.gradleProperty("aunStoreScreenshots").orElse("false")
+    // `-PaunReviewShotsDir=/abs/review-shots/<story>/<date>/head-<sha>` writes review frames from the real app shell.
+    val reviewShotsDir = providers.gradleProperty("aunReviewShotsDir").orElse("")
     ext.testOptions.unitTests.all {
         it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
         it.systemProperty("aun.storeScreenshots", storeScreenshots.get())
+        it.systemProperty("aun.reviewShotsDir", reviewShotsDir.get())
     }
     ext.lint.warningsAsErrors = false
     ext.lint.abortOnError = true

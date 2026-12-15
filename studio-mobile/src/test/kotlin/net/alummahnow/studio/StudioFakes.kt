@@ -8,6 +8,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.playlistsuggest.DemoPlaylistSuggestRepository
+import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentPage
@@ -227,6 +229,10 @@ class FakeContainer(base: File, override val session: FakeSession, private val r
         }
     )
     override fun repositoryFor(userId: String) = repositories.getValue(userId)
+
+    /** Suggested playlists for every account (AUN-PLAYLIST-SUGGEST). */
+    var suggest: PlaylistSuggestRepository = DemoPlaylistSuggestRepository()
+    override fun playlistSuggestFor(userId: String) = suggest
     override fun forget(userId: String) {
         forgotten += userId
     }

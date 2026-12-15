@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -20,9 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +65,9 @@ import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.StudioSection
+import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.ChannelRole
+import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioPlaylist
@@ -77,6 +82,9 @@ import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
+import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.LocalFanous
+import net.alummahnow.design.theme.color
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
 import net.alummahnow.feature.duplicates.R as DupR
@@ -92,6 +100,12 @@ import net.alummahnow.feature.passkey.PasskeyHost
 import net.alummahnow.feature.passkey.PasskeyUiState
 import net.alummahnow.feature.passkey.PasskeyViewModel
 import net.alummahnow.feature.passkey.rememberPasskeyAuthenticator
+import net.alummahnow.feature.playlistsuggest.R as SuggestR
+import net.alummahnow.feature.playlistsuggest.SuggestedPlaylistsBanner
+import net.alummahnow.feature.playlistsuggest.SuggestedPlaylistsRoute
+import net.alummahnow.feature.playlistsuggest.SuggestedPlaylistsViewModel
+import net.alummahnow.feature.playlistsuggest.VideoPickerRoute
+import net.alummahnow.feature.playlistsuggest.VideoPickerViewModel
 import net.alummahnow.feature.studio.R as StudioR
 import net.alummahnow.feature.studio.analytics.AnalyticsScreen
 import net.alummahnow.feature.studio.analytics.AnalyticsViewModel
@@ -221,6 +235,7 @@ fun StudioApp(
     val accountStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_ACCOUNT, current.userId)
     val pinnedRepo = remember(container, current.userId) { container.repositoryFor(current.userId) }
     val pinnedDuplicates = remember(container, current.userId) { container.duplicatesFor(current.userId) }
+    val pinnedSuggest = remember(container, current.userId) { container.playlistSuggestFor(current.userId) }
     val channels: ChannelsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "channels-${current.userId}") {
         ChannelsViewModel(session, pinnedRepo, current.userId)
     }
@@ -439,6 +454,7 @@ fun StudioApp(
                             channelKey = channelKey,
                             repository = pinnedRepo,
                             duplicatesRepository = pinnedDuplicates,
+                            suggestRepository = pinnedSuggest,
                             onEditVideo = { if (channelScope.canEdit) editing = it }
                         )
                         StudioTab.UPLOAD -> {
@@ -694,20 +710,77 @@ private fun StudioContentTab(
     channelKey: String,
     repository: StudioRepository,
     duplicatesRepository: DuplicatesRepository,
+    suggestRepository: PlaylistSuggestRepository,
     onEditVideo: (String) -> Unit
 ) {
     val duplicatesFeatureOn = scopeState.features.studioDuplicates
+    val suggestOn = scopeState.features.playlistSuggestions
     val sections = buildList {
         add(ContentSubSection.VIDEOS)
         if (duplicatesFeatureOn && scopeState.canViewDuplicates) add(ContentSubSection.DUPLICATES)
-        if (duplicatesFeatureOn && scopeState.canManagePlaylists) add(ContentSubSection.PLAYLISTS)
+        if ((duplicatesFeatureOn || suggestOn) && scopeState.canManagePlaylists) add(ContentSubSection.PLAYLISTS)
     }
     var section by rememberSaveable(channelKey) { mutableStateOf(ContentSubSection.VIDEOS) }
     val activeSection = if (section in sections) section else ContentSubSection.VIDEOS
     var inspectingPlaylist by rememberSaveable(channelKey) { mutableStateOf<Pair<String, String>?>(null) }
+    var showingSuggested by rememberSaveable(channelKey) { mutableStateOf(false) }
+    var picking by rememberSaveable(channelKey) { mutableStateOf<Pair<String, String>?>(null) }
+    var addedTo by rememberSaveable(channelKey) { mutableStateOf<String?>(null) }
+
+    // Each visit to Choose videos starts fresh (a new key), so a finished pick is never replayed.
+    var pickVisit by rememberSaveable(channelKey) { mutableStateOf(0) }
 
     if (sections.size <= 1) {
         ContentRoute(scopeState.content, onEdit = onEditVideo)
+        return
+    }
+
+    val pickingPlaylist = picking
+    if (activeSection == ContentSubSection.PLAYLISTS && pickingPlaylist != null) {
+        val (playlistId, playlistTitle) = pickingPlaylist
+        val vm: VideoPickerViewModel = viewModel(
+            viewModelStoreOwner = scopeState.storeOwner,
+            key = "pl-pick-$channelKey-$playlistId-$pickVisit"
+        ) {
+            VideoPickerViewModel(
+                repository = suggestRepository,
+                channelId = scopeState.channel.id,
+                playlistId = playlistId,
+                playlistTitle = playlistTitle,
+                suggestionsEnabled = suggestOn,
+                channelVideos = { cursor -> repository.content(ContentQuery(scopeState.channel.id, cursor = cursor)) }
+            )
+        }
+        VideoPickerRoute(viewModel = vm) { added ->
+            picking = null
+            addedTo = added
+        }
+        return
+    }
+    if (activeSection == ContentSubSection.PLAYLISTS && showingSuggested && suggestOn) {
+        val vm: SuggestedPlaylistsViewModel = viewModel(
+            viewModelStoreOwner = scopeState.storeOwner,
+            key = "pl-suggest-$channelKey"
+        ) {
+            SuggestedPlaylistsViewModel(
+                repository = suggestRepository,
+                channelId = scopeState.channel.id,
+                onFeatureOff = {
+                    showingSuggested = false
+                    scopeState.featuresModel.refresh()
+                }
+            )
+        }
+        SuggestedPlaylistsRoute(
+            viewModel = vm,
+            onBack = { showingSuggested = false },
+            onOpenPlaylist = { id, name ->
+                showingSuggested = false
+                addedTo = null
+                pickVisit++
+                picking = id to name
+            }
+        )
         return
     }
 
@@ -749,6 +822,9 @@ private fun StudioContentTab(
             selected = sections.indexOf(activeSection),
             onSelect = { idx ->
                 inspectingPlaylist = null
+                showingSuggested = false
+                picking = null
+                addedTo = null
                 section = sections[idx]
             },
             tag = { i ->
@@ -781,7 +857,18 @@ private fun StudioContentTab(
                         channelId = scopeState.channel.id,
                         repository = repository,
                         duplicatesEnabled = duplicatesFeatureOn,
-                        onFindDuplicates = { pl, title -> inspectingPlaylist = pl.id to title }
+                        onFindDuplicates = { pl, title -> inspectingPlaylist = pl.id to title },
+                        suggest = suggestRepository.takeIf { suggestOn },
+                        addedTo = addedTo,
+                        onOpenSuggested = {
+                            addedTo = null
+                            showingSuggested = true
+                        },
+                        onAddVideos = { pl, title ->
+                            addedTo = null
+                            pickVisit++
+                            picking = pl.id to title
+                        }
                     )
                 }
             }
@@ -794,7 +881,11 @@ private fun StudioPlaylistsTab(
     channelId: String,
     repository: StudioRepository,
     duplicatesEnabled: Boolean,
-    onFindDuplicates: (StudioPlaylist, String) -> Unit
+    onFindDuplicates: (StudioPlaylist, String) -> Unit,
+    suggest: PlaylistSuggestRepository?,
+    addedTo: String?,
+    onOpenSuggested: () -> Unit,
+    onAddVideos: (StudioPlaylist, String) -> Unit
 ) {
     var playlists by remember(channelId) { mutableStateOf<List<StudioPlaylist>>(emptyList()) }
     var loading by remember(channelId) { mutableStateOf(true) }
@@ -823,8 +914,33 @@ private fun StudioPlaylistsTab(
         errorRes = errorRes,
         duplicatesEnabled = duplicatesEnabled,
         onRetry = { attempt++ },
-        onFindDuplicates = { pl -> onFindDuplicates(pl, pl.localizedTitle(language)) }
+        onFindDuplicates = { pl -> onFindDuplicates(pl, pl.localizedTitle(language)) },
+        header = if (suggest != null || addedTo != null) {
+            {
+                PlaylistsHeader(suggest = suggest, channelId = channelId, addedTo = addedTo, onOpenSuggested = onOpenSuggested)
+            }
+        } else {
+            null
+        },
+        onAddVideos = suggest?.let { { pl -> onAddVideos(pl, pl.localizedTitle(language)) } },
+        addVideosLabel = stringResource(SuggestR.string.pls_add_videos)
     )
+}
+
+/** Above Studio › Playlists: "Videos added to …" after a pick, and the Suggested banner when there are suggestions. */
+@Composable
+private fun PlaylistsHeader(suggest: PlaylistSuggestRepository?, channelId: String, addedTo: String?, onOpenSuggested: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+        if (addedTo != null) {
+            Text(
+                text = aunString(SuggestR.string.pls_picker_added, isolate(addedTo)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalFanous.current.colors.successText.color,
+                modifier = Modifier.testTag("playlists-added-notice")
+            )
+        }
+        if (suggest != null) SuggestedPlaylistsBanner(repository = suggest, channelId = channelId, onReview = onOpenSuggested)
+    }
 }
 
 private const val SCOPE_ACCOUNT = "account"

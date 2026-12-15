@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import net.alummahnow.core.bridge.duplicates.DemoDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
+import net.alummahnow.core.bridge.playlistsuggest.DemoPlaylistSuggestRepository
+import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadQueue
@@ -27,6 +29,9 @@ interface StudioContainer {
 
     /** Duplicate-management client scoped to [userId]. */
     fun duplicatesFor(userId: String): DuplicatesRepository = DemoDuplicatesRepository()
+
+    /** Suggested playlists and suggested videos (AUN-PLAYLIST-SUGGEST) scoped to [userId]. */
+    fun playlistSuggestFor(userId: String): PlaylistSuggestRepository = DemoPlaylistSuggestRepository()
 
     /** Deletions that started on this device, and the one way to run them. */
     val deletionRecords: DeletionRecords
