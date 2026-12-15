@@ -277,4 +277,37 @@
     <string name="studio_language_name_ur" translatable="false">اردو</string>
     <string name="studio_language_name_fr" translatable="false">Français</string>
     <string name="studio_empty_all">No videos yet.</string>
+    <!-- Upload again (a failed video's file sent again into the same video) -->
+    <string name="studio_reupload_action">Upload again</string>
+    <string name="studio_reupload_action_cd">Upload again: %1$s</string>
+    <string name="studio_reupload_title">Upload again</string>
+    <string name="studio_reupload_intro">Choose the file you first uploaded. It goes back into this video, with its title and details.</string>
+    <string name="studio_reupload_look_for">Look for</string>
+    <string name="studio_reupload_look_for_hint_size">The picker can\'t search for you: look for this name, or a file of %1$s.</string>
+    <string name="studio_reupload_look_for_hint">The picker can\'t search for you: look for this name.</string>
+    <string name="studio_reupload_pick_videos">Choose from videos</string>
+    <string name="studio_reupload_pick_files">Browse files</string>
+    <string name="studio_reupload_picked">Chosen file</string>
+    <string name="studio_reupload_reason_name_and_size">Same name and size</string>
+    <string name="studio_reupload_reason_filename">Same file name</string>
+    <string name="studio_reupload_reason_title">File name matches the title</string>
+    <string name="studio_reupload_reason_size">Same file size</string>
+    <string name="studio_reupload_unknown">The first file\'s name and size aren\'t known, so it can\'t be compared.</string>
+    <string name="studio_reupload_warn_title">This may not be the same file</string>
+    <string name="studio_reupload_warn_size">It\'s %1$s; the file first uploaded was %2$s.</string>
+    <string name="studio_reupload_warn_name">Its name isn\'t the first file\'s (%1$s).</string>
+    <string name="studio_reupload_warn_hint">You can still upload it if you\'re sure it\'s this video.</string>
+    <string name="studio_reupload_upload">Upload</string>
+    <string name="studio_reupload_upload_anyway">Upload anyway</string>
+    <string name="studio_reupload_choose_another">Choose another file</string>
+    <string name="studio_reupload_preparing">Getting the file ready…</string>
+    <string name="studio_reupload_uploading">Uploading again: %1$s</string>
+    <string name="studio_reupload_background">You can close this. It keeps uploading, and it\'s listed in Upload.</string>
+    <string name="studio_reupload_done">Uploaded. Processing on the server.</string>
+    <string name="studio_reupload_failed">The upload stopped.</string>
+    <string name="studio_reupload_retry">Try again</string>
+    <string name="studio_reupload_close">Close</string>
+    <string name="studio_reupload_error_queue">Couldn\'t add the file to Upload. Try again.</string>
+    <string name="studio_reupload_unreadable">Couldn\'t read that file. Choose another.</string>
+    <string name="studio_edit_reupload_banner">This video\'s file didn\'t finish uploading. Upload it again to publish it.</string>
 </resources>

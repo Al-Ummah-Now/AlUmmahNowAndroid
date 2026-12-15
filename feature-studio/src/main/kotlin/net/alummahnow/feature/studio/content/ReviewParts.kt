@@ -1,6 +1,7 @@
 package net.alummahnow.feature.studio.content
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,8 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -37,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import net.alummahnow.core.bridge.studio.ReviewStep
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.VideoReview
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
@@ -44,6 +49,7 @@ import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
+import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.studio.R
 
@@ -114,6 +120,53 @@ internal fun ReviewActions(v: StudioVideo, enabled: Boolean, actions: ContentAct
             wrap = true,
             modifier = Modifier.testTag("resubmit-${v.id}").semantics { contentDescription = resubmitLabel }
         )
+    }
+}
+
+/**
+ * A failed upload's "Upload again" (as Desktop and the web), or, while its file is going back into it, how far that is.
+ */
+@Composable
+internal fun UploadAgainAction(v: StudioVideo, actions: ContentActions) {
+    val onUploadAgain = actions.onUploadAgain ?: return
+    val language = currentLocale().language
+    val title = isolate(v.titleLocalized[language]?.takeIf { it.isNotBlank() } ?: v.title)
+    val upload = actions.reuploadOf(v.id)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = FanousTokens.Spacing.md, end = FanousTokens.Spacing.md, bottom = FanousTokens.Spacing.md)
+            .testTag("upload-again-${v.id}"),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
+    ) {
+        if (upload != null && (upload.isActive || upload.phase == UploadPhase.PAUSED)) {
+            val text = if (upload.phase == UploadPhase.PREPARING) {
+                stringResource(R.string.studio_reupload_preparing)
+            } else {
+                aunString(R.string.studio_reupload_uploading, percentLabel(upload.fraction.toDouble()))
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().clickable { onUploadAgain(v) }.testTag("upload-again-progress-${v.id}")
+            )
+            if (upload.phase == UploadPhase.PREPARING) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(progress = { upload.fraction }, modifier = Modifier.fillMaxWidth())
+            }
+        } else {
+            val label = aunString(R.string.studio_reupload_action_cd, title)
+            FanousButton(
+                stringResource(R.string.studio_reupload_action),
+                { onUploadAgain(v) },
+                kind = FanousButtonKind.Primary,
+                icon = Icons.Filled.Upload,
+                wrap = true,
+                modifier = Modifier.testTag("upload-again-button-${v.id}").semantics { contentDescription = label }
+            )
+        }
     }
 }
 
