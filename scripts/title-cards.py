@@ -276,8 +276,8 @@ def motif(kind: str, full: bool = False) -> str:
 
 def art(kind: str, arabic: bool, frame: bool = False) -> str:
     # A frame centres the artwork a little larger; a card keeps it on the end side, away from the title.
-    # A lantern stays off centre in a frame, so the player's play button does not cover it.
-    centred = ' transform="translate(-30 -10)"' if kind == "lantern" else ' transform="translate(-145 -49) scale(1.15)"'
+    # A lantern hangs near the end edge of a frame, clear of the player's play and skip buttons.
+    centred = ' transform="translate(34 -10)"' if kind == "lantern" else ' transform="translate(-145 -49) scale(1.15)"'
     mirror = centred if frame else ' transform="translate(400 0) scale(-1 1)"' if arabic else ""
     body = motif(kind, full=True) if frame and kind == "star" else f"<g{mirror}>{motif(kind)}</g>"
     return f"""<svg viewBox="0 0 400 225" width="400" height="225" style="position:absolute;left:0;top:0">
