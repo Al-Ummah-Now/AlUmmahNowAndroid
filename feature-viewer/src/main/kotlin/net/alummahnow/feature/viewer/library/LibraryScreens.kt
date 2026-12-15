@@ -393,7 +393,7 @@ private fun ChannelRow(channel: SubscribedChannel, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LibraryScaffold(
+internal fun LibraryScaffold(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier,

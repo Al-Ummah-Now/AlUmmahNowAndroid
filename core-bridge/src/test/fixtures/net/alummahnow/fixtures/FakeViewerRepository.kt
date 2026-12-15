@@ -2,6 +2,7 @@ package net.alummahnow.fixtures
 
 import java.time.LocalDate
 import java.time.ZoneOffset
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.viewer.AvatarImage
 import net.alummahnow.core.bridge.viewer.BellLevel
 import net.alummahnow.core.bridge.viewer.ChatModeration
@@ -16,6 +17,8 @@ import net.alummahnow.core.bridge.viewer.LibraryPage
 import net.alummahnow.core.bridge.viewer.LibraryVideo
 import net.alummahnow.core.bridge.viewer.PlaylistVisibility
 import net.alummahnow.core.bridge.viewer.Poll
+import net.alummahnow.core.bridge.viewer.PollOption
+import net.alummahnow.core.bridge.viewer.PostType
 import net.alummahnow.core.bridge.viewer.PostsPage
 import net.alummahnow.core.bridge.viewer.ProfileEdit
 import net.alummahnow.core.bridge.viewer.ReportReason
@@ -223,31 +226,85 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
     }
     override suspend fun moderateChat(streamId: String, messageId: String, action: ChatModeration) =
         write("moderate:$messageId:${action.apiValue}")
-    override suspend fun posts(channelId: String, page: Int) = PostsPage(emptyList(), page, false)
-    override suspend fun post(postId: String): CommunityPost = error("not in this fake")
-    override suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean) = 0L
-    override suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll? = null
-    override suspend fun postComments(
-        channelId: String,
-        postId: String,
-        sort: CommentSort,
-        cursor: String?
-    ) = CommentsPage(emptyList(), null)
-    override suspend fun postReplies(
-        channelId: String,
-        postId: String,
-        commentId: String,
-        cursor: String?
-    ) = CommentsPage(emptyList(), null)
-    override suspend fun postPostComment(
-        channelId: String,
-        postId: String,
-        text: String,
-        parentId: String?
-    ): ViewerComment = error("not in this fake")
-    override suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String) = Unit
-    override suspend fun deletePostComment(channelId: String, postId: String, commentId: String) = Unit
-    override suspend fun setPostCommentLiked(channelId: String, postId: String, commentId: String, liked: Boolean) = 0L
+    val postsById = mutableMapOf(
+        "post-poll" to CommunityPost(
+            id = "post-poll",
+            channelId = BrandChannel.CHANNEL_ID,
+            channelName = BrandChannel.name(arabic),
+            channelAvatar = null,
+            type = PostType.POLL,
+            text = if (arabic) "ما الذي تودّون مشاهدته الأسبوع القادم؟" else "What would you like to watch next week?",
+            imageUrls = emptyList(),
+            videoId = null,
+            poll = Poll(
+                question = "",
+                options = listOf(
+                    PollOption(1, if (arabic) "تلاوة كاملة" else "A full recitation", 120, null),
+                    PollOption(2, if (arabic) "خطبة الجمعة" else "The Friday khutbah", 64, null),
+                    PollOption(3, if (arabic) "بث مباشر للأسئلة" else "A live Q&A", 46, null)
+                ),
+                totalVotes = 230,
+                multipleChoice = false,
+                showResults = true,
+                endsAtMs = null,
+                myVotes = emptySet()
+            ),
+            likes = 87,
+            comments = 4,
+            createdAtMs = day(13),
+            pinned = true,
+            commentsEnabled = true,
+            likedByMe = false
+        ),
+        "post-image" to CommunityPost(
+            id = "post-image",
+            channelId = BrandChannel.CHANNEL_ID,
+            channelName = BrandChannel.name(arabic),
+            channelAvatar = null,
+            type = PostType.IMAGE,
+            text = if (arabic) {
+                "تلاوة سورة الكهف متاحة الآن، شاهدوها وشاركوها."
+            } else {
+                "The Surat Al-Kahf recitation is up. Watch and share it."
+            },
+            imageUrls = listOf(BrandChannel.kahf.thumbnailUrl),
+            videoId = BrandChannel.kahf.id,
+            poll = null,
+            likes = 1_240,
+            comments = 4,
+            createdAtMs = day(12),
+            pinned = false,
+            commentsEnabled = true,
+            likedByMe = true
+        )
+    )
+
+    override suspend fun posts(channelId: String, page: Int) = PostsPage(postsById.values.toList(), page, false)
+    override suspend fun post(postId: String): CommunityPost = postsById[postId] ?: throw CoreError.NotFound(postId)
+    override suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long {
+        write("post_like:$postId:$liked")
+        val p = postsById.getValue(postId)
+        val count = (p.likes + if (liked) 1 else -1).coerceAtLeast(0)
+        postsById[postId] = p.copy(likedByMe = liked, likes = count)
+        return count
+    }
+    override suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll? {
+        write("vote:$postId:${optionIds.sorted().joinToString(",")}")
+        val poll = postsById.getValue(postId).poll ?: return null
+        val options = poll.options.map { if (it.id in optionIds) it.copy(votes = it.votes + 1) else it }
+        return poll.copy(options = options, totalVotes = poll.totalVotes + 1, myVotes = optionIds)
+    }
+    override suspend fun postComments(channelId: String, postId: String, sort: CommentSort, cursor: String?) =
+        comments(postId, sort, cursor)
+    override suspend fun postReplies(channelId: String, postId: String, commentId: String, cursor: String?) =
+        replies(postId, commentId, cursor)
+    override suspend fun postPostComment(channelId: String, postId: String, text: String, parentId: String?) =
+        postComment(postId, text, parentId)
+    override suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String) =
+        editComment(postId, commentId, text)
+    override suspend fun deletePostComment(channelId: String, postId: String, commentId: String) = deleteComment(postId, commentId)
+    override suspend fun setPostCommentLiked(channelId: String, postId: String, commentId: String, liked: Boolean) =
+        setCommentLiked(postId, commentId, liked)
     override suspend fun report(
         target: ReportTarget,
         id: String,

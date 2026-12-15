@@ -55,6 +55,9 @@ import net.alummahnow.feature.viewer.library.LibraryList
 import net.alummahnow.feature.viewer.library.LibraryListScreen
 import net.alummahnow.feature.viewer.library.LibraryNavigation
 import net.alummahnow.feature.viewer.library.LibraryViewModel
+import net.alummahnow.feature.viewer.posts.PostActions
+import net.alummahnow.feature.viewer.posts.PostScreen
+import net.alummahnow.feature.viewer.posts.PostViewModel
 import net.alummahnow.feature.viewer.terms.TermsDialog
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 
@@ -109,6 +112,43 @@ internal fun WatchEngagement(
             onDismiss = { saveOpen = false }
         )
     }
+    askSignIn()
+}
+
+/** A community post's page on the website, for what the app does not draw (articles, card sets, links). */
+internal fun postSiteUrl(id: String, language: String): String =
+    "${BuildConfig.WEB_BASE_URL}/${if (language == "ar") "ar" else "en"}/post/${Uri.encode(id)}"
+
+/** A community post (from a link or a notification): read by anyone, liked, voted in, reported and commented on. */
+@Composable
+internal fun PostRoute(
+    repository: ViewerRepository,
+    userId: String?,
+    postId: String,
+    community: CommunityHooks,
+    onSignIn: () -> Unit,
+    onBack: () -> Unit,
+    onOpenVideo: (String) -> Unit,
+    onOpenOnSite: () -> Unit
+) {
+    val vm: PostViewModel = viewModel(key = "post-$postId-${userId.orEmpty()}") { PostViewModel(repository, postId, userId) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val askSignIn = rememberNotices(vm.notices, onSignIn)
+    PostScreen(
+        state = state,
+        nowMs = System.currentTimeMillis(),
+        actions = PostActions(
+            onBack = onBack,
+            onLike = vm::toggleLike,
+            onChoose = vm::choose,
+            onVote = vm::vote,
+            onReport = vm::report,
+            onRetry = vm::load,
+            onOpenVideo = onOpenVideo,
+            onOpenOnSite = onOpenOnSite,
+            comments = { post -> VideoComments(repository, userId, CommentThread.Post(post.channelId, post.id), community, onSignIn) }
+        )
+    )
     askSignIn()
 }
 
