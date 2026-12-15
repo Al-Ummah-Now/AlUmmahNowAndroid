@@ -218,8 +218,8 @@ private fun ViewsChart(data: ChannelAnalytics, modifier: Modifier) {
     val peakIndex = days.indices.maxBy { days[it].views }
     val description = aunString(
         R.string.studio_chart_cd,
-        numberLabel(days.sumOf { it.views }),
-        numberLabel(days[peakIndex].views),
+        compactCount(days.sumOf { it.views }),
+        compactCount(days[peakIndex].views),
         date(peakIndex)?.let { AunFormat.date(it, locale) } ?: days[peakIndex].date
     )
     val tickLabels = ticks.map { compactCount(it) }

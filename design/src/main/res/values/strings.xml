@@ -10,6 +10,8 @@
     <string name="aun_views_million_dual">%1$sM views</string>
     <string name="aun_views_billion_dual">%1$sB views</string>
     <string name="aun_count_thousand_dual">%1$sK</string>
+    <string name="aun_count_thousand_dual_construct">%1$sK</string>
+    <string name="aun_count_billion_dual_construct">%1$sB</string>
     <string name="aun_count_million_dual">%1$sM</string>
     <string name="aun_count_billion_dual">%1$sB</string>
     <string name="aun_count_thousand_plural">%1$sK</string>

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.viewsLabel
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -72,5 +73,38 @@ class ViewsLabelTest {
             render("ar-ldrtl", ticks) { compactCount(it) }
         )
         assertEquals(listOf("500", "1K", "1.5K", "2K", "3K", "12K", "100K", "120K", "2M"), render("en-ldltr", ticks) { compactCount(it) })
+    }
+
+    /** The platform rule: below 1,000 exact (never grouped in Arabic), from 1,000 compact and cut, never rounded up. */
+    private val ruleCounts = listOf<Long>(999, 1_000, 2_000, 3_480, 3_499, 1_200_000)
+
+    @Test fun compactRuleStandalone() {
+        assertEquals(listOf("٩٩٩", "ألف", "ألفان", "٣٫٤ ألف", "٣٫٤ ألف", "١٫٢ م"), render("ar-ldrtl", ruleCounts) { compactCount(it) })
+        assertEquals(listOf("999", "1K", "2K", "3.4K", "3.4K", "1.2M"), render("en-ldltr", ruleCounts) { compactCount(it) })
+    }
+
+    @Test fun compactRuleWithNoun() {
+        assertEquals(
+            listOf("٩٩٩ مشاهدة", "ألف مشاهدة", "ألفا مشاهدة", "٣٫٤ ألف مشاهدة", "٣٫٤ ألف مشاهدة", "١٫٢ م مشاهدة"),
+            render("ar-ldrtl", ruleCounts) { countLabel(R.plurals.aun_views, it) }
+        )
+        assertEquals(
+            listOf("999 views", "1K views", "2K views", "3.4K views", "3.4K views", "1.2M views"),
+            render("en-ldltr", ruleCounts) { countLabel(R.plurals.aun_views, it) }
+        )
+    }
+
+    @Test fun countLabelBelowAThousandFollowsTheCount() {
+        val small = listOf<Long>(0, 1, 2, 3, 11, 100)
+        assertEquals(
+            listOf("لا مشاهدات", "مشاهدة واحدة", "مشاهدتان", "٣ مشاهدات", "١١ مشاهدة", "١٠٠ مشاهدة"),
+            render("ar-ldrtl", small) { countLabel(R.plurals.aun_views, it) }
+        )
+        assertEquals(
+            listOf("0 views", "1 view", "2 views", "3 views", "11 views", "100 views"),
+            render("en-ldltr", small) {
+                countLabel(R.plurals.aun_views, it)
+            }
+        )
     }
 }

@@ -78,7 +78,8 @@ fun fileSizeLabel(bytes: Long): String {
 
 /**
  * A compact count on its own ("12K" / «١٢ ألفًا»). [beforeNoun] is for a count that a noun follows («١٢ ألف مشاهدة»):
- * a whole 11–99 then takes the singular instead of the standalone accusative.
+ * a whole 11–99 then takes the singular instead of the standalone accusative, and exactly 2 the dual's construct form
+ * («ألفا مرئي», not «ألفان»). Below 1,000 the count is exact; from 1,000 it is cut to one decimal, never rounded up.
  */
 @Composable
 fun compactCount(n: Long, beforeNoun: Boolean = false): String {
@@ -125,11 +126,39 @@ fun compactCount(n: Long, beforeNoun: Boolean = false): String {
 private fun AunFormat.ScaleForm.pick(beforeNoun: Boolean, one: Int, dual: Int, plural: Int, tamyiz: Int, singular: Int): Int =
     when (this) {
         AunFormat.ScaleForm.ONE -> one
-        AunFormat.ScaleForm.DUAL -> dual
+        AunFormat.ScaleForm.DUAL -> if (beforeNoun) dualConstruct(dual) else dual
         AunFormat.ScaleForm.PLURAL -> plural
         AunFormat.ScaleForm.TAMYIZ -> if (beforeNoun) singular else tamyiz
         AunFormat.ScaleForm.SINGULAR -> singular
     }
+
+private fun dualConstruct(dual: Int): Int = when (dual) {
+    R.string.aun_count_thousand_dual -> R.string.aun_count_thousand_dual_construct
+    R.string.aun_count_billion_dual -> R.string.aun_count_billion_dual_construct
+    else -> dual
+}
+
+/**
+ * A count with its noun from a plurals resource whose items take the number as `%1$s` ("12 comments" / «١٢ تعليقًا»).
+ * Below 1,000 the noun follows the full count's plural form; from 1,000 the count is compact and counted by its scale
+ * word, so the noun takes the form that follows «ألف» («٣٫٤ ألف تعليق», «ألفا تعليق», "3.4K comments"): the plurals'
+ * `other` item. The platform rule: counts of 1,000 and up are compact everywhere except where the exact value matters
+ * (a selection, a limit, a confirmation of what an action will change).
+ */
+@Composable
+fun countLabel(@PluralsRes id: Int, count: Long): String {
+    if (count < COMPACT_FROM) {
+        val quantity = count.coerceAtLeast(0).toInt()
+        return aunPlural(id, quantity, AunFormat.number(count.coerceAtLeast(0), currentLocale(), grouping = false))
+    }
+    return aunPlural(id, OTHER_QUANTITY, compactCount(count, beforeNoun = true))
+}
+
+private const val COMPACT_FROM = 1_000L
+
+// Picks the plurals' `other` item in English and Arabic alike (Arabic: 100–102 → other), the form a noun takes after a
+// scale word.
+private const val OTHER_QUANTITY = 100
 
 /**
  * "1.2K views" / «١٫٢ ألف مشاهدة». Small counts take the Arabic plural form of the full count («٥ مشاهدات»); a compact

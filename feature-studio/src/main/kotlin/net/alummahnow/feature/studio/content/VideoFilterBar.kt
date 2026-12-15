@@ -70,6 +70,7 @@ import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.format.StudioLabels
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -147,7 +148,7 @@ private fun groupName(group: FilterGroup): String = when (group) {
 private fun statusLabel(state: ContentUiState, status: ContentStatus): String {
     val name = stringResource(statusLabels.getValue(status))
     val count = state.counts?.of(status) ?: return name
-    return aunString(R.string.studio_filter_count_value, name, count)
+    return aunString(R.string.studio_filter_count_value, name, compactCount(count.toLong()))
 }
 
 /** The choices of [group], All first (its default). */
@@ -225,7 +226,7 @@ private fun currentValue(state: ContentUiState, group: FilterGroup): String = wh
 private fun toggleLabel(state: ContentUiState, key: VideoFilterKey): String {
     val name = stringResource(filterNames.getValue(key))
     val count = if (key == VideoFilterKey.HAS_DUPLICATES) state.counts?.duplicates else null
-    return count?.let { aunString(R.string.studio_filter_count_value, name, it) } ?: name
+    return count?.let { aunString(R.string.studio_filter_count_value, name, compactCount(it.toLong())) } ?: name
 }
 
 /** A set filter's chip text: "Visibility: Public", "Status: Drafts", or a toggle's own name. */

@@ -6,19 +6,12 @@ import java.time.Instant
 import net.alummahnow.core.bridge.playlistsuggest.SuggestionSummary
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
-import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.joinMeta
 
-/** "12 videos" / «١٢ مرئيًا»; a thousand and up is compact («ألف مرئي», "1K videos"): never grouped. */
+/** "12 videos" / «١٢ مرئيًا»; a thousand and up is compact («ألف مرئي», «٣٫٤ ألف مرئي», "3.4K videos"). */
 @Composable
-fun videoCountLabel(count: Long): String {
-    val quantity = count.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
-    return if (count >= COMPACT_FROM) {
-        aunPlural(R.plurals.pls_video_count, quantity, compactCount(count, beforeNoun = true))
-    } else {
-        aunPlural(R.plurals.pls_video_count, quantity, quantity)
-    }
-}
+fun videoCountLabel(count: Long): String = countLabel(R.plurals.pls_video_count, count)
 
 /** "12 videos · Numbers 1–12" / «١٢ مرئيًا، الأرقام ١–١٢». */
 @Composable
@@ -41,7 +34,6 @@ fun lastCheckedLabel(iso: String?, now: Instant): String {
     return aunString(R.string.pls_last_checked, aunString(R.string.pls_ago, ago))
 }
 
-private const val COMPACT_FROM = 1_000L
 private const val MINUTE = 60L
 private const val HOUR = 3_600L
 private const val DAY = 86_400L

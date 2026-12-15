@@ -64,11 +64,11 @@ import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.dateTimeLabel
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
-import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -116,7 +116,7 @@ internal fun LiveTags(kind: LiveKind, event: LiveEventType?, isLive: Boolean, mo
 @Composable
 internal fun LiveCard(stream: LiveStream, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = null) {
     val whenText = if (stream.status == LiveStatus.LIVE) {
-        stream.viewers?.let { aunString(R.string.live_watching, numberLabel(it)) }
+        stream.viewers?.let { aunString(R.string.live_watching, compactCount(it)) }
     } else {
         stream.scheduledStart?.let { startLabel(it) }
     }
@@ -250,7 +250,7 @@ internal fun LiveDetails(
     modifier: Modifier = Modifier,
     safety: LiveSafetyActions? = null
 ) {
-    val watching = content.viewers?.takeIf { content.mode == LiveMode.LIVE }?.let { aunString(R.string.live_watching, numberLabel(it)) }
+    val watching = content.viewers?.takeIf { content.mode == LiveMode.LIVE }?.let { aunString(R.string.live_watching, compactCount(it)) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val channelName = content.stream.channelName?.takeIf { it.isNotBlank() }
