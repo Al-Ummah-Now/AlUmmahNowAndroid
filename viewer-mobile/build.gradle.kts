@@ -68,6 +68,7 @@ dependencies {
     implementation(project(":feature-watch"))
     implementation(project(":feature-duplicates"))
     implementation(project(":feature-account"))
+    implementation(project(":feature-viewer"))
     implementation(project(":integrity-play"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -100,7 +100,9 @@ fun WatchScreen(
     isChannelBlocked: Boolean = false,
     onUnblockChannel: (() -> Unit)? = null,
     /** Where a fresh load starts (a link's `?t=`), in ms. Ignored when the player already has this video. */
-    startPositionMs: Long = 0L
+    startPositionMs: Long = 0L,
+    /** The signed-in viewer's actions under the title (like, subscribe, save), drawn by the app. */
+    actions: (@Composable (VideoDetail) -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -132,7 +134,7 @@ fun WatchScreen(
                     }
                     when {
                         isInPictureInPicture || isFullscreen -> playerBox(Modifier.fillMaxSize())
-                        else -> WatchLayout(state, player, playerBox, onVideoClick, safety)
+                        else -> WatchLayout(state, player, playerBox, onVideoClick, safety, actions)
                     }
                 }
             }
@@ -227,7 +229,8 @@ private fun WatchLayout(
     player: Player?,
     playerBox: @Composable (Modifier) -> Unit,
     onVideoClick: (String) -> Unit,
-    safety: WatchSafetyActions?
+    safety: WatchSafetyActions?,
+    actions: (@Composable (VideoDetail) -> Unit)?
 ) {
     val locale = currentLocale()
     var seekRequest by remember { mutableStateOf<Long?>(null) }
@@ -240,7 +243,7 @@ private fun WatchLayout(
         Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             LazyColumn(Modifier.weight(0.64f)) {
                 item { playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
-                details(state.video, locale, onChapter, safety)
+                details(state.video, locale, onChapter, safety, actions)
             }
             LazyColumn(Modifier.weight(0.36f).padding(horizontal = FanousTokens.Spacing.sm)) {
                 related(state.related, locale, onVideoClick, twoPane = true)
@@ -250,7 +253,7 @@ private fun WatchLayout(
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
             playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             LazyColumn(Modifier.fillMaxSize()) {
-                details(state.video, locale, onChapter, safety)
+                details(state.video, locale, onChapter, safety, actions)
                 related(state.related, locale, onVideoClick)
             }
         }
@@ -261,9 +264,10 @@ private fun LazyListScope.details(
     video: VideoDetail,
     locale: Locale,
     onChapter: (Chapter) -> Unit,
-    safety: WatchSafetyActions?
+    safety: WatchSafetyActions?,
+    actions: (@Composable (VideoDetail) -> Unit)? = null
 ) {
-    item(key = "details") { WatchDetailsHeader(video, locale, safety) }
+    item(key = "details") { WatchDetailsHeader(video, locale, safety, actions) }
     if (video.chapters.isNotEmpty()) {
         item(key = "chapters-title") { SectionHeader(stringResource(R.string.watch_chapters)) }
         items(video.chapters, key = { "ch-" + it.id }) { chapter ->
@@ -291,7 +295,12 @@ private fun LazyListScope.details(
 }
 
 @Composable
-private fun WatchDetailsHeader(video: VideoDetail, locale: Locale, safety: WatchSafetyActions?) {
+private fun WatchDetailsHeader(
+    video: VideoDetail,
+    locale: Locale,
+    safety: WatchSafetyActions?,
+    actions: (@Composable (VideoDetail) -> Unit)?
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.padding(FanousTokens.Spacing.lg)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -309,6 +318,9 @@ private fun WatchDetailsHeader(video: VideoDetail, locale: Locale, safety: Watch
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = FanousTokens.Spacing.xs)
         )
+        if (actions != null) {
+            Box(Modifier.padding(top = FanousTokens.Spacing.md)) { actions(video) }
+        }
         val description = video.description.resolve(locale)
         if (description.isNotBlank()) {
             Text(

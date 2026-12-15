@@ -45,6 +45,9 @@ import net.alummahnow.core.bridge.studio.deletion.SecureDeletionRecords
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
+import net.alummahnow.core.bridge.viewer.CoreViewerRepository
+import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
+import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.player.offline.DownloadAvailabilitySyncWorker
 import net.alummahnow.player.offline.DownloadSyncRunner
@@ -68,6 +71,12 @@ interface ViewerContainer {
 
     /** Signed-in viewer library duplicate cleanup (`AUN-DUPLICATES`). */
     val duplicates: DuplicatesRepository? get() = null
+
+    /** What a signed-in viewer does on the site: like, subscribe, save, history, comments, chat, posts, profile. */
+    val viewer: ViewerRepository? get() = null
+
+    /** Work that outlives a screen (the last watch-progress record as the page closes). */
+    val appScope: CoroutineScope? get() = null
 
     /** The account state; the bell, inbox and push registration exist only while signed in. */
     val authState: StateFlow<AuthState> get() = GuestState
@@ -100,6 +109,7 @@ private val GuestState: StateFlow<AuthState> = MutableStateFlow<AuthState>(AuthS
 class AppContainer(context: Context) : ViewerContainer {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    override val appScope: CoroutineScope get() = scope
 
     override val catalog: CatalogRepository = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
     override val live: LiveRepository = HttpLiveRepository(BuildConfig.API_BASE_URL)
@@ -145,6 +155,18 @@ class AppContainer(context: Context) : ViewerContainer {
         HttpAttestationApi(BuildConfig.API_BASE_URL, USER_AGENT),
         PlayIntegrityTokenSource(context),
         context.packageName
+    )
+
+    override val viewer: ViewerRepository = CoreViewerRepository(
+        client = ::activeClient,
+        proofs = proofs,
+        upload = HttpAvatarUploader(
+            apiBaseUrl = BuildConfig.API_BASE_URL,
+            userAgent = USER_AGENT,
+            clientHeader = AunClient.value("viewer", BuildConfig.VERSION_NAME),
+            accessToken = { coreSession.accessToken() },
+            proofs = proofs
+        )
     )
 
     override val deletionRecords: DeletionRecords =
