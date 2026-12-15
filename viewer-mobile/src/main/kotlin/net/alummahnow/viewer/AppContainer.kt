@@ -46,8 +46,10 @@ import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
+import net.alummahnow.core.bridge.viewer.GuestTokens
 import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
 import net.alummahnow.core.bridge.viewer.ViewerRepository
+import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.player.offline.DownloadAvailabilitySyncWorker
 import net.alummahnow.player.offline.DownloadSyncRunner
@@ -74,6 +76,9 @@ interface ViewerContainer {
 
     /** What a signed-in viewer does on the site: like, subscribe, save, history, comments, chat, posts, profile. */
     val viewer: ViewerRepository? get() = null
+
+    /** Terms accepted before the first comment, chat message or post, per account. Null in builds without [viewer]. */
+    val viewerTerms: ViewerTermsStore? get() = null
 
     /** Work that outlives a screen (the last watch-progress record as the page closes). */
     val appScope: CoroutineScope? get() = null
@@ -127,28 +132,34 @@ class AppContainer(context: Context) : ViewerContainer {
     /** One API client per account: it keeps acting as that account and refreshes its token on 401. */
     fun clientFor(userId: String): ApiClient = synchronized(clients) {
         clients.getOrPut(userId) {
-            coreSession.manager.apiClient(
-                ApiClientConfig(
-                    baseUrl = BuildConfig.API_BASE_URL,
-                    userAgent = USER_AGENT,
-                    locale = null,
-                    timeoutMs = null,
-                    maxAttempts = null,
-                    client = AunClient.value("viewer", BuildConfig.VERSION_NAME)
-                ),
-                userId
-            )
+            coreSession.manager.apiClient(apiConfig(), userId)
         }
     }
 
+    private fun apiConfig() = ApiClientConfig(
+        baseUrl = BuildConfig.API_BASE_URL,
+        userAgent = USER_AGENT,
+        locale = null,
+        timeoutMs = null,
+        maxAttempts = null,
+        client = AunClient.value("viewer", BuildConfig.VERSION_NAME)
+    )
+
     override fun forget(userId: String) {
         synchronized(clients) { clients.remove(userId) }?.close()
+        viewerTerms.forget(userId)
     }
 
     /** The signed-in account's client. Throws [CoreError.NotSignedIn] for a guest. */
     fun activeClient(): ApiClient = clientFor(coreSession.active.value?.userId ?: throw CoreError.NotSignedIn())
 
     override val duplicates: DuplicatesRepository = CoreDuplicatesRepository(::activeClient)
+
+    /** A visitor's client: public reads (comments, posts, live chat state) without a token, as on the website. */
+    private val guestClient: ApiClient by lazy { ApiClient(apiConfig(), GuestTokens) }
+
+    /** The signed-in account's client, or the guest one. */
+    private fun viewerClient(): ApiClient = coreSession.active.value?.userId?.let(::clientFor) ?: guestClient
 
     /** Play Integrity proofs for videos API writes; off until the videos admin turns Android attestation on. */
     private val proofs = PlayIntegrityProofProvider(
@@ -158,7 +169,8 @@ class AppContainer(context: Context) : ViewerContainer {
     )
 
     override val viewer: ViewerRepository = CoreViewerRepository(
-        client = ::activeClient,
+        client = ::viewerClient,
+        signedIn = { coreSession.active.value != null },
         proofs = proofs,
         upload = HttpAvatarUploader(
             apiBaseUrl = BuildConfig.API_BASE_URL,
@@ -203,6 +215,7 @@ class AppContainer(context: Context) : ViewerContainer {
         available = pushTokens::available
     ).takeIf { BuildConfig.FIREBASE_CONFIGURED }
     override val displayPrefs = DisplayPrefsStore(appContext)
+    override val viewerTerms = ViewerTermsStore(appContext.getSharedPreferences("aun_viewer_terms", Context.MODE_PRIVATE))
     override val blockStore = ViewerBlockStore(
         appContext.getSharedPreferences("aun_viewer_blocks", Context.MODE_PRIVATE)
     )

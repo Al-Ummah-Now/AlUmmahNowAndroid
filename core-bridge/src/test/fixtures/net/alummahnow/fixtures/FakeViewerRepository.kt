@@ -1,9 +1,13 @@
 package net.alummahnow.fixtures
 
+import java.time.LocalDate
+import java.time.ZoneOffset
 import net.alummahnow.core.bridge.viewer.AvatarImage
 import net.alummahnow.core.bridge.viewer.BellLevel
 import net.alummahnow.core.bridge.viewer.ChatModeration
 import net.alummahnow.core.bridge.viewer.ChatPermissions
+import net.alummahnow.core.bridge.viewer.CommentAuthor
+import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.CommentsPage
 import net.alummahnow.core.bridge.viewer.CommunityPost
@@ -52,6 +56,55 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         LibraryVideo(v.id, if (arabic) v.ar else v.en, v.thumbnailUrl, v.seconds, BrandChannel.name(arabic))
     }
     val historyItems = videos.mapIndexed { i, v -> v.copy(progress = listOf(1f, 0.42f, 0.8f, 0.15f, 1f, 0.6f)[i]) }.toMutableList()
+
+    var commentSettings = CommentSettings.ON
+    private val me = CommentAuthor("u-salma", null, if (arabic) "سلمى حداد" else "Salma Haddad", null, null)
+    private val yusuf = CommentAuthor("u-yusuf", null, if (arabic) "يوسف" else "Yusuf", null, null)
+    private val maryam = CommentAuthor("u-maryam", null, if (arabic) "مريم" else "Maryam", null, null)
+    private val channel = CommentAuthor("u-brand", BrandChannel.CHANNEL_ID, BrandChannel.name(arabic), null, null)
+    val commentsList = mutableListOf(
+        comment(
+            "c1",
+            channel,
+            if (arabic) {
+                "جزاكم الله خيرًا على المتابعة، الحلقة التالية يوم الجمعة."
+            } else {
+                "Thank you for watching. The next one is on Friday."
+            },
+            9,
+            48,
+            replies = 1,
+            pinned = true
+        ),
+        comment(
+            "c2",
+            yusuf,
+            if (arabic) "تلاوة جميلة، بارك الله فيكم." else "A beautiful recitation, may Allah bless you.",
+            11,
+            21,
+            replies = 2,
+            hearted = true
+        ),
+        comment("c3", me, if (arabic) "هل من رابط للنص المكتوب؟" else "Is there a link to the written text?", 12, 3),
+        comment("c4", maryam, if (arabic) "شاركتها مع عائلتي." else "I shared it with my family.", 13, 0),
+        comment("r1", me, if (arabic) "ننتظرها بإذن الله." else "Looking forward to it.", 10, 2, parent = "c1"),
+        comment("r2", maryam, if (arabic) "آمين." else "Ameen.", 12, 1, parent = "c2"),
+        comment("r3", channel, if (arabic) "وفيكم بارك الله." else "And you, thank you.", 12, 4, parent = "c2")
+    )
+
+    private fun comment(
+        id: String,
+        author: CommentAuthor,
+        text: String,
+        day: Int,
+        likes: Long,
+        replies: Int = 0,
+        pinned: Boolean = false,
+        hearted: Boolean = false,
+        parent: String? = null
+    ) = ViewerComment(id, text, author, day(day), likes, replies, false, false, pinned, false, hearted, parent)
+
+    private fun day(n: Int): Long = LocalDate.of(2026, 12, n).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
 
     private fun write(name: String) {
         calls += name
@@ -122,12 +175,46 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
     override suspend fun liked(cursor: String?) = LibraryPage(videos.filter { it.id in likedIds }, null)
     override suspend fun watchLater(cursor: String?) = LibraryPage(videos.filter { it.id in watchLaterIds }, null)
 
-    override suspend fun comments(videoId: String, sort: CommentSort, cursor: String?) = CommentsPage(emptyList(), null)
-    override suspend fun replies(videoId: String, commentId: String, cursor: String?) = CommentsPage(emptyList(), null)
-    override suspend fun postComment(videoId: String, text: String, parentId: String?): ViewerComment = error("not in this fake")
-    override suspend fun editComment(videoId: String, commentId: String, text: String) = Unit
-    override suspend fun deleteComment(videoId: String, commentId: String) = Unit
-    override suspend fun setCommentLiked(videoId: String, commentId: String, liked: Boolean) = 0L
+    override suspend fun comments(videoId: String, sort: CommentSort, cursor: String?): CommentsPage {
+        val top = commentsList.filter { it.parentId == null }
+        val sorted = if (sort == CommentSort.NEWEST) top.sortedByDescending { it.createdAtMs } else top
+        return CommentsPage(sorted, null, top.size, commentSettings)
+    }
+    override suspend fun replies(videoId: String, commentId: String, cursor: String?) =
+        CommentsPage(commentsList.filter { it.parentId == commentId }, null)
+    override suspend fun postComment(videoId: String, text: String, parentId: String?): ViewerComment {
+        write("comment:${parentId.orEmpty()}:$text")
+        val comment = ViewerComment(
+            id = "c${commentsList.size + 1}",
+            text = text,
+            author = me,
+            createdAtMs = day(14),
+            likesCount = 0,
+            repliesCount = 0,
+            isLiked = false,
+            isEdited = false,
+            isPinned = false,
+            isHeld = commentSettings == CommentSettings.HELD,
+            parentId = parentId
+        )
+        commentsList += comment
+        return comment
+    }
+    override suspend fun editComment(videoId: String, commentId: String, text: String) {
+        write("comment_edit:$commentId:$text")
+        commentsList.replaceAll { if (it.id == commentId) it.copy(text = text, isEdited = true) else it }
+    }
+    override suspend fun deleteComment(videoId: String, commentId: String) {
+        write("comment_delete:$commentId")
+        commentsList.removeAll { it.id == commentId || it.parentId == commentId }
+    }
+    override suspend fun setCommentLiked(videoId: String, commentId: String, liked: Boolean): Long {
+        write("comment_like:$commentId:$liked")
+        val before = commentsList.first { it.id == commentId }
+        val count = (before.likesCount + if (liked) 1 else -1).coerceAtLeast(0)
+        commentsList.replaceAll { if (it.id == commentId) it.copy(isLiked = liked, likesCount = count) else it }
+        return count
+    }
     override suspend fun chatPermissions(streamId: String) = ChatPermissions(true, true, false, 0, false)
     override suspend fun sendChat(streamId: String, text: String) = SentChatMessage("m1", text, 0, "", null)
     override suspend fun moderateChat(streamId: String, messageId: String, action: ChatModeration) = Unit

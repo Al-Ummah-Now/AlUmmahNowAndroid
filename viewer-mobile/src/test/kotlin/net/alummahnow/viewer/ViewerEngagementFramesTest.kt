@@ -8,6 +8,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -127,6 +129,42 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
         open(Routes.youList(LibraryList.HISTORY), "library-list-history")
         waitForTag("library-video")
         capture("viewer_history")
+    }
+
+    @Test
+    fun comments() {
+        show()
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comment-replies-c2")
+        compose.onNodeWithTag("comment-replies-c2").performClick()
+        waitForTag("comment-r2")
+        capture("viewer_comments")
+    }
+
+    @Test
+    fun terms() {
+        show()
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comment-field")
+        compose.onNodeWithTag("comment-field").performTextInput(if (look.ar) "السلام عليكم" else "Salam")
+        compose.onNodeWithTag("comment-send").performClick()
+        waitForTag("terms-dialog")
+        capture("viewer_terms")
+    }
+
+    @Test
+    fun report() {
+        show()
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comments-list")
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-menu-c4"))
+        compose.onNodeWithTag("comment-menu-c4").performClick()
+        compose.onNodeWithTag("comment-report").performClick()
+        waitForTag("report-dialog")
+        capture("viewer_report")
     }
 
     companion object {

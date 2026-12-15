@@ -74,4 +74,61 @@
     <string name="viewer_empty_watch_later">Save videos to watch later and they appear here.</string>
     <string name="viewer_empty_subscriptions">Channels you subscribe to appear here.</string>
     <string name="viewer_more_actions">More actions</string>
+    <!-- Comments -->
+    <string name="viewer_comments">Comments</string>
+    <string name="viewer_sort_top">Top</string>
+    <string name="viewer_sort_newest">Newest</string>
+    <string name="viewer_comment_hint">Add a comment…</string>
+    <string name="viewer_reply_hint">Add a reply…</string>
+    <string name="viewer_replying_to">Replying to %1$s</string>
+    <string name="viewer_send">Send</string>
+    <string name="viewer_reply">Reply</string>
+    <plurals name="viewer_replies">
+        <item quantity="one">%1$s reply</item>
+        <item quantity="other">%1$s replies</item>
+    </plurals>
+    <string name="viewer_hide_replies">Hide replies</string>
+    <string name="viewer_more_replies">Show more replies</string>
+    <string name="viewer_comment_edit">Edit</string>
+    <string name="viewer_comment_delete">Delete</string>
+    <string name="viewer_comment_delete_title">Delete this comment?</string>
+    <string name="viewer_comment_delete_body">It is removed for everyone, with its replies.</string>
+    <string name="viewer_comment_deleted">Comment deleted</string>
+    <string name="viewer_comment_edited">edited</string>
+    <string name="viewer_comment_pinned">Pinned</string>
+    <string name="viewer_comment_hearted">Liked by the creator</string>
+    <string name="viewer_comment_held_label">Waiting for the creator to review</string>
+    <string name="viewer_comment_held">Your comment is waiting for the creator to review it.</string>
+    <string name="viewer_comments_off">Comments are turned off.</string>
+    <string name="viewer_comments_held_mode">The creator reviews comments before they appear.</string>
+    <string name="viewer_comments_empty">No comments yet. Start the conversation.</string>
+    <string name="viewer_comments_sign_in">Sign in to comment</string>
+    <string name="viewer_save_edit">Save</string>
+    <string name="viewer_cancel">Cancel</string>
+    <string name="viewer_report">Report</string>
+    <string name="viewer_block">Block</string>
+    <string name="viewer_block_user">Block user</string>
+    <string name="viewer_block_user_title">Block %1$s?</string>
+    <string name="viewer_block_user_body">You will no longer see their comments or chat messages on this device.</string>
+
+    <!-- Report -->
+    <string name="viewer_report_title">Report comment</string>
+    <string name="viewer_report_details">More details (optional)</string>
+    <string name="viewer_report_send">Send report</string>
+    <string name="viewer_report_sent">Thanks. We will review your report.</string>
+    <string name="viewer_report_child_safety">Child safety</string>
+    <string name="viewer_report_inappropriate">Inappropriate content</string>
+    <string name="viewer_report_spam">Spam or misleading</string>
+    <string name="viewer_report_harassment">Harassment or bullying</string>
+    <string name="viewer_report_copyright">Copyright</string>
+    <string name="viewer_report_misinformation">Misinformation</string>
+    <string name="viewer_report_other">Something else</string>
+
+    <!-- Terms -->
+    <string name="viewer_terms_title">Before you post</string>
+    <string name="viewer_terms_body">Comments, chat messages and posts are public. By posting you agree to the Terms of Service and the Community Guidelines. Content that breaks them is removed, and accounts that keep breaking them are blocked.</string>
+    <string name="viewer_terms_guidelines">Community Guidelines</string>
+    <string name="viewer_terms_terms">Terms of Service</string>
+    <string name="viewer_terms_accept">I agree</string>
+    <string name="viewer_terms_cancel">Not now</string>
 </resources>

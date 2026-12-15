@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.PictureInPictureModeChangedInfo
@@ -86,6 +87,7 @@ import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryList
+import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.feature.watch.WatchSafetyActions
 import net.alummahnow.feature.watch.WatchScreen
 import net.alummahnow.feature.watch.WatchUiState
@@ -328,6 +330,10 @@ internal fun ViewerNavHost(
     val signedIn = authState is AuthState.SignedIn
     val userId = (authState as? AuthState.SignedIn)?.accountId
     val viewerRepo = container.viewer
+    val openPageRef = rememberUpdatedState(openPage)
+    val community = remember(container) {
+        CommunityHooks(container.viewerTerms ?: ViewerTermsStore(), container.blockStore) { url -> openPageRef.value(url) }
+    }
     val account = rememberViewerAccount(container, redirects, openSignIn)
     var notificationsOpen by remember { mutableStateOf(false) }
     var eventsOpen by remember { mutableStateOf(false) }
@@ -502,7 +508,7 @@ internal fun ViewerNavHost(
                 onUnblockChannel = currentVideo?.summary?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
                 startPositionMs = startSeconds * MILLIS_PER_SECOND,
                 actions = if (viewerRepo != null) {
-                    { video -> WatchEngagement(viewerRepo, userId, video, onSignIn = account::signIn) }
+                    { video -> WatchEngagement(viewerRepo, userId, video, onSignIn = account::signIn, community = community) }
                 } else {
                     null
                 }
