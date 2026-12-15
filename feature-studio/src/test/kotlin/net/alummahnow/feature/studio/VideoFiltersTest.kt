@@ -3,6 +3,7 @@ package net.alummahnow.feature.studio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -321,6 +323,37 @@ class VideoFiltersTest {
             "ar-ldrtl-w1280dp-h800dp-land"
         )
         assertEquals(isolate("عام") + "\u060C " + isolate("١٫٨\u00A0ألف\u00A0مشاهدة"), metaText("v1"))
+    }
+
+    @Test
+    fun `wrapped details are as far apart as the date below them, in English and Arabic`() {
+        val long = sampleVideos[0].copy(views = 123_456_789)
+        show(ContentUiState(videos = listOf(long), loading = false, counts = newCounts), "en-ldltr-w360dp-h800dp-port")
+        assertEvenLines("v1")
+    }
+
+    @Test
+    fun `Arabic wrapped details are as far apart as the date below them`() {
+        val long = sampleVideos[0].copy(views = 123_456_789)
+        show(ContentUiState(videos = listOf(long), loading = false, counts = newCounts), "ar-ldrtl-w320dp-h800dp-port")
+        assertEvenLines("v1")
+    }
+
+    /** The gap between the details' two lines equals the gap from their last line to the date (baseline to baseline). */
+    private fun assertEvenLines(id: String) {
+        val meta = layout("meta-$id")
+        assertEquals(2, meta.second.lineCount)
+        val date = layout("date-$id")
+        val inside = meta.second.getLineBaseline(1) - meta.second.getLineBaseline(0)
+        val below = (date.first + date.second.getLineBaseline(0)) - (meta.first + meta.second.getLineBaseline(1))
+        assertEquals("inside $inside, to the date $below", inside, below, 2f)
+    }
+
+    private fun layout(tag: String): Pair<Float, TextLayoutResult> {
+        val node = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return node.positionInRoot.y to results.first()
     }
 
     private fun metaText(id: String) =
