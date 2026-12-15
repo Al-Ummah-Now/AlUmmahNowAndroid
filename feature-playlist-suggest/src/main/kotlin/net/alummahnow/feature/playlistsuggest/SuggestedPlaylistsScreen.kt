@@ -7,16 +7,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -143,9 +147,21 @@ fun SuggestedPlaylistsScreen(
     Surface(modifier = modifier.fillMaxSize().testTag("suggested-playlists-screen"), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val wide = maxWidth >= WIDE_DP.dp
+            val listState = rememberLazyListState()
+            // A new playlist's confirmation is the list's second item: bring it into view, wherever the form was scrolled.
+            val createdId = state.created?.playlistId
+            LaunchedEffect(createdId) {
+                if (createdId != null) listState.animateScrollToItem(1)
+            }
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize().widthIn(max = MAX_CONTENT_DP.dp).testTag("suggest-list"),
-                contentPadding = PaddingValues(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.lg),
+                contentPadding = PaddingValues(
+                    start = FanousTokens.Spacing.lg,
+                    end = FanousTokens.Spacing.lg,
+                    top = FanousTokens.Spacing.lg,
+                    bottom = FanousTokens.Spacing.xxl
+                ),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
             ) {
                 item(key = "header") { Header(state, actions, onBack, now, wide) }
@@ -584,7 +600,8 @@ private fun ReviewForm(review: SuggestionReview, wide: Boolean, actions: Suggest
                 val rows = suggestion.members
                 val columns = if (wide) 2 else 1
                 rows.chunked(columns).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+                    // Both cells of a pair share one height, whichever carries badges.
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
                         pair.forEach { m ->
                             MemberCheckRow(
                                 member = m,
@@ -593,7 +610,7 @@ private fun ReviewForm(review: SuggestionReview, wide: Boolean, actions: Suggest
                                 overline = m.number?.let { aunString(R.string.pls_number, it) },
                                 enabled = enabled,
                                 thumbWidth = if (wide) 104.dp else 96.dp,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).fillMaxHeight()
                             )
                         }
                         repeat(columns - pair.size) { Spacer(Modifier.weight(1f)) }
