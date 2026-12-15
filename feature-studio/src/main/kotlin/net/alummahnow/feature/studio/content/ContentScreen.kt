@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -650,7 +651,9 @@ private fun VideoWords(
  */
 @Composable
 private fun MetaText(items: List<String>, lines: Int, color: Color, modifier: Modifier) {
-    val style = MaterialTheme.typography.bodySmall
+    // The font's own line height: the row's lines are separate texts trimmed to their glyphs, so an 18sp line height
+    // spread the wrapped details further apart than the date below them
+    val style = MaterialTheme.typography.bodySmall.copy(lineHeight = TextUnit.Unspecified)
     val separator = AunFormat.separator(currentLocale())
     val measurer = rememberTextMeasurer()
     BoxWithConstraints {
