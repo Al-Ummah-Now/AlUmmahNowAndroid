@@ -16,14 +16,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
@@ -56,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.studio.AttentionReason
 import net.alummahnow.core.bridge.studio.ContentSort
@@ -293,33 +293,54 @@ internal fun VideoFilterBar(state: ContentUiState, actions: ContentActions, wide
         if (sheet) FiltersSheet(state, actions) { sheet = false }
         return
     }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
-            .semantics { contentDescription = barLabel }
-            .testTag("filter-bar"),
-        verticalAlignment = Alignment.Top
-    ) {
-        FlowRow(
-            Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
-        ) {
-            FilterMenuButton(state, actions)
-            search(Modifier.width(SEARCH_WIDTH))
-            state.chips().forEach { FilterChipSet(state, actions, it) }
-            if (state.anythingToClear) {
-                FanousButton(
-                    stringResource(R.string.studio_filter_clear_all),
-                    actions.onClearAll,
-                    kind = FanousButtonKind.Ghost,
-                    modifier = Modifier.testTag("filter-clear-all")
-                )
-            }
+    val chips = state.chips()
+    val clear: @Composable () -> Unit = {
+        if (state.anythingToClear) {
+            FanousButton(
+                stringResource(R.string.studio_filter_clear_all),
+                actions.onClearAll,
+                kind = FanousButtonKind.Ghost,
+                modifier = Modifier.testTag("filter-clear-all")
+            )
         }
-        Spacer(Modifier.width(FanousTokens.Spacing.sm))
-        SortMenu(state, actions)
+    }
+    val barModifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
+        .semantics { contentDescription = barLabel }
+        .testTag("filter-bar")
+    if (chips.size <= ONE_LINE_CHIPS) {
+        // One line (VIDEO-FILTERS.md §1): the search gives way first, down to about 96dp, and grows back into free room
+        Row(barModifier, verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+            ) {
+                FilterMenuButton(state, actions)
+                search(Modifier.weight(1f, fill = false).widthIn(min = SEARCH_MIN, max = SEARCH_WIDTH))
+                chips.forEach { FilterChipSet(state, actions, it) }
+                clear()
+            }
+            Spacer(Modifier.width(FanousTokens.Spacing.sm))
+            SortMenu(state, actions)
+        }
+    } else {
+        // Past three chips the start side wraps; sort stays at the end of the first line
+        Row(barModifier, verticalAlignment = Alignment.Top) {
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+            ) {
+                FilterMenuButton(state, actions)
+                search(Modifier.widthIn(min = SEARCH_MIN, max = SEARCH_WIDTH))
+                chips.forEach { FilterChipSet(state, actions, it) }
+                clear()
+            }
+            Spacer(Modifier.width(FanousTokens.Spacing.sm))
+            SortMenu(state, actions)
+        }
     }
 }
 
@@ -332,70 +353,76 @@ private fun FilterMenuButton(state: ContentUiState, actions: ContentActions) {
             text = stringResource(R.string.studio_filter_add),
             active = false,
             icon = Icons.Filled.FilterList,
-            trailing = Icons.Filled.ArrowDropDown,
             onClick = { open = true },
             modifier = Modifier.testTag("filter-menu")
         )
-        FilterMenu(open, state, actions, start = null) { open = false }
+        GroupsMenu(open, state, actions) { open = false }
     }
 }
 
 /**
- * The Filter menu. Without [start] it lists the groups (the status first, the yes/no filters as checks); a group opens
- * its choices in place, with a way back. A chip opens it at its own group.
+ * The Filter menu: the groups (the status first, the yes/no filters as checks). A group's choices open in a submenu
+ * beside it (the end side; mirrored in Arabic), never inside or over it (VIDEO-FILTERS.md §1).
  */
 @Composable
-private fun FilterMenu(open: Boolean, state: ContentUiState, actions: ContentActions, start: FilterGroup?, onDismiss: () -> Unit) {
-    var group by remember(open, start) { mutableStateOf(start) }
+private fun GroupsMenu(open: Boolean, state: ContentUiState, actions: ContentActions, onDismiss: () -> Unit) {
+    var sub by remember(open) { mutableStateOf<Pair<FilterGroup, Int>?>(null) }
+    val close = {
+        sub = null
+        onDismiss()
+    }
+    DropdownMenu(expanded = open, onDismissRequest = close, modifier = Modifier.width(MENU_WIDTH).testTag("filter-menu-list")) {
+        val groups = listOf<FilterGroup>(FilterGroup.Status) + state.offeredFilters.filterNot { it.toggle }.map { FilterGroup.Filter(it) }
+        groups.forEachIndexed { i, g ->
+            val set = when (g) {
+                FilterGroup.Status -> state.statusSet
+                is FilterGroup.Filter -> state.filters.isSet(g.key)
+            }
+            val value = when {
+                g == FilterGroup.Status -> stringResource(statusLabels.getValue(state.status))
+                set -> options(state, g).firstOrNull { it.value == currentValue(state, g) }?.label
+                else -> null
+            }
+            MenuRow(groupName(g), set, "filter-group-${tagOf(g)}", value = value, opened = sub?.first == g) { sub = g to i }
+        }
+        val toggles = state.offeredFilters.filter { it.toggle }
+        if (toggles.isNotEmpty()) HorizontalDivider()
+        toggles.forEach { key ->
+            val on = state.filters.isSet(key)
+            CheckItem(toggleLabel(state, key), on, "filter-toggle-${key.name.lowercase()}") {
+                actions.onFilter(key, if (on) "" else TRUE)
+                close()
+            }
+        }
+    }
+    val (g, row) = sub ?: return
+    DropdownMenu(
+        expanded = open,
+        onDismissRequest = { sub = null },
+        offset = DpOffset(MENU_WIDTH, MENU_ITEM_HEIGHT * row),
+        modifier = Modifier.testTag("filter-submenu")
+    ) {
+        OptionItems(state, actions, g, close)
+    }
+}
+
+/** A chip's own choices, under the chip. */
+@Composable
+private fun OptionsMenu(open: Boolean, state: ContentUiState, actions: ContentActions, group: FilterGroup, onDismiss: () -> Unit) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss, modifier = Modifier.testTag("filter-menu-list")) {
-        val g = group
-        if (g == null) {
-            MenuRow(
-                groupName(FilterGroup.Status),
-                state.statusSet,
-                "filter-group-status",
-                value = stringResource(statusLabels.getValue(state.status))
-            ) {
-                group = FilterGroup.Status
-            }
-            state.offeredFilters.filterNot { it.toggle }.forEach { key ->
-                val f = FilterGroup.Filter(key)
-                val value = if (state.filters.isSet(key)) {
-                    options(state, f).firstOrNull {
-                        it.value == currentValue(state, f)
-                    }?.label
-                } else {
-                    null
-                }
-                MenuRow(groupName(f), state.filters.isSet(key), "filter-group-${key.name.lowercase()}", value = value) { group = f }
-            }
-            val toggles = state.offeredFilters.filter { it.toggle }
-            if (toggles.isNotEmpty()) HorizontalDivider()
-            toggles.forEach { key ->
-                val on = state.filters.isSet(key)
-                CheckItem(toggleLabel(state, key), on, "filter-toggle-${key.name.lowercase()}") {
-                    actions.onFilter(key, if (on) "" else TRUE)
-                    onDismiss()
-                }
-            }
-        } else {
-            if (start == null) {
-                DropdownMenuItem(
-                    text = { Text(groupName(g), style = MaterialTheme.typography.titleSmall) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
-                    onClick = { group = null },
-                    modifier = Modifier.testTag("filter-menu-back")
-                )
-                HorizontalDivider()
-            }
-            val chosen = currentValue(state, g)
-            options(state, g).forEach { o ->
-                if (g == FilterGroup.Status && o.value == ContentStatus.DELETED.apiValue) HorizontalDivider()
-                CheckItem(o.label, chosen == o.value, "filter-option-${tagOf(g)}-${o.value.ifEmpty { "any" }}") {
-                    actions.choose(state, g, o.value)
-                    onDismiss()
-                }
-            }
+        OptionItems(state, actions, group, onDismiss)
+    }
+}
+
+/** The choices of [g], a check on the chosen one; picking the chosen one again turns it off. */
+@Composable
+private fun OptionItems(state: ContentUiState, actions: ContentActions, g: FilterGroup, onDone: () -> Unit) {
+    val chosen = currentValue(state, g)
+    options(state, g).forEach { o ->
+        if (g == FilterGroup.Status && o.value == ContentStatus.DELETED.apiValue) HorizontalDivider()
+        CheckItem(o.label, chosen == o.value, "filter-option-${tagOf(g)}-${o.value.ifEmpty { "any" }}") {
+            actions.choose(state, g, o.value)
+            onDone()
         }
     }
 }
@@ -406,7 +433,7 @@ private fun tagOf(group: FilterGroup) = when (group) {
 }
 
 @Composable
-private fun MenuRow(name: String, set: Boolean, tag: String, value: String?, onClick: () -> Unit) {
+private fun MenuRow(name: String, set: Boolean, tag: String, value: String?, opened: Boolean = false, onClick: () -> Unit) {
     DropdownMenuItem(
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -419,7 +446,10 @@ private fun MenuRow(name: String, set: Boolean, tag: String, value: String?, onC
         },
         trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
         onClick = onClick,
-        modifier = Modifier.heightIn(min = MIN_TOUCH).testTag(tag)
+        modifier = Modifier
+            .heightIn(min = MIN_TOUCH)
+            .then(if (opened) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest) else Modifier)
+            .testTag(tag)
     )
 }
 
@@ -488,7 +518,7 @@ private fun FilterChipSet(state: ContentUiState, actions: ContentActions, group:
                 )
             }
         }
-        if (!toggle) FilterMenu(open, state, actions, start = group) { open = false }
+        if (!toggle) OptionsMenu(open, state, actions, group) { open = false }
     }
 }
 
@@ -544,15 +574,20 @@ private fun FilterPill(
     }
 }
 
-/** Sort: a small control of its own; never a chip, never counted. */
+/** Sort: a small control of its own, its icon and the order (`[⇅ Newest]`); its name says "Sort by: Newest". */
 @Composable
 private fun SortMenu(state: ContentUiState, actions: ContentActions) {
     var open by remember { mutableStateOf(false) }
-    val value = aunString(R.string.studio_sort_value, stringResource(sortLabels.getValue(state.sort)))
+    val order = stringResource(sortLabels.getValue(state.sort))
+    val name = aunString(R.string.studio_sort_value, order)
     Box {
-        FanousButton(value, {
-            open = true
-        }, kind = FanousButtonKind.Ghost, icon = Icons.AutoMirrored.Filled.Sort, modifier = Modifier.testTag("sort-menu"))
+        FanousButton(
+            order,
+            { open = true },
+            kind = FanousButtonKind.Ghost,
+            icon = Icons.AutoMirrored.Filled.Sort,
+            modifier = Modifier.semantics { contentDescription = name }.testTag("sort-menu")
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ContentSort.entries.forEach { s ->
                 CheckItem(stringResource(sortLabels.getValue(s)), state.sort == s, "sort-${s.apiValue}") {
@@ -734,6 +769,10 @@ private const val DAYS_30 = 30
 private const val DAYS_90 = 90
 private const val SET_TINT = 0.14f
 private val SEARCH_WIDTH = 280.dp
+private val SEARCH_MIN = 96.dp
+private val MENU_WIDTH = 240.dp
+private val MENU_ITEM_HEIGHT = 48.dp
+private const val ONE_LINE_CHIPS = 3
 private val MIN_TOUCH = 48.dp
 private val CHECK_SIZE = 18.dp
 private val CHIP_PAD_V = 10.dp

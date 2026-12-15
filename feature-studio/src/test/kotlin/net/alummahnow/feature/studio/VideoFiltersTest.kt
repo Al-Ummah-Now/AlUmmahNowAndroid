@@ -258,6 +258,10 @@ class VideoFiltersTest {
         compose.onNodeWithTag("filter-chip-label-status").assertTextContains("الحالة: مسودات")
         compose.onNodeWithTag("filter-chip-label-visibility").assertTextContains("الظهور: عام")
         compose.onNodeWithTag("filter-chip-label-uploaded").assertTextContains("تاريخ الرفع: آخر ٣٠ يومًا")
+        val sort = compose.onNodeWithTag("sort-menu").fetchSemanticsNode().boundsInRoot
+        val bar = compose.onNodeWithTag("filter-bar").fetchSemanticsNode().boundsInRoot
+        // Arabic: the end side is the left
+        assertTrue("$sort $bar", sort.left - bar.left < 80f)
         compose.onNodeWithTag("filter-remove-uploaded").performClick()
         compose.onNodeWithTag("filter-clear-all").performClick()
         compose.onNodeWithTag("filter-menu").performClick()
@@ -274,6 +278,49 @@ class VideoFiltersTest {
         compose.onNodeWithTag("attention-v1-caption_failed", useUnmergedTree = true).assertTextEquals("فشلت الترجمة")
         compose.onNodeWithTag("attention-v1-duplicate", useUnmergedTree = true).performClick()
         assertEquals(listOf("reason:v1:duplicate"), log)
+    }
+
+    @Test
+    fun `a row's details break only between items, and say the status in both languages`() {
+        show(ContentUiState(videos = sampleVideos, loading = false, counts = newCounts), "en-ldltr-w411dp-h891dp-port")
+        val en = compose.onNodeWithTag("meta-v1", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString { it.text }
+        assertTrue(en, en.contains("Published") && en.contains("\u00A0views") && !en.contains(" views"))
+    }
+
+    @Test
+    fun `Arabic rows carry the same items as English`() {
+        show(ContentUiState(videos = sampleVideos, loading = false, counts = newCounts))
+        val ar = compose.onNodeWithTag("meta-v1", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString { it.text }
+        assertTrue(ar, ar.contains("منشور") && ar.contains("عام") && ar.contains("مشاهدة"))
+        assertFalse(ar, ar.contains(" مشاهدة"))
+    }
+
+    @Test
+    fun `tablet - a group opens beside the Filter menu, and sort shows its order with its full name`() {
+        show(ContentUiState(videos = sampleVideos, loading = false, counts = newCounts), "en-ldltr-w1280dp-h800dp-land")
+        compose.onNodeWithTag("sort-menu").assertTextContains("Newest")
+        // Sort sits at the end of the bar, apart from the filters
+        val sort = compose.onNodeWithTag("sort-menu").fetchSemanticsNode().boundsInRoot
+        val bar = compose.onNodeWithTag("filter-bar").fetchSemanticsNode().boundsInRoot
+        assertTrue("$sort $bar", bar.right - sort.right < 80f)
+        compose.onNodeWithTag(
+            "sort-menu"
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Sort by: Newest")))
+        compose.onNodeWithTag("filter-menu").performClick()
+        compose.onNodeWithTag("filter-group-visibility").performClick()
+        // Both stay: the choices open beside the groups, not in their place
+        compose.onNodeWithTag("filter-menu-list").assertExists()
+        // Each menu is its own window: compare where they are on the screen
+        val groups = compose.onNodeWithTag("filter-group-visibility").fetchSemanticsNode()
+        val choice = compose.onNodeWithTag("filter-option-visibility-public").fetchSemanticsNode()
+        assertTrue(
+            "${groups.positionOnScreen} ${choice.positionOnScreen}",
+            choice.positionOnScreen.x >= groups.positionOnScreen.x + groups.size.width - 1
+        )
+        compose.onNodeWithTag("filter-option-visibility-public").performClick()
+        assertEquals(listOf("filter:VISIBILITY=public"), log)
     }
 
     @Test
