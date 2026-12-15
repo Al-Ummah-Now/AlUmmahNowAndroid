@@ -167,6 +167,8 @@ class PlaylistSuggestReviewShots {
         compose.onNodeWithTag("suggest-back").performClick()
         val add = "studio-playlist-add-videos-${DemoPlaylistSuggestRepository.EXISTING_PLAYLIST_ID}"
         waitFor(add)
+        // The landing skips the dashboard; the picker then reads the channel's videos.
+        repo.hideDashboard = false
         compose.onNodeWithTag(add).performClick()
         waitFor("picker-suggested")
         compose.onNodeWithTag("picker-suggested-fiqh-5").performClick()
