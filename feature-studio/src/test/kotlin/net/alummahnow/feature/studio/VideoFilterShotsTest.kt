@@ -147,13 +147,41 @@ class VideoFilterShotsTest {
 
     @Test fun sheetArLightPhone() = shoot("filters_sheet", Lang.AR, ThemeMode.LIGHT, Device.PHONE, threeSet, tap = listOf("filters-button"))
 
-    @Test fun menuEnDarkTablet() = shoot("filters_menu", Lang.EN, ThemeMode.DARK, Device.TABLET, all, tap = listOf("filter-menu"))
+    @Test fun menuEnDarkTablet() = shoot(
+        "filters_menu",
+        Lang.EN,
+        ThemeMode.DARK,
+        Device.TABLET,
+        all,
+        tap = listOf("filter-menu", "filter-group-visibility")
+    )
 
-    @Test fun menuEnLightTablet() = shoot("filters_menu", Lang.EN, ThemeMode.LIGHT, Device.TABLET, all, tap = listOf("filter-menu"))
+    @Test fun menuEnLightTablet() = shoot(
+        "filters_menu",
+        Lang.EN,
+        ThemeMode.LIGHT,
+        Device.TABLET,
+        all,
+        tap = listOf("filter-menu", "filter-group-visibility")
+    )
 
-    @Test fun menuArDarkTablet() = shoot("filters_menu", Lang.AR, ThemeMode.DARK, Device.TABLET, all, tap = listOf("filter-menu"))
+    @Test fun menuArDarkTablet() = shoot(
+        "filters_menu",
+        Lang.AR,
+        ThemeMode.DARK,
+        Device.TABLET,
+        all,
+        tap = listOf("filter-menu", "filter-group-visibility")
+    )
 
-    @Test fun menuArLightTablet() = shoot("filters_menu", Lang.AR, ThemeMode.LIGHT, Device.TABLET, all, tap = listOf("filter-menu"))
+    @Test fun menuArLightTablet() = shoot(
+        "filters_menu",
+        Lang.AR,
+        ThemeMode.LIGHT,
+        Device.TABLET,
+        all,
+        tap = listOf("filter-menu", "filter-group-visibility")
+    )
 
     @Test fun attentionEnDarkPhone() = shoot("filters_attention", Lang.EN, ThemeMode.DARK, Device.PHONE, attention)
 

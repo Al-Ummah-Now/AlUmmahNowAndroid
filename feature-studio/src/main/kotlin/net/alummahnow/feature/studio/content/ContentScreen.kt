@@ -516,8 +516,9 @@ private fun VideoRow(
         val gap = if (compact) FanousTokens.Spacing.sm else FanousTokens.Spacing.md
         val words: @Composable (Modifier) -> Unit = { VideoWords(v, title, deleted, queueMinutes, if (stacked) 4 else 2, showStatus, it) }
         Column {
+            // No end padding: the trailing icon button's own 48dp target is its margin, the title gets the rest
             Row(
-                Modifier.padding(FanousTokens.Spacing.sm),
+                Modifier.padding(start = FanousTokens.Spacing.sm, top = FanousTokens.Spacing.sm, bottom = FanousTokens.Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(gap)
             ) {
@@ -600,7 +601,9 @@ private fun keepLastTwoWordsTogether(title: String, style: TextStyle, width: Int
         val wrapped = measurer.measure(joined, style, maxLines = 2, constraints = constraints)
         if (wrapped.hasVisualOverflow || wrapped.lineCount != 2) return@remember title
         val newBreak = wrapped.getLineStart(1)
-        if (newBreak < breakBeforeLastWord && title.getOrNull(newBreak - 1) == ' ') joined else title
+        // Never leave one word alone on the first line ("Friday" / "khutbah: patience"): balanced is better
+        val firstLineWords = joined.substring(0, newBreak).trim().split(' ').size
+        if (newBreak < breakBeforeLastWord && title.getOrNull(newBreak - 1) == ' ' && firstLineWords >= 2) joined else title
     }
 }
 
@@ -666,7 +669,8 @@ private fun meta(v: StudioVideo, deleted: Boolean, showStatus: Boolean): String 
         )
         parts += viewsLabel(v.views)
     }
-    return joinMeta(parts)
+    // Each item stays whole ("8K views", «٨ آلاف مشاهدة»): a line breaks only at the separators
+    return joinMeta(parts.map { it.replace(' ', NBSP) })
 }
 
 @Composable
@@ -677,6 +681,7 @@ internal fun formatDate(iso: String): String {
 }
 
 private const val DATE_CHARS = 10
+private const val NBSP = '\u00A0'
 
 private const val LARGE_FONT = 1.3f
 private const val COMPACT_DP = 400

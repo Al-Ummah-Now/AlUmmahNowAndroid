@@ -34,11 +34,11 @@
     <string name="studio_tab_content">المحتوى</string>
     <string name="studio_tab_upload">رفع</string>
     <string name="studio_tab_analytics">التحليلات</string>
-    <string name="studio_status_published">منشورة</string>
-    <string name="studio_status_scheduled">مجدولة</string>
+    <string name="studio_status_published">منشور</string>
+    <string name="studio_status_scheduled">مجدول</string>
     <string name="studio_status_drafts">مسودات</string>
     <string name="studio_status_processing">قيد المعالجة</string>
-    <string name="studio_status_failed">فشلت</string>
+    <string name="studio_status_failed">فشل</string>
     <string name="studio_status_deleted">المحذوفة مؤخرًا</string>
     <string name="studio_search_hint">ابحث في مرئياتك</string>
     <string name="studio_search_clear_cd">مسح البحث</string>
