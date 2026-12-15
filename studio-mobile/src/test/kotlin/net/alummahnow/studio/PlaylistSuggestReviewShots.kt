@@ -142,6 +142,7 @@ class PlaylistSuggestReviewShots {
         list().performScrollToNode(hasTestTag("suggest-review-$fiqh"))
         compose.onNodeWithTag("suggest-review-$fiqh").performClick()
         waitFor("suggest-create")
+        list().performScrollToNode(hasTestTag("member-fiqh-6"))
         compose.onNodeWithTag("member-fiqh-6").performClick()
         list().performScrollToNode(hasTestTag("suggest-title-en"))
         shot("review-names")

@@ -84,7 +84,7 @@ class SuggestedPlaylistsViewModel(
 
     fun selectStatus(status: SuggestionStatus) {
         if (mutable.value.status == status) return
-        mutable.update { it.copy(status = status, review = null, items = emptyList(), nextCursor = null) }
+        mutable.update { it.copy(status = status, review = null, items = emptyList(), nextCursor = null, created = null) }
         load()
     }
 

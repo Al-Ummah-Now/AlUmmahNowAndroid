@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -172,7 +173,8 @@ fun MemberCheckRow(
             }
             Text(
                 text = isolate(title),
-                style = MaterialTheme.typography.bodyMedium,
+                // Balanced breaks keep a trailing number from sitting alone on the second line.
+                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
                 fontWeight = FontWeight.SemiBold,
                 color = f.colors.textPrimary.color,
                 maxLines = 2,
