@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class ViewerAccountSessionTest {
     private class FakeAuth(var token: String?) : AuthBridge {
         override val state: StateFlow<AuthState> = MutableStateFlow(AuthState.SignedOut)

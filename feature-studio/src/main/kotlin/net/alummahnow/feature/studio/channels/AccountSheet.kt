@@ -59,6 +59,7 @@ import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.feature.account.R as AccountR
 import net.alummahnow.feature.studio.R
 
 /** Accounts (switch, add, sign out) and the current channel (switch). */
@@ -170,7 +171,7 @@ internal fun AccountSheetContent(
                 icon = { Initial(a.label) },
                 title = a.label,
                 subtitle = when {
-                    a.userId in deletionStarted -> stringResource(R.string.studio_delete_open_account)
+                    a.userId in deletionStarted -> stringResource(AccountR.string.studio_delete_open_account)
                     a.needsReauth -> stringResource(R.string.studio_account_reauth)
                     active -> stringResource(R.string.studio_account_active)
                     else -> a.email.orEmpty()
@@ -296,7 +297,7 @@ internal fun AccountSheetContent(
                     )
                 },
                 title = stringResource(
-                    if (activeUserId in deletionStarted) R.string.studio_delete_finish else R.string.studio_delete_account
+                    if (activeUserId in deletionStarted) AccountR.string.studio_delete_finish else AccountR.string.studio_delete_account
                 ),
                 titleColor = MaterialTheme.colorScheme.error,
                 subtitle = null,

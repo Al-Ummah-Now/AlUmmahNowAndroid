@@ -85,6 +85,13 @@ import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
+import net.alummahnow.feature.account.R as AccountR
+import net.alummahnow.feature.account.deletion.AccountDeletionViewModel
+import net.alummahnow.feature.account.deletion.DeleteAccountDialog
+import net.alummahnow.feature.account.deletion.DeletionBanner
+import net.alummahnow.feature.account.deletion.DeletionNotice
+import net.alummahnow.feature.account.deletion.PURGE_DAYS
+import net.alummahnow.feature.account.signin.SignInViewModel
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
 import net.alummahnow.feature.duplicates.R as DupR
@@ -120,17 +127,11 @@ import net.alummahnow.feature.studio.content.ContentViewModel
 import net.alummahnow.feature.studio.dashboard.DashboardScreen
 import net.alummahnow.feature.studio.dashboard.DashboardUiState
 import net.alummahnow.feature.studio.dashboard.DashboardViewModel
-import net.alummahnow.feature.studio.deletion.AccountDeletionViewModel
-import net.alummahnow.feature.studio.deletion.DeleteAccountDialog
-import net.alummahnow.feature.studio.deletion.DeletionBanner
-import net.alummahnow.feature.studio.deletion.DeletionNotice
-import net.alummahnow.feature.studio.deletion.PURGE_DAYS
 import net.alummahnow.feature.studio.edit.VideoEditScreen
 import net.alummahnow.feature.studio.edit.VideoEditViewModel
 import net.alummahnow.feature.studio.features.StudioFeaturesViewModel
 import net.alummahnow.feature.studio.signin.SignInNotice
 import net.alummahnow.feature.studio.signin.SignInScreen
-import net.alummahnow.feature.studio.signin.SignInViewModel
 import net.alummahnow.feature.studio.studioMessage
 import net.alummahnow.feature.studio.studioText
 import net.alummahnow.feature.studio.terms.CreatorTermsError
@@ -224,7 +225,7 @@ fun StudioApp(
                 deletionState.notice?.let { SignInNotice(deletionNoticeText(it)) },
                 openDeletions.firstOrNull { !it.dismissed }?.let {
                     val text =
-                        if (it.unsure) StudioR.string.studio_delete_unsure_signed_out else StudioR.string.studio_delete_open_signed_out
+                        if (it.unsure) AccountR.string.studio_delete_unsure_signed_out else AccountR.string.studio_delete_open_signed_out
                     SignInNotice(aunString(text, isolate(it.label)), if (it.unsure) ({ deletion.dismiss(it.userId) }) else null)
                 }
             )
@@ -281,7 +282,7 @@ fun StudioApp(
     fun openExternalLink(url: String) {
         if (!openInBrowser(url)) {
             scope.launch {
-                snackbar.showSnackbar(resources.getString(net.alummahnow.feature.studio.R.string.studio_signin_no_browser))
+                snackbar.showSnackbar(resources.getString(AccountR.string.studio_signin_no_browser))
             }
         }
     }
@@ -602,7 +603,7 @@ private const val CHANNEL_PAGE = 100
 @Composable
 private fun deletionNoticeText(notice: DeletionNotice): String {
     val text = stringResource(notice.text)
-    return if (notice.withPurge) text + " " + aunString(StudioR.string.studio_delete_done_purge, PURGE_DAYS) else text
+    return if (notice.withPurge) text + " " + aunString(AccountR.string.studio_delete_done_purge, PURGE_DAYS) else text
 }
 
 private fun StudioSection.toTab(): StudioTab = when (this) {

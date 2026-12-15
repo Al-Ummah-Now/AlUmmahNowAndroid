@@ -13,7 +13,10 @@ question ids, which change; fill the form from the tables below (about five minu
 |---|---|---|
 | Does your app collect or share any of the required user data types? | TV: **No**. Viewer, Studio and Admin: **Yes** | tables below |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** | every base URL is `https://` (`build-logic/convention/src/main/kotlin/AndroidApplicationConventionPlugin.kt`); Admin traffic refuses plain HTTP on every hop (`core-bridge/.../admin/PrivateHttp.kt`) |
-| Do you provide a way for users to request that their data is deleted? | **Yes**: `https://profile.auth.alummahnow.net/delete-account` (AlUmmahNowAuth#532) and, in Studio, Account sheet → Delete account (`DELETE /api/privacy/data`, then `DELETE /account`, #62). Viewer: **Yes**, because its one item is removed automatically (Play accepts automatic deletion within 90 days); where the form asks how accounts are created, "My app does not allow users to create an account", so the URL above is not entered for it | `core-bridge/.../studio/deletion/`, `feature-studio/.../deletion/` |
+| Do you provide a way for users to request that their data is deleted? | **Yes**: `https://profile.auth.alummahnow.net/delete-account` (AlUmmahNowAuth#532) and, in Studio and the viewer, Account sheet → Delete account (`DELETE /api/privacy/data`, then `DELETE /account`, #62; the viewer runs the same flow from `:feature-account`) | `core-bridge/.../studio/deletion/`, `feature-account/.../deletion/` |
+| Account creation (Studio, viewer) | **Username and password** and **Username and other authentication** (passkeys, sign-in links: the Auth web page the app opens) | `CoreAccountSession.kt` |
+| Delete account URL | `https://profile.auth.alummahnow.net/delete-account` | AlUmmahNowAuth |
+| Delete data without deleting the account (URL) | `https://videos.alummahnow.net/en/settings/privacy` (export, erase data, consent; the same page the viewer's Privacy & data links to) | AlUmmahNow `apps/web` settings/privacy |
 | Data shared with third parties? | **No** for every type. Bunny / Cloudflare store and deliver media for us (service providers, which Play does not count as sharing) | — |
 | Crash logs, diagnostics, analytics, advertising ID | **Not collected** by any app: logging goes to the device log only (`core-bridge/.../AunLog.kt`); no analytics, crash-reporting or ads SDK in `gradle/libs.versions.toml` | — |
 | Location, contacts, messages, audio, calendar, health, financial info | **Not collected** | no such permissions in any `AndroidManifest.xml` |
@@ -26,15 +29,19 @@ question ids, which change; fill the form from the tables below (about five minu
 
 | Category → type | Collected | Shared | Ephemeral | Required? | Purposes | When / what (source) |
 |---|---|---|---|---|---|---|
-| Device or other IDs | Yes | No | Yes | Required | App functionality | only while a live stream plays: the live viewer ID below (`LiveWatchViewModel.kt`, `HttpLiveRepository.kt`) |
+| Personal info → User IDs | Yes | No | No | Optional | App functionality, Account management | only after the person signs in (optional; the app works without an account): signed-in calls carry the account's access token, the account-deletion calls included (`CoreAccountSession.kt`, `SessionAuthBridge.kt`, `DeletionApi.kt`). The email and password are typed into the Auth web page in a browser tab, not into the app |
+| Device or other IDs | Yes | No | No | Optional | App functionality | signed in, with notifications allowed: the FCM registration token, a random install id, locale and app version (`PushRegistration`, `HttpAppPushRegistrar`); removed at sign-out |
+| Device or other IDs (live viewer ID) | Yes | No | Yes | Required | App functionality | only while a live stream plays: the live viewer ID below (`LiveWatchViewModel.kt`, `HttpLiveRepository.kt`) |
+| App info and performance → Other app performance data | Yes | No | Yes | Required | Fraud prevention, security, and compliance | only when the videos admin turns Android attestation on: a Play Integrity verdict (no device id) is exchanged for a short-lived proof before account deletion (`PlayIntegrityProofProvider.kt`) |
 
-Play asks for ephemeral data in the form, and does not show it on the listing. Nothing else is collected. The viewer has no account (`GuestOnlyAuthBridge` in
-`viewer-mobile/.../AppContainer.kt`). It reads the public catalog (`TemporaryCatalogRepository.kt`) and public live
-streams and their chat (`HttpLiveRepository.kt`). Theme and language choices (`DisplayPrefsStore.kt`) and the list of
-blocked channels and chat users (`ViewerBlockStore.kt`) stay on the device. Report opens the public report page in the
-browser (`ViewerReportUrls`), outside the app.
+The Console has one entry per data type: **Device or other IDs** is answered once, as *Collected, not shared, not ephemeral, optional, App functionality* (the push row; the live viewer ID alone would be ephemeral and required). Signing in is optional: a guest reads the
+public catalog (`TemporaryCatalogRepository.kt`) and public live streams and their chat (`HttpLiveRepository.kt`). Sign-in
+is the Auth web page in a Custom Tab with PKCE (the "Viewer (iOS / Android)" public client), so the app never sees the
+password. Theme and language choices (`DisplayPrefsStore.kt`) and the list of blocked channels and chat users
+(`ViewerBlockStore.kt`) stay on the device. Report opens the public report page in the browser (`ViewerReportUrls`).
+Account → Delete account erases the account and its data (the same flow as Studio).
 
-The one thing the viewer sends is the **live viewer ID**: while a live stream plays, a random ID
+The **live viewer ID**: while a live stream plays, a random ID
 (`LiveWatchViewModel.kt`, `HttpLiveRepository.beat`), so that the people watching can be counted. It is new for each live
 screen, is never stored on the device, and belongs to no account, device or installation. The server keeps it in memory
 only, with the time of the last heartbeat and a hash of the network address and the stream, and it stops counting 75
@@ -66,5 +73,5 @@ Play does not ask for the data safety form while an app is only on internal test
 
 ## Keep it true
 
-Adding analytics, crash reporting, push to Studio or the viewer, sign-in to the viewer, or any new upload type changes
+Adding analytics, crash reporting, push to Studio, a new signed-in viewer feature, or any new upload type changes
 these answers: update the CSV and this page in the same PR, and tell the owner to update the Console form.

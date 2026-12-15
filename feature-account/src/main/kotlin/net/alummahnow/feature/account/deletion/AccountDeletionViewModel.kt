@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.deletion
+package net.alummahnow.feature.account.deletion
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -15,7 +15,7 @@ import net.alummahnow.core.bridge.studio.deletion.AccountDeletion
 import net.alummahnow.core.bridge.studio.deletion.DeletionOutcome
 import net.alummahnow.core.bridge.studio.deletion.ErasedSoFar
 import net.alummahnow.core.bridge.studio.deletion.Leftover
-import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.account.R
 
 /** What the dialog's action does now. */
 enum class DeleteAction {

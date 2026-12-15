@@ -20,4 +20,14 @@
     <string name="settings_close">إغلاق</string>
     <string name="launcher_name">الأمة الآن</string>
     <string name="settings_blocked_unnamed">بلا اسم</string>
+    <!-- الحساب (الدخول، لوحة الحساب). -->
+    <string name="account_sign_in">تسجيل الدخول</string>
+    <string name="account_signing_in">جارٍ تسجيل الدخول…</string>
+    <string name="account_menu_cd">الحساب</string>
+    <string name="account_menu_named_cd">%1$s، %2$s</string>
+    <string name="account_reauth">سجّل الدخول مجددًا</string>
+    <string name="account_sign_out">تسجيل الخروج</string>
+    <string name="account_sign_out_title">تسجيل الخروج من %1$s؟</string>
+    <string name="account_sign_out_body">ستخرج من الأمة الآن في هذا التطبيق وفي متصفحك. وتُحذف من هذا الجهاز المرئيات التي حفظتها للمشاهدة دون اتصال. يمكنك تسجيل الدخول مجددًا في أي وقت.</string>
+    <string name="account_notice_ok">حسنًا</string>
 </resources>

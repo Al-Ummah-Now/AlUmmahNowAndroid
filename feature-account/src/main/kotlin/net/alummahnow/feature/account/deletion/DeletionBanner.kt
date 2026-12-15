@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.deletion
+package net.alummahnow.feature.account.deletion
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +27,7 @@ import net.alummahnow.core.bridge.studio.deletion.Leftover
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.theme.FanousTokens
-import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.account.R
 
 /**
  * Says, on every screen, that a deletion of this account started and isn't finished. Only "not known" can be dismissed

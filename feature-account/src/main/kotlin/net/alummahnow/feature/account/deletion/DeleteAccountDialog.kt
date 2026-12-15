@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.deletion
+package net.alummahnow.feature.account.deletion
 
 import android.animation.ValueAnimator
 import androidx.compose.foundation.BorderStroke
@@ -46,7 +46,7 @@ import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.FanousTokens
-import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.account.R
 
 /**
  * Confirms deleting an account, in the app. Cancel takes focus first and there is always a way out: while a request is
@@ -250,7 +250,7 @@ private fun minutesUntil(untilMs: Long, nowMs: () -> Long): Int? {
  * The typed word: either one in either language, because a keyboard may have only one of them. Letter case, spaces
  * around it, and Arabic vowel marks, tatweel and direction marks anywhere in it don't count.
  */
-internal fun isDeleteWord(input: String): Boolean {
+fun isDeleteWord(input: String): Boolean {
     val word = buildString {
         input.forEach { ch ->
             val mark = ch == TATWEEL ||
