@@ -226,6 +226,25 @@ enum class ReportReason(val apiValue: String) {
 
 // --- Profile and privacy ---
 
+/**
+ * A user-written field in English and Arabic. The web's rule: one language is enough; [primary] is the
+ * English text, else the Arabic.
+ */
+data class LocalText(val en: String = "", val ar: String = "") {
+    val primary: String get() = en.trim().ifEmpty { ar.trim() }
+
+    fun isEmpty() = en.isBlank() && ar.isBlank()
+
+    companion object {
+        /** The web's `englishOf`: the English entry, else the plain value unless it is the Arabic one. */
+        fun of(base: String?, en: String?, ar: String?): LocalText {
+            val arabic = ar.orEmpty()
+            val english = en?.takeIf { it.isNotBlank() } ?: base.orEmpty().takeIf { it != arabic }.orEmpty()
+            return LocalText(english, arabic)
+        }
+    }
+}
+
 data class ViewerProfile(
     val id: String,
     val displayName: String,
@@ -234,11 +253,32 @@ data class ViewerProfile(
     val handle: String?,
     val bio: String?,
     val avatarUrl: String?,
-    val email: String?
+    val email: String?,
+    val coverUrl: String? = null,
+    val timezone: String? = null,
+    val displayNameText: LocalText = LocalText(displayName),
+    val firstNameText: LocalText = LocalText(firstName.orEmpty()),
+    val lastNameText: LocalText = LocalText(lastName.orEmpty()),
+    val bioText: LocalText = LocalText(bio.orEmpty())
 )
 
-/** `PUT /api/profile`: the fields the web's profile editor changes (the handle is not editable there). */
-data class ProfileEdit(val displayName: String, val firstName: String?, val lastName: String?, val bio: String?)
+/**
+ * `PUT /api/profile`: the fields the web's profile editor changes (the handle and the email are not editable
+ * there). Each text goes as its plain value plus its `*Localized` English and Arabic.
+ */
+data class ProfileEdit(
+    val displayName: LocalText,
+    val firstName: LocalText,
+    val lastName: LocalText,
+    val bio: LocalText,
+    val timezone: String?
+)
+
+/** The two profile pictures and their crop: the avatar square and round, the cover four to one. */
+enum class ProfileImage(val path: String, val aspect: Float, val outWidth: Int, val outHeight: Int, val field: String) {
+    AVATAR("/api/profile/avatar", 1f, 800, 800, "avatarUrl"),
+    COVER("/api/profile/cover", 4f, 2560, 640, "coverUrl")
+}
 
 /** The avatar picked and cropped on the device: JPEG, PNG or WebP, at most [MAX_BYTES]. */
 class AvatarImage(val bytes: ByteArray, val mimeType: String) {

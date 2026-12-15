@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -613,24 +614,40 @@ class CoreViewerRepository(
 
     override suspend fun updateProfile(edit: ProfileEdit): ViewerProfile {
         val body = buildJsonObject {
-            put("displayName", edit.displayName)
-            put("firstName", edit.firstName.orEmpty())
-            put("lastName", edit.lastName.orEmpty())
-            put("bio", edit.bio.orEmpty())
+            text("displayName", edit.displayName)
+            text("firstName", edit.firstName)
+            text("lastName", edit.lastName)
+            text("bio", edit.bio)
+            edit.timezone?.let { put("timezone", it) }
         }
         return profileOf(call("PUT", "/api/profile", body = body))
     }
 
-    override suspend fun uploadAvatar(image: AvatarImage): ViewerProfile {
-        require(image.mimeType in AvatarImage.TYPES && image.bytes.size <= AvatarImage.MAX_BYTES) { "avatar" }
-        val uploader = upload ?: throw CoreError.Unavailable("avatar upload")
-        val raw = uploader.upload(image)
-        val o = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: throw CoreError.Decode(IOException("avatar"))
+    private fun JsonObjectBuilder.text(key: String, value: LocalText) {
+        put(key, value.primary)
+        put(
+            "${key}Localized",
+            buildJsonObject {
+                put("en", value.en.trim())
+                put("ar", value.ar.trim())
+            }
+        )
+    }
+
+    override suspend fun uploadImage(kind: ProfileImage, image: AvatarImage): ViewerProfile {
+        require(image.mimeType in AvatarImage.TYPES && image.bytes.size <= AvatarImage.MAX_BYTES) { "image" }
+        val uploader = upload ?: throw CoreError.Unavailable("image upload")
+        val raw = uploader.upload(kind, image)
+        val o = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: throw CoreError.Decode(IOException("image"))
         return profileOf(o)
     }
 
+    override suspend fun removeImage(kind: ProfileImage): ViewerProfile =
+        profileOf(call("PUT", "/api/profile", body = buildJsonObject { put(kind.field, "") }))
+
     private fun profileOf(answer: JsonObject): ViewerProfile {
         val p = answer.obj("result")?.obj("profile") ?: answer.obj("profile") ?: answer
+        fun local(key: String) = LocalText.of(p.str(key), p.obj("${key}Localized")?.str("en"), p.obj("${key}Localized")?.str("ar"))
         return ViewerProfile(
             id = p.str("id").orEmpty(),
             displayName = p.str("resolvedDisplayName") ?: p.str("displayName").orEmpty(),
@@ -639,7 +656,13 @@ class CoreViewerRepository(
             handle = p.str("handle"),
             bio = p.str("bio"),
             avatarUrl = p.str("avatarUrl")?.takeIf { it.startsWith("https://") },
-            email = p.str("email")
+            email = p.str("email"),
+            coverUrl = p.str("coverUrl")?.takeIf { it.startsWith("https://") },
+            timezone = p.str("timezone")?.takeIf { it.isNotBlank() },
+            displayNameText = local("displayName"),
+            firstNameText = local("firstName"),
+            lastNameText = local("lastName"),
+            bioText = local("bio")
         )
     }
 
@@ -748,12 +771,12 @@ class CoreViewerRepository(
     }
 }
 
-/** Sends the avatar as `multipart/form-data` (`photo`), which `request_path` does not do. Returns the response body. */
+/** Sends a profile picture as `multipart/form-data` (`photo`), which `request_path` does not do. Returns the response body. */
 fun interface AvatarUploader {
-    suspend fun upload(image: AvatarImage): String
+    suspend fun upload(kind: ProfileImage, image: AvatarImage): String
 }
 
-/** [AvatarUploader] over OkHttp with the signed-in account's token (`PUT /api/profile/avatar`), with a native proof. */
+/** [AvatarUploader] over OkHttp with the signed-in account's token (`PUT /api/profile/avatar` or `/cover`), with a native proof. */
 class HttpAvatarUploader(
     private val apiBaseUrl: String,
     private val userAgent: String,
@@ -764,19 +787,19 @@ class HttpAvatarUploader(
 ) : AvatarUploader {
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun upload(image: AvatarImage): String = withNativeProof(
+    override suspend fun upload(kind: ProfileImage, image: AvatarImage): String = withNativeProof(
         proofs,
         "PUT",
         isProofRequired = { it is ViewerRejected && it.code == NATIVE_PROOF_REQUIRED }
-    ) { proofHeaders -> send(image, proofHeaders) }
+    ) { proofHeaders -> send(kind, image, proofHeaders) }
 
-    private suspend fun send(image: AvatarImage, proofHeaders: Map<String, String>): String {
+    private suspend fun send(kind: ProfileImage, image: AvatarImage, proofHeaders: Map<String, String>): String {
         val token = accessToken() ?: throw CoreError.NotSignedIn()
         val ext = image.mimeType.substringAfter('/')
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("photo", "avatar.$ext", image.bytes.toRequestBody(image.mimeType.toMediaType()))
+            .addFormDataPart("photo", "${kind.name.lowercase()}.$ext", image.bytes.toRequestBody(image.mimeType.toMediaType()))
             .build()
-        val request = Request.Builder().url(apiBaseUrl.trimEnd('/') + "/api/profile/avatar").put(body)
+        val request = Request.Builder().url(apiBaseUrl.trimEnd('/') + kind.path).put(body)
             .header("Authorization", "Bearer $token")
             .header("User-Agent", userAgent)
             .header(AunClient.HEADER, clientHeader)

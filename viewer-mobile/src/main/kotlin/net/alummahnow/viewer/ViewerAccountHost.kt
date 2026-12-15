@@ -149,7 +149,12 @@ internal fun rememberViewerAccount(
 
 /** Sign-in errors, the account sheet, sign-out confirmation and the deletion dialog with its outcome. */
 @Composable
-internal fun ViewerAccountDialogs(account: ViewerAccountController, authState: AuthState) {
+internal fun ViewerAccountDialogs(
+    account: ViewerAccountController,
+    authState: AuthState,
+    onEditProfile: (() -> Unit)? = null,
+    onPrivacy: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val error = account.signInState as? SignInUiState.Error
     val errorText = error?.let { stringResource(it.message) }
@@ -171,7 +176,19 @@ internal fun ViewerAccountDialogs(account: ViewerAccountController, authState: A
                 account.confirmSignOut = true
             },
             onDeleteAccount = account::deleteAccount,
-            onDismiss = { account.sheetOpen = false }
+            onDismiss = { account.sheetOpen = false },
+            onEditProfile = onEditProfile?.let { open ->
+                {
+                    account.sheetOpen = false
+                    open()
+                }
+            },
+            onPrivacy = onPrivacy?.let { open ->
+                {
+                    account.sheetOpen = false
+                    open()
+                }
+            }
         )
     }
     if (account.confirmSignOut && signedIn != null) {

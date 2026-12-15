@@ -68,6 +68,7 @@ import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
+import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
@@ -270,6 +271,8 @@ object Routes {
     fun post(id: String) = "post/${Uri.encode(id)}"
     const val YOU_LIST = "you/{list}"
     fun youList(list: LibraryList) = "you/${list.route}"
+    const val PROFILE = "profile/edit"
+    const val PRIVACY = "settings/privacy"
     const val PLAYLIST_DUPLICATES = "library/duplicates/{type}/{id}?title={title}"
     fun playlistDuplicates(type: DuplicatePlaylistCollectionType, id: String, title: String): String =
         "library/duplicates/${type.apiValue}/${Uri.encode(id)}?title=${Uri.encode(title)}"
@@ -330,9 +333,12 @@ internal fun ViewerNavHost(
         val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
         if (route != null) nav.navigate(route) { launchSingleTop = true } else openPage(url)
     }
-    val authState by container.authState.collectAsStateWithLifecycle()
-    val signedIn = authState is AuthState.SignedIn
-    val userId = (authState as? AuthState.SignedIn)?.accountId
+    val accountState by container.authState.collectAsStateWithLifecycle()
+    val signedIn = accountState is AuthState.SignedIn
+    val userId = (accountState as? AuthState.SignedIn)?.accountId
+    // The profile saved in the app this session: the header shows its name and photo at once.
+    var savedFace by remember(userId) { mutableStateOf<ViewerProfile?>(null) }
+    val authState = withProfileFace(accountState, savedFace)
     val viewerRepo = container.viewer
     val openPageRef = rememberUpdatedState(openPage)
     val community = remember(container) {
@@ -599,6 +605,38 @@ internal fun ViewerNavHost(
                 )
             }
         }
+        composable(Routes.PROFILE) {
+            if (viewerRepo == null || userId == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                ProfileRoute(
+                    repository = viewerRepo,
+                    userId = userId,
+                    locale = locale,
+                    onBack = { nav.popBackStack() },
+                    openPage = openPage,
+                    onSaved = { savedFace = it },
+                    onSignIn = account::signIn
+                )
+            }
+        }
+        composable(Routes.PRIVACY) {
+            if (viewerRepo == null || userId == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                PrivacyRoute(
+                    repository = viewerRepo,
+                    userId = userId,
+                    locale = locale,
+                    usageData = telemetryEnabled,
+                    onUsageData = { enabled -> scope.launch { setUsageData(container, enabled) } },
+                    onBack = { nav.popBackStack() },
+                    openPage = openPage,
+                    onDeleteAccount = account::deleteAccount,
+                    onSignIn = account::signIn
+                )
+            }
+        }
         composable(Routes.LIBRARY) {
             val dupRepo = container.duplicates
             if (!signedIn || !duplicatesEnabled || dupRepo == null) {
@@ -705,28 +743,19 @@ internal fun ViewerNavHost(
             onOpenUrl = openPage,
             webHost = BuildConfig.WEB_HOST,
             telemetryEnabled = telemetryEnabled,
-            onTelemetryChanged = { enabled ->
-                scope.launch {
-                    if (enabled) {
-                        if (container.telemetry.setConsent(TelemetryConsent.FULL)) {
-                            container.displayPrefs.setTelemetryEnabled(true)
-                        } else {
-                            container.telemetry.setConsent(TelemetryConsent.OFF)
-                            container.displayPrefs.setTelemetryEnabled(false)
-                        }
-                    } else {
-                        container.telemetry.setConsent(TelemetryConsent.OFF)
-                        container.displayPrefs.setTelemetryEnabled(false)
-                    }
-                }
-            },
+            onTelemetryChanged = { enabled -> scope.launch { setUsageData(container, enabled) } },
             onOpenBlockedList = {
                 settingsOpen = false
                 blockedListOpen = true
             }
         )
     }
-    ViewerAccountDialogs(account, authState)
+    ViewerAccountDialogs(
+        account,
+        authState,
+        onEditProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
+        onPrivacy = { nav.navigate(Routes.PRIVACY) { launchSingleTop = true } }
+    )
     if (blockedListOpen) {
         BlockedListDialog(
             entries = blockedEntries,
@@ -734,6 +763,13 @@ internal fun ViewerNavHost(
             onDismiss = { blockedListOpen = false }
         )
     }
+}
+
+/** The usage-data switch (settings sheet and Privacy & data): on only when the telemetry service takes it. */
+internal suspend fun setUsageData(container: ViewerContainer, enabled: Boolean) {
+    val on = enabled && container.telemetry.setConsent(TelemetryConsent.FULL)
+    if (!on) container.telemetry.setConsent(TelemetryConsent.OFF)
+    container.displayPrefs.setTelemetryEnabled(on)
 }
 
 private fun copyVideoLink(context: Context, video: VideoDetail, player: Player?, locale: Locale) {
