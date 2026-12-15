@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- قوائم التشغيل المقترحة (wiki AUN-PLAYLIST-SUGGEST § Strings) -->
+    <string name="pls_title">قوائم تشغيل مقترحة</string>
+    <string name="pls_intro">قوائم تشغيل جمعناها من السلاسل المرقّمة والمواضيع المشتركة في مرئياتك. راجِع واحدة، وألغِ تحديد ما لا يناسبها، ثم أنشئها.</string>
+    <plurals name="pls_banner">
+        <item quantity="zero">قوائم تشغيل مقترحة: %1$s</item>
+        <item quantity="one">قائمة تشغيل مقترحة واحدة</item>
+        <item quantity="two">قائمتا تشغيل مقترحتان</item>
+        <item quantity="few">قوائم تشغيل مقترحة: %1$s</item>
+        <item quantity="many">قوائم تشغيل مقترحة: %1$s</item>
+        <item quantity="other">قوائم تشغيل مقترحة: %1$s</item>
+    </plurals>
+    <string name="pls_banner_review">راجِعها</string>
+    <string name="pls_review">راجِع</string>
+    <string name="pls_hide">إخفاء</string>
+    <string name="pls_not_now">ليس الآن</string>
+    <string name="pls_show_again">أظهرها مجددًا</string>
+    <string name="pls_filter_open">المقترحة</string>
+    <string name="pls_filter_dismissed">المؤجَّلة</string>
+    <string name="pls_filter_label">عرض</string>
+    <string name="pls_find">ابحث عن اقتراحات</string>
+    <string name="pls_searching">نبحث في مرئياتك…</string>
+    <string name="pls_last_checked">آخر بحث %1$s</string>
+    <string name="pls_never_checked">لم نبحث بعد</string>
+    <string name="pls_kind_series">سلسلة</string>
+    <string name="pls_kind_topic">موضوع واحد</string>
+    <string name="pls_number_range">الأرقام %1$s–%2$s</string>
+    <string name="pls_create">أنشئ قائمة التشغيل</string>
+    <string name="pls_create_count">أنشئ قائمة التشغيل: %1$s</string>
+    <string name="pls_creating">جارٍ الإنشاء…</string>
+    <string name="pls_created">أُنشئت قائمة التشغيل «%1$s»</string>
+    <string name="pls_open_playlist">افتح قائمة التشغيل</string>
+    <string name="pls_title_en">الاسم بالإنجليزية</string>
+    <string name="pls_title_ar">الاسم بالعربية</string>
+    <string name="pls_name_required">اكتب اسمًا لقائمة التشغيل بلغة واحدة على الأقل.</string>
+    <string name="pls_none_ticked">حدّد مرئيًا واحدًا على الأقل.</string>
+    <string name="pls_visibility">الظهور</string>
+    <string name="pls_public">عامة</string>
+    <string name="pls_unlisted">غير مدرجة</string>
+    <string name="pls_private">خاصة</string>
+    <string name="pls_videos_heading">المرئيات بالترتيب</string>
+    <string name="pls_select_all">تحديد الكل</string>
+    <string name="pls_in_playlist">في «%1$s»</string>
+    <string name="pls_more">و%1$s غيرها</string>
+    <string name="pls_badge_private">خاص</string>
+    <string name="pls_badge_unlisted">غير مدرج</string>
+    <string name="pls_badge_draft">مسودة</string>
+    <string name="pls_badge_scheduled">مجدول</string>
+    <string name="pls_badge_short">مقطع قصير</string>
+    <string name="pls_number">رقم %1$s</string>
+    <string name="pls_empty_title">لا اقتراحات بعد</string>
+    <string name="pls_empty_body">نبحث في مرئياتك عن السلاسل المرقّمة والمواضيع المشتركة.</string>
+    <string name="pls_empty_dismissed">لا شيء مؤجَّل</string>
+    <string name="pls_load_failed">تعذّر تحميل الاقتراحات.</string>
+    <string name="pls_scan_failed">توقّف البحث، أعد المحاولة.</string>
+    <string name="pls_create_failed">تعذّر إنشاء قائمة التشغيل، أعد المحاولة.</string>
+    <string name="pls_try_again">أعد المحاولة</string>
+    <string name="pls_load_more">حمّل المزيد</string>
+    <string name="pls_back_to_playlists">العودة إلى قوائم التشغيل</string>
+    <plurals name="pls_video_count">
+        <item quantity="zero">لا مرئيات</item>
+        <item quantity="one">مرئي واحد</item>
+        <item quantity="two">مرئيان</item>
+        <item quantity="few">%1$s مرئيات</item>
+        <item quantity="many">%1$s مرئيًا</item>
+        <item quantity="other">%1$s مرئي</item>
+    </plurals>
+
+    <!-- الوقت النسبي لـ«آخر بحث» -->
+    <string name="pls_just_now">الآن</string>
+    <string name="pls_ago">قبل %1$s</string>
+    <plurals name="pls_minutes">
+        <item quantity="zero">أقل من دقيقة</item>
+        <item quantity="one">دقيقة</item>
+        <item quantity="two">دقيقتين</item>
+        <item quantity="few">%1$d دقائق</item>
+        <item quantity="many">%1$d دقيقة</item>
+        <item quantity="other">%1$d دقيقة</item>
+    </plurals>
+    <plurals name="pls_hours">
+        <item quantity="zero">أقل من ساعة</item>
+        <item quantity="one">ساعة</item>
+        <item quantity="two">ساعتين</item>
+        <item quantity="few">%1$d ساعات</item>
+        <item quantity="many">%1$d ساعة</item>
+        <item quantity="other">%1$d ساعة</item>
+    </plurals>
+    <plurals name="pls_days">
+        <item quantity="zero">أقل من يوم</item>
+        <item quantity="one">يوم</item>
+        <item quantity="two">يومين</item>
+        <item quantity="few">%1$d أيام</item>
+        <item quantity="many">%1$d يومًا</item>
+        <item quantity="other">%1$d يوم</item>
+    </plurals>
+
+    <!-- الأخطاء -->
+    <string name="pls_err_stale">تغيّر هذا الاقتراح، فحدّثنا القائمة.</string>
+    <string name="pls_err_not_found">لم يعد هذا الاقتراح موجودًا.</string>
+    <string name="pls_err_forbidden">لا يمكنك إدارة قوائم التشغيل في هذه القناة.</string>
+    <string name="pls_err_rate_limited">طلبات كثيرة، انتظر قليلًا ثم أعد المحاولة.</string>
+    <string name="pls_err_unavailable">الخدمة مشغولة، أعد المحاولة بعد قليل.</string>
+    <string name="pls_err_auth">سجّل الدخول مجددًا للمتابعة.</string>
+
+    <!-- اختيار المرئيات لقائمة تشغيل، مع قائمة المقترحة -->
+    <string name="pls_add_videos">أضِف مرئيات</string>
+    <string name="pls_picker_title">اختر المرئيات</string>
+    <string name="pls_picker_order_help">تُضاف المرئيات بالترتيب الذي تحدّدها به.</string>
+    <string name="pls_picker_suggested">مقترحة</string>
+    <string name="pls_picker_help">التالي في السلسلة ومرئيات ذات صلة من هذه القناة</string>
+    <string name="pls_reason_next">التالي في السلسلة</string>
+    <string name="pls_reason_missing">ناقص من السلسلة</string>
+    <string name="pls_reason_related">ذو صلة</string>
+    <string name="pls_add_video_cd">أضِف %1$s</string>
+    <string name="pls_remove_video_cd">أزِل %1$s</string>
+    <string name="pls_picker_your_videos">مرئياتك</string>
+    <string name="pls_picker_in_this_playlist">في قائمة التشغيل هذه</string>
+    <string name="pls_picker_empty">لا مرئيات لإضافتها</string>
+    <string name="pls_picker_load_failed">تعذّر تحميل مرئياتك.</string>
+    <string name="pls_picker_add_failed">تعذّرت إضافة المرئيات، أعد المحاولة.</string>
+    <string name="pls_picker_cancel">إلغاء</string>
+    <string name="pls_picker_added">أُضيفت المرئيات إلى «%1$s»</string>
+    <plurals name="pls_picker_add">
+        <item quantity="zero">أضِف المرئيات</item>
+        <item quantity="one">أضِف مرئيًا واحدًا</item>
+        <item quantity="two">أضِف مرئيين</item>
+        <item quantity="few">أضِف %1$s مرئيات</item>
+        <item quantity="many">أضِف %1$s مرئيًا</item>
+        <item quantity="other">أضِف %1$s مرئي</item>
+    </plurals>
+</resources>

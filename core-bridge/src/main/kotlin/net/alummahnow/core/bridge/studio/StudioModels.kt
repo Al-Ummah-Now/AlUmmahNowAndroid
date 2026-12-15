@@ -281,6 +281,9 @@ data class UserFeatures(val enabled: Set<String>) {
     val duplicates: Boolean get() = DUPLICATES in enabled
     val studioDuplicates: Boolean get() = STUDIO_DUPLICATES in enabled
 
+    /** Suggested playlists and the picker's Suggested list (wiki AUN-PLAYLIST-SUGGEST): needs `playlist.manage`. */
+    val playlistSuggestions: Boolean get() = PLAYLIST_SUGGESTIONS in enabled
+
     companion object {
         const val UPLOAD = "upload"
         const val EVENT_CALENDAR = "eventCalendar"
@@ -289,6 +292,7 @@ data class UserFeatures(val enabled: Set<String>) {
         const val OFFLINE_DOWNLOADS = "offlineDownloads"
         const val DUPLICATES = "duplicates"
         const val STUDIO_DUPLICATES = "studioDuplicates"
+        const val PLAYLIST_SUGGESTIONS = "playlistSuggestions"
 
         /** Every feature hidden: what the app uses before it has read the answer. */
         val NONE = UserFeatures(emptySet())

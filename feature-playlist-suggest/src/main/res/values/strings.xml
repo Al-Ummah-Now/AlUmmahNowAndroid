@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Suggested playlists (wiki AUN-PLAYLIST-SUGGEST § Strings; same copy as the web's strings.ts) -->
+    <string name="pls_title">Suggested playlists</string>
+    <string name="pls_intro">Playlists we put together from numbered series and shared topics in your videos. Review one, untick what doesn’t belong, and create it.</string>
+    <plurals name="pls_banner">
+        <item quantity="one">1 suggested playlist</item>
+        <item quantity="other">%1$s suggested playlists</item>
+    </plurals>
+    <string name="pls_banner_review">Review</string>
+    <string name="pls_review">Review</string>
+    <string name="pls_hide">Hide</string>
+    <string name="pls_not_now">Not now</string>
+    <string name="pls_show_again">Show again</string>
+    <string name="pls_filter_open">Suggested</string>
+    <string name="pls_filter_dismissed">Not now</string>
+    <string name="pls_filter_label">Show</string>
+    <string name="pls_find">Find suggestions</string>
+    <string name="pls_searching">Looking through your videos…</string>
+    <string name="pls_last_checked">Last checked %1$s</string>
+    <string name="pls_never_checked">Not checked yet</string>
+    <string name="pls_kind_series">Series</string>
+    <string name="pls_kind_topic">Same topic</string>
+    <string name="pls_number_range">Numbers %1$s–%2$s</string>
+    <string name="pls_create">Create playlist</string>
+    <string name="pls_create_count">Create playlist (%1$s)</string>
+    <string name="pls_creating">Creating…</string>
+    <string name="pls_created">Created “%1$s”</string>
+    <string name="pls_open_playlist">Open playlist</string>
+    <string name="pls_title_en">Name (English)</string>
+    <string name="pls_title_ar">Name (Arabic)</string>
+    <string name="pls_name_required">Give the playlist a name in at least one language.</string>
+    <string name="pls_none_ticked">Tick at least one video.</string>
+    <string name="pls_visibility">Visibility</string>
+    <string name="pls_public">Public</string>
+    <string name="pls_unlisted">Unlisted</string>
+    <string name="pls_private">Private</string>
+    <string name="pls_videos_heading">Videos, in order</string>
+    <string name="pls_select_all">Select all</string>
+    <string name="pls_in_playlist">In «%1$s»</string>
+    <string name="pls_more">and %1$s more</string>
+    <string name="pls_badge_private">Private</string>
+    <string name="pls_badge_unlisted">Unlisted</string>
+    <string name="pls_badge_draft">Draft</string>
+    <string name="pls_badge_scheduled">Scheduled</string>
+    <string name="pls_badge_short">Short</string>
+    <string name="pls_number">No. %1$s</string>
+    <string name="pls_empty_title">No suggestions yet</string>
+    <string name="pls_empty_body">We look for numbered series and shared topics in your videos.</string>
+    <string name="pls_empty_dismissed">Nothing set aside</string>
+    <string name="pls_load_failed">Suggestions couldn’t load.</string>
+    <string name="pls_scan_failed">The search stopped. Try again.</string>
+    <string name="pls_create_failed">The playlist couldn’t be created. Try again.</string>
+    <string name="pls_try_again">Try again</string>
+    <string name="pls_load_more">Load more</string>
+    <string name="pls_back_to_playlists">Back to Playlists</string>
+    <plurals name="pls_video_count">
+        <item quantity="one">1 video</item>
+        <item quantity="other">%1$s videos</item>
+    </plurals>
+
+    <!-- Relative time for "Last checked …" -->
+    <string name="pls_just_now">just now</string>
+    <string name="pls_ago">%1$s ago</string>
+    <plurals name="pls_minutes">
+        <item quantity="one">1 minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="pls_hours">
+        <item quantity="one">1 hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="pls_days">
+        <item quantity="one">1 day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+
+    <!-- Errors -->
+    <string name="pls_err_stale">This suggestion changed, so the list was refreshed.</string>
+    <string name="pls_err_not_found">This suggestion is no longer there.</string>
+    <string name="pls_err_forbidden">You can’t manage playlists on this channel.</string>
+    <string name="pls_err_rate_limited">Too many requests. Wait a moment, then try again.</string>
+    <string name="pls_err_unavailable">The service is busy. Try again in a moment.</string>
+    <string name="pls_err_auth">Sign in again to continue.</string>
+
+    <!-- Choose videos (adding to a playlist), with its Suggested list -->
+    <string name="pls_add_videos">Add videos</string>
+    <string name="pls_picker_title">Choose videos</string>
+    <string name="pls_picker_order_help">Videos are added in the order you select them.</string>
+    <string name="pls_picker_suggested">Suggested</string>
+    <string name="pls_picker_help">Next in the series and related videos from this channel</string>
+    <string name="pls_reason_next">Next in series</string>
+    <string name="pls_reason_missing">Missing from series</string>
+    <string name="pls_reason_related">Related</string>
+    <string name="pls_add_video_cd">Add %1$s</string>
+    <string name="pls_remove_video_cd">Remove %1$s</string>
+    <string name="pls_picker_your_videos">Your videos</string>
+    <string name="pls_picker_in_this_playlist">In this playlist</string>
+    <string name="pls_picker_empty">No videos to add</string>
+    <string name="pls_picker_load_failed">Your videos couldn’t load.</string>
+    <string name="pls_picker_add_failed">The videos couldn’t be added. Try again.</string>
+    <string name="pls_picker_cancel">Cancel</string>
+    <string name="pls_picker_added">Videos added to “%1$s”</string>
+    <plurals name="pls_picker_add">
+        <item quantity="one">Add 1 video</item>
+        <item quantity="other">Add %1$s videos</item>
+    </plurals>
+</resources>
