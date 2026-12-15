@@ -31,6 +31,7 @@ import net.alummahnow.core.bridge.studio.ContentTypeFilter
 import net.alummahnow.core.bridge.studio.UploadedFilter
 import net.alummahnow.core.bridge.studio.VideoFilters
 import net.alummahnow.core.bridge.studio.VisibilityFilter
+import net.alummahnow.design.format.AunFormat.isolate
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.studio.content.ContentActions
 import net.alummahnow.feature.studio.content.ContentScreen
@@ -40,6 +41,7 @@ import net.alummahnow.feature.studio.content.VideoFilterKey
 import net.alummahnow.feature.studio.content.active
 import net.alummahnow.feature.studio.content.cleared
 import net.alummahnow.feature.studio.content.isSet
+import net.alummahnow.feature.studio.content.metaLines
 import net.alummahnow.feature.studio.content.onlyOffered
 import net.alummahnow.feature.studio.content.with
 import org.junit.After
@@ -286,6 +288,48 @@ class VideoFiltersTest {
         val en = compose.onNodeWithTag("meta-v1", useUnmergedTree = true).fetchSemanticsNode()
             .config[SemanticsProperties.Text].joinToString { it.text }
         assertTrue(en, en.contains("Published") && en.contains("\u00A0views") && !en.contains(" views"))
+    }
+
+    @Test
+    fun `a separator never ends or starts a line - the item that wraps leaves it behind`() {
+        val en = metaLines(listOf("Published", "Public", "1.8K\u00A0views"), " · ") { it.length <= 24 }.split('\n')
+        assertEquals(listOf(isolate("Published") + " · " + isolate("Public"), isolate("1.8K\u00A0views")), en)
+        val ar = metaLines(listOf("منشور", "عام", "١٢٣\u00A0ألف\u00A0مشاهدة"), "، ") { it.length <= 16 }.split('\n')
+        assertEquals(listOf(isolate("منشور") + "، " + isolate("عام"), isolate("١٢٣\u00A0ألف\u00A0مشاهدة")), ar)
+    }
+
+    @Test
+    fun `phone rows that wrap never leave a separator at a line's end, in English or Arabic`() {
+        val long = sampleVideos[0].copy(views = 123_456_789)
+        show(ContentUiState(videos = listOf(long), loading = false, counts = newCounts), "en-ldltr-w360dp-h800dp-port")
+        val en = metaText("v1")
+        assertTrue(en, en.contains('\n'))
+        noDanglingSeparator(en, "·")
+    }
+
+    @Test
+    fun `Arabic phone rows with a long count wrap between items too`() {
+        val long = sampleVideos[0].copy(views = 123_456_789)
+        show(ContentUiState(videos = listOf(long), loading = false, counts = newCounts), "ar-ldrtl-w320dp-h800dp-port")
+        noDanglingSeparator(metaText("v1"), "،")
+    }
+
+    @Test
+    fun `Arabic tablet rows use the same separator as phone rows`() {
+        show(
+            ContentUiState(videos = sampleVideos.take(1), loading = false, counts = newCounts, status = ContentStatus.PUBLISHED),
+            "ar-ldrtl-w1280dp-h800dp-land"
+        )
+        assertEquals(isolate("عام") + "\u060C " + isolate("١٫٨\u00A0ألف\u00A0مشاهدة"), metaText("v1"))
+    }
+
+    private fun metaText(id: String) =
+        compose.onNodeWithTag("meta-$id", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString { it.text }
+
+    private fun noDanglingSeparator(text: String, separator: String) = text.split('\n').forEach {
+        val bare = it.trim().trim('\u2066', '\u2067', '\u2069', '\u200F').trim()
+        assertFalse(text, bare.endsWith(separator) || bare.startsWith(separator))
     }
 
     @Test
