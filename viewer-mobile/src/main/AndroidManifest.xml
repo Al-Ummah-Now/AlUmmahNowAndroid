@@ -40,6 +40,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="alummahnow" android:host="watch" />
             </intent-filter>
+            <!-- OAuth redirect for the "Viewer (iOS / Android)" client (PKCE + state are checked by aun-auth). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="auth"
+                    android:path="/callback"
+                    android:scheme="alummahnow" />
+            </intent-filter>
             <!-- Android App Links (NAT-REL): verified against https://${webHost}/.well-known/assetlinks.json. The paths match
                  the server's fixed table for the viewer; AppLinkParser routes them. -->
             <intent-filter android:autoVerify="true">

@@ -43,6 +43,7 @@ include(":feature-playlist-suggest")
 include(":feature-editor")
 include(":feature-live")
 include(":feature-passkey")
+include(":feature-account")
 
 // Apps
 include(":viewer-mobile")

@@ -7,7 +7,14 @@ import net.alummahnow.core.bridge.CoreError
 
 sealed interface AuthState {
     data object SignedOut : AuthState
-    data class SignedIn(val accountId: String, val displayName: String) : AuthState
+    data class SignedIn(
+        val accountId: String,
+        val displayName: String,
+        val email: String? = null,
+        val avatarUrl: String? = null,
+        /** The refresh token was rejected: the account must sign in again before anything signed-in works. */
+        val needsReauth: Boolean = false
+    ) : AuthState
 }
 
 /** A pending device-flow sign-in for TVs (RFC 8628): show [userCode] and a QR code for [verificationUri]. */
@@ -27,8 +34,8 @@ interface AuthBridge {
 }
 
 /**
- * Guest-only stand-in. Sign-in stays disabled until the backend registers native PKCE clients and the
- * device flow; there is deliberately no workaround (no web-view login, no shared secrets).
+ * Guest-only stand-in for apps without a browser sign-in: the TV viewer until its device flow ships (Epic 9.2), and
+ * tests. There is deliberately no workaround (no web-view login, no shared secrets).
  */
 class GuestOnlyAuthBridge : AuthBridge {
     private val mutableState = MutableStateFlow<AuthState>(AuthState.SignedOut)

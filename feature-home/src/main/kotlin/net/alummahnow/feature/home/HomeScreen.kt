@@ -90,12 +90,14 @@ fun HomeScreen(
     notificationBadgeCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
-    onOpenLibrary: (() -> Unit)? = null
+    onOpenLibrary: (() -> Unit)? = null,
+    /** The header's account control (the web's: "Sign in", or the signed-in avatar), last in the row. */
+    accountControl: @Composable () -> Unit = {}
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             HomeUiState.Loading -> FullScreenLoading()
-            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), onRetry, onOpenSettings)
+            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), onRetry, onOpenSettings, accountControl)
             is HomeUiState.Content -> PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = onRetry) {
                 val locale = currentLocale()
                 val cardWidth = railCardWidth()
@@ -108,7 +110,8 @@ fun HomeScreen(
                                 notificationBadgeCount = notificationBadgeCount,
                                 onOpenNotifications = onOpenNotifications,
                                 onOpenEvents = onOpenEvents,
-                                onOpenLibrary = onOpenLibrary
+                                onOpenLibrary = onOpenLibrary,
+                                accountControl = accountControl
                             )
                         }
                         item(key = "live") { liveRail(cardWidth) }
@@ -161,9 +164,9 @@ private fun LazyListScope.tabletRail(rail: Rail, locale: Locale, columns: Int, o
 }
 
 @Composable
-private fun HomeError(message: String, onRetry: () -> Unit, onOpenSettings: () -> Unit) {
+private fun HomeError(message: String, onRetry: () -> Unit, onOpenSettings: () -> Unit, accountControl: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
-        HomeHeader(onOpenSettings)
+        HomeHeader(onOpenSettings, accountControl = accountControl)
         Box(
             Modifier.weight(1f).fillMaxWidth().padding(FanousTokens.Spacing.lg),
             contentAlignment = Alignment.Center
@@ -190,7 +193,8 @@ private fun HomeHeader(
     notificationBadgeCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
-    onOpenLibrary: (() -> Unit)? = null
+    onOpenLibrary: (() -> Unit)? = null,
+    accountControl: @Composable () -> Unit = {}
 ) {
     Row(
         Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md),
@@ -247,6 +251,7 @@ private fun HomeHeader(
                 tint = MaterialTheme.colorScheme.onBackground
             )
         }
+        accountControl()
     }
 }
 

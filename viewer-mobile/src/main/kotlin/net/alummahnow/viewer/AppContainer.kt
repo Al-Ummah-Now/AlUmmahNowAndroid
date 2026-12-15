@@ -9,14 +9,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.ApiClient
 import net.alummahnow.core.ApiClientConfig
-import net.alummahnow.core.TokenSource
 import net.alummahnow.core.bridge.AunClient
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.attestation.HttpAttestationApi
+import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
 import net.alummahnow.core.bridge.auth.AuthBridge
 import net.alummahnow.core.bridge.auth.AuthState
-import net.alummahnow.core.bridge.auth.GuestOnlyAuthBridge
+import net.alummahnow.core.bridge.auth.SessionAuthBridge
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.downloads.HttpDownloadsApi
@@ -32,9 +33,19 @@ import net.alummahnow.core.bridge.notifications.NotificationsRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
+import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.core.CoreAccountSession
+import net.alummahnow.core.bridge.studio.core.KeystoreSecureStorage
+import net.alummahnow.core.bridge.studio.core.OAuthClientSettings
+import net.alummahnow.core.bridge.studio.deletion.AccountDeletion
+import net.alummahnow.core.bridge.studio.deletion.DeletionDevice
+import net.alummahnow.core.bridge.studio.deletion.DeletionRecords
+import net.alummahnow.core.bridge.studio.deletion.HttpDeletionApi
+import net.alummahnow.core.bridge.studio.deletion.SecureDeletionRecords
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
+import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.player.offline.DownloadAvailabilitySyncWorker
 import net.alummahnow.player.offline.DownloadSyncRunner
 import net.alummahnow.player.offline.OfflineDownloadStore
@@ -64,14 +75,27 @@ interface ViewerContainer {
     /** FCM registration. Null without Firebase config, and in tests. */
     val pushRegistration: PushRegistration? get() = null
 
+    /** Browser sign-in (PKCE in a Custom Tab, the session Studio uses). Null keeps the app guest-only (tests). */
+    val session: AccountSession? get() = null
+
+    /** Account deletion, the same flow Studio runs. Null with [session]. */
+    val deletion: AccountDeletion? get() = null
+    val deletionRecords: DeletionRecords? get() = null
+
+    /** Signs the account out: push goes while its token still works, then the session ends here and at the issuer. */
+    suspend fun signOut() = Unit
+
+    /** Drops per-account clients of [userId] (signed out or deleted). */
+    fun forget(userId: String) = Unit
+
     fun pushLocale(): String = Locale.getDefault().toLanguageTag()
 }
 
 private val GuestState: StateFlow<AuthState> = MutableStateFlow<AuthState>(AuthState.SignedOut).asStateFlow()
 
 /**
- * Manual DI for the viewer. When the aun-core UniFFI AAR is published, swap the `Temporary*` /
- * `GuestOnly*` bindings here for the core-backed implementations; nothing else changes.
+ * Manual DI for the viewer. Accounts go through aun-core's `AuthManager` ([CoreAccountSession], shared with Studio);
+ * the catalog still uses the `Temporary*` HTTP bindings until aun-core serves them.
  */
 class AppContainer(context: Context) : ViewerContainer {
     private val appContext = context.applicationContext
@@ -79,28 +103,72 @@ class AppContainer(context: Context) : ViewerContainer {
 
     override val catalog: CatalogRepository = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
     override val live: LiveRepository = HttpLiveRepository(BuildConfig.API_BASE_URL)
-    val auth: AuthBridge = GuestOnlyAuthBridge()
+    private val coreSession = CoreAccountSession(
+        OAuthClientSettings(issuer = BuildConfig.AUTH_ISSUER, clientId = BuildConfig.AUTH_CLIENT_ID, redirectUri = REDIRECT_URI),
+        KeystoreSecureStorage(context)
+    )
+    override val session: AccountSession = coreSession
+    val auth: AuthBridge = SessionAuthBridge(coreSession, scope)
     override val notifications: NotificationsRepository =
         HttpNotificationsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)
     override val events: EventsRepository = HttpEventsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)
-    private val coreApiClient: ApiClient by lazy {
-        ApiClient(
-            ApiClientConfig(
-                baseUrl = BuildConfig.API_BASE_URL,
-                userAgent = "AlUmmahNow-Viewer-Android/${BuildConfig.VERSION_NAME}",
-                locale = null,
-                timeoutMs = null,
-                maxAttempts = null,
-                client = AunClient.value("viewer", BuildConfig.VERSION_NAME)
-            ),
-            object : TokenSource {
-                override fun accessToken(): String? = runBlocking { auth.accessToken() }
-                override fun refresh(): String? = null
-            }
-        )
+    private val clients = mutableMapOf<String, ApiClient>()
+
+    /** One API client per account: it keeps acting as that account and refreshes its token on 401. */
+    fun clientFor(userId: String): ApiClient = synchronized(clients) {
+        clients.getOrPut(userId) {
+            coreSession.manager.apiClient(
+                ApiClientConfig(
+                    baseUrl = BuildConfig.API_BASE_URL,
+                    userAgent = USER_AGENT,
+                    locale = null,
+                    timeoutMs = null,
+                    maxAttempts = null,
+                    client = AunClient.value("viewer", BuildConfig.VERSION_NAME)
+                ),
+                userId
+            )
+        }
     }
 
-    override val duplicates: DuplicatesRepository = CoreDuplicatesRepository { coreApiClient }
+    override fun forget(userId: String) {
+        synchronized(clients) { clients.remove(userId) }?.close()
+    }
+
+    /** The signed-in account's client. Throws [CoreError.NotSignedIn] for a guest. */
+    fun activeClient(): ApiClient = clientFor(coreSession.active.value?.userId ?: throw CoreError.NotSignedIn())
+
+    override val duplicates: DuplicatesRepository = CoreDuplicatesRepository(::activeClient)
+
+    /** Play Integrity proofs for videos API writes; off until the videos admin turns Android attestation on. */
+    private val proofs = PlayIntegrityProofProvider(
+        HttpAttestationApi(BuildConfig.API_BASE_URL, USER_AGENT),
+        PlayIntegrityTokenSource(context),
+        context.packageName
+    )
+
+    override val deletionRecords: DeletionRecords =
+        SecureDeletionRecords(KeystoreSecureStorage(context, "aun_deletion", discardUnreadableValues = false))
+
+    /** The viewer has no uploads: holding and purging them is a no-op; the rest is Studio's deletion flow. */
+    override val deletion = AccountDeletion(
+        deletionRecords,
+        HttpDeletionApi(
+            apiBaseUrl = BuildConfig.API_BASE_URL,
+            issuer = BuildConfig.AUTH_ISSUER,
+            userAgent = USER_AGENT,
+            clientHeader = AunClient.value("viewer", BuildConfig.VERSION_NAME),
+            proofs = proofs
+        ),
+        object : DeletionDevice {
+            override suspend fun token(userId: String): String? =
+                if (coreSession.active.value?.userId == userId) coreSession.accessToken() else null
+            override suspend fun holdUploads(userId: String) = Unit
+            override suspend fun releaseUploads(userId: String) = Unit
+            override suspend fun purgeUploads(userId: String) = Unit
+            override suspend fun endSession(userId: String) = coreSession.removeLocally(userId)
+        }
+    )
 
     /** FCM registration (`app: "viewer"`). Null when the build has no Firebase config. */
     private val pushTokens = FirebasePushTokens(context, BuildConfig.FIREBASE_CONFIGURED)
@@ -120,7 +188,7 @@ class AppContainer(context: Context) : ViewerContainer {
         appVersion = BuildConfig.VERSION_NAME,
         deviceClass = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
         videosApiBaseUrl = BuildConfig.API_BASE_URL,
-        userAgent = "AlUmmahNow-Viewer-Android/${BuildConfig.VERSION_NAME}",
+        userAgent = USER_AGENT,
         clientHeader = AunClient.value("viewer", BuildConfig.VERSION_NAME),
         bufferPath = File(appContext.noBackupFilesDir, "viewer-telemetry-buffer.json").absolutePath,
         initialEnabled = false
@@ -128,13 +196,12 @@ class AppContainer(context: Context) : ViewerContainer {
 
     override val authState: StateFlow<AuthState> get() = auth.state
 
-    /**
-     * Sign-out for when the viewer gets accounts (Epic 9.1; today it is guest-only, so nothing calls this yet).
-     * Push is removed while the account's token still works, then the session ends.
-     */
-    suspend fun signOut() {
+    /** Push is removed while the account's token still works, then the session ends here and at the issuer. */
+    override suspend fun signOut() {
+        val userId = coreSession.active.value?.userId
         pushRegistration?.unregisterBeforeSignOut()
         auth.signOut()
+        userId?.let(::forget)
     }
 
     val downloads: OfflineDownloadStore by lazy { OfflineDownloadStore.createDefault(appContext) }
@@ -142,7 +209,7 @@ class AppContainer(context: Context) : ViewerContainer {
         PlaybackResumeStore(File(appContext.noBackupFilesDir, "aun_playback_resume.json"))
     }
 
-    /** Signed-in state for Listen, downloads and Android Auto. The viewer is guest-only today, so all stay off. */
+    /** Signed-in state for Listen, downloads and Android Auto (each also needs its switch on for the account). */
     val account = ViewerAccountSession(
         auth = auth,
         catalog = catalog,
@@ -161,5 +228,11 @@ class AppContainer(context: Context) : ViewerContainer {
             accessToken = { auth.accessToken() },
             activeUserId = { account.activeUserId }
         )
+    }
+
+    companion object {
+        /** Registered for "Viewer (iOS / Android)" in both environments; PKCE and `state` are checked by aun-auth. */
+        const val REDIRECT_URI = "alummahnow://auth/callback"
+        private val USER_AGENT = "AlUmmahNow-Viewer-Android/${BuildConfig.VERSION_NAME}"
     }
 }

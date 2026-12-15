@@ -32,7 +32,7 @@ import net.alummahnow.core.bridge.studio.deletion.DeletionAnswer
 import net.alummahnow.core.bridge.studio.deletion.DeletionRecord
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
 import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.feature.studio.deletion.AccountDeletionViewModel
+import net.alummahnow.feature.account.deletion.AccountDeletionViewModel
 import net.alummahnow.feature.upload.PickedFile
 import org.junit.After
 import org.junit.Assert.assertEquals

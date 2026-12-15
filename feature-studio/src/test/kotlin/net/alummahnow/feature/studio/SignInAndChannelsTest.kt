@@ -15,6 +15,9 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.account.R as AccountR
+import net.alummahnow.feature.account.signin.SignInUiState
+import net.alummahnow.feature.account.signin.SignInViewModel
 import net.alummahnow.feature.studio.channels.AccountSheet
 import net.alummahnow.feature.studio.channels.ChannelPickerScreen
 import net.alummahnow.feature.studio.channels.ChannelsUiState
@@ -22,8 +25,6 @@ import net.alummahnow.feature.studio.channels.ChannelsViewModel
 import net.alummahnow.feature.studio.dashboard.DashboardScreen
 import net.alummahnow.feature.studio.dashboard.DashboardUiState
 import net.alummahnow.feature.studio.signin.SignInScreen
-import net.alummahnow.feature.studio.signin.SignInUiState
-import net.alummahnow.feature.studio.signin.SignInViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -62,7 +63,7 @@ class SignInAndChannelsTest {
 
         session.completeError = IllegalStateException("denied")
         vm.complete("alummahnow-studio://auth/callback?error=access_denied&state=y")
-        assertEquals(SignInUiState.Error(R.string.studio_signin_cancelled), vm.state.value)
+        assertEquals(SignInUiState.Error(AccountR.string.studio_signin_cancelled), vm.state.value)
         session.completeError = CoreError.Network(java.io.IOException())
         vm.complete("alummahnow-studio://auth/callback?code=x&state=y")
         assertEquals(SignInUiState.Error(net.alummahnow.design.R.string.aun_error_network), vm.state.value)
@@ -172,7 +173,7 @@ class SignInAndChannelsTest {
     private val signIn = @androidx.compose.runtime.Composable { SignInScreen(SignInUiState.Idle, {}, null, null, passkeySupported = true) }
     private val signInNoPasskeys = @androidx.compose.runtime.Composable { SignInScreen(SignInUiState.Idle, {}, null, null) }
     private val signInError = @androidx.compose.runtime.Composable {
-        SignInScreen(SignInUiState.Error(R.string.studio_signin_failed), {}, null, null)
+        SignInScreen(SignInUiState.Error(AccountR.string.studio_signin_failed), {}, null, null)
     }
     private val picker = @androidx.compose.runtime.Composable { ChannelPickerScreen(ChannelsUiState.Content(sampleChannels, "c1"), {}, {}) }
     private val dashboard = @androidx.compose.runtime.Composable {

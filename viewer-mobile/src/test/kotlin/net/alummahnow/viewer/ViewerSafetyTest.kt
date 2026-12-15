@@ -47,7 +47,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class ViewerSafetyTest {
     @get:Rule
     val compose = createComposeRule()

@@ -22,6 +22,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +53,7 @@ import androidx.navigation.navArgument
 import java.util.Locale
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
@@ -97,6 +99,9 @@ class MainActivity : ComponentActivity() {
     /** Routes opened from a link (App Links or `alummahnow://watch/{id}`), delivered once each. */
     private val links = Channel<String>(Channel.BUFFERED)
 
+    /** OAuth redirects (`alummahnow://auth/callback?...`), delivered once each. */
+    private val redirects = Channel<String>(Channel.BUFFERED)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -116,7 +121,9 @@ class MainActivity : ComponentActivity() {
                     links.receiveAsFlow(),
                     onPipEligible = ::setPipEligible,
                     onFullscreen = ::setFullscreen,
-                    openInBrowser = ::openInBrowser
+                    openInBrowser = ::openInBrowser,
+                    redirects = redirects.receiveAsFlow(),
+                    openSignIn = ::openInCustomTab
                 )
             }
         }
@@ -136,12 +143,17 @@ class MainActivity : ComponentActivity() {
             playFromSearch(intent.getStringExtra(SearchManager.QUERY))
             return
         }
-        val url = intent?.let { AppPushNotifications.launchUri(BuildConfig.WEB_HOST, it) }?.toString() ?: return
+        val uri = intent?.let { AppPushNotifications.launchUri(BuildConfig.WEB_HOST, it) } ?: return
+        if (uri.scheme == "alummahnow" && uri.host == "auth" && uri.path == "/callback") {
+            redirects.trySend(uri.toString())
+            return
+        }
+        val url = uri.toString()
         val invocation = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST, BuildConfig.SHORT_LINK_HOST) ?: return
         val route = linkRoute(invocation.link, invocation.startSeconds)
         when {
             route != null -> links.trySend(route)
-            // The viewer has no sign-in; the app simply opens.
+            // Sign-in returns on the custom scheme above; an App Link callback (no attempt here) just opens the app.
             invocation.link is AppLink.AuthCallback || invocation.link is AppLink.Studio -> Unit
             // No native screen for these yet: show the page on the site instead of a dead end.
             else -> openInBrowser(url)
@@ -186,6 +198,21 @@ class MainActivity : ComponentActivity() {
             true
         } catch (e: ActivityNotFoundException) {
             AunLog.w("links", "browser refused link", "type" to e.javaClass.simpleName)
+            false
+        }
+    }
+
+    /** Sign-in in a Custom Tab (shares the browser's Al Ummah Now session). False when unsafe or no browser. */
+    internal fun openInCustomTab(url: String): Boolean {
+        if (!SafeInput.isSafeBrowserUrl(url)) {
+            AunLog.w("auth", "refused unsafe custom tab url")
+            return false
+        }
+        return try {
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse(url))
+            true
+        } catch (e: ActivityNotFoundException) {
+            AunLog.w("auth", "no browser", "type" to e.javaClass.simpleName)
             false
         }
     }
@@ -253,7 +280,9 @@ internal fun ViewerNavHost(
     onPipEligible: (Boolean) -> Unit,
     onFullscreen: (Boolean) -> Unit,
     openInBrowser: (String) -> Boolean,
-    rememberPlayer: @Composable () -> Player? = { rememberMediaController().value }
+    rememberPlayer: @Composable () -> Player? = { rememberMediaController().value },
+    redirects: Flow<String> = emptyFlow(),
+    openSignIn: (String) -> Boolean = openInBrowser
 ) {
     val nav = rememberNavController()
     LaunchedEffect(nav) {
@@ -288,7 +317,9 @@ internal fun ViewerNavHost(
         val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
         if (route != null) nav.navigate(route) { launchSingleTop = true } else openPage(url)
     }
-    val signedIn = container.authState.collectAsStateWithLifecycle().value is AuthState.SignedIn
+    val authState by container.authState.collectAsStateWithLifecycle()
+    val signedIn = authState is AuthState.SignedIn
+    val account = rememberViewerAccount(container, redirects, openSignIn)
     var notificationsOpen by remember { mutableStateOf(false) }
     var eventsOpen by remember { mutableStateOf(false) }
     var badgeCount by remember { mutableIntStateOf(0) }
@@ -376,6 +407,15 @@ internal fun ViewerNavHost(
                     { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
                 } else {
                     null
+                },
+                accountControl = {
+                    ViewerAccountControl(
+                        state = authState,
+                        signInAvailable = account.available,
+                        signingIn = account.signingIn,
+                        onSignIn = account::signIn,
+                        onOpenAccount = account::openSheet
+                    )
                 }
             )
         }
@@ -599,6 +639,7 @@ internal fun ViewerNavHost(
             }
         )
     }
+    ViewerAccountDialogs(account, authState)
     if (blockedListOpen) {
         BlockedListDialog(
             entries = blockedEntries,

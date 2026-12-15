@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.feature.account.R as AccountR
+import net.alummahnow.feature.account.signin.SignInUiState
 import net.alummahnow.feature.passkey.PasskeySignInOptions
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.studioText
@@ -100,7 +102,7 @@ fun SignInScreen(
                     )
                     notice.onDismiss?.let {
                         FanousButton(
-                            stringResource(R.string.studio_delete_dismiss),
+                            stringResource(AccountR.string.studio_delete_dismiss),
                             it,
                             kind = FanousButtonKind.Ghost,
                             modifier = Modifier.testTag("signin-notice-dismiss")

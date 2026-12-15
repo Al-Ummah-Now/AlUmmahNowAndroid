@@ -35,15 +35,16 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.account.R as AccountR
+import net.alummahnow.feature.account.deletion.DeleteAccountDialog
+import net.alummahnow.feature.account.deletion.DeleteAccountUiState
+import net.alummahnow.feature.account.deletion.DeleteAction
+import net.alummahnow.feature.account.deletion.DeletionBanner
+import net.alummahnow.feature.account.signin.SignInUiState
 import net.alummahnow.feature.studio.channels.AccountSheetContent
-import net.alummahnow.feature.studio.deletion.DeleteAccountDialog
-import net.alummahnow.feature.studio.deletion.DeleteAccountUiState
-import net.alummahnow.feature.studio.deletion.DeleteAction
-import net.alummahnow.feature.studio.deletion.DeletionBanner
-import net.alummahnow.feature.studio.deletion.isDeleteWord
+import net.alummahnow.feature.account.deletion.isDeleteWord
 import net.alummahnow.feature.studio.signin.SignInNotice
 import net.alummahnow.feature.studio.signin.SignInScreen
-import net.alummahnow.feature.studio.signin.SignInUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -102,8 +103,8 @@ class AccountDeletionTest {
         val texts = mutableListOf<String>()
         RuntimeEnvironment.setQualifiers(language)
         compose.setContent {
-            texts += aunString(R.string.studio_delete_kept, 30)
-            texts += aunString(R.string.studio_delete_done_purge, 30)
+            texts += aunString(AccountR.string.studio_delete_kept, 30)
+            texts += aunString(AccountR.string.studio_delete_done_purge, 30)
         }
         compose.waitForIdle()
         assertEquals(2, texts.distinct().size)
@@ -143,14 +144,14 @@ class AccountDeletionTest {
         compose.waitForIdle()
         compose.onNodeWithTag("delete-account-cancel").assertIsNotEnabled()
         // Whatever the answer was, the dialog can be left.
-        state = state.copy(working = false, stopping = false, message = R.string.studio_delete_error_started, isError = true)
+        state = state.copy(working = false, stopping = false, message = AccountR.string.studio_delete_error_started, isError = true)
         compose.waitForIdle()
         compose.onNodeWithTag("delete-account-cancel").assertIsEnabled()
     }
 
     @Test
     fun `it can't go on before the server's time, and can after it without reopening`() {
-        state = state.copy(message = R.string.studio_delete_wait, isError = true, notBeforeMs = now + 90_000)
+        state = state.copy(message = AccountR.string.studio_delete_wait, isError = true, notBeforeMs = now + 90_000)
         dialog()
         compose.onNodeWithTag("delete-account-input").performTextInput("delete")
         compose.onNodeWithTag("delete-account-wait", useUnmergedTree = true).assertTextContains("Try again in 2 minutes.")
@@ -163,7 +164,7 @@ class AccountDeletionTest {
 
     @Test
     fun `a long wait is said in hours, never less than is left`() {
-        state = state.copy(message = R.string.studio_delete_wait, isError = true, notBeforeMs = now + 119 * 60_000)
+        state = state.copy(message = AccountR.string.studio_delete_wait, isError = true, notBeforeMs = now + 119 * 60_000)
         dialog()
         compose.onNodeWithTag("delete-account-wait", useUnmergedTree = true).assertTextContains("Try again in 119 minutes.")
         state = state.copy(notBeforeMs = now + 121 * 60_000)
@@ -176,14 +177,14 @@ class AccountDeletionTest {
         RuntimeEnvironment.setFontScale(2f)
         RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h700dp-port")
         compose.setContent { AunTheme { DeleteAccountDialog(state, {}, {}, nowMs = { clock }) } }
-        state = state.copy(message = R.string.studio_delete_error_started, isError = true)
+        state = state.copy(message = AccountR.string.studio_delete_error_started, isError = true)
         compose.waitForIdle()
         compose.onNodeWithTag("delete-account-message").assertIsDisplayed()
     }
 
     @Test
     fun `a sign-in needs no typed word`() {
-        state = state.copy(action = DeleteAction.SIGN_IN, message = R.string.studio_delete_sign_in)
+        state = state.copy(action = DeleteAction.SIGN_IN, message = AccountR.string.studio_delete_sign_in)
         dialog()
         compose.onNodeWithTag("delete-account-confirm").assertIsEnabled().performClick()
         assertEquals(1, confirmed)
@@ -315,29 +316,34 @@ class AccountDeletionTest {
 
     @Test fun restartedArDark() = shootDialog("restarted", Look.AR_DARK, "حذف") { copy(working = true, passes = 1, restarted = true) }
 
-    @Test fun signInEnDark() = message("sign_in", Look.EN_DARK, R.string.studio_delete_sign_in, false, DeleteAction.SIGN_IN)
+    @Test fun signInEnDark() = message("sign_in", Look.EN_DARK, AccountR.string.studio_delete_sign_in, false, DeleteAction.SIGN_IN)
 
-    @Test fun signInArLight() = message("sign_in", Look.AR_LIGHT, R.string.studio_delete_sign_in, false, DeleteAction.SIGN_IN)
+    @Test fun signInArLight() = message("sign_in", Look.AR_LIGHT, AccountR.string.studio_delete_sign_in, false, DeleteAction.SIGN_IN)
 
-    @Test fun signedInEnLight() = message("signed_in_again", Look.EN_LIGHT, R.string.studio_delete_signed_in_again, false)
+    @Test fun signedInEnLight() = message("signed_in_again", Look.EN_LIGHT, AccountR.string.studio_delete_signed_in_again, false)
 
     @Test fun contentErasedSignInArDark() =
-        message("sign_in_content_erased", Look.AR_DARK, R.string.studio_delete_sign_in_content_erased, false, DeleteAction.SIGN_IN)
+        message("sign_in_content_erased", Look.AR_DARK, AccountR.string.studio_delete_sign_in_content_erased, false, DeleteAction.SIGN_IN)
 
-    @Test fun nothingEnDark() = message("error_nothing", Look.EN_DARK, R.string.studio_delete_error_nothing, true)
+    @Test fun nothingEnDark() = message("error_nothing", Look.EN_DARK, AccountR.string.studio_delete_error_nothing, true)
 
-    @Test fun startedArLight() = message("error_started", Look.AR_LIGHT, R.string.studio_delete_error_started, true)
+    @Test fun startedArLight() = message("error_started", Look.AR_LIGHT, AccountR.string.studio_delete_error_started, true)
 
-    @Test fun unknownEnLight() = message("error_unknown", Look.EN_LIGHT, R.string.studio_delete_error_unknown, true)
+    @Test fun unknownEnLight() = message("error_unknown", Look.EN_LIGHT, AccountR.string.studio_delete_error_unknown, true)
 
-    @Test fun contentErasedEnDark() = message("error_content_erased", Look.EN_DARK, R.string.studio_delete_error_content_erased, true)
+    @Test fun contentErasedEnDark() = message(
+        "error_content_erased",
+        Look.EN_DARK,
+        AccountR.string.studio_delete_error_content_erased,
+        true
+    )
 
-    @Test fun moreArDark() = message("more", Look.AR_DARK, R.string.studio_delete_more, true)
+    @Test fun moreArDark() = message("more", Look.AR_DARK, AccountR.string.studio_delete_more, true)
 
     @Test fun leftChannelEnDark() = message(
         "left_channel",
         Look.EN_DARK,
-        R.string.studio_delete_left_channel,
+        AccountR.string.studio_delete_left_channel,
         false,
         DeleteAction.DELETE_ANYWAY
     )
@@ -345,7 +351,7 @@ class AccountDeletionTest {
     @Test fun leftChannelArLight() = message(
         "left_channel",
         Look.AR_LIGHT,
-        R.string.studio_delete_left_channel,
+        AccountR.string.studio_delete_left_channel,
         false,
         DeleteAction.DELETE_ANYWAY
     )
@@ -353,7 +359,7 @@ class AccountDeletionTest {
     @Test fun leftOtherEnLight() = message(
         "left_other",
         Look.EN_LIGHT,
-        R.string.studio_delete_left_other,
+        AccountR.string.studio_delete_left_other,
         false,
         DeleteAction.DELETE_ANYWAY
     )
@@ -365,7 +371,7 @@ class AccountDeletionTest {
     @Test fun leftBothArDark200() = left(Look.AR_DARK, 2f)
 
     private fun left(look: Look, fontScale: Float = 1f) = shootDialog("left_both", look, word(look), fontScale = fontScale) {
-        copy(message = R.string.studio_delete_left_both, action = DeleteAction.DELETE_ANYWAY)
+        copy(message = AccountR.string.studio_delete_left_both, action = DeleteAction.DELETE_ANYWAY)
     }
 
     @Test fun doneBothEnLight() = signedOut("done_both", Look.EN_LIGHT) { doneBoth() }
@@ -373,22 +379,23 @@ class AccountDeletionTest {
     @Test fun doneBothArDark() = signedOut("done_both", Look.AR_DARK) { doneBoth() }
 
     @Composable
-    private fun doneBoth() = aunString(R.string.studio_delete_done_both) + " " + aunString(R.string.studio_delete_done_purge, 30)
+    private fun doneBoth() =
+        aunString(AccountR.string.studio_delete_done_both) + " " + aunString(AccountR.string.studio_delete_done_purge, 30)
 
     @Test fun waitHoursEnDark() = hours(Look.EN_DARK)
 
     @Test fun waitHoursArLight() = hours(Look.AR_LIGHT)
 
     private fun hours(look: Look) = shootDialog("wait_hours", look, word(look)) {
-        copy(message = R.string.studio_delete_wait, isError = true, notBeforeMs = now + 24 * 3_600_000)
+        copy(message = AccountR.string.studio_delete_wait, isError = true, notBeforeMs = now + 24 * 3_600_000)
     }
 
     @Test fun waitEnLight() = shootDialog("wait", Look.EN_LIGHT, "DELETE") {
-        copy(message = R.string.studio_delete_wait, isError = true, notBeforeMs = now + 300_000)
+        copy(message = AccountR.string.studio_delete_wait, isError = true, notBeforeMs = now + 300_000)
     }
 
     @Test fun waitArDark() = shootDialog("wait", Look.AR_DARK, "حذف") {
-        copy(message = R.string.studio_delete_wait, isError = true, notBeforeMs = now + 300_000)
+        copy(message = AccountR.string.studio_delete_wait, isError = true, notBeforeMs = now + 300_000)
     }
 
     private fun banner(look: Look, record: DeletionRecord, fontScale: Float = 1f, name: String = "banner") =
@@ -429,7 +436,11 @@ class AccountDeletionTest {
             {},
             null,
             null,
-            notices = listOf(SignInNotice(aunString(R.string.studio_delete_done) + " " + aunString(R.string.studio_delete_done_purge, 30)))
+            notices = listOf(
+                SignInNotice(
+                    aunString(AccountR.string.studio_delete_done) + " " + aunString(AccountR.string.studio_delete_done_purge, 30)
+                )
+            )
         )
     }
 
@@ -438,11 +449,11 @@ class AccountDeletionTest {
     @Test fun doneArLight200() = done(Look.AR_LIGHT, 2f)
 
     @Test fun startedEnLight200() = shootDialog("error_started", Look.EN_LIGHT, "DELETE", fontScale = 2f) {
-        copy(message = R.string.studio_delete_error_started, isError = true)
+        copy(message = AccountR.string.studio_delete_error_started, isError = true)
     }
 
     @Test fun leftChannelArDark200() = shootDialog("left_channel", Look.AR_DARK, "حذف", fontScale = 2f) {
-        copy(message = R.string.studio_delete_left_channel, action = DeleteAction.DELETE_ANYWAY)
+        copy(message = AccountR.string.studio_delete_left_channel, action = DeleteAction.DELETE_ANYWAY)
     }
 
     @Test fun doneEnDark() = done(Look.EN_DARK)
@@ -462,22 +473,24 @@ class AccountDeletionTest {
     @Test fun bannerUnsureArLight() = banner(Look.AR_LIGHT, unsure, name = "banner_unsure")
 
     private fun unsureSignedOut(look: Look) = signedOut("unsure_signed_out", look, onDismiss = {}) {
-        aunString(R.string.studio_delete_unsure_signed_out, isolate("amina.yusuf@example.org"))
+        aunString(AccountR.string.studio_delete_unsure_signed_out, isolate("amina.yusuf@example.org"))
     }
 
     @Test fun unsureSignedOutEnLight() = unsureSignedOut(Look.EN_LIGHT)
 
     @Test fun unsureSignedOutArDark() = unsureSignedOut(Look.AR_DARK)
 
-    @Test fun doneElsewhereEnDark() = signedOut("done_elsewhere", Look.EN_DARK) { aunString(R.string.studio_delete_done_elsewhere) }
+    @Test fun doneElsewhereEnDark() = signedOut("done_elsewhere", Look.EN_DARK) { aunString(AccountR.string.studio_delete_done_elsewhere) }
 
-    @Test fun doneElsewhereArLight() = signedOut("done_elsewhere", Look.AR_LIGHT) { aunString(R.string.studio_delete_done_elsewhere) }
+    @Test fun doneElsewhereArLight() = signedOut("done_elsewhere", Look.AR_LIGHT) {
+        aunString(AccountR.string.studio_delete_done_elsewhere)
+    }
 
     @Test fun openSignedOutEnLight() = signedOut("open_signed_out", Look.EN_LIGHT) {
-        aunString(R.string.studio_delete_open_signed_out, isolate("amina.yusuf@example.org"))
+        aunString(AccountR.string.studio_delete_open_signed_out, isolate("amina.yusuf@example.org"))
     }
 
     @Test fun openSignedOutArDark() = signedOut("open_signed_out", Look.AR_DARK) {
-        aunString(R.string.studio_delete_open_signed_out, isolate("amina.yusuf@example.org"))
+        aunString(AccountR.string.studio_delete_open_signed_out, isolate("amina.yusuf@example.org"))
     }
 }
