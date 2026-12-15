@@ -131,4 +131,26 @@
     <string name="viewer_terms_terms">شروط الخدمة</string>
     <string name="viewer_terms_accept">أوافق</string>
     <string name="viewer_terms_cancel">ليس الآن</string>
+    <!-- Live chat -->
+    <string name="viewer_chat_hint">اكتب رسالة…</string>
+    <string name="viewer_chat_sign_in">سجّل الدخول لتشارك في الدردشة</string>
+    <string name="viewer_chat_off">الدردشة متوقفة في هذا البث.</string>
+    <string name="viewer_chat_subscribers_only">الدردشة في هذا البث للمشتركين فقط.</string>
+    <string name="viewer_chat_cannot_post">لا يمكنك إرسال رسائل في هذه الدردشة.</string>
+    <plurals name="viewer_chat_slow_mode">
+        <item quantity="zero">الوضع البطيء: رسالة كل %1$s ثانية.</item>
+        <item quantity="one">الوضع البطيء: رسالة كل ثانية.</item>
+        <item quantity="two">الوضع البطيء: رسالة كل ثانيتين.</item>
+        <item quantity="few">الوضع البطيء: رسالة كل %1$s ثوانٍ.</item>
+        <item quantity="many">الوضع البطيء: رسالة كل %1$s ثانية.</item>
+        <item quantity="other">الوضع البطيء: رسالة كل %1$s ثانية.</item>
+    </plurals>
+    <string name="viewer_chat_count">%1$s / %2$s</string>
+    <string name="viewer_chat_wait">انتظر قليلًا قبل رسالتك التالية.</string>
+    <string name="viewer_chat_duplicate">أرسلت هذه الرسالة للتو.</string>
+    <string name="viewer_chat_too_long">الرسالة أطول من المسموح.</string>
+    <string name="viewer_chat_link">لا تُرسل الروابط في هذه الدردشة.</string>
+    <string name="viewer_chat_blocked_word">في الرسالة كلمة لا تسمح بها هذه الدردشة.</string>
+    <string name="viewer_chat_cannot_block">لا يمكن حظر هذا الشخص من الدردشة.</string>
+    <string name="viewer_chat_blocked_author">حُظر من هذه الدردشة.</string>
 </resources>

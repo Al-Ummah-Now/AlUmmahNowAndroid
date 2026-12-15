@@ -9,6 +9,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.auth.AuthState
 import net.alummahnow.core.bridge.auth.SessionAuthBridge
 import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.live.LiveChatPage
 import net.alummahnow.core.bridge.live.LiveEventType
 import net.alummahnow.core.bridge.live.LiveFeatures
@@ -120,16 +121,65 @@ internal class NoLive : LiveRepository {
     override suspend fun beat(id: String, viewerId: String, leaving: Boolean): Long? = null
 }
 
+/** One live stream from the brand channel with its chat running. */
+internal class ChatLive(private val arabic: Boolean = false) : LiveRepository {
+    val stream = LiveStream(
+        id = STREAM,
+        title = if (arabic) "بث مباشر: ليلة الجمعة" else "Live: Friday night",
+        status = LiveStatus.LIVE,
+        channelId = BrandChannel.CHANNEL_ID,
+        channelName = BrandChannel.name(arabic),
+        viewers = 214
+    )
+    var messages = listOf(
+        LiveChatMessage(
+            "m1",
+            if (arabic) "يوسف" else "Yusuf",
+            if (arabic) "السلام عليكم جميعًا" else "Salam everyone",
+            60_000,
+            userId = "u-yusuf"
+        ),
+        LiveChatMessage(
+            "m2",
+            if (arabic) "مريم" else "Maryam",
+            if (arabic) "الصوت واضح، جزاكم الله خيرًا" else "The sound is clear, thank you",
+            90_000,
+            userId = "u-maryam"
+        ),
+        LiveChatMessage(
+            "m3",
+            BrandChannel.name(arabic),
+            if (arabic) "أهلًا بكم، نبدأ بعد دقيقة" else "Welcome, we start in a minute",
+            120_000,
+            LiveChatMessage.Role.OWNER,
+            "u-brand"
+        )
+    )
+    override suspend fun features() = LiveFeatures(chat = true, premieres = false, events = false)
+    override suspend fun streams(status: LiveStatus, event: LiveEventType?) = if (status == LiveStatus.LIVE) listOf(stream) else emptyList()
+    override suspend fun stream(id: String): LiveStream = stream
+    override suspend fun state(
+        id: String
+    ) = LiveState(LiveStatus.LIVE, playbackUrl = "https://x.test/live.m3u8", chatEnabled = true, viewers = 214)
+    override suspend fun chat(id: String) = LiveChatPage(messages)
+    override suspend fun chatReplay(id: String, fromMs: Long, toMs: Long) = LiveChatPage(emptyList())
+    override suspend fun beat(id: String, viewerId: String, leaving: Boolean): Long? = null
+
+    companion object {
+        const val STREAM = "live-1"
+    }
+}
+
 /** A viewer container with sign-in: [session] behind the same [SessionAuthBridge] the app uses. */
 internal class SignInContainer(
     context: Context,
     override val session: FakeAccountSession,
     arabic: Boolean = false,
-    override val viewer: FakeViewerRepository? = FakeViewerRepository(arabic)
+    override val viewer: FakeViewerRepository? = FakeViewerRepository(arabic),
+    override val live: LiveRepository = NoLive()
 ) : ViewerContainer {
     private val bridge = SessionAuthBridge(session, CoroutineScope(Dispatchers.Unconfined))
     override val catalog: CatalogRepository = BrandCatalog(arabic)
-    override val live: LiveRepository = NoLive()
     override val displayPrefs = DisplayPrefsStore(context)
     override val blockStore = ViewerBlockStore()
     override val viewerTerms = ViewerTermsStore()

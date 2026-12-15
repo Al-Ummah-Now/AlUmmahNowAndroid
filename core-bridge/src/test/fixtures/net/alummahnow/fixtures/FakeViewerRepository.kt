@@ -215,9 +215,14 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         commentsList.replaceAll { if (it.id == commentId) it.copy(isLiked = liked, likesCount = count) else it }
         return count
     }
-    override suspend fun chatPermissions(streamId: String) = ChatPermissions(true, true, false, 0, false)
-    override suspend fun sendChat(streamId: String, text: String) = SentChatMessage("m1", text, 0, "", null)
-    override suspend fun moderateChat(streamId: String, messageId: String, action: ChatModeration) = Unit
+    var chatPermissions = ChatPermissions(enabled = true, canPost = true, canModerate = false, slowModeSeconds = 0, subscribersOnly = false)
+    override suspend fun chatPermissions(streamId: String) = chatPermissions
+    override suspend fun sendChat(streamId: String, text: String): SentChatMessage {
+        write("chat:$text")
+        return SentChatMessage("sent-${calls.size}", text, 0, me.displayName, me.userId)
+    }
+    override suspend fun moderateChat(streamId: String, messageId: String, action: ChatModeration) =
+        write("moderate:$messageId:${action.apiValue}")
     override suspend fun posts(channelId: String, page: Int) = PostsPage(emptyList(), page, false)
     override suspend fun post(postId: String): CommunityPost = error("not in this fake")
     override suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean) = 0L

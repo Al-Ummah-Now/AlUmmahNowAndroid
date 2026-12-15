@@ -24,21 +24,29 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SupportLinks
+import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
+import net.alummahnow.core.bridge.viewer.ChatModeration
 import net.alummahnow.core.bridge.viewer.CommentAuthor
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.feature.live.LiveChatControls
+import net.alummahnow.feature.live.LiveChatModeration
+import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.ViewerNotice
+import net.alummahnow.feature.viewer.chat.ChatComposer
+import net.alummahnow.feature.viewer.chat.ChatViewModel
 import net.alummahnow.feature.viewer.comments.CommentThread
 import net.alummahnow.feature.viewer.comments.CommentsActions
 import net.alummahnow.feature.viewer.comments.CommentsEntry
 import net.alummahnow.feature.viewer.comments.CommentsSheet
 import net.alummahnow.feature.viewer.comments.CommentsViewModel
+import net.alummahnow.feature.viewer.comments.ReportSheet
 import net.alummahnow.feature.viewer.engage.EngagementActions
 import net.alummahnow.feature.viewer.engage.EngagementBar
 import net.alummahnow.feature.viewer.engage.EngagementViewModel
@@ -104,6 +112,67 @@ internal fun WatchEngagement(
     askSignIn()
 }
 
+/** What the live route needs for a signed-in viewer's chat. */
+internal class LiveChatHooks(val repository: ViewerRepository, val userId: String?, val community: CommunityHooks, val onSignIn: () -> Unit)
+
+/**
+ * The live chat's composer and a moderator's actions for [streamId], over [live]'s chat: a sent message shows at once,
+ * a removed one goes at once. [reportMessage] (from the message menu) opens the in-app report form.
+ */
+@Composable
+internal fun LiveChatControlsFor(
+    hooks: LiveChatHooks,
+    streamId: String,
+    live: LiveWatchViewModel,
+    reportMessage: LiveChatMessage?,
+    onReportClosed: () -> Unit
+): LiveChatControls {
+    val vm: ChatViewModel = viewModel(key = "chat-$streamId-${hooks.userId.orEmpty()}") {
+        ChatViewModel(hooks.repository, streamId, hooks.userId, hooks.community.terms)
+    }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val askSignIn = rememberNotices(vm.notices, hooks.onSignIn)
+    LaunchedEffect(vm) {
+        vm.sent.collect { m -> live.echo(LiveChatMessage(m.id, m.authorName, m.text, m.offsetMs, null, m.userId)) }
+    }
+    askSignIn()
+    state.pendingTerms?.let {
+        CommunityTerms(hooks.community, onAccept = vm::acceptTerms, onDismiss = vm::declineTerms)
+    }
+    reportMessage?.let { message ->
+        ReportSheet(onSend = { reason, details ->
+            onReportClosed()
+            vm.report(message.id, reason, details)
+        }, onDismiss = onReportClosed)
+    }
+    val moderation = if (state.canModerate) {
+        LiveChatModeration(
+            onRemove = { m -> vm.moderate(m.id, ChatModeration.REMOVE) { live.drop(m.id) } },
+            onPin = { m -> vm.moderate(m.id, ChatModeration.PIN) { live.pin(m) } },
+            onUnpin = { m -> vm.moderate(m.id, ChatModeration.UNPIN) { live.pin(null) } },
+            onBlockAuthor = { m -> vm.moderate(m.id, ChatModeration.BLOCK_AUTHOR) { live.drop(m.id) } }
+        )
+    } else {
+        null
+    }
+    return LiveChatControls(
+        composer = { ChatComposer(state, now = vm::now, onSend = vm::send, onSignIn = hooks.onSignIn) },
+        moderation = moderation
+    )
+}
+
+/** The Terms and Community Guidelines before an account's first comment, chat message or post. */
+@Composable
+internal fun CommunityTerms(community: CommunityHooks, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    val language = currentLocale().language.let { l -> if (l == "ar") "ar" else "en" }
+    TermsDialog(
+        onOpenTerms = { community.openUrl(SupportLinks.termsUrl(language, BuildConfig.WEB_HOST)) },
+        onOpenGuidelines = { community.openUrl(SupportLinks.communityGuidelinesUrl(language, BuildConfig.WEB_HOST)) },
+        onAccept = onAccept,
+        onDismiss = onDismiss
+    )
+}
+
 /** What comments, chat and posts share from the app: the terms store, the device's blocks and a page opener. */
 internal class CommunityHooks(val terms: ViewerTermsStore, val blocks: ViewerBlockStore, val openUrl: (String) -> Unit)
 
@@ -147,15 +216,7 @@ internal fun VideoComments(
             onDismiss = { open = false }
         )
     }
-    state.pendingTerms?.let {
-        val language = currentLocale().language.let { l -> if (l == "ar") "ar" else "en" }
-        TermsDialog(
-            onOpenTerms = { community.openUrl(SupportLinks.termsUrl(language, BuildConfig.WEB_HOST)) },
-            onOpenGuidelines = { community.openUrl(SupportLinks.communityGuidelinesUrl(language, BuildConfig.WEB_HOST)) },
-            onAccept = vm::acceptTerms,
-            onDismiss = vm::declineTerms
-        )
-    }
+    state.pendingTerms?.let { CommunityTerms(community, onAccept = vm::acceptTerms, onDismiss = vm::declineTerms) }
     askSignIn()
 }
 

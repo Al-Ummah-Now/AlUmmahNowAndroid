@@ -131,4 +131,22 @@
     <string name="viewer_terms_terms">Terms of Service</string>
     <string name="viewer_terms_accept">I agree</string>
     <string name="viewer_terms_cancel">Not now</string>
+    <!-- Live chat -->
+    <string name="viewer_chat_hint">Chat…</string>
+    <string name="viewer_chat_sign_in">Sign in to chat</string>
+    <string name="viewer_chat_off">Chat is off for this stream.</string>
+    <string name="viewer_chat_subscribers_only">Only subscribers can chat in this stream.</string>
+    <string name="viewer_chat_cannot_post">You can\'t send messages in this chat.</string>
+    <plurals name="viewer_chat_slow_mode">
+        <item quantity="one">Slow mode: one message every %1$s second.</item>
+        <item quantity="other">Slow mode: one message every %1$s seconds.</item>
+    </plurals>
+    <string name="viewer_chat_count">%1$s / %2$s</string>
+    <string name="viewer_chat_wait">Wait a moment before your next message.</string>
+    <string name="viewer_chat_duplicate">You just sent that message.</string>
+    <string name="viewer_chat_too_long">That message is too long.</string>
+    <string name="viewer_chat_link">Links can\'t be sent in this chat.</string>
+    <string name="viewer_chat_blocked_word">That message has a word this chat doesn\'t allow.</string>
+    <string name="viewer_chat_cannot_block">That person can\'t be blocked from this chat.</string>
+    <string name="viewer_chat_blocked_author">Blocked from this chat.</string>
 </resources>

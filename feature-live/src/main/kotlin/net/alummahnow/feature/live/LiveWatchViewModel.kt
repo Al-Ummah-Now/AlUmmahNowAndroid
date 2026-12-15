@@ -376,6 +376,20 @@ class LiveWatchViewModel(
         null
     }
 
+    /** A message this viewer just sent, shown before the next read brings it; the next read comes soon. */
+    fun echo(message: LiveChatMessage) {
+        update { c -> if (c.messages.any { it.id == message.id }) c else c.copy(messages = c.messages + message) }
+        chatDue = Instant.EPOCH
+    }
+
+    /** A moderator removed [messageId]: gone here at once, as on the website. */
+    fun drop(messageId: String) = update { c ->
+        c.copy(messages = c.messages.filterNot { it.id == messageId }, pinned = c.pinned?.takeIf { it.id != messageId })
+    }
+
+    /** A moderator pinned [message] (or unpinned, with null). */
+    fun pin(message: LiveChatMessage?) = update { it.copy(pinned = message) }
+
     private fun update(change: (LiveWatchContent) -> LiveWatchContent) = mutableState.update {
         if (it is LiveWatchUiState.Content) it.copy(content = change(it.content)) else it
     }
