@@ -349,16 +349,19 @@ jobs:
           VIEWER_READY: ${{ vars.PLAY_VIEWER_READY }}
           TV_READY: ${{ vars.PLAY_TV_READY }}
           STUDIO_READY: ${{ vars.PLAY_STUDIO_READY }}
+        # scripts/play-publish.sh: bundle, listing texts, then listing graphics, each its own Play edit, so a listing
+        # problem never loses the bundle and a new language (ar) exists before its images go up. One app failing does
+        # not stop the others; the step fails at the end.
         run: |
-          set -euo pipefail
-          tasks=()
-          if [ "$VIEWER_READY" = true ]; then tasks+=(:viewer-mobile:publishProdReleaseBundle :viewer-mobile:publishProdReleaseListing)
+          set -uo pipefail
+          failed=()
+          if [ "$VIEWER_READY" = true ]; then scripts/play-publish.sh viewer-mobile ProdRelease || failed+=(viewer-mobile)
           else echo "::notice title=Viewer not uploaded::Create net.alummahnow.app in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_VIEWER_READY=true."; fi
-          if [ "$TV_READY" = true ]; then tasks+=(:viewer-tv:publishProdGoogleReleaseBundle :viewer-tv:publishProdGoogleReleaseListing)
+          if [ "$TV_READY" = true ]; then scripts/play-publish.sh viewer-tv ProdGoogleRelease || failed+=(viewer-tv)
           else echo "::notice title=TV not uploaded::Create net.alummahnow.tv in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_TV_READY=true."; fi
-          if [ "$STUDIO_READY" = true ]; then tasks+=(:studio-mobile:publishProdReleaseBundle :studio-mobile:publishProdReleaseListing)
+          if [ "$STUDIO_READY" = true ]; then scripts/play-publish.sh studio-mobile ProdRelease || failed+=(studio-mobile)
           else echo "::notice title=Studio not uploaded::Create net.alummahnow.studio in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_STUDIO_READY=true."; fi
-          if [ ${#tasks[@]} -gt 0 ]; then ./gradlew -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME" "${tasks[@]}"; fi
+          if [ ${#failed[@]} -gt 0 ]; then echo "::error title=Play upload failed::${failed[*]} (see the groups above)"; exit 1; fi
       - name: Admin app to the Play internal track (staff only, never a public APK)
         if: steps.ready.outputs.publish == 'true' && vars.ADMIN_PLAY_READY == 'true'
         env:
