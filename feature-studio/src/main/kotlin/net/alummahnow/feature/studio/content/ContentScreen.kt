@@ -245,6 +245,7 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
                                         ContentStatus.IN_REVIEW -> R.string.studio_empty_in_review
                                         ContentStatus.NOT_APPROVED -> R.string.studio_empty_not_approved
                                         ContentStatus.NEEDS_ATTENTION -> R.string.studio_empty_needs_attention
+                                        ContentStatus.ALL -> R.string.studio_empty_all
                                         else -> R.string.studio_content_empty
                                     }
                                 )
@@ -434,9 +435,8 @@ private fun VideoList(state: ContentUiState, actions: ContentActions, onDeleteFo
                 canDelete = state.canDelete,
                 canSelect = state.canSelect,
                 queueMinutes = state.reviewQueueMinutes,
-                // A list that mixes statuses says each row's own; All only when it is not Published, the usual case
-                showStatus = state.status == ContentStatus.NEEDS_ATTENTION ||
-                    (state.status == ContentStatus.ALL && v.status != ContentStatus.PUBLISHED),
+                // A list that mixes statuses (All, Needs attention) says each row's own (VIDEO-FILTERS.md §2)
+                showStatus = state.status == ContentStatus.ALL || state.status == ContentStatus.NEEDS_ATTENTION,
                 showReasons = state.showsReasons,
                 actions = actions,
                 onDeleteForever = { onDeleteForever(v) }

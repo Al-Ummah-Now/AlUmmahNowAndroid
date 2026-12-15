@@ -385,4 +385,5 @@
     <string name="studio_empty_needs_attention">لا شيء يحتاج إلى انتباهك.</string>
     <string name="studio_status_all">الكل</string>
     <string name="studio_filter_chosen">مختار</string>
+    <string name="studio_empty_all">لا توجد مرئيات بعد.</string>
 </resources>
