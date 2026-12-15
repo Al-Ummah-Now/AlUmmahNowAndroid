@@ -149,6 +149,8 @@ class ViewerSignInTest {
     private fun frame(name: String, look: Look, tablet: Boolean, signedIn: Boolean, open: String? = null) {
         val device = if (tablet) "w1024dp-h640dp-land-xhdpi" else "w411dp-h891dp-port-xxhdpi"
         RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-$device")
+        // One activity runs every frame: Home's view model would keep the first frame's language.
+        compose.activity.viewModelStore.clear()
         val fresh = FakeAccountSession()
         if (signedIn) fresh.sign(if (look.ar) FakeAccountSession.SALMA.copy(displayName = "سلمى حداد") else FakeAccountSession.SALMA)
         show(SignInContainer(context, fresh, arabic = look.ar), look.mode)
