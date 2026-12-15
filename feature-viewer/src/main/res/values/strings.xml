@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notices after a viewer action -->
+    <string name="viewer_sign_in_needed">Sign in to do this</string>
+    <string name="viewer_sign_in">Sign in</string>
+    <string name="viewer_error_network">No connection. Try again.</string>
+    <string name="viewer_error_generic">Something went wrong. Try again.</string>
+    <string name="viewer_error_watch_later_full">Watch later is full. Remove some videos first.</string>
+    <string name="viewer_error_banned">Your account can\'t do this right now.</string>
+    <string name="viewer_error_slow_down">Too many tries. Wait a moment, then try again.</string>
+    <string name="viewer_error_feature_off">This isn\'t available right now.</string>
+    <string name="viewer_error_already_reported">You already reported this.</string>
+    <string name="viewer_error_comments_off">Comments are off for this video.</string>
+    <string name="viewer_saved_watch_later">Saved to Watch later</string>
+    <string name="viewer_removed_watch_later">Removed from Watch later</string>
+    <string name="viewer_saved_to">Added to %1$s</string>
+    <string name="viewer_removed_from">Removed from %1$s</string>
+
+    <!-- Watch page actions -->
+    <string name="viewer_subscribe">Subscribe</string>
+    <string name="viewer_subscribed">Subscribed</string>
+    <string name="viewer_unsubscribe">Unsubscribe</string>
+    <string name="viewer_unsubscribe_title">Unsubscribe from %1$s?</string>
+    <string name="viewer_unsubscribe_title_unnamed">Unsubscribe from this channel?</string>
+    <string name="viewer_unsubscribe_body">Their new videos stop showing in your subscriptions.</string>
+    <string name="viewer_bell_label">Notification settings for this channel</string>
+    <string name="viewer_bell_all">All</string>
+    <string name="viewer_bell_all_description">Every upload and live stream</string>
+    <string name="viewer_bell_highlights">Highlights</string>
+    <string name="viewer_bell_highlights_description">Long videos and live streams, no Shorts</string>
+    <string name="viewer_bell_none">None</string>
+    <string name="viewer_bell_none_description">No notifications from this channel</string>
+    <string name="viewer_like">Like</string>
+    <string name="viewer_unlike">Unlike</string>
+    <string name="viewer_save">Save</string>
+    <string name="viewer_watch_later">Watch later</string>
+    <string name="viewer_in_watch_later">In Watch later</string>
+
+    <!-- Save sheet -->
+    <string name="viewer_save_title">Save to playlist</string>
+    <string name="viewer_no_playlists">No playlists yet. Create one to organize your videos.</string>
+    <string name="viewer_playlists_failed">Couldn\'t load your playlists.</string>
+    <string name="viewer_new_playlist">New playlist</string>
+    <string name="viewer_playlist_name">Playlist name</string>
+    <string name="viewer_private">Private</string>
+    <string name="viewer_create_and_add">Create and add</string>
+    <string name="viewer_retry">Try again</string>
+
+    <!-- Library ("You") -->
+    <string name="viewer_library">You</string>
+    <string name="viewer_back">Back</string>
+    <string name="viewer_history">History</string>
+    <string name="viewer_liked">Liked videos</string>
+    <string name="viewer_playlists">Playlists</string>
+    <string name="viewer_subscriptions">Subscriptions</string>
+    <string name="viewer_duplicates">Duplicates in playlists</string>
+    <string name="viewer_load_more">Load more</string>
+    <string name="viewer_load_failed">Couldn\'t load this list. Try again.</string>
+    <string name="viewer_history_pause">Pause watch history</string>
+    <string name="viewer_history_resume">Turn history back on</string>
+    <string name="viewer_history_paused">Watch history is paused. Videos you watch now are not added to your history or used for recommendations.</string>
+    <string name="viewer_history_clear">Clear all history</string>
+    <string name="viewer_history_clear_title">Clear your entire watch history?</string>
+    <string name="viewer_history_clear_body">This can\'t be undone.</string>
+    <string name="viewer_history_clear_confirm">Clear</string>
+    <string name="viewer_history_remove">Remove from history</string>
+    <string name="viewer_history_removed">Removed from watch history</string>
+    <string name="viewer_remove_watch_later">Remove from Watch later</string>
+    <string name="viewer_unlike_video">Remove from liked videos</string>
+    <string name="viewer_percent_watched">%1$s watched</string>
+    <string name="viewer_completed">Watched</string>
+    <string name="viewer_empty_history">No watch history yet. Videos you watch will appear here.</string>
+    <string name="viewer_empty_liked">Videos you like appear here.</string>
+    <string name="viewer_empty_watch_later">Save videos to watch later and they appear here.</string>
+    <string name="viewer_empty_subscriptions">Channels you subscribe to appear here.</string>
+    <string name="viewer_more_actions">More actions</string>
+</resources>

@@ -16,6 +16,7 @@ import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveState
 import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.live.LiveStream
+import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoDetail
@@ -25,6 +26,7 @@ import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.fixtures.BrandChannel
+import net.alummahnow.fixtures.FakeViewerRepository
 
 /** An [AccountSession] in memory: what Studio's `CoreAccountSession` does, without aun-auth or a browser. */
 internal class FakeAccountSession : AccountSession {
@@ -88,8 +90,22 @@ internal class BrandCatalog(private val arabic: Boolean = false) : CatalogReposi
         Rail(RailKind.RECENT, recent),
         Rail(RailKind.POPULAR, recent.sortedByDescending { it.views })
     )
-    override suspend fun video(id: String): VideoDetail = throw CoreError.NotFound(id)
-    override suspend fun related(video: VideoDetail, limit: Int) = emptyList<VideoSummary>()
+    override suspend fun video(id: String): VideoDetail {
+        val v = BrandChannel.published.firstOrNull { it.id == id } ?: throw CoreError.NotFound(id)
+        return VideoDetail(
+            summary = BrandChannel.summary(v, arabic),
+            description = LocalizedText("A recitation of the whole surah.", mapOf("ar" to "تلاوة السورة كاملة.")),
+            playUrl = null,
+            availableResolutions = emptyList(),
+            chapters = emptyList(),
+            subtitles = emptyList(),
+            likes = 312,
+            tags = emptyList(),
+            isLive = false,
+            isReady = true
+        )
+    }
+    override suspend fun related(video: VideoDetail, limit: Int) = recent.filter { it.id != video.id }.take(limit)
     override suspend fun search(query: String, limit: Int) = emptyList<VideoSummary>()
 }
 
@@ -104,7 +120,12 @@ internal class NoLive : LiveRepository {
 }
 
 /** A viewer container with sign-in: [session] behind the same [SessionAuthBridge] the app uses. */
-internal class SignInContainer(context: Context, override val session: FakeAccountSession, arabic: Boolean = false) : ViewerContainer {
+internal class SignInContainer(
+    context: Context,
+    override val session: FakeAccountSession,
+    arabic: Boolean = false,
+    override val viewer: FakeViewerRepository? = FakeViewerRepository(arabic)
+) : ViewerContainer {
     private val bridge = SessionAuthBridge(session, CoroutineScope(Dispatchers.Unconfined))
     override val catalog: CatalogRepository = BrandCatalog(arabic)
     override val live: LiveRepository = NoLive()

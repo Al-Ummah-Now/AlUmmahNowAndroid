@@ -44,6 +44,7 @@ include(":feature-editor")
 include(":feature-live")
 include(":feature-passkey")
 include(":feature-account")
+include(":feature-viewer")
 
 // Apps
 include(":viewer-mobile")

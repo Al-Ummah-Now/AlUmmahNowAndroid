@@ -84,6 +84,8 @@ import net.alummahnow.feature.live.LiveWatchScreen
 import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
+import net.alummahnow.feature.viewer.library.LibraryHubScreen
+import net.alummahnow.feature.viewer.library.LibraryList
 import net.alummahnow.feature.watch.WatchSafetyActions
 import net.alummahnow.feature.watch.WatchScreen
 import net.alummahnow.feature.watch.WatchUiState
@@ -258,6 +260,11 @@ object Routes {
     const val LIVE = "live/{id}"
     fun live(id: String) = "live/$id"
     const val LIBRARY = "library"
+
+    /** The website's "You": history, Watch later, liked videos, playlists, subscriptions. */
+    const val YOU = "you"
+    const val YOU_LIST = "you/{list}"
+    fun youList(list: LibraryList) = "you/${list.route}"
     const val PLAYLIST_DUPLICATES = "library/duplicates/{type}/{id}?title={title}"
     fun playlistDuplicates(type: DuplicatePlaylistCollectionType, id: String, title: String): String =
         "library/duplicates/${type.apiValue}/${Uri.encode(id)}?title=${Uri.encode(title)}"
@@ -319,6 +326,8 @@ internal fun ViewerNavHost(
     }
     val authState by container.authState.collectAsStateWithLifecycle()
     val signedIn = authState is AuthState.SignedIn
+    val userId = (authState as? AuthState.SignedIn)?.accountId
+    val viewerRepo = container.viewer
     val account = rememberViewerAccount(container, redirects, openSignIn)
     var notificationsOpen by remember { mutableStateOf(false) }
     var eventsOpen by remember { mutableStateOf(false) }
@@ -403,10 +412,17 @@ internal fun ViewerNavHost(
                 notificationBadgeCount = badgeCount,
                 onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
                 onOpenEvents = if (eventCalendarEnabled && container.events != null) ({ eventsOpen = true }) else null,
-                onOpenLibrary = if (signedIn && duplicatesEnabled && container.duplicates != null) {
-                    { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
-                } else {
-                    null
+                onOpenLibrary = when {
+                    signedIn && viewerRepo != null -> ({ nav.navigate(Routes.YOU) { launchSingleTop = true } })
+                    signedIn && duplicatesEnabled && container.duplicates != null -> (
+                        {
+                            nav.navigate(Routes.LIBRARY) {
+                                launchSingleTop =
+                                    true
+                            }
+                        }
+                        )
+                    else -> null
                 },
                 accountControl = {
                     ViewerAccountControl(
@@ -447,6 +463,9 @@ internal fun ViewerNavHost(
             val player = rememberPlayer()
             var fullscreen by remember { mutableStateOf(false) }
             PipEligibility(player, onPipEligible)
+            if (currentVideo != null && !isChannelBlocked) {
+                RecordWatchProgress(viewerRepo, signedIn, player, currentVideo.id, container.appScope)
+            }
             LaunchedEffect(fullscreen) { onFullscreen(fullscreen) }
             BackHandler(enabled = fullscreen) { fullscreen = false }
             DisposableEffect(Unit) { onDispose { onFullscreen(false) } }
@@ -481,7 +500,12 @@ internal fun ViewerNavHost(
                 safety = safety,
                 isChannelBlocked = isChannelBlocked,
                 onUnblockChannel = currentVideo?.summary?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
-                startPositionMs = startSeconds * MILLIS_PER_SECOND
+                startPositionMs = startSeconds * MILLIS_PER_SECOND,
+                actions = if (viewerRepo != null) {
+                    { video -> WatchEngagement(viewerRepo, userId, video, onSignIn = account::signIn) }
+                } else {
+                    null
+                }
             )
         }
         composable(Routes.LIVE_LIST) {
@@ -511,6 +535,38 @@ internal fun ViewerNavHost(
                 rememberPlayer = rememberPlayer,
                 onNavigateBack = { nav.popBackStack() }
             )
+        }
+        composable(Routes.YOU) {
+            if (!signedIn || viewerRepo == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                LibraryHubScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpen = { nav.navigate(Routes.youList(it)) { launchSingleTop = true } },
+                    onDuplicates = if (duplicatesEnabled && container.duplicates != null) {
+                        { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
+        composable(Routes.YOU_LIST, arguments = listOf(navArgument("list") { type = NavType.StringType })) { entry ->
+            val list = LibraryList.from(entry.arguments?.getString("list"))
+            // A signed-in account has a user id: no id is a guest.
+            if (viewerRepo == null || list == null || userId == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                LibraryRoute(
+                    repository = viewerRepo,
+                    list = list,
+                    userId = userId,
+                    onBack = { nav.popBackStack() },
+                    onVideo = { nav.navigate(Routes.watch(it)) },
+                    openPage = openPage,
+                    onSignIn = account::signIn
+                )
+            }
         }
         composable(Routes.LIBRARY) {
             val dupRepo = container.duplicates

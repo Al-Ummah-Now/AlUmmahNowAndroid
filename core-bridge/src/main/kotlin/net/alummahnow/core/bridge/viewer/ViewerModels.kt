@@ -48,7 +48,12 @@ data class SubscribedChannel(val id: String, val name: String, val avatarUrl: St
 // --- Video reactions and saving ---
 
 /** [liked] is for the signed-in account (the web reads it from the video's `likes`). Dislikes are off on the server. */
-data class VideoReaction(val liked: Boolean, val likesCount: Long, val commentsCount: Long = 0, val commentSettings: CommentSettings = CommentSettings.ON)
+data class VideoReaction(
+    val liked: Boolean,
+    val likesCount: Long,
+    val commentsCount: Long = 0,
+    val commentSettings: CommentSettings = CommentSettings.ON
+)
 
 /** A playlist in the save picker: personal (no channel) or one of a channel the account manages. */
 data class ViewerPlaylist(

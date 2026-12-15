@@ -92,7 +92,7 @@ class ViewerDuplicatesGateTest {
             }
         }
         compose.waitForIdle()
-        compose.onAllNodesWithContentDescription("Your playlists").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Your videos and playlists").assertCountEquals(0)
     }
 
     @Test
@@ -106,9 +106,9 @@ class ViewerDuplicatesGateTest {
             }
         }
         compose.waitUntil(TIMEOUT_MS) {
-            compose.onAllNodesWithContentDescription("Your playlists").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Your videos and playlists").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Your playlists").performClick()
+        compose.onNodeWithContentDescription("Your videos and playlists").performClick()
         compose.waitUntil(TIMEOUT_MS) {
             compose.onAllNodes(hasTestTag("viewer-remove-dup-me")).fetchSemanticsNodes().isNotEmpty()
         }

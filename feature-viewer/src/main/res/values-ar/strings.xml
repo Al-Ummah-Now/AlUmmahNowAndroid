@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewer_sign_in_needed">سجّل الدخول لتتمكن من ذلك</string>
+    <string name="viewer_sign_in">تسجيل الدخول</string>
+    <string name="viewer_error_network">لا يوجد اتصال. حاول مرة أخرى.</string>
+    <string name="viewer_error_generic">حدث خطأ. حاول مرة أخرى.</string>
+    <string name="viewer_error_watch_later_full">قائمة المشاهدة لاحقًا ممتلئة. أزِل بعض المرئيات أولًا.</string>
+    <string name="viewer_error_banned">لا يستطيع حسابك القيام بذلك الآن.</string>
+    <string name="viewer_error_slow_down">محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.</string>
+    <string name="viewer_error_feature_off">هذا غير متاح الآن.</string>
+    <string name="viewer_error_already_reported">سبق أن أبلغت عن هذا.</string>
+    <string name="viewer_error_comments_off">التعليقات متوقفة على هذا المرئي.</string>
+    <string name="viewer_saved_watch_later">حُفظ في المشاهدة لاحقًا</string>
+    <string name="viewer_removed_watch_later">أُزيل من المشاهدة لاحقًا</string>
+    <string name="viewer_saved_to">تمت الإضافة إلى %1$s</string>
+    <string name="viewer_removed_from">تمت الإزالة من %1$s</string>
+
+    <string name="viewer_subscribe">اشترك</string>
+    <string name="viewer_subscribed">مشترك</string>
+    <string name="viewer_unsubscribe">إلغاء الاشتراك</string>
+    <string name="viewer_unsubscribe_title">إلغاء الاشتراك في %1$s؟</string>
+    <string name="viewer_unsubscribe_title_unnamed">إلغاء الاشتراك في هذه القناة؟</string>
+    <string name="viewer_unsubscribe_body">لن تظهر مرئياتها الجديدة في اشتراكاتك بعد ذلك.</string>
+    <string name="viewer_bell_label">إعدادات إشعارات هذه القناة</string>
+    <string name="viewer_bell_all">الكل</string>
+    <string name="viewer_bell_all_description">كل مرئي جديد وكل بث مباشر</string>
+    <string name="viewer_bell_highlights">الأبرز</string>
+    <string name="viewer_bell_highlights_description">المرئيات الطويلة والبث المباشر دون اللمحات</string>
+    <string name="viewer_bell_none">بدون</string>
+    <string name="viewer_bell_none_description">لا إشعارات من هذه القناة</string>
+    <string name="viewer_like">إعجاب</string>
+    <string name="viewer_unlike">إلغاء الإعجاب</string>
+    <string name="viewer_save">حفظ</string>
+    <string name="viewer_watch_later">مشاهدة لاحقًا</string>
+    <string name="viewer_in_watch_later">في المشاهدة لاحقًا</string>
+
+    <string name="viewer_save_title">حفظ في قائمة تشغيل</string>
+    <string name="viewer_no_playlists">لا توجد قوائم تشغيل بعد. أنشئ واحدة لتنظيم مرئياتك.</string>
+    <string name="viewer_playlists_failed">تعذّر تحميل قوائم التشغيل.</string>
+    <string name="viewer_new_playlist">قائمة تشغيل جديدة</string>
+    <string name="viewer_playlist_name">اسم قائمة التشغيل</string>
+    <string name="viewer_private">خاصة</string>
+    <string name="viewer_create_and_add">إنشاء وإضافة</string>
+    <string name="viewer_retry">حاول مرة أخرى</string>
+
+    <string name="viewer_library">أنت</string>
+    <string name="viewer_back">رجوع</string>
+    <string name="viewer_history">السجل</string>
+    <string name="viewer_liked">المرئيات المعجب بها</string>
+    <string name="viewer_playlists">قوائم التشغيل</string>
+    <string name="viewer_subscriptions">الاشتراكات</string>
+    <string name="viewer_duplicates">المكرر في قوائم التشغيل</string>
+    <string name="viewer_load_more">تحميل المزيد</string>
+    <string name="viewer_load_failed">تعذّر تحميل هذه القائمة. حاول مرة أخرى.</string>
+    <string name="viewer_history_pause">إيقاف سجل المشاهدة مؤقتًا</string>
+    <string name="viewer_history_resume">تشغيل السجل مجددًا</string>
+    <string name="viewer_history_paused">سجل المشاهدة متوقف مؤقتًا. لن تُضاف المرئيات التي تشاهدها الآن إلى سجلك، ولن تُستخدم في الاقتراحات.</string>
+    <string name="viewer_history_clear">مسح السجل بالكامل</string>
+    <string name="viewer_history_clear_title">هل تريد مسح سجل المشاهدة بالكامل؟</string>
+    <string name="viewer_history_clear_body">لا يمكن التراجع عن ذلك.</string>
+    <string name="viewer_history_clear_confirm">مسح</string>
+    <string name="viewer_history_remove">إزالة من السجل</string>
+    <string name="viewer_history_removed">أُزيل من سجل المشاهدة</string>
+    <string name="viewer_remove_watch_later">إزالة من المشاهدة لاحقًا</string>
+    <string name="viewer_unlike_video">إزالة من المرئيات المعجب بها</string>
+    <string name="viewer_percent_watched">تمت مشاهدة %1$s</string>
+    <string name="viewer_completed">تمت المشاهدة</string>
+    <string name="viewer_empty_history">لا يوجد سجل مشاهدة بعد. ستظهر هنا المرئيات التي تشاهدها.</string>
+    <string name="viewer_empty_liked">تظهر هنا المرئيات التي تعجبك.</string>
+    <string name="viewer_empty_watch_later">احفظ مرئيات لمشاهدتها لاحقًا، وستظهر هنا.</string>
+    <string name="viewer_empty_subscriptions">تظهر هنا القنوات التي تشترك فيها.</string>
+    <string name="viewer_more_actions">إجراءات أخرى</string>
+</resources>

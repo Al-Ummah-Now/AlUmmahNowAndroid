@@ -1,0 +1,139 @@
+package net.alummahnow.viewer
+
+import android.content.Context
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.coroutines.flow.MutableSharedFlow
+import net.alummahnow.core.bridge.viewer.BellLevel
+import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.viewer.library.LibraryList
+import net.alummahnow.fixtures.BrandChannel
+import net.alummahnow.fixtures.FakeViewerRepository
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Frames of the signed-in viewer's watch-page actions, save sheet and library, in the app's shell ([ViewerNavHost]).
+ * Roborazzi goldens (recorded on Linux): dark and light, en and ar, phone and tablet. One activity per frame: a shell
+ * that navigated cannot be composed again in the same activity.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = android.app.Application::class)
+class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boolean) {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val links = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val suffix get() = "${look.file}_${if (tablet) "tablet" else "phone"}"
+
+    enum class Look(val ar: Boolean, val mode: ThemeMode, val file: String) {
+        EN_DARK(false, ThemeMode.DARK, "en_dark"),
+        EN_LIGHT(false, ThemeMode.LIGHT, "en_light"),
+        AR_DARK(true, ThemeMode.DARK, "ar_dark"),
+        AR_LIGHT(true, ThemeMode.LIGHT, "ar_light")
+    }
+
+    @Before
+    fun qualifiers() {
+        val device = if (tablet) "w1024dp-h640dp-land-xhdpi" else "w411dp-h891dp-port-xxhdpi"
+        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-$device")
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+    }
+
+    private fun show(prepare: (FakeViewerRepository) -> Unit = {}) {
+        val session = FakeAccountSession()
+        session.sign(if (look.ar) FakeAccountSession.SALMA.copy(displayName = "سلمى حداد") else FakeAccountSession.SALMA)
+        val container = SignInContainer(context, session, arabic = look.ar)
+        prepare(container.viewer!!)
+        compose.setContent {
+            AunTheme(mode = look.mode) {
+                WithFixtureImages {
+                    ViewerNavHost(
+                        container,
+                        inPip = false,
+                        links = links,
+                        onPipEligible = {},
+                        onFullscreen = {},
+                        openInBrowser = { true },
+                        rememberPlayer = { null }
+                    )
+                }
+            }
+        }
+        waitForTag("account-button")
+    }
+
+    private fun waitForTag(tag: String) =
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun open(route: String, tag: String) {
+        compose.waitForIdle()
+        links.tryEmit(route)
+        waitForTag(tag)
+    }
+
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        captureScreenRoboImage("src/test/screenshots/${name}_$suffix.png")
+    }
+
+    @Test
+    fun watchActions() {
+        show {
+            it.subscribed = true
+            it.bellLevel = BellLevel.HIGHLIGHTS
+            it.likedIds += BrandChannel.kahf.id
+        }
+        open(Routes.watch(BrandChannel.kahf.id), "engage-subscribed")
+        capture("viewer_watch_actions")
+    }
+
+    @Test
+    fun saveSheet() {
+        show()
+        open(Routes.watch(BrandChannel.kahf.id), "engagement-bar")
+        compose.onNodeWithTag("engage-save").performScrollTo().performClick()
+        waitForTag("save-playlist-p2")
+        capture("viewer_save_sheet")
+    }
+
+    @Test
+    fun library() {
+        show()
+        open(Routes.YOU, "library-hub")
+        capture("viewer_library")
+    }
+
+    @Test
+    fun history() {
+        show()
+        open(Routes.youList(LibraryList.HISTORY), "library-list-history")
+        waitForTag("library-video")
+        capture("viewer_history")
+    }
+
+    companion object {
+        private const val TIMEOUT_MS = 10_000L
+
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}_tablet={1}")
+        fun params(): List<Array<Any>> = Look.entries.flatMap { look -> listOf(false, true).map { arrayOf<Any>(look, it) } }
+    }
+}

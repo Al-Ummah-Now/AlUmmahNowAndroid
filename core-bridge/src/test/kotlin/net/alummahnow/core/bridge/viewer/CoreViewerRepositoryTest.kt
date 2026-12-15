@@ -13,7 +13,9 @@ import org.junit.Test
 class CoreViewerRepositoryTest {
     private val calls = mutableListOf<PathCall>()
 
-    private fun repository(answer: (PathCall) -> String) = CoreViewerRepository(client = { error("no client in tests") }, executePath = { call ->
+    private fun repository(answer: (PathCall) -> String) = CoreViewerRepository(client = {
+        error("no client in tests")
+    }, executePath = { call ->
         calls += call
         answer(call)
     })
@@ -108,7 +110,8 @@ class CoreViewerRepositoryTest {
             "repliesCount":2,"isLiked":false,"isEdited":true,"author":{"userId":"u1","displayName":"Salma"}}"""
         val repo = repository { call ->
             when {
-                call.method == "GET" -> """{"success":true,"result":{"comments":[$comment],"nextCursor":"n","total":5,"commentSettings":"on"}}"""
+                call.method == "GET" ->
+                    """{"success":true,"result":{"comments":[$comment],"nextCursor":"n","total":5,"commentSettings":"on"}}"""
                 call.pathTemplate.endsWith("/likes") -> """{"success":true,"result":{"likesCount":2,"isLiked":true}}"""
                 else -> """{"success":true,"result":{"comment":$comment}}"""
             }
@@ -144,7 +147,8 @@ class CoreViewerRepositoryTest {
                 "/api/community/posts/{id}" -> """{"id":"p1","channelId":"c1"}"""
                 "/api/community/channels/{cid}/posts/{pid}/vote" ->
                     """{"success":true,"results":{"totalVotes":3,"options":[{"id":0,"text":"A","votes":2},{"id":1,"text":"B","votes":1}]}}"""
-                else -> """{"id":"p1","channelId":"c1","type":"poll","content":"Q?","likes":2,"comments":0,"createdAt":"2026-12-01T10:00:00Z",
+                else ->
+                    """{"id":"p1","channelId":"c1","type":"poll","content":"Q?","likes":2,"comments":0,"createdAt":"2026-12-01T10:00:00Z",
                     "poll":{"question":"Q?","options":[{"id":0,"text":"A","votes":1}],"totalVotes":1,"multipleChoice":false},
                     "viewerHasLiked":true,"viewerPollVote":[0]}"""
             }
@@ -185,7 +189,8 @@ class CoreViewerRepositoryTest {
     @Test
     fun `keeps the profile's https avatar only`() = runTest {
         val repo = repository {
-            """{"success":true,"result":{"profile":{"id":"u1","displayName":"Salma","avatarUrl":"http://x/a.png","email":"s@example.com"}}}"""
+            """{"success":true,"result":{"profile":{"id":"u1","displayName":"Salma",""" +
+                """"avatarUrl":"http://x/a.png","email":"s@example.com"}}}"""
         }
         val profile = repo.profile()
         assertEquals("Salma", profile.displayName)
@@ -201,7 +206,10 @@ class CoreViewerRepositoryTest {
         assertEquals(ViewerRejected.COMMENTS_DISABLED, disabled.code)
         val sentence = CoreViewerRepository.mapError(AunException.Forbidden(null, "You can't do that")) as ViewerRejected
         assertEquals(ViewerRejected.FORBIDDEN, sentence.code)
-        assertEquals("watch_later_full", (CoreViewerRepository.mapError(AunException.Conflict("watch_later_full", "full")) as ViewerRejected).code)
+        assertEquals(
+            "watch_later_full",
+            (CoreViewerRepository.mapError(AunException.Conflict("watch_later_full", "full")) as ViewerRejected).code
+        )
         assertTrue(CoreViewerRepository.mapError(AunException.Unauthorized(null, "x")) is CoreError.NotSignedIn)
         assertTrue(CoreViewerRepository.mapError(AunException.NotFound(null, "Video not found")) is CoreError.NotFound)
     }
