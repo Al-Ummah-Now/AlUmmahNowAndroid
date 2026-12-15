@@ -18,18 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,8 +42,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.media3.cast.MediaRouteButton
@@ -176,19 +170,13 @@ private fun Chrome(
             TransportButtons(player, ui, Modifier.align(Alignment.Center))
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp)) {
-            val seekLabel = stringResource(R.string.aun_player_seek)
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Slider(
-                    value = if (ui.durationMs > 0) ui.positionMs.toFloat() / ui.durationMs else 0f,
-                    onValueChange = { f -> if (ui.durationMs > 0) player.seekTo((f * ui.durationMs).toLong()) },
-                    colors = SliderDefaults.colors(
-                        thumbColor = FanousTokens.Lantern,
-                        activeTrackColor = FanousTokens.Lantern,
-                        inactiveTrackColor = InactiveSeekTrack
-                    ),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel }
-                )
-            }
+            SeekBar(
+                positionMs = ui.positionMs,
+                bufferedMs = ui.bufferedMs,
+                durationMs = ui.durationMs,
+                onSeek = { player.seekTo(it) },
+                contentDescription = stringResource(R.string.aun_player_seek)
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (compactTransport) {
                     TransportButtons(player, ui, compact = true)
@@ -222,11 +210,11 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { player.seekBack() }) {
-                Icon(
-                    Icons.Filled.Replay10,
-                    aunString(R.string.aun_player_back10, SeekGestures.SKIP_MS / 1000),
+                SkipIcon(
+                    forward = false,
+                    contentDescription = aunString(R.string.aun_player_back10, SeekGestures.SKIP_MS / 1000),
                     tint = Color.White,
-                    modifier = Modifier.size(if (compact) 24.dp else 36.dp)
+                    size = if (compact) 24.dp else 36.dp
                 )
             }
             IconButton(
@@ -241,11 +229,11 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
                 )
             }
             IconButton(onClick = { player.seekForward() }) {
-                Icon(
-                    Icons.Filled.Forward10,
-                    aunString(R.string.aun_player_forward10, SeekGestures.SKIP_MS / 1000),
+                SkipIcon(
+                    forward = true,
+                    contentDescription = aunString(R.string.aun_player_forward10, SeekGestures.SKIP_MS / 1000),
                     tint = Color.White,
-                    modifier = Modifier.size(if (compact) 24.dp else 36.dp)
+                    size = if (compact) 24.dp else 36.dp
                 )
             }
         }

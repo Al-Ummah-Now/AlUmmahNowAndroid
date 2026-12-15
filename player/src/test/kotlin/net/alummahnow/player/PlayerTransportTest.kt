@@ -24,6 +24,7 @@ import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.PausedPlayer
 import net.alummahnow.player.ui.AunVideoPlayer
+import net.alummahnow.player.ui.BufferedSeekTrack
 import net.alummahnow.player.ui.InactiveSeekTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -132,8 +133,8 @@ class PlayerTransportTest {
     }
 
     @Test
-    fun `both parts of the track meet 3 to 1 contrast on the black player surface`() {
-        for (track in listOf(FanousTokens.Lantern, InactiveSeekTrack)) {
+    fun `every part of the track meets 3 to 1 contrast on the black player surface`() {
+        for (track in listOf(FanousTokens.Lantern, BufferedSeekTrack, InactiveSeekTrack)) {
             assertTrue((track.luminance() + 0.05f) / (Color.Black.luminance() + 0.05f) >= 3f)
         }
     }

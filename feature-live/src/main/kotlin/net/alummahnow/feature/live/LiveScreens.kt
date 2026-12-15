@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -87,7 +88,7 @@ fun LiveListScreen(
             LiveListUiState.Loading -> FullScreenLoading()
             is LiveListUiState.Error -> ErrorState(stringResource(state.kind.message), onRetry)
             is LiveListUiState.Content -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 260.dp),
+                columns = LiveColumns(longestRow = maxOf(state.list.onAir.size, state.list.coming.size)),
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)
             ) {
                 val list = state.list
@@ -100,6 +101,25 @@ fun LiveListScreen(
         }
     }
 }
+
+/**
+ * As many 260 dp columns as fit, but no more than the longest section has cards (and at least two once two fit), so a
+ * short list on a tablet gets larger cards that fill the screen instead of one row of small cards over an empty band.
+ */
+internal class LiveColumns(private val longestRow: Int) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val fit = ((availableSize + spacing) / (LiveCardMinWidth.roundToPx() + spacing)).coerceAtLeast(1)
+        val count = if (fit >= 2) longestRow.coerceIn(2, fit) else 1
+        val total = availableSize - spacing * (count - 1)
+        val base = total / count
+        return List(count) { if (it < total % count) base + 1 else base }
+    }
+
+    override fun equals(other: Any?) = other is LiveColumns && other.longestRow == longestRow
+    override fun hashCode() = longestRow
+}
+
+private val LiveCardMinWidth = 260.dp
 
 private fun LazyGridScope.wide(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 

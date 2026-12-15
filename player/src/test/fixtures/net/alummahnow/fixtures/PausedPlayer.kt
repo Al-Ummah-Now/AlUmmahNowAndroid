@@ -18,7 +18,12 @@ import com.google.common.util.concurrent.ListenableFuture
  * anything: setting a new item or preparing keeps the same paused state.
  */
 @OptIn(UnstableApi::class)
-internal class PausedPlayer(mediaId: String, durationMs: Long, private val positionMs: Long = 0) :
+internal class PausedPlayer(
+    mediaId: String,
+    durationMs: Long,
+    private val positionMs: Long = 0,
+    private val bufferedMs: Long = positionMs
+) :
     SimpleBasePlayer(Looper.getMainLooper()) {
     var lastSeekMs: Long? = null
         private set
@@ -65,6 +70,7 @@ internal class PausedPlayer(mediaId: String, durationMs: Long, private val posit
         .setPlaybackState(STATE_READY)
         .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         .setContentPositionMs(positionMs)
+        .setContentBufferedPositionMs { bufferedMs }
         .build()
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
