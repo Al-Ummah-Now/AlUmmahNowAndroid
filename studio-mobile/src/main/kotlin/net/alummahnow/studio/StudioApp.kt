@@ -72,6 +72,8 @@ import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
 import net.alummahnow.design.components.FanousHeaderBar
@@ -128,6 +130,8 @@ import net.alummahnow.feature.studio.deletion.PURGE_DAYS
 import net.alummahnow.feature.studio.edit.VideoEditScreen
 import net.alummahnow.feature.studio.edit.VideoEditViewModel
 import net.alummahnow.feature.studio.features.StudioFeaturesViewModel
+import net.alummahnow.feature.studio.reupload.ReuploadRoute
+import net.alummahnow.feature.studio.reupload.ReuploadViewModel
 import net.alummahnow.feature.studio.signin.SignInNotice
 import net.alummahnow.feature.studio.signin.SignInScreen
 import net.alummahnow.feature.studio.signin.SignInViewModel
@@ -380,6 +384,22 @@ fun StudioApp(
         null
     }
     val openVideo = editing?.takeIf { channelScope?.canEdit == true }
+    // "Upload again" on a failed video: open over the list or the editor, for this account and channel only.
+    var reuploading by remember(current.userId, selected?.id) { mutableStateOf<StudioVideo?>(null) }
+    val onUploadAgain: ((StudioVideo) -> Unit)? = if (channelScope != null && StudioTab.UPLOAD in channelScope.tabs) {
+        { video ->
+            if (termsState == CreatorTermsUiState.Accepted) {
+                reuploading = video
+            } else {
+                // The Terms gate is on the Upload tab: agreeing comes first, as for any upload.
+                editing = null
+                tab = StudioTab.UPLOAD
+            }
+        }
+    } else {
+        null
+    }
+    val reuploadOf: (String) -> UploadItem? = { id -> ReuploadViewModel.uploadOf(uploadItems, id, includeDone = false) }
     // The refusal is explained on the Upload tab, by the gate; anywhere else, say where to go.
     val refusedGate = (termsState as? CreatorTermsUiState.Required)?.uploadRefused == true
     LaunchedEffect(refusedGate) {
@@ -411,8 +431,25 @@ fun StudioApp(
                 )
             }
             val body = Modifier.fillMaxWidth().weight(1f)
+            val reuploadVideo = reuploading?.takeIf { onUploadAgain != null }
             if (channelScope == null) {
                 ChannelPickerScreen(channelsState, onSelect = channels::select, onRetry = channels::load, modifier = body)
+            } else if (reuploadVideo != null) {
+                val language = currentLocale().language
+                val reupload: ReuploadViewModel = viewModel(
+                    viewModelStoreOwner = channelScope.storeOwner,
+                    key = "reupload-${current.userId}-${channelScope.channel.id}-${reuploadVideo.id}"
+                ) {
+                    ReuploadViewModel(container.uploads, reuploadVideo, channelScope.channel.id, language)
+                }
+                ReuploadRoute(
+                    reupload,
+                    onClose = {
+                        reuploading = null
+                        channelScope.content.load()
+                    },
+                    modifier = body
+                )
             } else if (openVideo != null) {
                 val editKey = "${current.userId}-${channelScope.channel.id}"
                 val editStoreOwner = rememberRetainedScopeOwner(
@@ -435,7 +472,9 @@ fun StudioApp(
                         channelScope.content.load()
                     },
                     modifier = body,
-                    canEdit = channelScope.canEdit
+                    canEdit = channelScope.canEdit,
+                    onUploadAgain = onUploadAgain,
+                    reupload = editState.video?.id?.let(reuploadOf)
                 )
             } else {
                 val activeChannel = channelScope.channel
@@ -455,7 +494,9 @@ fun StudioApp(
                             repository = pinnedRepo,
                             duplicatesRepository = pinnedDuplicates,
                             suggestRepository = pinnedSuggest,
-                            onEditVideo = { if (channelScope.canEdit) editing = it }
+                            onEditVideo = { if (channelScope.canEdit) editing = it },
+                            onUploadAgain = onUploadAgain,
+                            reuploadOf = reuploadOf
                         )
                         StudioTab.UPLOAD -> {
                             StudioUploadTab(
@@ -711,7 +752,9 @@ private fun StudioContentTab(
     repository: StudioRepository,
     duplicatesRepository: DuplicatesRepository,
     suggestRepository: PlaylistSuggestRepository,
-    onEditVideo: (String) -> Unit
+    onEditVideo: (String) -> Unit,
+    onUploadAgain: ((StudioVideo) -> Unit)? = null,
+    reuploadOf: (String) -> UploadItem? = { null }
 ) {
     val duplicatesFeatureOn = scopeState.features.studioDuplicates
     val suggestOn = scopeState.features.playlistSuggestions
@@ -742,7 +785,13 @@ private fun StudioContentTab(
     var pickVisit by rememberSaveable(channelKey) { mutableStateOf(0) }
 
     if (sections.size <= 1) {
-        ContentRoute(scopeState.content, onEdit = onEditVideo, onOpenDuplicates = onOpenDuplicates)
+        ContentRoute(
+            scopeState.content,
+            onEdit = onEditVideo,
+            onOpenDuplicates = onOpenDuplicates,
+            onUploadAgain = onUploadAgain,
+            reuploadOf = reuploadOf
+        )
         return
     }
 
@@ -844,7 +893,13 @@ private fun StudioContentTab(
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (activeSection) {
-                ContentSubSection.VIDEOS -> ContentRoute(scopeState.content, onEdit = onEditVideo, onOpenDuplicates = onOpenDuplicates)
+                ContentSubSection.VIDEOS -> ContentRoute(
+                    scopeState.content,
+                    onEdit = onEditVideo,
+                    onOpenDuplicates = onOpenDuplicates,
+                    onUploadAgain = onUploadAgain,
+                    reuploadOf = reuploadOf
+                )
                 ContentSubSection.DUPLICATES -> {
                     val vm: StudioDuplicatesViewModel = viewModel(
                         viewModelStoreOwner = scopeState.storeOwner,

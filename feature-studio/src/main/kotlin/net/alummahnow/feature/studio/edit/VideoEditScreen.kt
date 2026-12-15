@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -43,11 +45,18 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.VideoCategories
 import net.alummahnow.core.bridge.studio.VideoLanguages
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.ErrorState
+import net.alummahnow.design.components.FanousButton
+import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.format.StudioLabels
+import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.studioText
@@ -62,7 +71,11 @@ fun VideoEditScreen(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    canEdit: Boolean = true
+    canEdit: Boolean = true,
+    /** "Upload again" for a failed upload; null where this role or plan can't upload. */
+    onUploadAgain: ((StudioVideo) -> Unit)? = null,
+    /** The queue's row of its file going back into it, while there is one. */
+    reupload: UploadItem? = null
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
     val back = { if (state.dirty) confirmDiscard = true else onClose() }
@@ -92,7 +105,13 @@ fun VideoEditScreen(
                             max = 720.dp
                         ).fillMaxWidth().verticalScroll(rememberScrollState()).padding(FanousTokens.Spacing.lg),
                         verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-                    ) { Fields(state, onChange, onSave, canEdit) }
+                    ) {
+                        val video = state.video
+                        if (video != null && onUploadAgain != null && video.needsUploadAgain) {
+                            UploadAgainBanner(video, reupload, onUploadAgain)
+                        }
+                        Fields(state, onChange, onSave, canEdit)
+                    }
                 }
             }
         }
@@ -108,6 +127,36 @@ fun VideoEditScreen(
             },
             onDismiss = { confirmDiscard = false }
         )
+    }
+}
+
+/** A failed upload's file can be sent again from the editor too (as Desktop's editor). */
+@Composable
+private fun UploadAgainBanner(video: StudioVideo, upload: UploadItem?, onUploadAgain: (StudioVideo) -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().testTag("edit-upload-again"),
+        shape = RoundedCornerShape(FanousTokens.Radius.lg),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer
+    ) {
+        Column(Modifier.padding(FanousTokens.Spacing.lg), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+            val active = upload != null && (upload.isActive || upload.phase == UploadPhase.PAUSED)
+            Text(
+                if (active) {
+                    aunString(R.string.studio_reupload_uploading, percentLabel((upload?.fraction ?: 0f).toDouble()))
+                } else {
+                    stringResource(R.string.studio_edit_reupload_banner)
+                }
+            )
+            FanousButton(
+                stringResource(R.string.studio_reupload_action),
+                { onUploadAgain(video) },
+                kind = if (active) FanousButtonKind.Secondary else FanousButtonKind.Primary,
+                icon = Icons.Filled.Upload,
+                wrap = true,
+                modifier = Modifier.testTag("edit-upload-again-button")
+            )
+        }
     }
 }
 

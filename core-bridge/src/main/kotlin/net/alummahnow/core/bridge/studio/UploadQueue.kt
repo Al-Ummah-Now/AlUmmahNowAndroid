@@ -21,7 +21,12 @@ data class UploadDraft(
     val scheduleAtIso: String? = null,
     val timezone: String? = null,
     val titleLocalized: Map<String, String> = emptyMap(),
-    val descriptionLocalized: Map<String, String> = emptyMap()
+    val descriptionLocalized: Map<String, String> = emptyMap(),
+    /**
+     * Upload this file again into this existing (failed) video instead of creating a new one: the engine takes it through
+     * `/api/videos/upload/resume/{id}`, as Desktop and the web do, and the video keeps its details.
+     */
+    val reuploadVideoId: String? = null
 )
 
 enum class UploadPhase { PREPARING, QUEUED, WAITING, UPLOADING, FINISHING, PAUSED, DONE, FAILED, CANCELLED }

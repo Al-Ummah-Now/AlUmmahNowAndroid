@@ -223,8 +223,20 @@ data class StudioVideo(
     /** Why it needs attention (empty when nothing does, or the server predates it). */
     val attention: List<AttentionReason> = emptyList(),
     /** Its open duplicate group, when it is in one: the Possible duplicate chip opens that group. */
-    val duplicateGroupId: String? = null
-)
+    val duplicateGroupId: String? = null,
+    /** The name of the file it was first uploaded with, when the API keeps it ("Look for" when uploading it again). */
+    val originalFilename: String? = null,
+    /** That file's size in bytes, when the API keeps it (a picked file is compared with it). */
+    val fileSize: Long? = null,
+    /** Failed list only: "upload" or "publish" (the web's failureKind). */
+    val failureKind: String? = null,
+    /** What fixes a failed video: "process_again", "upload_again" or "contact_team". */
+    val failureRecovery: String? = null
+) {
+    /** A failed upload whose only fix is sending the file again (Studio's "Upload again", as on the web and Desktop). */
+    val needsUploadAgain: Boolean
+        get() = failureKind == "upload" && failureRecovery == "upload_again" && (status ?: ContentStatus.FAILED) == ContentStatus.FAILED
+}
 
 data class ContentPage(
     val items: List<StudioVideo>,
