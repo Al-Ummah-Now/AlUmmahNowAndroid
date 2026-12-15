@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +44,7 @@ import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.player.SeekGestures
+import net.alummahnow.player.ui.SkipIcon
 
 private val SPEEDS = listOf(1f, 1.5f, 2f, 3f)
 
@@ -100,7 +99,7 @@ fun PrivateVideoPlayer(url: String, modifier: Modifier = Modifier, poster: Image
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { player.seekTo((player.currentPosition - SeekGestures.SKIP_MS).coerceAtLeast(0)) }) {
-                Icon(Icons.Filled.Replay10, contentDescription = aunString(R.string.player_back_10, SeekGestures.SKIP_MS / 1000))
+                SkipIcon(forward = false, contentDescription = aunString(R.string.player_back_10, SeekGestures.SKIP_MS / 1000))
             }
             IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
                 Icon(
@@ -109,7 +108,7 @@ fun PrivateVideoPlayer(url: String, modifier: Modifier = Modifier, poster: Image
                 )
             }
             IconButton(onClick = { player.seekTo(player.currentPosition + SeekGestures.SKIP_MS) }) {
-                Icon(Icons.Filled.Forward10, contentDescription = aunString(R.string.player_forward_10, SeekGestures.SKIP_MS / 1000))
+                SkipIcon(forward = true, contentDescription = aunString(R.string.player_forward_10, SeekGestures.SKIP_MS / 1000))
             }
             TextButton(onClick = { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size] }) {
                 Text(
