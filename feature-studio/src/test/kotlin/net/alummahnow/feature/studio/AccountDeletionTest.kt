@@ -40,9 +40,9 @@ import net.alummahnow.feature.account.deletion.DeleteAccountDialog
 import net.alummahnow.feature.account.deletion.DeleteAccountUiState
 import net.alummahnow.feature.account.deletion.DeleteAction
 import net.alummahnow.feature.account.deletion.DeletionBanner
+import net.alummahnow.feature.account.deletion.isDeleteWord
 import net.alummahnow.feature.account.signin.SignInUiState
 import net.alummahnow.feature.studio.channels.AccountSheetContent
-import net.alummahnow.feature.account.deletion.isDeleteWord
 import net.alummahnow.feature.studio.signin.SignInNotice
 import net.alummahnow.feature.studio.signin.SignInScreen
 import org.junit.Assert.assertEquals
