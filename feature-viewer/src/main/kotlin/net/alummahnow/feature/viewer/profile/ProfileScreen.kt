@@ -306,7 +306,7 @@ private fun TimezoneRow(zone: String, changed: Boolean, onOpen: () -> Unit) {
             if (changed) Text(stringResource(R.string.viewer_profile_unsaved), style = MaterialTheme.typography.bodySmall)
         }
         Text(
-            timezoneCity(zone, locale),
+            timezoneLabel(zone, locale),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = FanousTokens.Spacing.sm)
@@ -372,9 +372,14 @@ private fun ZoneRow(zone: String, locale: Locale, selected: Boolean, onPick: (St
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = null)
-        Text(timezoneCity(zone, locale), modifier = Modifier.padding(start = FanousTokens.Spacing.sm))
+        Text(timezoneLabel(zone, locale), modifier = Modifier.padding(start = FanousTokens.Spacing.sm))
     }
 }
+
+/** The website's label for a listed zone, else the platform's city name. */
+@Composable
+private fun timezoneLabel(zone: String, locale: Locale): String =
+    TIMEZONE_LABELS[zone]?.let { stringResource(it) } ?: timezoneCity(zone, locale)
 
 private const val AVATAR = 88
 private const val AVATAR_RING = 3

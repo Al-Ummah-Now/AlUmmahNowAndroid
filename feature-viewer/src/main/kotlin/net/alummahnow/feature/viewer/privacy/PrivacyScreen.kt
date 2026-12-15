@@ -129,11 +129,6 @@ private fun UsageData(enabled: Boolean, onChange: (Boolean) -> Unit) {
             }
             Switch(checked = enabled, onCheckedChange = null)
         }
-        Text(
-            stringResource(R.string.viewer_privacy_consent_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
