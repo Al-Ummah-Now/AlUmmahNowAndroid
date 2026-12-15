@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -339,13 +338,18 @@ internal fun LiveDetails(
     }
 }
 
-/** The messages beside a stream, or as they were beside its recording. Reading only. */
+/**
+ * The messages beside a stream, or as they were beside its recording. A signed-in viewer's [controls] add the composer
+ * (not on a recording) and, for a channel moderator, remove, pin and block in each message's menu.
+ */
 @Composable
 internal fun LiveChat(
     content: LiveWatchContent,
     modifier: Modifier = Modifier,
-    safety: LiveSafetyActions? = null
+    safety: LiveSafetyActions? = null,
+    controls: LiveChatControls? = null
 ) {
+    val moderation = if (content.mode == LiveMode.RECORDING) null else controls?.moderation
     val replay = content.mode == LiveMode.RECORDING
     val list = rememberLazyListState()
     val last = content.messages.lastOrNull()?.id
@@ -363,22 +367,28 @@ internal fun LiveChat(
                 horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
             ) {
                 Icon(Icons.Outlined.PushPin, contentDescription = stringResource(R.string.live_chat_pinned))
-                Message(pinned, showTime = false, stream = content.stream, safety = safety)
+                Message(pinned, showTime = false, stream = content.stream, safety = safety, moderation = moderation, isPinned = true)
             }
         }
         if (content.messages.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(FanousTokens.Spacing.lg), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f).padding(FanousTokens.Spacing.lg), contentAlignment = Alignment.Center) {
                 NoticeText(stringResource(if (replay) R.string.live_chat_replay_empty else R.string.live_chat_empty))
             }
         } else {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxWidth().weight(1f),
                 state = list,
                 contentPadding = PaddingValues(FanousTokens.Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
             ) {
-                items(content.messages, key = { it.id }) { Message(it, showTime = replay, stream = content.stream, safety = safety) }
+                items(content.messages, key = { it.id }) {
+                    Message(it, showTime = replay, stream = content.stream, safety = safety, moderation = moderation)
+                }
             }
+        }
+        if (controls != null && !replay) {
+            HorizontalDivider()
+            controls.composer()
         }
     }
 }
@@ -389,7 +399,9 @@ private fun Message(
     message: LiveChatMessage,
     showTime: Boolean,
     stream: LiveStream,
-    safety: LiveSafetyActions?
+    safety: LiveSafetyActions?,
+    moderation: LiveChatModeration? = null,
+    isPinned: Boolean = false
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
@@ -427,6 +439,7 @@ private fun Message(
                     // The card under it can have the same colour: the edge tells them apart.
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
+                    if (moderation != null) ModeratorItems(message, moderation, isPinned) { menuOpen = false }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.live_report_message)) },
                         onClick = {
@@ -460,6 +473,38 @@ private fun Message(
             onDismiss = { confirmBlock = false }
         )
     }
+}
+
+/** A channel moderator's part of a message's menu: remove, pin or unpin, and block the author from this chat. */
+@Composable
+private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModeration, isPinned: Boolean, close: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.live_mod_remove)) },
+        modifier = Modifier.testTag("live-mod-remove"),
+        onClick = {
+            close()
+            moderation.onRemove(message)
+        }
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(if (isPinned) R.string.live_mod_unpin else R.string.live_mod_pin)) },
+        modifier = Modifier.testTag(if (isPinned) "live-mod-unpin" else "live-mod-pin"),
+        onClick = {
+            close()
+            if (isPinned) moderation.onUnpin(message) else moderation.onPin(message)
+        }
+    )
+    if (message.role == null && !message.userId.isNullOrBlank()) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.live_mod_block_author)) },
+            modifier = Modifier.testTag("live-mod-block"),
+            onClick = {
+                close()
+                moderation.onBlockAuthor(message)
+            }
+        )
+    }
+    HorizontalDivider()
 }
 
 @Composable

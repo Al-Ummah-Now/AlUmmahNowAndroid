@@ -191,6 +191,23 @@ data class LiveSafetyActions(
 )
 
 /**
+ * What a signed-in viewer adds to the chat, drawn by the app: the [composer] under the messages while the stream is live
+ * or about to start, and a channel moderator's actions in each message's menu ([moderation]).
+ */
+class LiveChatControls(
+    val composer: @Composable () -> Unit,
+    val moderation: LiveChatModeration? = null
+)
+
+/** A channel moderator's actions on a message (the website's moderator menu). */
+data class LiveChatModeration(
+    val onRemove: (LiveChatMessage) -> Unit,
+    val onPin: (LiveChatMessage) -> Unit,
+    val onUnpin: (LiveChatMessage) -> Unit,
+    val onBlockAuthor: (LiveChatMessage) -> Unit
+)
+
+/**
  * One live stream or premiere. [player] is the shared MediaController (null while connecting, or in screenshot tests).
  */
 @Composable
@@ -205,7 +222,8 @@ fun LiveWatchScreen(
     modifier: Modifier = Modifier,
     safety: LiveSafetyActions? = null,
     isChannelBlocked: Boolean = false,
-    onUnblockChannel: (() -> Unit)? = null
+    onUnblockChannel: (() -> Unit)? = null,
+    chatControls: LiveChatControls? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -268,7 +286,7 @@ fun LiveWatchScreen(
                     if (isPlayerShown && (isFullscreen || isInPictureInPicture)) {
                         top(Modifier.fillMaxSize())
                     } else {
-                        LiveLayout(content, top, onReturnToLive, safety)
+                        LiveLayout(content, top, onReturnToLive, safety, chatControls)
                     }
                 }
             }
@@ -302,7 +320,8 @@ private fun LiveLayout(
     content: LiveWatchContent,
     top: @Composable (Modifier) -> Unit,
     onReturnToLive: () -> Unit,
-    safety: LiveSafetyActions?
+    safety: LiveSafetyActions?,
+    chatControls: LiveChatControls?
 ) {
     val details: @Composable () -> Unit = {
         Column(Modifier.padding(FanousTokens.Spacing.lg)) {
@@ -317,7 +336,7 @@ private fun LiveLayout(
         }
     }
     val chat: @Composable (Modifier) -> Unit = { m ->
-        LiveChat(content, m.fanousMaterial(FanousMaterialKind.Card, MaterialTheme.shapes.large), safety = safety)
+        LiveChat(content, m.fanousMaterial(FanousMaterialKind.Card, MaterialTheme.shapes.large), safety = safety, controls = chatControls)
     }
     // Upright, even a large tablet has the chat under the player: beside it the video would be small
     val window = LocalWindowInfo.current.containerSize

@@ -64,6 +64,7 @@ import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.links.ShortLinks
+import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
@@ -539,7 +540,8 @@ internal fun ViewerNavHost(
                 onFullscreen = onFullscreen,
                 openPage = openPage,
                 rememberPlayer = rememberPlayer,
-                onNavigateBack = { nav.popBackStack() }
+                onNavigateBack = { nav.popBackStack() },
+                chat = viewerRepo?.let { repo -> LiveChatHooks(repo, userId, community, account::signIn) }
             )
         }
         composable(Routes.YOU) {
@@ -739,7 +741,8 @@ private fun LiveWatchRoute(
     onFullscreen: (Boolean) -> Unit,
     openPage: (String) -> Unit,
     rememberPlayer: @Composable () -> Player?,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    chat: LiveChatHooks? = null
 ) {
     val factory = LiveWatchViewModel.Factory(id, container.live, container.catalog) {
         container.blockStore.isChannelBlocked(it.channelId, it.channelName)
@@ -771,7 +774,9 @@ private fun LiveWatchRoute(
     BackHandler(enabled = fullscreen) { fullscreen = false }
     DisposableEffect(Unit) { onDispose { onFullscreen(false) } }
     RunLive(vm, player)
-    val safety = remember(locale.language, player) {
+    var reportMessage by remember { mutableStateOf<LiveChatMessage?>(null) }
+    val chatControls = chat?.let { LiveChatControlsFor(it, id, vm, reportMessage) { reportMessage = null } }
+    val safety = remember(locale.language, player, chat?.userId) {
         LiveSafetyActions(
             onReportStream = {
                 openPage(ViewerReportUrls.liveStreamUrl(it.id, locale.language, BuildConfig.WEB_HOST))
@@ -789,7 +794,11 @@ private fun LiveWatchRoute(
                 onNavigateBack()
             },
             onReportMessage = { stream, msg ->
-                openPage(ViewerReportUrls.liveChatUrl(stream.id, msg.id, locale.language, BuildConfig.WEB_HOST))
+                if (chat?.userId != null) {
+                    reportMessage = msg
+                } else {
+                    openPage(ViewerReportUrls.liveChatUrl(stream.id, msg.id, locale.language, BuildConfig.WEB_HOST))
+                }
             },
             onBlockUser = { container.blockStore.blockChatUser(it.userId, it.authorName) }
         )
@@ -808,7 +817,8 @@ private fun LiveWatchRoute(
         onRetry = vm::load,
         safety = safety,
         isChannelBlocked = isChannelBlocked,
-        onUnblockChannel = currentStream?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } }
+        onUnblockChannel = currentStream?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
+        chatControls = chatControls
     )
 }
 

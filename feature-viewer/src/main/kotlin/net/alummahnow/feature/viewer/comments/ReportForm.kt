@@ -5,15 +5,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +36,7 @@ import net.alummahnow.feature.viewer.R
 
 /**
  * The website's report form: one reason, optional details. Used for comments, chat messages and posts. In a sheet it
- * takes the sheet's place ([ReportForm]); elsewhere it is a dialog ([ReportDialog]).
+ * takes the sheet's place ([ReportForm]); elsewhere it opens its own sheet ([ReportSheet]).
  */
 @Composable
 fun ReportForm(onSend: (ReportReason, String?) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
@@ -65,35 +69,13 @@ fun ReportForm(onSend: (ReportReason, String?) -> Unit, onCancel: () -> Unit, mo
     }
 }
 
-/** [ReportForm] as a dialog, for screens without a sheet (a post, the live chat). */
+/** [ReportForm] in its own sheet, for screens without one (the live chat, a post). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReportDialog(onSend: (ReportReason, String?) -> Unit, onDismiss: () -> Unit) {
-    var reason by rememberSaveable { mutableStateOf<ReportReason?>(null) }
-    var details by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("report-dialog"),
-        title = { Text(stringResource(R.string.viewer_report_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                ReasonList(reason) { reason = it }
-                OutlinedTextField(
-                    value = details,
-                    onValueChange = { details = it.take(MAX_DETAILS) },
-                    label = { Text(stringResource(R.string.viewer_report_details)) },
-                    modifier = Modifier.fillMaxWidth().padding(top = FanousTokens.Spacing.sm).testTag("report-details")
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { reason?.let { onSend(it, details.trim().takeIf(String::isNotEmpty)) } },
-                enabled = reason != null,
-                modifier = Modifier.testTag("report-send")
-            ) { Text(stringResource(R.string.viewer_report_send)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.viewer_cancel)) } }
-    )
+fun ReportSheet(onSend: (ReportReason, String?) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ReportForm(onSend = onSend, onCancel = onDismiss, modifier = Modifier.navigationBarsPadding().imePadding())
+    }
 }
 
 @Composable
