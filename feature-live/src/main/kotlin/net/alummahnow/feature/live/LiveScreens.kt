@@ -103,13 +103,16 @@ fun LiveListScreen(
 }
 
 /**
- * As many 260 dp columns as fit, but no more than the longest section has cards (and at least two once two fit), so a
- * short list on a tablet gets larger cards that fill the screen instead of one row of small cards over an empty band.
+ * Columns sized to the list, so a short list fills the screen with larger cards instead of a row of small cards over an
+ * empty band. Each section aims for at least two rows (half its cards, rounded up), but a card is never wider than
+ * 640 dp, so a 10" tablet keeps two columns; a 7" tablet showing two streams gets one column of large cards. Never more
+ * columns than 260 dp cards fit: a long list still uses every column, and a phone keeps one.
  */
 internal class LiveColumns(private val longestRow: Int) : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
         val fit = ((availableSize + spacing) / (LiveCardMinWidth.roundToPx() + spacing)).coerceAtLeast(1)
-        val count = if (fit >= 2) longestRow.coerceIn(2, fit) else 1
+        val widest = ceilDiv(availableSize + spacing, LiveCardMaxWidth.roundToPx() + spacing)
+        val count = ceilDiv(longestRow, ROWS_PER_SECTION).coerceAtLeast(widest).coerceIn(1, fit)
         val total = availableSize - spacing * (count - 1)
         val base = total / count
         return List(count) { if (it < total % count) base + 1 else base }
@@ -120,6 +123,10 @@ internal class LiveColumns(private val longestRow: Int) : GridCells {
 }
 
 private val LiveCardMinWidth = 260.dp
+private val LiveCardMaxWidth = 640.dp
+private const val ROWS_PER_SECTION = 2
+
+private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
 
 private fun LazyGridScope.wide(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 

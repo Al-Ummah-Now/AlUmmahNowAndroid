@@ -18,5 +18,12 @@ class LiveColumnsTest {
 
     @Test fun `a long list uses every column that fits`() = assertEquals(4, columns(1280, longestRow = 9).size)
 
+    @Test fun `a short list on a 7 inch tablet gets one column of large cards`() =
+        assertEquals(listOf(600), columns(600, longestRow = 2))
+
+    @Test fun `a longer list on a 7 inch tablet uses two columns`() = assertEquals(2, columns(600, longestRow = 6).size)
+
+    @Test fun `a portrait 10 inch tablet keeps cards at most 640 dp wide`() = assertEquals(2, columns(900, longestRow = 1).size)
+
     @Test fun `column widths add up to the width`() = assertEquals(1001, columns(1001, longestRow = 3).sum())
 }

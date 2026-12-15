@@ -47,8 +47,8 @@ import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.components.fanousMaterial
 import net.alummahnow.design.format.AunFormat
-import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.FanousTokens
@@ -334,7 +334,7 @@ private fun CommentsSection(
                 QuietLine(stringResource(R.string.studio_dashboard_comments_empty), Modifier.testTag("dashboard-comments-empty"))
             } else {
                 Text(
-                    aunPlural(R.plurals.studio_dashboard_comments_held, section.value.held, section.value.held),
+                    countLabel(R.plurals.studio_dashboard_comments_held, section.value.held.toLong()),
                     // Accent text uses link (readable in every theme), never the button gold.
                     color = LocalFanous.current.colors.link.color,
                     fontWeight = FontWeight.SemiBold

@@ -10,6 +10,8 @@
     <string name="aun_views_million_dual">%1$s م مشاهدة</string>
     <string name="aun_views_billion_dual">مليارا مشاهدة</string>
     <string name="aun_count_thousand_dual">ألفان</string>
+    <string name="aun_count_thousand_dual_construct">ألفا</string>
+    <string name="aun_count_billion_dual_construct">مليارا</string>
     <string name="aun_count_million_dual">%1$s م</string>
     <string name="aun_count_billion_dual">ملياران</string>
     <string name="aun_count_thousand_plural">%1$s آلاف</string>
