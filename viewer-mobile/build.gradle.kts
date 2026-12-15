@@ -18,6 +18,8 @@ android {
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
     androidResources { generateLocaleConfig = true }
+    // A paused player for the store screenshots (the player UI in its settled state, not a connecting loader).
+    sourceSets.getByName("test").kotlin.directories.add("../player/src/test/fixtures")
     // E14-D7: the car metadata and voice-search filter stay out of every build until the Android Auto
     // form factor is opted in on Play Console. -Paun.enableAndroidAuto=true adds the overlay to the build-type
     // source sets, whose manifests MERGE with main (main keeps MainActivity, the service and permissions).
@@ -61,6 +63,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.media3.exoplayer)
+    testImplementation(libs.coil.compose)
     testImplementation(libs.roborazzi)
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.roborazzi.compose)
