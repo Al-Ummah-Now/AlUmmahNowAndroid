@@ -1,0 +1,656 @@
+package net.alummahnow.core.bridge.viewer
+
+import java.io.IOException
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import net.alummahnow.core.ApiClient
+import net.alummahnow.core.AunException
+import net.alummahnow.core.PathCall
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
+import net.alummahnow.core.bridge.attestation.NativeProofProvider
+import net.alummahnow.core.bridge.attestation.NoNativeProof
+import net.alummahnow.core.bridge.attestation.withNativeProof
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/**
+ * [ViewerRepository] over aun-core's `ApiClient` (the signed-in account's token, refresh on 401, retries) through
+ * `request_path`. The avatar upload is multipart, which `request_path` does not send: it goes over OkHttp with the
+ * same account's token. Writes carry a Play Integrity proof when the videos admin asks for one.
+ */
+@Suppress("TooManyFunctions", "LargeClass")
+class CoreViewerRepository(
+    private val client: () -> ApiClient,
+    private val proofs: NativeProofProvider = NoNativeProof,
+    private val upload: AvatarUploader? = null,
+    private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
+) : ViewerRepository {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private suspend fun call(
+        method: String,
+        path: String,
+        params: Map<String, String> = emptyMap(),
+        query: Map<String, String?> = emptyMap(),
+        body: JsonElement? = null
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val idempotencyKey = if (method == "POST") UUID.randomUUID().toString() else null
+        val raw = try {
+            withNativeProof(proofs, method, ::isProofRequired) { headers ->
+                executePath(
+                    PathCall(
+                        method = method,
+                        pathTemplate = path,
+                        pathParams = params,
+                        query = query.filterValues { !it.isNullOrEmpty() }.mapValues { it.value!! },
+                        headers = headers,
+                        bodyJson = body?.toString(),
+                        idempotencyKey = idempotencyKey,
+                        authRequired = true
+                    )
+                )
+            }
+        } catch (e: AunException) {
+            throw mapError(e)
+        }
+        if (raw.isBlank()) return@withContext JsonObject(emptyMap())
+        runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
+    }
+
+    // --- Subscriptions ---
+
+    override suspend fun subscription(channelId: String) =
+        subscriptionOf(channelId, call("GET", "/api/channels/{id}/subscriptions/status", mapOf("id" to channelId)))
+
+    override suspend fun setSubscribed(channelId: String, subscribed: Boolean): SubscriptionState {
+        val answer = call(if (subscribed) "POST" else "DELETE", "/api/channels/{id}/subscriptions", mapOf("id" to channelId))
+        return subscriptionOf(channelId, answer, subscribed)
+    }
+
+    private fun subscriptionOf(channelId: String, answer: JsonObject, fallback: Boolean = false): SubscriptionState {
+        val r = answer.result()
+        return SubscriptionState(channelId, r.bool("isSubscribed") ?: fallback, r.long("subscriberCount") ?: 0)
+    }
+
+    override suspend fun bell(channelId: String): BellLevel? = try {
+        BellLevel.from(call("GET", "/api/notifications/channels/{id}/bell", mapOf("id" to channelId)).result().str("bell"))
+            ?: BellLevel.HIGHLIGHTS
+    } catch (e: CoreError.NotFound) {
+        null
+    }
+
+    override suspend fun setBell(channelId: String, level: BellLevel) {
+        call("PUT", "/api/notifications/channels/{id}/bell", mapOf("id" to channelId), body = buildJsonObject { put("bell", level.apiValue) })
+    }
+
+    override suspend fun subscriptions(page: Int): List<SubscribedChannel> {
+        val answer = call("GET", "/api/profile/subscriptions", query = mapOf("page" to "$page", "pageSize" to "$PAGE"))
+        return answer.array("data").mapNotNull { (it as? JsonObject)?.let(::channelOf) }
+    }
+
+    private fun channelOf(o: JsonObject): SubscribedChannel? {
+        val id = o.str("id") ?: return null
+        return SubscribedChannel(id, o.str("name").orEmpty(), o.str("avatarUrl") ?: o.str("avatar"), o.long("subscriberCount") ?: o.long("subscribersCount") ?: 0)
+    }
+
+    // --- Likes and saving ---
+
+    override suspend fun reaction(videoId: String, userId: String): VideoReaction {
+        val v = call("GET", "/api/videos/{id}", mapOf("id" to videoId)).let { it.obj("result") ?: it }
+        val liked = v.array("likes").any { like -> (like as? JsonObject)?.let { it.str("channelId") == userId || (it.str("channelId") == null && it.str("userId") == userId) } == true }
+        return VideoReaction(liked, v.long("likesCount") ?: 0, v.long("commentsCount") ?: 0, CommentSettings.from(v.str("commentSettings")))
+    }
+
+    override suspend fun setLiked(videoId: String, liked: Boolean) {
+        call(if (liked) "POST" else "DELETE", "/api/videos/{id}/likes", mapOf("id" to videoId))
+    }
+
+    override suspend fun inWatchLater(videoId: String): Boolean =
+        call("GET", "/api/library/watch-later/{id}", mapOf("id" to videoId)).result().bool("saved") ?: false
+
+    override suspend fun setWatchLater(videoId: String, saved: Boolean) {
+        if (saved) {
+            call("POST", "/api/library/watch-later", body = buildJsonObject { put("videoId", videoId) })
+        } else {
+            call("DELETE", "/api/library/watch-later/{id}", mapOf("id" to videoId))
+        }
+    }
+
+    override suspend fun playlists(): List<ViewerPlaylist> {
+        val out = mutableListOf<ViewerPlaylist>()
+        var cursor: String? = null
+        repeat(MAX_PICKER_PAGES) {
+            val answer = call("GET", "/api/playlists", query = mapOf("mine" to "true", "limit" to "$PAGE", "cursor" to cursor))
+            out += answer.array("data").mapNotNull { (it as? JsonObject)?.let(::playlistOf) }
+            cursor = answer.str("cursor")?.takeIf { c -> c.isNotBlank() } ?: return out
+        }
+        return out
+    }
+
+    private fun playlistOf(o: JsonObject): ViewerPlaylist? {
+        val id = o.str("id") ?: return null
+        val ids = o.array("videos").mapNotNull { e -> (e as? JsonPrimitive)?.contentOrNull ?: (e as? JsonObject)?.str("id") }.toSet()
+        return ViewerPlaylist(
+            id = id,
+            title = o.str("title") ?: o.str("name").orEmpty(),
+            videosCount = (o.long("videosCount") ?: ids.size.toLong()).toInt(),
+            visibility = PlaylistVisibility.from(o.str("visibility"), o.bool("isPublic")),
+            videoIds = ids,
+            channelId = o.str("channelId")?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    override suspend fun setInPlaylist(playlistId: String, videoId: String, inPlaylist: Boolean) {
+        if (inPlaylist) {
+            call("POST", "/api/playlists/{id}/videos", mapOf("id" to playlistId), body = buildJsonObject { put("videoId", videoId) })
+        } else {
+            call("DELETE", "/api/playlists/{id}/videos/{videoId}", mapOf("id" to playlistId, "videoId" to videoId))
+        }
+    }
+
+    override suspend fun createPlaylist(title: String, visibility: PlaylistVisibility, videoId: String?): ViewerPlaylist {
+        val body = buildJsonObject {
+            put("title", title)
+            put("visibility", visibility.apiValue)
+            if (videoId != null) put("videos", buildJsonArray { add(JsonPrimitive(videoId)) })
+        }
+        val created = call("POST", "/api/playlists", body = body).result().obj("playlist") ?: throw CoreError.Decode(IOException("no playlist"))
+        return playlistOf(created)?.let { if (videoId != null) it.copy(videoIds = it.videoIds + videoId) else it }
+            ?: throw CoreError.Decode(IOException("no playlist id"))
+    }
+
+    // --- History and library ---
+
+    override suspend fun recordProgress(videoId: String, positionSeconds: Long, durationSeconds: Long) {
+        val body = buildJsonObject {
+            put("progress", positionSeconds)
+            put("duration", durationSeconds)
+        }
+        val answer = call("POST", "/api/watch-history/{id}/progress", mapOf("id" to videoId), body = body)
+        // The first watch is recorded separately (the web's useWatchProgress); a paused history stores nothing.
+        if (answer.bool("recorded") == false && answer.bool("paused") != true) {
+            call("POST", "/api/watch-history", body = buildJsonObject {
+                put("videoId", videoId)
+                put("progress", positionSeconds)
+                put("duration", durationSeconds)
+            })
+        }
+    }
+
+    override suspend fun history(cursor: String?): LibraryPage {
+        val answer = call("GET", "/api/watch-history", query = mapOf("limit" to "$PAGE", "cursor" to cursor, "sort" to "newest"))
+        val items = answer.array("entries").mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            LibraryVideo(
+                id = o.str("videoId") ?: return@mapNotNull null,
+                title = o.str("videoTitle").orEmpty(),
+                thumbnailUrl = o.str("videoThumbnail"),
+                durationSeconds = o.long("videoDuration"),
+                channelName = o.str("channelName"),
+                progress = o.double("percentageWatched")?.let { (it / PERCENT).toFloat().coerceIn(0f, 1f) },
+                atMs = o.str("lastWatchedAt")?.let(::epochMs)
+            )
+        }
+        val next = answer.str("cursor")?.takeIf { answer.bool("hasMore") == true }
+        return LibraryPage(items, next, answer.long("total")?.toInt())
+    }
+
+    override suspend fun removeFromHistory(videoId: String) {
+        call("DELETE", "/api/watch-history/{id}", mapOf("id" to videoId))
+    }
+
+    override suspend fun clearHistory() {
+        call("DELETE", "/api/watch-history")
+    }
+
+    override suspend fun historyPaused(): Boolean = call("GET", "/api/watch-history/settings").bool("paused") ?: false
+
+    override suspend fun setHistoryPaused(paused: Boolean) {
+        call("PUT", "/api/watch-history/settings", body = buildJsonObject { put("paused", paused) })
+    }
+
+    override suspend fun liked(cursor: String?): LibraryPage =
+        videosPage(call("GET", "/api/library/liked", query = mapOf("limit" to "$PAGE", "cursor" to cursor)).result())
+
+    override suspend fun watchLater(cursor: String?): LibraryPage =
+        videosPage(call("GET", "/api/library/watch-later", query = mapOf("limit" to "$PAGE", "cursor" to cursor)).result())
+
+    private fun videosPage(r: JsonObject): LibraryPage {
+        val items = r.array("items").mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            LibraryVideo(
+                id = o.str("id") ?: return@mapNotNull null,
+                title = o.str("title").orEmpty(),
+                thumbnailUrl = o.str("thumbnailUrl") ?: o.str("thumbnail"),
+                durationSeconds = o.long("duration") ?: o.long("durationSeconds"),
+                channelName = o.str("channelName") ?: o.obj("channel")?.str("name"),
+                atMs = (o.str("likedAt") ?: o.str("addedAt"))?.let(::epochMs)
+            )
+        }
+        return LibraryPage(items, r.str("nextCursor"), r.long("total")?.toInt())
+    }
+
+    // --- Video comments ---
+
+    override suspend fun comments(videoId: String, sort: CommentSort, cursor: String?): CommentsPage {
+        val r = call("GET", "/api/videos/{id}/comments", mapOf("id" to videoId), mapOf("limit" to "$COMMENT_PAGE", "sort" to sort.apiValue, "cursor" to cursor)).result()
+        return CommentsPage(r.array("comments").mapNotNull(::videoComment), r.str("nextCursor"), r.long("total")?.toInt(), CommentSettings.from(r.str("commentSettings")))
+    }
+
+    override suspend fun replies(videoId: String, commentId: String, cursor: String?): CommentsPage {
+        val r = call("GET", "/api/videos/{id}/comments/{cid}/replies", mapOf("id" to videoId, "cid" to commentId), mapOf("limit" to "$COMMENT_PAGE", "cursor" to cursor)).result()
+        return CommentsPage(r.array("replies").mapNotNull(::videoComment), r.str("nextCursor"), r.long("total")?.toInt())
+    }
+
+    override suspend fun postComment(videoId: String, text: String, parentId: String?): ViewerComment {
+        val body = buildJsonObject {
+            put("text", text)
+            if (parentId != null) put("parentCommentId", parentId)
+        }
+        val r = call("POST", "/api/videos/{id}/comments", mapOf("id" to videoId), body = body).result()
+        return r["comment"]?.let(::videoComment) ?: throw CoreError.Decode(IOException("no comment"))
+    }
+
+    override suspend fun editComment(videoId: String, commentId: String, text: String) {
+        call("PUT", "/api/videos/{id}/comments/{cid}", mapOf("id" to videoId, "cid" to commentId), body = buildJsonObject { put("text", text) })
+    }
+
+    override suspend fun deleteComment(videoId: String, commentId: String) {
+        call("DELETE", "/api/videos/{id}/comments/{cid}", mapOf("id" to videoId, "cid" to commentId))
+    }
+
+    override suspend fun setCommentLiked(videoId: String, commentId: String, liked: Boolean): Long =
+        call(if (liked) "POST" else "DELETE", "/api/videos/{id}/comments/{cid}/likes", mapOf("id" to videoId, "cid" to commentId))
+            .result().long("likesCount") ?: 0
+
+    private fun videoComment(e: JsonElement): ViewerComment? {
+        val o = e as? JsonObject ?: return null
+        val a = o.obj("author") ?: JsonObject(emptyMap())
+        return ViewerComment(
+            id = o.str("id") ?: return null,
+            text = o.str("text") ?: o.str("content").orEmpty(),
+            author = CommentAuthor(a.str("userId") ?: o.str("userId"), a.str("channelId") ?: o.str("channelId"), a.str("displayName").orEmpty(), a.str("avatarUrl"), a.str("handle")),
+            createdAtMs = o.str("dateCreated")?.let(::epochMs) ?: 0,
+            likesCount = o.long("likesCount") ?: 0,
+            repliesCount = (o.long("repliesCount") ?: 0).toInt(),
+            isLiked = o.bool("isLiked") ?: false,
+            isEdited = o.bool("isEdited") ?: false,
+            isPinned = o.bool("isPinned") ?: false,
+            isHeld = o.bool("isHeld") ?: false,
+            parentId = o.str("parentCommentId")
+        )
+    }
+
+    // --- Live chat ---
+
+    override suspend fun chatPermissions(streamId: String): ChatPermissions {
+        val s = call("GET", "/api/live-streams/{id}/state", mapOf("id" to streamId)).let { it.obj("result") ?: it }
+        val chat = s.obj("chat") ?: JsonObject(emptyMap())
+        return ChatPermissions(
+            enabled = chat.bool("enabled") ?: false,
+            canPost = chat.bool("canPost") ?: false,
+            canModerate = s.bool("canModerate") ?: false,
+            slowModeSeconds = (chat.long("slowModeSeconds") ?: 0).toInt(),
+            subscribersOnly = chat.bool("subscribersOnly") ?: false
+        )
+    }
+
+    override suspend fun sendChat(streamId: String, text: String): SentChatMessage {
+        val m = call("POST", "/api/live-streams/{id}/chat", mapOf("id" to streamId), body = buildJsonObject { put("text", text) })
+            .result().obj("message") ?: throw CoreError.Decode(IOException("no message"))
+        return SentChatMessage(m.str("id").orEmpty(), m.str("text") ?: text, m.long("offsetMs") ?: 0, m.str("authorName").orEmpty(), m.str("userId"))
+    }
+
+    override suspend fun moderateChat(streamId: String, messageId: String, action: ChatModeration) {
+        call("POST", "/api/live-streams/{id}/chat/{mid}/moderate", mapOf("id" to streamId, "mid" to messageId), body = buildJsonObject { put("action", action.apiValue) })
+    }
+
+    // --- Community posts ---
+
+    override suspend fun posts(channelId: String, page: Int): PostsPage {
+        val answer = call("GET", "/api/community/channels/{cid}/posts", mapOf("cid" to channelId), mapOf("page" to "$page", "limit" to "$PAGE"))
+        val pagination = answer.obj("pagination") ?: JsonObject(emptyMap())
+        return PostsPage(answer.array("posts").mapNotNull(::postOf), page, pagination.bool("hasNext") ?: false)
+    }
+
+    override suspend fun post(postId: String): CommunityPost {
+        val ref = call("GET", "/api/community/posts/{id}", mapOf("id" to postId)).let { it.obj("result") ?: it }
+        val channelId = ref.str("channelId") ?: throw CoreError.NotFound(postId)
+        val full = call("GET", "/api/community/channels/{cid}/posts/{pid}", mapOf("cid" to channelId, "pid" to postId))
+        return postOf(full.obj("post") ?: full.obj("result") ?: full) ?: throw CoreError.NotFound(postId)
+    }
+
+    override suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long =
+        call(if (liked) "POST" else "DELETE", "/api/community/channels/{cid}/posts/{pid}/like", mapOf("cid" to channelId, "pid" to postId)).long("totalLikes") ?: 0
+
+    override suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll? {
+        val body = buildJsonObject { put("optionIds", buildJsonArray { optionIds.sorted().forEach { add(JsonPrimitive(it)) } }) }
+        val results = call("POST", "/api/community/channels/{cid}/posts/{pid}/vote", mapOf("cid" to channelId, "pid" to postId), body = body).obj("results")
+        return results?.let { r ->
+            Poll(
+                question = "",
+                options = r.array("options").mapNotNull { (it as? JsonObject)?.let { o -> PollOption((o.long("id") ?: 0).toInt(), o.str("text").orEmpty(), o.long("votes") ?: 0, o.double("percentage")) } },
+                totalVotes = r.long("totalVotes") ?: 0,
+                multipleChoice = false,
+                showResults = true,
+                endsAtMs = null,
+                myVotes = optionIds
+            )
+        }
+    }
+
+    override suspend fun postComments(channelId: String, postId: String, sort: CommentSort, cursor: String?): CommentsPage {
+        val answer = call(
+            "GET",
+            "/api/community/channels/{cid}/posts/{pid}/comments",
+            mapOf("cid" to channelId, "pid" to postId),
+            mapOf("limit" to "$COMMENT_PAGE", "sortBy" to sort.apiValue, "cursor" to cursor)
+        )
+        return postCommentsPage(answer)
+    }
+
+    override suspend fun postReplies(channelId: String, postId: String, commentId: String, cursor: String?): CommentsPage = postCommentsPage(
+        call(
+            "GET",
+            "/api/community/channels/{cid}/posts/{pid}/comments/{id}/replies",
+            mapOf("cid" to channelId, "pid" to postId, "id" to commentId),
+            mapOf("limit" to "$COMMENT_PAGE", "cursor" to cursor)
+        )
+    )
+
+    private fun postCommentsPage(answer: JsonObject): CommentsPage {
+        val pagination = answer.obj("pagination") ?: JsonObject(emptyMap())
+        val next = pagination.str("cursor")?.takeIf { pagination.bool("hasNext") == true }
+        return CommentsPage(answer.array("comments").mapNotNull(::postComment), next)
+    }
+
+    override suspend fun postPostComment(channelId: String, postId: String, text: String, parentId: String?): ViewerComment {
+        val body = buildJsonObject {
+            put("content", text)
+            if (parentId != null) put("parentCommentId", parentId)
+        }
+        val answer = call("POST", "/api/community/channels/{cid}/posts/{pid}/comments", mapOf("cid" to channelId, "pid" to postId), body = body)
+        return answer["comment"]?.let(::postComment) ?: throw CoreError.Decode(IOException("no comment"))
+    }
+
+    override suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String) {
+        call(
+            "PUT",
+            "/api/community/channels/{cid}/posts/{pid}/comments/{id}",
+            mapOf("cid" to channelId, "pid" to postId, "id" to commentId),
+            body = buildJsonObject { put("content", text) }
+        )
+    }
+
+    override suspend fun deletePostComment(channelId: String, postId: String, commentId: String) {
+        call("DELETE", "/api/community/channels/{cid}/posts/{pid}/comments/{id}", mapOf("cid" to channelId, "pid" to postId, "id" to commentId))
+    }
+
+    override suspend fun setPostCommentLiked(channelId: String, postId: String, commentId: String, liked: Boolean): Long = call(
+        if (liked) "POST" else "DELETE",
+        "/api/community/channels/{cid}/posts/{pid}/comments/{id}/like",
+        mapOf("cid" to channelId, "pid" to postId, "id" to commentId)
+    ).long("totalLikes") ?: 0
+
+    private fun postComment(e: JsonElement): ViewerComment? {
+        val o = e as? JsonObject ?: return null
+        return ViewerComment(
+            id = o.str("id") ?: return null,
+            text = o.str("content").orEmpty(),
+            author = CommentAuthor(o.str("userId"), o.str("channelId"), o.str("userDisplayName").orEmpty(), o.str("userAvatarUrl"), o.str("userHandle")),
+            createdAtMs = o.str("createdAt")?.let(::epochMs) ?: 0,
+            likesCount = o.long("likes") ?: 0,
+            repliesCount = (o.long("repliesCount") ?: 0).toInt(),
+            isLiked = o.bool("isLikedByViewer") ?: false,
+            isEdited = o.bool("isEdited") ?: false,
+            isPinned = o.bool("isPinned") ?: false,
+            isHeld = false,
+            isHearted = o.bool("isHeartedByCreator") ?: false,
+            parentId = o.str("parentCommentId")
+        )
+    }
+
+    private fun postOf(e: JsonElement): CommunityPost? {
+        val o = e as? JsonObject ?: return null
+        val poll = o.obj("poll")?.let { p ->
+            Poll(
+                question = p.str("question").orEmpty(),
+                options = p.array("options").mapNotNull { (it as? JsonObject)?.let { x -> PollOption((x.long("id") ?: 0).toInt(), x.str("text").orEmpty(), x.long("votes") ?: 0, x.double("percentage")) } },
+                totalVotes = p.long("totalVotes") ?: 0,
+                multipleChoice = p.bool("multipleChoice") ?: false,
+                showResults = p.bool("showResults") ?: true,
+                endsAtMs = p.str("votingEndsAt")?.let(::epochMs),
+                myVotes = o.array("viewerPollVote").mapNotNull { (it as? JsonPrimitive)?.longOrNull?.toInt() }.toSet()
+            )
+        }
+        return CommunityPost(
+            id = o.str("id") ?: return null,
+            channelId = o.str("channelId").orEmpty(),
+            channelName = o.str("channelName").orEmpty(),
+            channelAvatar = o.str("channelAvatar"),
+            type = runCatching { PostType.valueOf(o.str("type").orEmpty().uppercase()) }.getOrDefault(PostType.OTHER),
+            text = o.str("content").orEmpty(),
+            imageUrls = o.array("images").mapNotNull { (it as? JsonPrimitive)?.contentOrNull ?: (it as? JsonObject)?.str("url") },
+            videoId = o.str("videoId"),
+            poll = poll,
+            likes = o.long("likes") ?: 0,
+            comments = o.long("comments") ?: 0,
+            createdAtMs = o.str("createdAt")?.let(::epochMs) ?: 0,
+            pinned = o.bool("pinned") ?: false,
+            commentsEnabled = o.bool("commentsEnabled") ?: true,
+            likedByMe = o.bool("viewerHasLiked") ?: false
+        )
+    }
+
+    // --- Reports ---
+
+    override suspend fun report(target: ReportTarget, id: String, reason: ReportReason, details: String?) {
+        val body = buildJsonObject {
+            put("entityType", target.apiValue)
+            put("entityId", id)
+            put("reason", reason.apiValue)
+            if (!details.isNullOrBlank()) put("description", details.take(MAX_REPORT_DETAILS))
+        }
+        call("POST", "/api/moderation/reports", body = body)
+    }
+
+    // --- Profile and privacy ---
+
+    override suspend fun profile(): ViewerProfile = profileOf(call("GET", "/api/profile"))
+
+    override suspend fun updateProfile(edit: ProfileEdit): ViewerProfile {
+        val body = buildJsonObject {
+            put("displayName", edit.displayName)
+            put("firstName", edit.firstName.orEmpty())
+            put("lastName", edit.lastName.orEmpty())
+            put("bio", edit.bio.orEmpty())
+        }
+        return profileOf(call("PUT", "/api/profile", body = body))
+    }
+
+    override suspend fun uploadAvatar(image: AvatarImage): ViewerProfile {
+        require(image.mimeType in AvatarImage.TYPES && image.bytes.size <= AvatarImage.MAX_BYTES) { "avatar" }
+        val uploader = upload ?: throw CoreError.Unavailable("avatar upload")
+        val raw = uploader.upload(image)
+        val o = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: throw CoreError.Decode(IOException("avatar"))
+        return profileOf(o)
+    }
+
+    private fun profileOf(answer: JsonObject): ViewerProfile {
+        val p = answer.obj("result")?.obj("profile") ?: answer.obj("profile") ?: answer
+        return ViewerProfile(
+            id = p.str("id").orEmpty(),
+            displayName = p.str("resolvedDisplayName") ?: p.str("displayName").orEmpty(),
+            firstName = p.str("firstName"),
+            lastName = p.str("lastName"),
+            handle = p.str("handle"),
+            bio = p.str("bio"),
+            avatarUrl = p.str("avatarUrl")?.takeIf { it.startsWith("https://") },
+            email = p.str("email")
+        )
+    }
+
+    override suspend fun exportData(): String {
+        val parts = mutableListOf<JsonObject>()
+        var resume: String? = null
+        repeat(MAX_EXPORT_PASSES) {
+            val part = call("GET", "/api/privacy/export", query = mapOf("resume" to resume))
+            if (part.bool("restarted") == true) parts.clear()
+            parts += part
+            resume = part.str("resumeToken")
+            if (part.bool("complete") == true || resume == null) return mergeExport(parts)
+        }
+        return mergeExport(parts)
+    }
+
+    /** The parts of a long export, one JSON document: array sections joined, the rest from the last part. */
+    private fun mergeExport(parts: List<JsonObject>): String {
+        val merged = linkedMapOf<String, JsonElement>()
+        for (part in parts) {
+            for ((key, value) in part) {
+                if (key == "resumeToken" || key == "complete" || key == "restarted") continue
+                val before = merged[key]
+                merged[key] = if (before is JsonArray && value is JsonArray) JsonArray(before + value) else value
+            }
+        }
+        return JsonObject(merged).toString()
+    }
+
+    override suspend fun eraseData(resumeToken: String?): ErasePass {
+        val body = buildJsonObject {
+            put("confirm", "DELETE")
+            if (resumeToken != null) put("resumeToken", resumeToken)
+        }
+        val answer = call("DELETE", "/api/privacy/data", body = body).let { it.obj("result") ?: it }
+        return ErasePass(answer.bool("complete") ?: true, answer.str("resumeToken"))
+    }
+
+    companion object {
+        private const val PAGE = 50
+        private const val COMMENT_PAGE = 20
+        private const val MAX_PICKER_PAGES = 10
+        private const val MAX_EXPORT_PASSES = 20
+        private const val MAX_REPORT_DETAILS = 5000
+        private const val PERCENT = 100.0
+        private const val HTTP_NOT_FOUND = 404
+
+        private fun isProofRequired(e: Throwable): Boolean = when (e) {
+            is AunException.Forbidden -> e.code == NATIVE_PROOF_REQUIRED || e.detail.contains(NATIVE_PROOF_REQUIRED)
+            is AunException.Api -> e.body.code == NATIVE_PROOF_REQUIRED
+            else -> false
+        }
+
+        /** aun-core errors as the bridge's: a refusal with a code becomes [ViewerRejected]. */
+        internal fun mapError(e: AunException): Throwable = when (e) {
+            is AunException.Network -> CoreError.Network(IOException(e.detail))
+            is AunException.Offline -> CoreError.Network(IOException("offline"))
+            is AunException.Unauthorized -> CoreError.NotSignedIn()
+            is AunException.NotFound -> if (e.code == ViewerRejected.FEATURE_OFF || e.detail.contains(ViewerRejected.FEATURE_OFF)) {
+                ViewerRejected(ViewerRejected.FEATURE_OFF, HTTP_NOT_FOUND)
+            } else {
+                CoreError.NotFound(e.detail)
+            }
+            is AunException.RateLimited -> ViewerRejected(ViewerRejected.RATE_LIMITED, HTTP_TOO_MANY, e.retryAfterMs?.toLong())
+            is AunException.Api -> {
+                val status = e.status.toInt()
+                if (status == HTTP_NOT_FOUND && e.body.code != ViewerRejected.FEATURE_OFF) {
+                    CoreError.NotFound(e.body.code.orEmpty())
+                } else {
+                    ViewerRejected(e.body.code.orEmpty().ifBlank { "http" }, status, e.body.retryAfter?.toLong()?.times(MS_PER_S))
+                }
+            }
+            is AunException.Forbidden -> ViewerRejected(codeOf(e.code, e.detail, ViewerRejected.FORBIDDEN), HTTP_FORBIDDEN)
+            is AunException.InvalidInput -> ViewerRejected(codeOf(e.code, e.detail, ViewerRejected.INVALID), HTTP_BAD_REQUEST)
+            is AunException.Conflict -> ViewerRejected(codeOf(e.code, e.detail, "conflict"), HTTP_CONFLICT)
+            is AunException.Http -> ViewerRejected(codeOf(e.code, e.detail, "http"), e.status.toInt())
+            else -> CoreError.Http(0).also { it.initCause(e) }
+        }
+
+        /**
+         * The server's code. aun-core keeps only the message of some refusals, and the videos API sends the code as
+         * the message (`{code, error: "<code>"}`), so a one-word message is the code.
+         */
+        private fun codeOf(code: String?, detail: String?, fallback: String): String = code?.takeIf { it.isNotBlank() }
+            ?: detail?.trim()?.takeIf { CODE.matches(it) }
+            ?: fallback
+
+        private val CODE = Regex("[a-z][a-z0-9_]{2,63}")
+
+        private const val HTTP_BAD_REQUEST = 400
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_CONFLICT = 409
+        private const val HTTP_TOO_MANY = 429
+        private const val MS_PER_S = 1000L
+    }
+}
+
+/** Sends the avatar as `multipart/form-data` (`photo`), which `request_path` does not do. Returns the response body. */
+fun interface AvatarUploader {
+    suspend fun upload(image: AvatarImage): String
+}
+
+/** [AvatarUploader] over OkHttp with the signed-in account's token (`PUT /api/profile/avatar`). */
+class HttpAvatarUploader(
+    private val apiBaseUrl: String,
+    private val userAgent: String,
+    private val clientHeader: String,
+    private val accessToken: suspend () -> String?,
+    private val client: OkHttpClient = OkHttpClient()
+) : AvatarUploader {
+    override suspend fun upload(image: AvatarImage): String {
+        val token = accessToken() ?: throw CoreError.NotSignedIn()
+        val ext = image.mimeType.substringAfter('/')
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("photo", "avatar.$ext", image.bytes.toRequestBody(image.mimeType.toMediaType()))
+            .build()
+        val request = Request.Builder().url(apiBaseUrl.trimEnd('/') + "/api/profile/avatar").put(body)
+            .header("Authorization", "Bearer $token")
+            .header("User-Agent", userAgent)
+            .header("X-AUN-Client", clientHeader)
+            .build()
+        return withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { r ->
+                    when {
+                        r.code == 401 -> throw CoreError.NotSignedIn()
+                        !r.isSuccessful -> throw ViewerRejected(if (r.code == 400) ViewerRejected.INVALID else "http", r.code)
+                        else -> r.body.string()
+                    }
+                }
+            } catch (e: IOException) {
+                throw CoreError.Network(e)
+            }
+        }
+    }
+}
+
+// --- JSON helpers: tolerant reads, as the web's optional chaining. ---
+
+private fun JsonObject.result(): JsonObject = obj("result") ?: this
+private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
+private fun JsonObject.array(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
+private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
+private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }
+private fun JsonObject.double(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
+
+private fun epochMs(iso: String): Long? = runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()

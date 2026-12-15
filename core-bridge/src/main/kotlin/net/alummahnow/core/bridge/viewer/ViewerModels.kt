@@ -1,0 +1,247 @@
+package net.alummahnow.core.bridge.viewer
+
+/**
+ * What a signed-in viewer does on the site (apps/web on origin/main, 2026-12-15), as the videos API answers it.
+ * Every model here is a plain value: the UI never sees JSON.
+ */
+
+/** A refusal the server explained: its `code` (`comments_disabled`, `live_chat_slow_mode` …) and when to try again. */
+class ViewerRejected(val code: String, val status: Int, val retryAfterMs: Long? = null) : Exception("rejected: $code ($status)") {
+    companion object {
+        const val RATE_LIMITED = "rate_limited"
+        const val COMMENTS_DISABLED = "comments_disabled"
+        const val WATCH_LATER_FULL = "watch_later_full"
+        const val NOT_SUBSCRIBED = "not_subscribed"
+        const val VIDEOS_BANNED = "videos_banned"
+        const val FEATURE_OFF = "feature_off"
+        const val ALREADY_REPORTED = "already_reported"
+        const val CHAT_SLOW_MODE = "live_chat_slow_mode"
+        const val CHAT_DUPLICATE = "live_chat_duplicate"
+        const val CHAT_TOO_LONG = "live_chat_too_long"
+        const val CHAT_EMPTY = "live_chat_empty"
+        const val CHAT_LINK = "live_chat_link"
+        const val CHAT_BLOCKED_WORD = "live_chat_blocked_word"
+        const val CHAT_SUBSCRIBERS_ONLY = "live_chat_subscribers_only"
+        const val CHAT_CANNOT_BLOCK = "live_chat_cannot_block"
+        const val FORBIDDEN = "forbidden"
+        const val INVALID = "invalid"
+    }
+}
+
+// --- Channels and subscriptions ---
+
+data class SubscriptionState(val channelId: String, val subscribed: Boolean, val subscriberCount: Long)
+
+/** The bell on a subscribed channel (`ChannelBellMenu`). */
+enum class BellLevel(val apiValue: String) {
+    ALL("all"),
+    HIGHLIGHTS("highlights"),
+    NONE("none");
+
+    companion object {
+        fun from(value: String?): BellLevel? = entries.firstOrNull { it.apiValue == value }
+    }
+}
+
+data class SubscribedChannel(val id: String, val name: String, val avatarUrl: String?, val subscriberCount: Long)
+
+// --- Video reactions and saving ---
+
+/** [liked] is for the signed-in account (the web reads it from the video's `likes`). Dislikes are off on the server. */
+data class VideoReaction(val liked: Boolean, val likesCount: Long, val commentsCount: Long = 0, val commentSettings: CommentSettings = CommentSettings.ON)
+
+/** A playlist in the save picker: personal (no channel) or one of a channel the account manages. */
+data class ViewerPlaylist(
+    val id: String,
+    val title: String,
+    val videosCount: Int,
+    val visibility: PlaylistVisibility,
+    val videoIds: Set<String>,
+    val channelId: String? = null
+)
+
+enum class PlaylistVisibility(val apiValue: String) {
+    PUBLIC("public"),
+    UNLISTED("unlisted"),
+    PRIVATE("private");
+
+    companion object {
+        fun from(value: String?, isPublic: Boolean?): PlaylistVisibility =
+            entries.firstOrNull { it.apiValue == value } ?: if (isPublic == true) PUBLIC else PRIVATE
+    }
+}
+
+/** A video in a signed-in list (history, liked, watch later). */
+data class LibraryVideo(
+    val id: String,
+    val title: String,
+    val thumbnailUrl: String?,
+    val durationSeconds: Long?,
+    val channelName: String?,
+    /** History only: how far they got, 0..1. */
+    val progress: Float? = null,
+    val atMs: Long? = null
+)
+
+data class LibraryPage(val items: List<LibraryVideo>, val nextCursor: String?, val total: Int? = null)
+
+// --- Comments (video and post) ---
+
+enum class CommentSettings(val apiValue: String) {
+    ON("on"),
+    HELD("held"),
+    OFF("off");
+
+    companion object {
+        fun from(value: String?) = entries.firstOrNull { it.apiValue == value } ?: ON
+    }
+}
+
+enum class CommentSort(val apiValue: String) {
+    TOP("top"),
+    NEWEST("newest")
+}
+
+data class CommentAuthor(val userId: String?, val channelId: String?, val displayName: String, val avatarUrl: String?, val handle: String?)
+
+data class ViewerComment(
+    val id: String,
+    val text: String,
+    val author: CommentAuthor,
+    val createdAtMs: Long,
+    val likesCount: Long,
+    val repliesCount: Int,
+    val isLiked: Boolean,
+    val isEdited: Boolean,
+    val isPinned: Boolean,
+    val isHeld: Boolean,
+    val isHearted: Boolean = false,
+    val parentId: String? = null
+) {
+    /** True when the signed-in account (or its acting channel) wrote it: edit and delete are offered. */
+    fun isMine(userId: String?): Boolean = userId != null && author.userId == userId
+}
+
+data class CommentsPage(
+    val comments: List<ViewerComment>,
+    val nextCursor: String?,
+    val total: Int? = null,
+    val settings: CommentSettings = CommentSettings.ON
+)
+
+// --- Live chat ---
+
+data class ChatPermissions(
+    val enabled: Boolean,
+    val canPost: Boolean,
+    val canModerate: Boolean,
+    val slowModeSeconds: Int,
+    val subscribersOnly: Boolean
+) {
+    /** The gap the server enforces between one person's messages: 2 s, slow mode if longer, 1 s for moderators. */
+    val minGapMs: Long get() = when {
+        canModerate -> MODERATOR_GAP_MS
+        else -> maxOf(DEFAULT_GAP_MS, slowModeSeconds * MS_PER_S)
+    }
+
+    companion object {
+        const val MAX_LENGTH = 500
+        private const val DEFAULT_GAP_MS = 2_000L
+        private const val MODERATOR_GAP_MS = 1_000L
+        private const val MS_PER_S = 1_000L
+    }
+}
+
+enum class ChatModeration(val apiValue: String) {
+    REMOVE("remove"),
+    RESTORE("restore"),
+    PIN("pin"),
+    UNPIN("unpin"),
+    BLOCK_AUTHOR("block_author")
+}
+
+data class SentChatMessage(val id: String, val text: String, val offsetMs: Long, val authorName: String, val userId: String?)
+
+// --- Community posts ---
+
+enum class PostType { TEXT, IMAGE, POLL, QUIZ, VIDEO, GIF, ARTICLE, CARDS, LINK, OTHER }
+
+data class PollOption(val id: Int, val text: String, val votes: Long, val percentage: Double?)
+
+data class Poll(
+    val question: String,
+    val options: List<PollOption>,
+    val totalVotes: Long,
+    val multipleChoice: Boolean,
+    val showResults: Boolean,
+    val endsAtMs: Long?,
+    val myVotes: Set<Int>
+)
+
+data class CommunityPost(
+    val id: String,
+    val channelId: String,
+    val channelName: String,
+    val channelAvatar: String?,
+    val type: PostType,
+    val text: String,
+    val imageUrls: List<String>,
+    val videoId: String?,
+    val poll: Poll?,
+    val likes: Long,
+    val comments: Long,
+    val createdAtMs: Long,
+    val pinned: Boolean,
+    val commentsEnabled: Boolean,
+    val likedByMe: Boolean
+)
+
+data class PostsPage(val posts: List<CommunityPost>, val page: Int, val hasNext: Boolean)
+
+// --- Reports ---
+
+enum class ReportTarget(val apiValue: String) {
+    VIDEO("video"),
+    COMMENT("comment"),
+    CHANNEL("channel"),
+    LIVE_STREAM("livestream"),
+    LIVE_CHAT("live_chat"),
+    POST("post")
+}
+
+enum class ReportReason(val apiValue: String) {
+    CHILD_SAFETY("child_safety"),
+    INAPPROPRIATE("inappropriate"),
+    SPAM("spam"),
+    HARASSMENT("harassment"),
+    COPYRIGHT("copyright"),
+    MISINFORMATION("misinformation"),
+    OTHER("other")
+}
+
+// --- Profile and privacy ---
+
+data class ViewerProfile(
+    val id: String,
+    val displayName: String,
+    val firstName: String?,
+    val lastName: String?,
+    val handle: String?,
+    val bio: String?,
+    val avatarUrl: String?,
+    val email: String?
+)
+
+/** `PUT /api/profile`: the fields the web's profile editor changes (the handle is not editable there). */
+data class ProfileEdit(val displayName: String, val firstName: String?, val lastName: String?, val bio: String?)
+
+/** The avatar picked and cropped on the device: JPEG, PNG or WebP, at most [MAX_BYTES]. */
+class AvatarImage(val bytes: ByteArray, val mimeType: String) {
+    companion object {
+        const val MAX_BYTES = 5 * 1024 * 1024
+        val TYPES = setOf("image/jpeg", "image/png", "image/webp")
+    }
+}
+
+/** One erase pass of `DELETE /api/privacy/data`: repeat with [resumeToken] while not [complete]. */
+data class ErasePass(val complete: Boolean, val resumeToken: String?)

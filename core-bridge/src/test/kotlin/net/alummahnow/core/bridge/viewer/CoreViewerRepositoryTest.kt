@@ -1,0 +1,208 @@
+package net.alummahnow.core.bridge.viewer
+
+import kotlinx.coroutines.test.runTest
+import net.alummahnow.core.AunException
+import net.alummahnow.core.PathCall
+import net.alummahnow.core.bridge.CoreError
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoreViewerRepositoryTest {
+    private val calls = mutableListOf<PathCall>()
+
+    private fun repository(answer: (PathCall) -> String) = CoreViewerRepository(client = { error("no client in tests") }, executePath = { call ->
+        calls += call
+        answer(call)
+    })
+
+    @Test
+    fun `subscribes and reads the bell as the web does`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/channels/{id}/subscriptions" -> """{"success":true,"result":{"isSubscribed":true,"subscriberCount":12}}"""
+                "/api/notifications/channels/{id}/bell" -> """{"success":true,"result":{"bell":"all"}}"""
+                else -> """{"success":true,"result":{"channelId":"c1","isSubscribed":false,"subscriberCount":11}}"""
+            }
+        }
+        assertEquals(SubscriptionState("c1", false, 11), repo.subscription("c1"))
+        assertEquals(SubscriptionState("c1", true, 12), repo.setSubscribed("c1", true))
+        assertEquals(BellLevel.ALL, repo.bell("c1"))
+        repo.setBell("c1", BellLevel.NONE)
+
+        assertEquals(listOf("GET", "POST", "GET", "PUT"), calls.map { it.method })
+        assertEquals(mapOf("id" to "c1"), calls[1].pathParams)
+        assertEquals("""{"bell":"none"}""", calls.last().bodyJson)
+        assertTrue(calls.all { it.authRequired })
+        assertTrue(calls[1].idempotencyKey != null)
+    }
+
+    @Test
+    fun `reads liked state from the video's likes for this account`() = runTest {
+        val repo = repository {
+            """{"id":"v1","likesCount":4,"commentsCount":2,"commentSettings":"held","likes":[{"channelId":"u1"},{"channelId":"u2"}]}"""
+        }
+        assertEquals(VideoReaction(true, 4, 2, CommentSettings.HELD), repo.reaction("v1", "u1"))
+        assertFalse(repo.reaction("v1", "u9").liked)
+    }
+
+    @Test
+    fun `saves to playlists and creates one with the video`() = runTest {
+        val repo = repository { call ->
+            when {
+                call.pathTemplate == "/api/playlists" && call.method == "GET" ->
+                    """{"cursor":null,"data":[{"id":"p1","title":"Later","videosCount":2,"visibility":"private","videos":["v1","v2"]}]}"""
+                call.pathTemplate == "/api/playlists" ->
+                    """{"success":true,"result":{"playlist":{"id":"p2","title":"New","visibility":"unlisted","videosCount":1}}}"""
+                else -> """{"success":true}"""
+            }
+        }
+        val list = repo.playlists().single()
+        assertEquals(setOf("v1", "v2"), list.videoIds)
+        assertEquals(PlaylistVisibility.PRIVATE, list.visibility)
+        repo.setInPlaylist("p1", "v3", true)
+        repo.setInPlaylist("p1", "v1", false)
+        val created = repo.createPlaylist("New", PlaylistVisibility.UNLISTED, "v3")
+
+        assertEquals(mapOf("mine" to "true", "limit" to "50"), calls[0].query)
+        assertEquals("""{"videoId":"v3"}""", calls[1].bodyJson)
+        assertEquals("/api/playlists/{id}/videos/{videoId}", calls[2].pathTemplate)
+        assertEquals("""{"title":"New","visibility":"unlisted","videos":["v3"]}""", calls[3].bodyJson)
+        assertEquals(setOf("v3"), created.videoIds)
+    }
+
+    @Test
+    fun `records the first watch when progress was not recorded yet`() = runTest {
+        val repo = repository { call ->
+            if (call.pathTemplate.endsWith("/progress")) """{"success":true,"recorded":false}""" else """{"success":true}"""
+        }
+        repo.recordProgress("v1", 30, 600)
+        assertEquals(listOf("/api/watch-history/{id}/progress", "/api/watch-history"), calls.map { it.pathTemplate })
+        assertEquals("""{"videoId":"v1","progress":30,"duration":600}""", calls.last().bodyJson)
+    }
+
+    @Test
+    fun `a paused history records nothing more`() = runTest {
+        val repo = repository { """{"success":true,"recorded":false,"paused":true}""" }
+        repo.recordProgress("v1", 30, 600)
+        assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun `reads history pages with progress and the next cursor`() = runTest {
+        val repo = repository {
+            """{"entries":[{"videoId":"v1","videoTitle":"One","percentageWatched":50,"lastWatchedAt":"2026-12-01T10:00:00Z"}],
+               "total":3,"hasMore":true,"cursor":"c2"}"""
+        }
+        val page = repo.history(null)
+        assertEquals("c2", page.nextCursor)
+        assertEquals(0.5f, page.items.single().progress)
+        assertEquals(3, page.total)
+    }
+
+    @Test
+    fun `reads, posts and likes video comments`() = runTest {
+        val comment = """{"id":"k1","userId":"u1","text":"Hi","dateCreated":"2026-12-01T10:00:00Z","likesCount":1,
+            "repliesCount":2,"isLiked":false,"isEdited":true,"author":{"userId":"u1","displayName":"Salma"}}"""
+        val repo = repository { call ->
+            when {
+                call.method == "GET" -> """{"success":true,"result":{"comments":[$comment],"nextCursor":"n","total":5,"commentSettings":"on"}}"""
+                call.pathTemplate.endsWith("/likes") -> """{"success":true,"result":{"likesCount":2,"isLiked":true}}"""
+                else -> """{"success":true,"result":{"comment":$comment}}"""
+            }
+        }
+        val page = repo.comments("v1", CommentSort.TOP, null)
+        val first = page.comments.single()
+        assertTrue(first.isMine("u1"))
+        assertEquals("Salma", first.author.displayName)
+        assertEquals(mapOf("limit" to "20", "sort" to "top"), calls[0].query)
+        repo.postComment("v1", "Hello", parentId = "k1")
+        assertEquals("""{"text":"Hello","parentCommentId":"k1"}""", calls[1].bodyJson)
+        assertEquals(2L, repo.setCommentLiked("v1", "k1", true))
+    }
+
+    @Test
+    fun `reads chat permissions and sends with the server's limits`() = runTest {
+        val repo = repository { call ->
+            if (call.method == "GET") {
+                """{"success":true,"result":{"canModerate":false,"chat":{"enabled":true,"canPost":true,"slowModeSeconds":10,"subscribersOnly":false}}}"""
+            } else {
+                """{"success":true,"result":{"message":{"id":"m1","text":"Salam","offsetMs":1500,"authorName":"Salma","userId":"u1"}}}"""
+            }
+        }
+        val permissions = repo.chatPermissions("s1")
+        assertEquals(10_000L, permissions.minGapMs)
+        assertEquals("m1", repo.sendChat("s1", "Salam").id)
+    }
+
+    @Test
+    fun `reads a community post and votes`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/community/posts/{id}" -> """{"id":"p1","channelId":"c1"}"""
+                "/api/community/channels/{cid}/posts/{pid}/vote" ->
+                    """{"success":true,"results":{"totalVotes":3,"options":[{"id":0,"text":"A","votes":2},{"id":1,"text":"B","votes":1}]}}"""
+                else -> """{"id":"p1","channelId":"c1","type":"poll","content":"Q?","likes":2,"comments":0,"createdAt":"2026-12-01T10:00:00Z",
+                    "poll":{"question":"Q?","options":[{"id":0,"text":"A","votes":1}],"totalVotes":1,"multipleChoice":false},
+                    "viewerHasLiked":true,"viewerPollVote":[0]}"""
+            }
+        }
+        val post = repo.post("p1")
+        assertEquals(PostType.POLL, post.type)
+        assertTrue(post.likedByMe)
+        assertEquals(setOf(0), post.poll?.myVotes)
+        assertEquals(mapOf("cid" to "c1", "pid" to "p1"), calls[1].pathParams)
+        assertEquals(3L, repo.vote("c1", "p1", setOf(1))?.totalVotes)
+        assertEquals("""{"optionIds":[1]}""", calls.last().bodyJson)
+    }
+
+    @Test
+    fun `reports with the moderation route`() = runTest {
+        val repo = repository { """{"success":true}""" }
+        repo.report(ReportTarget.LIVE_CHAT, "m1", ReportReason.SPAM, " ")
+        assertEquals("/api/moderation/reports", calls.single().pathTemplate)
+        assertEquals("""{"entityType":"live_chat","entityId":"m1","reason":"spam"}""", calls.single().bodyJson)
+    }
+
+    @Test
+    fun `merges a resumed export into one document`() = runTest {
+        var pass = 0
+        val repo = repository {
+            pass++
+            if (pass == 1) {
+                """{"complete":false,"resumeToken":"r1","comments":[{"id":"a"}],"profile":{"id":"u1"}}"""
+            } else {
+                """{"complete":true,"comments":[{"id":"b"}]}"""
+            }
+        }
+        val export = repo.exportData()
+        assertEquals("""{"comments":[{"id":"a"},{"id":"b"}],"profile":{"id":"u1"}}""", export)
+        assertEquals(mapOf("resume" to "r1"), calls.last().query)
+    }
+
+    @Test
+    fun `keeps the profile's https avatar only`() = runTest {
+        val repo = repository {
+            """{"success":true,"result":{"profile":{"id":"u1","displayName":"Salma","avatarUrl":"http://x/a.png","email":"s@example.com"}}}"""
+        }
+        val profile = repo.profile()
+        assertEquals("Salma", profile.displayName)
+        assertNull(profile.avatarUrl)
+    }
+
+    @Test
+    fun `maps refusals to codes the UI can explain`() {
+        val slow = CoreViewerRepository.mapError(AunException.RateLimited(4_000uL)) as ViewerRejected
+        assertEquals(ViewerRejected.RATE_LIMITED, slow.code)
+        assertEquals(4_000L, slow.retryAfterMs)
+        val disabled = CoreViewerRepository.mapError(AunException.Forbidden(null, "comments_disabled")) as ViewerRejected
+        assertEquals(ViewerRejected.COMMENTS_DISABLED, disabled.code)
+        val sentence = CoreViewerRepository.mapError(AunException.Forbidden(null, "You can't do that")) as ViewerRejected
+        assertEquals(ViewerRejected.FORBIDDEN, sentence.code)
+        assertEquals("watch_later_full", (CoreViewerRepository.mapError(AunException.Conflict("watch_later_full", "full")) as ViewerRejected).code)
+        assertTrue(CoreViewerRepository.mapError(AunException.Unauthorized(null, "x")) is CoreError.NotSignedIn)
+        assertTrue(CoreViewerRepository.mapError(AunException.NotFound(null, "Video not found")) is CoreError.NotFound)
+    }
+}
