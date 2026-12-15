@@ -9,7 +9,7 @@ testing only and has no public rating.
 | Question | Viewer, TV | Studio | Why |
 |---|---|---|---|
 | Content rating (IARC) | Entertainment: video streaming | Utility: content creation | One questionnaire per app. Expected result: Teen / PEGI 12; keep what IARC returns |
-| Users interact or exchange content | Viewer: **Yes**. TV: No | Yes | The signed-in viewer writes comments, replies and live chat messages, as on the website: Terms and Community Guidelines accepted before the first one (`ViewerTermsStore.kt`), report and block in the app (`CommentsSheet.kt`). TV stays guest. Studio publishes uploads |
+| Users interact or exchange content | Viewer: **Yes**. TV: No | Yes | The signed-in viewer writes comments, replies (on videos and community posts) and live chat messages, as on the website: Terms and Community Guidelines accepted before the first one (`ViewerTermsStore.kt`), report and block in the app (`CommentsSheet.kt`). TV stays guest. Studio publishes uploads |
 | Shares location, digital purchases, unrestricted internet, gambling, ads | No | No | No such permission, SDK or screen |
 | Violence, controlled substances | Infrequent; references | None | Creators' talks and news can touch them. Videos above that are age-restricted (signed-in 18+) |
 | Target audience | 13–15, 16–17, 18 and over | Same | Any group under 13 would put the whole app under the Families policy |
@@ -22,5 +22,5 @@ viewer shows creators' videos and channels, so it needs reporting of videos and 
 production (#61). Studio, where people upload videos and create channels, needs the Terms accepted before the first
 upload today (#65). The viewer's comments ask for the Terms and Community Guidelines before an account's first comment,
 chat message or post (`TermsDialog.kt`, kept per account on the device: the videos API has no viewer terms step), and
-every comment and chat message has Report (the website's reasons, `POST /api/reports`) and Block user (hidden on this device,
+every comment, chat message and community post has Report (the website's reasons, `POST /api/reports`) and Block user (hidden on this device,
 `ViewerBlockStore.kt`).

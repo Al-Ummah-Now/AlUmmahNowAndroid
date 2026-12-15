@@ -149,4 +149,18 @@
     <string name="viewer_chat_blocked_word">That message has a word this chat doesn\'t allow.</string>
     <string name="viewer_chat_cannot_block">That person can\'t be blocked from this chat.</string>
     <string name="viewer_chat_blocked_author">Blocked from this chat.</string>
+    <!-- Community posts -->
+    <string name="viewer_post">Post</string>
+    <string name="viewer_post_missing">This post is no longer available.</string>
+    <string name="viewer_post_open_site">Open on the website</string>
+    <string name="viewer_post_report">Report post</string>
+    <string name="viewer_post_image">Post image</string>
+    <string name="viewer_post_watch">Watch the video</string>
+    <plurals name="viewer_poll_votes">
+        <item quantity="one">%1$s vote</item>
+        <item quantity="other">%1$s votes</item>
+    </plurals>
+    <string name="viewer_poll_closed">Voting has ended</string>
+    <string name="viewer_poll_multiple">Choose one or more</string>
+    <string name="viewer_poll_vote">Vote</string>
 </resources>

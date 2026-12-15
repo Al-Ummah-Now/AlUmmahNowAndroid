@@ -266,6 +266,8 @@ object Routes {
 
     /** The website's "You": history, Watch later, liked videos, playlists, subscriptions. */
     const val YOU = "you"
+    const val POST = "post/{id}"
+    fun post(id: String) = "post/${Uri.encode(id)}"
     const val YOU_LIST = "you/{list}"
     fun youList(list: LibraryList) = "you/${list.route}"
     const val PLAYLIST_DUPLICATES = "library/duplicates/{type}/{id}?title={title}"
@@ -278,7 +280,8 @@ internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = whe
     is AppLink.Video -> Routes.watch(link.id, startSeconds)
     is AppLink.Short -> Routes.watch(link.id)
     is AppLink.Live -> Routes.live(link.id)
-    is AppLink.Playlist, is AppLink.Post, is AppLink.Channel, is AppLink.ChannelId,
+    is AppLink.Post -> Routes.post(link.id)
+    is AppLink.Playlist, is AppLink.Channel, is AppLink.ChannelId,
     is AppLink.AuthCallback, is AppLink.Studio -> null
 }
 
@@ -543,6 +546,26 @@ internal fun ViewerNavHost(
                 onNavigateBack = { nav.popBackStack() },
                 chat = viewerRepo?.let { repo -> LiveChatHooks(repo, userId, community, account::signIn) }
             )
+        }
+        composable(Routes.POST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            if (viewerRepo == null) {
+                LaunchedEffect(id) {
+                    openPage(postSiteUrl(id, locale.language))
+                    nav.popBackStack()
+                }
+            } else {
+                PostRoute(
+                    repository = viewerRepo,
+                    userId = userId,
+                    postId = id,
+                    community = community,
+                    onSignIn = account::signIn,
+                    onBack = { nav.popBackStack() },
+                    onOpenVideo = { nav.navigate(Routes.watch(it)) },
+                    onOpenOnSite = { openPage(postSiteUrl(id, locale.language)) }
+                )
+            }
         }
         composable(Routes.YOU) {
             if (!signedIn || viewerRepo == null) {

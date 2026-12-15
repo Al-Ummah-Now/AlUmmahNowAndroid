@@ -153,4 +153,22 @@
     <string name="viewer_chat_blocked_word">في الرسالة كلمة لا تسمح بها هذه الدردشة.</string>
     <string name="viewer_chat_cannot_block">لا يمكن حظر هذا الشخص من الدردشة.</string>
     <string name="viewer_chat_blocked_author">حُظر من هذه الدردشة.</string>
+    <!-- Community posts -->
+    <string name="viewer_post">منشور</string>
+    <string name="viewer_post_missing">لم يعد هذا المنشور متاحًا.</string>
+    <string name="viewer_post_open_site">فتح في الموقع</string>
+    <string name="viewer_post_report">الإبلاغ عن المنشور</string>
+    <string name="viewer_post_image">صورة المنشور</string>
+    <string name="viewer_post_watch">شاهد المرئي</string>
+    <plurals name="viewer_poll_votes">
+        <item quantity="zero">لا أصوات</item>
+        <item quantity="one">صوت واحد</item>
+        <item quantity="two">صوتان</item>
+        <item quantity="few">%1$s أصوات</item>
+        <item quantity="many">%1$s صوتًا</item>
+        <item quantity="other">%1$s صوت</item>
+    </plurals>
+    <string name="viewer_poll_closed">انتهى التصويت</string>
+    <string name="viewer_poll_multiple">اختر خيارًا أو أكثر</string>
+    <string name="viewer_poll_vote">صوّت</string>
 </resources>
