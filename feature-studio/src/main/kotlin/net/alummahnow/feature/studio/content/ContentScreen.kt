@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
@@ -90,7 +91,6 @@ import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
-import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.localizedDigits
 import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.theme.FanousTokens
@@ -629,14 +629,7 @@ private fun VideoWords(
                 modifier = Modifier.padding(vertical = 2.dp).testTag("review-${v.id}")
             )
         }
-        Text(
-            meta(v, deleted, showStatus),
-            style = MaterialTheme.typography.bodySmall,
-            color = f.colors.textSecondary.color,
-            maxLines = lines,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("meta-${v.id}")
-        )
+        MetaText(metaItems(v, deleted, showStatus), lines, f.colors.textSecondary.color, Modifier.testTag("meta-${v.id}"))
         // The date on its own line under the details: a separate column left phones no room for the title.
         // A video without a date keeps the line (empty), so every row has the same height.
         if (!deleted) {
@@ -651,8 +644,49 @@ private fun VideoWords(
     }
 }
 
+/**
+ * A row's details, wrapped by hand so a separator never ends a line: an item that does not fit starts the next line
+ * without its separator ("Published · Public" / "1.8K views", not "Published · Public ·" / "1.8K views").
+ */
 @Composable
-private fun meta(v: StudioVideo, deleted: Boolean, showStatus: Boolean): String {
+private fun MetaText(items: List<String>, lines: Int, color: Color, modifier: Modifier) {
+    val style = MaterialTheme.typography.bodySmall
+    val separator = AunFormat.separator(currentLocale())
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val width = constraints.maxWidth
+        val text = remember(items, separator, style, width, measurer) {
+            metaLines(items, separator) { line ->
+                !constraints.hasBoundedWidth || measurer.measure(line, style, maxLines = 1, softWrap = false).size.width <= width
+            }
+        }
+        Text(text, style = style, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    }
+}
+
+/**
+ * Joins [items] with [separator] (each item a direction isolate, as `joinMeta` does), starting a new line wherever the
+ * next item would not [fit]: the separator before it is dropped, so no line ends or starts with one.
+ */
+internal fun metaLines(items: List<String>, separator: String, fits: (String) -> Boolean): String {
+    val lines = mutableListOf<String>()
+    var line = ""
+    for (item in items.filter(String::isNotBlank).map(AunFormat::isolate)) {
+        line = when {
+            line.isEmpty() -> item
+            fits(line + separator + item) -> line + separator + item
+            else -> {
+                lines += line
+                item
+            }
+        }
+    }
+    if (line.isNotEmpty()) lines += line
+    return lines.joinToString("\n")
+}
+
+@Composable
+private fun metaItems(v: StudioVideo, deleted: Boolean, showStatus: Boolean): List<String> {
     val parts = mutableListOf<String>()
     // A list that mixes statuses (All, Needs attention) says each row's own first
     // A draft says Draft below
@@ -669,8 +703,8 @@ private fun meta(v: StudioVideo, deleted: Boolean, showStatus: Boolean): String 
         )
         parts += viewsLabel(v.views)
     }
-    // Each item stays whole ("8K views", «٨ آلاف مشاهدة»): a line breaks only at the separators
-    return joinMeta(parts.map { it.replace(' ', NBSP) })
+    // Each item stays whole ("8K views", «٨ آلاف مشاهدة»): a line breaks only between items
+    return parts.map { it.replace(' ', NBSP) }
 }
 
 @Composable
