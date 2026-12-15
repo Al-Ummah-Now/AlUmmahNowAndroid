@@ -1,5 +1,7 @@
+import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
+import javax.imageio.ImageIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +33,38 @@ class StoreListingRulesTest {
     @Test fun `en and ar must match`() {
         val p = play(good("en-US") + good("ar") + ("listings/en-US/video-url.txt" to "https://example.com/v"))
         assertTrue(StoreListingRules.check(p).any { it.contains("same files") })
+    }
+
+    private fun image(play: File, path: String, w: Int, h: Int) =
+        ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png", File(play, path).apply { parentFile.mkdirs() })
+
+    @Test fun `graphics of Play's size in both languages pass`() {
+        val p = play(good("en-US") + good("ar"))
+        listOf("en-US", "ar").forEach {
+            image(p, "listings/$it/graphics/icon/icon.png", 512, 512)
+            image(p, "listings/$it/graphics/feature-graphic/feature-graphic.png", 1024, 500)
+        }
+        assertEquals(emptyList<String>(), StoreListingRules.check(p))
+    }
+
+    @Test fun `a feature graphic of the wrong size fails`() {
+        val p = play(good("en-US") + good("ar"))
+        listOf("en-US", "ar").forEach { image(p, "listings/$it/graphics/feature-graphic/f.png", 1024, 512) }
+        val problems = StoreListingRules.check(p)
+        assertEquals(2, problems.size)
+        assertTrue(problems.all { it.contains("1024×512, Play needs 1024×500") })
+    }
+
+    @Test fun `a graphic in one language only fails`() {
+        val p = play(good("en-US") + good("ar"))
+        image(p, "listings/en-US/graphics/feature-graphic/f.png", 1024, 500)
+        assertTrue(StoreListingRules.check(p).single().contains("same graphics"))
+    }
+
+    @Test fun `generated screenshots are not checked`() {
+        val p = play(good("en-US") + good("ar"))
+        image(p, "listings/en-US/graphics/phone-screenshots/01.png", 10, 10)
+        assertEquals(emptyList<String>(), StoreListingRules.check(p))
     }
 
     @Test fun `a missing locale fails`() {

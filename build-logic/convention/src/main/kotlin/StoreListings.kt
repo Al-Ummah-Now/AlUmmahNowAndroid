@@ -1,5 +1,6 @@
 import groovy.json.JsonSlurper
 import java.io.File
+import javax.imageio.ImageIO
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
@@ -18,6 +19,9 @@ object StoreListingRules {
     val LIMITS = mapOf("title.txt" to 30, "short-description.txt" to 80, "full-description.txt" to 4000, "video-url.txt" to 500)
     val REQUIRED = setOf("title.txt", "short-description.txt", "full-description.txt")
     const val RELEASE_NOTES_LIMIT = 500
+
+    /** Checked-in graphics (GPP folder name to Play's required size). Screenshots are generated and gitignored. */
+    val GRAPHICS = mapOf("icon" to (512 to 512), "feature-graphic" to (1024 to 500), "tv-banner" to (1280 to 720))
 
     /** Words the interface never uses for the platform (en, ar). Content categories don't appear in listings. */
     private val BANNED = listOf(
@@ -53,6 +57,8 @@ object StoreListingRules {
             }
         }
 
+        problems += graphics(locales, ::rel)
+
         val notes = File(play, "release-notes")
         if (notes.isDirectory) {
             val noteLocales = notes.listFiles { f -> f.isDirectory }.orEmpty().associateBy { it.name }
@@ -64,6 +70,36 @@ object StoreListingRules {
                 if (t.isEmpty()) problems += "${rel(f)}: empty"
                 if (t.length > RELEASE_NOTES_LIMIT) problems += "${rel(f)}: ${t.length} characters, Play allows $RELEASE_NOTES_LIMIT"
                 banned(t).forEach { problems += "${rel(f)}: copy tone, avoid \"$it\"" }
+            }
+        }
+        return problems
+    }
+
+    /** One PNG or JPEG of Play's size per graphic folder, and the same graphics in en-US and ar. */
+    private fun graphics(locales: Map<String, File>, rel: (File) -> String): List<String> {
+        val problems = mutableListOf<String>()
+        val kinds = locales.mapValues { (_, dir) ->
+            File(dir, "graphics").listFiles { f -> f.isDirectory && !f.name.endsWith("-screenshots") }.orEmpty()
+                .associateBy { it.name }
+        }
+        if (kinds.values.map { it.keys }.distinct().size > 1) {
+            problems += "listings: en-US and ar must have the same graphics (${kinds.mapValues { it.value.keys.sorted() }})"
+        }
+        kinds.values.flatMap { it.values }.forEach { dir ->
+            val size = GRAPHICS[dir.name]
+            val files = dir.listFiles { f -> f.isFile && !f.name.startsWith(".") }.orEmpty()
+            when {
+                size == null -> problems += "${rel(dir)}: not a checked-in Play graphic (${GRAPHICS.keys.sorted()})"
+                files.size != 1 -> problems += "${rel(dir)}: needs exactly one image, has ${files.size}"
+                else -> {
+                    val f = files.single()
+                    val image = if (f.extension.lowercase() in setOf("png", "jpg", "jpeg")) runCatching { ImageIO.read(f) }.getOrNull() else null
+                    when {
+                        image == null -> problems += "${rel(f)}: not a PNG or JPEG"
+                        image.width to image.height != size ->
+                            problems += "${rel(f)}: ${image.width}×${image.height}, Play needs ${size.first}×${size.second}"
+                    }
+                }
             }
         }
         return problems

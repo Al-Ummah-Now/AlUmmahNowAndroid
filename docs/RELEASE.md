@@ -16,7 +16,7 @@ is missing: that step is skipped with a `::notice::` naming what is missing.
 | `github-release` → `publish` | GitHub Release with `AlUmmahNowStudio-<v>.apk` (prod), `-qa.apk`, `.aab`, `app-release.json` + `.sig`, `SHA256SUMS.txt` | the upload key secrets, **or** the pre-release key secrets (set) |
 | `manifest` → `sign` | `app-release.json` (wiki AUN-APP-UPDATES §3.1) listing only the production APK (`studio` / `android` / `apk`; channel `stable`), notes from `studio-mobile/src/main/play/release-notes/`. `sign` is the only job with the key, for a tag whose commit is on `main`, and checks the signature against the `update-keys` release's key list. The videos site's app downloads list the APK from it | secret `UPDATE_SIGNING_KEY` in the environment `update-signing` (set). Without it the tag **fails** and nothing is released |
 | `play` → build | signed prod bundles for viewer, TV (Google), Studio as the `play-bundles` artifact (for each app's first manual upload), and the signed Fire TV APK as `fire-tv-apk` | the four `AUN_UPLOAD_*` secrets |
-| `play` → upload | per app: bundle + store listing (texts from `src/main/play/`, screenshots generated in the job) to the Play **internal** track | the above + `PLAY_SERVICE_ACCOUNT_JSON` + that app's repo variable `PLAY_VIEWER_READY` / `PLAY_TV_READY` / `PLAY_STUDIO_READY` = `true` |
+| `play` → upload | per app (`scripts/play-publish.sh`): bundle, then listing texts, then listing graphics, each its own Play edit (a listing failure never loses the bundle; a new language such as `ar` is created before its images) to the Play **internal** track. Texts and checked-in graphics from `src/main/play/`, screenshots generated in the job | the above + `PLAY_SERVICE_ACCOUNT_JSON` + that app's repo variable `PLAY_VIEWER_READY` / `PLAY_TV_READY` / `PLAY_STUDIO_READY` = `true` |
 | `play` → Admin | Admin bundle to internal testing (never an artifact) | the above + `ADMIN_PLAY_READY=true`; Firebase from `ADMIN_GOOGLE_SERVICES_JSON` |
 | `amazon` | Fire TV APK into the app's open Amazon Appstore edit (not submitted for review) | the build step + `AMAZON_APPSTORE_CLIENT_ID`, `AMAZON_APPSTORE_CLIENT_SECRET`, `AMAZON_APPSTORE_APP_ID` |
 
@@ -58,7 +58,8 @@ fails is fixed on main and released with the next tag.
 ## Store listing files
 
 Gradle Play Publisher's layout, checked in, en-US and ar with the same files (`./gradlew checkStoreListings` enforces
-Play's limits, en/ar parity and the copy-tone words; CI runs it):
+Play's limits, en/ar parity, the checked-in graphics' sizes and the copy-tone words; CI runs it). Play language codes
+are `en-US` and `ar`:
 
 ```
 <viewer-mobile|viewer-tv|studio-mobile>/src/main/play/
