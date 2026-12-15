@@ -1,15 +1,6 @@
 package net.alummahnow.viewer
 
 import android.content.Context
-import android.graphics.BitmapFactory
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalInspectionMode
-import coil3.annotation.ExperimentalCoilApi
-import coil3.asImage
-import coil3.compose.AsyncImagePreviewHandler
-import coil3.compose.LocalAsyncImagePreviewHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +24,6 @@ import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
-import net.alummahnow.design.format.currentLocale
 import net.alummahnow.fixtures.BrandChannel
 
 /** An [AccountSession] in memory: what Studio's `CoreAccountSession` does, without aun-auth or a browser. */
@@ -128,21 +118,3 @@ internal class SignInContainer(context: Context, override val session: FakeAccou
         forgotten += userId
     }
 }
-
-/** Fixture title cards ("fixture:thumbs/<name>.jpg", from :feature-home's test resources) drawn without network. */
-@OptIn(ExperimentalCoilApi::class)
-@Composable
-internal fun WithFixtureImages(content: @Composable () -> Unit) {
-    val language = currentLocale().language
-    val handler = remember(language) {
-        AsyncImagePreviewHandler { request ->
-            val path = (request.data as? String)?.removePrefix("fixture:")
-            val file = if (language == "ar") path else path?.removeSuffix(".jpg") + ".en.jpg"
-            val bitmap = file?.let { FixtureImages::class.java.getResourceAsStream("/$it") }?.use { BitmapFactory.decodeStream(it) }
-            requireNotNull(bitmap) { "No fixture image for ${request.data}" }.asImage()
-        }
-    }
-    CompositionLocalProvider(LocalInspectionMode provides true, LocalAsyncImagePreviewHandler provides handler, content = content)
-}
-
-private object FixtureImages
