@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -25,7 +24,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -466,57 +467,48 @@ class ReviewTest {
     }
 
     @Test
-    fun `on a phone the tabs are one row, the others are under More, and the chosen one is in the row`() {
+    fun `on a phone the bar is the search and one Filters button, and the sheet lists the review lists that hold a video`() {
         show(tab(ContentStatus.PUBLISHED))
-        val more = compose.onNodeWithTag("status-more").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val published = compose.onNodeWithTag("status-published").fetchSemanticsNode().boundsInRoot
-        assertEquals(published.top, more.top)
-        assertTrue("$more", more.right <= compose.onNodeWithTag("content-search").fetchSemanticsNode().boundsInRoot.right)
-        compose.onNodeWithTag("status-not_approved").assertDoesNotExist()
-        compose.onNodeWithTag("status-more").performClick()
-        compose.onNodeWithTag("status-in_review").assertIsDisplayed()
-        compose.onNodeWithTag("status-not_approved").performClick()
+        val button = compose.onNodeWithTag("filters-button").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val search = compose.onNodeWithTag("content-search").fetchSemanticsNode().boundsInRoot
+        assertTrue("$search $button", search.right <= button.left)
+        compose.onNodeWithTag("filter-menu").assertDoesNotExist()
+        compose.onNodeWithTag("status-more").assertDoesNotExist()
+        compose.onNodeWithTag("filters-button").performClick()
+        compose.onNodeWithTag("sheet-status-in_review").assertExists()
+        compose.onNodeWithTag("sheet-status-not_approved").performScrollTo().performClick()
         assertEquals(listOf("status:NOT_APPROVED"), log)
     }
 
     @Test
-    fun `a chosen tab from More takes a place in the row`() {
+    fun `the chosen status tapped again goes back to All`() {
         show(notApproved)
-        compose.onNodeWithTag("status-not_approved").assertIsDisplayed()
-        compose.onNodeWithTag("status-more").assertIsDisplayed()
-        compose.onNodeWithTag("status-published").performClick()
-        assertEquals(listOf("status:PUBLISHED"), log)
+        compose.onNodeWithTag("filters-button").assertTextEquals("Filters (1)")
+        compose.onNodeWithTag("filters-button").performClick()
+        compose.onNodeWithTag("sheet-status-not_approved").performScrollTo().performClick()
+        assertEquals(listOf("status:ALL"), log)
     }
 
     @Test
-    fun `on a tablet every tab is in the row`() {
-        show(tab(ContentStatus.PUBLISHED), "en-ldltr-w1280dp-h800dp-land")
-        ContentStatus.entries.forEach { compose.onNodeWithTag("status-${it.apiValue}").assertIsDisplayed() }
-        compose.onNodeWithTag("status-more").assertDoesNotExist()
+    fun `on a tablet one row holds Filter, the search, the set chips, Clear all and Sort`() {
+        show(notApproved, "en-ldltr-w1280dp-h800dp-land")
+        val top = compose.onNodeWithTag("filter-menu").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        listOf("content-search", "filter-chip-status", "filter-clear-all", "sort-menu").forEach {
+            val node = compose.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$it at ${node.top}, not $top", node.top < top + 48f)
+        }
+        compose.onNodeWithTag("filter-chip-label-status").assertTextContains("Status: Not approved")
+        compose.onNodeWithTag("filters-button").assertDoesNotExist()
+        compose.onNodeWithTag("filter-remove-status").performClick()
+        assertEquals(listOf("status:ALL"), log)
     }
 
     @Test
-    fun `at a large font the tabs are still one row inside the screen`() {
+    fun `at a large font the phone bar stays inside the screen`() {
         show(notApproved, "ar-ldrtl-w360dp-h800dp-port", fontScale = 2f)
-        val more = compose.onNodeWithTag("status-more").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val chosen = compose.onNodeWithTag("status-not_approved").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("$more", more.left >= 0f)
-        assertEquals(chosen.top, more.top)
-        assertTrue("$chosen $more", chosen.left >= more.right)
-    }
-
-    @Test
-    fun `a chosen tab wider than the screen leaves room for the whole of More`() {
-        var state by mutableStateOf(tab(ContentStatus.DRAFTS))
-        RuntimeEnvironment.setQualifiers("en-ldltr-w320dp-h800dp-port")
-        RuntimeEnvironment.setFontScale(2f)
-        compose.setContent { AunTheme { ContentScreen(state, actions) } }
-        val whole = compose.onNodeWithTag("status-more").fetchSemanticsNode().size.width
-        state = tab(ContentStatus.DELETED)
-        compose.waitForIdle()
-        val more = compose.onNodeWithTag("status-more").assertIsDisplayed().fetchSemanticsNode()
-        assertEquals(whole, more.size.width)
-        assertTrue(more.boundsInRoot.right <= compose.onNodeWithTag("content-search").fetchSemanticsNode().boundsInRoot.right)
+        val button = compose.onNodeWithTag("filters-button").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("$button", button.left >= 0f)
+        assertTrue("$button", button.right <= compose.onRoot().fetchSemanticsNode().boundsInRoot.right)
     }
 
     private fun layout(tag: String): TextLayoutResult {
@@ -684,7 +676,7 @@ class ReviewTest {
     }
 
     private fun more(lang: Lang, mode: ThemeMode) =
-        shootScreen("content_more", lang, mode, tap = "status-more") {
+        shootScreen("content_filters_sheet", lang, mode, tap = "filters-button") {
             ContentScreen(ContentUiState(videos = libraryVideos, loading = false, softDelete = true, reviewTabs = reviewTabs), actions)
         }
 

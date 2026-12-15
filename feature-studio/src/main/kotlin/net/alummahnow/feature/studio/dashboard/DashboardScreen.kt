@@ -302,6 +302,8 @@ private fun statusLabel(s: ContentStatus): Int = when (s) {
     ContentStatus.NOT_APPROVED -> R.string.studio_status_not_approved
     ContentStatus.FAILED -> R.string.studio_status_failed
     ContentStatus.DELETED -> R.string.studio_status_deleted
+    ContentStatus.ALL -> R.string.studio_status_all
+    ContentStatus.NEEDS_ATTENTION -> R.string.studio_status_needs_attention
 }
 
 @Composable

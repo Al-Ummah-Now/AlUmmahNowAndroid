@@ -6,6 +6,7 @@ import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import net.alummahnow.core.bridge.studio.AttentionReason
 import net.alummahnow.core.bridge.studio.BulkItemResult
 import net.alummahnow.core.bridge.studio.BulkResult
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
@@ -113,7 +114,9 @@ object StudioMappers {
             deletedAt = o.s("deletedAt") ?: v.s("deletedAt"),
             restorableUntil = o.s("restorableUntil") ?: v.s("restorableUntil"),
             uploadFailureReason = v.s("uploadFailureReason") ?: v.s("processingIssueKind"),
-            review = v.o("review")?.let(::review)
+            review = v.o("review")?.let(::review),
+            attention = v.strList("attention").mapNotNull(AttentionReason::from).distinct().sortedBy { it.ordinal },
+            duplicateGroupId = v.s("duplicateGroupId")?.ifEmpty { null }
         )
     }
 

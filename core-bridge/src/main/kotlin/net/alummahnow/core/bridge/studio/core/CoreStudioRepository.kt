@@ -48,7 +48,6 @@ import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.VideoStat
-import net.alummahnow.core.bridge.studio.VisibilityFilter
 
 /**
  * [StudioRepository] over aun-core's `ApiClient` (auth, refresh on 401, retries). Studio routes that
@@ -137,7 +136,7 @@ class CoreStudioRepository(
                 buildMap {
                     put("status", query.status.apiValue)
                     put("q", query.text.trim())
-                    if (query.visibility != VisibilityFilter.ALL) put("visibility", query.visibility.apiValue)
+                    putAll(query.filters.params())
                     put("sort", query.sort.apiValue)
                     put("limit", query.limit.toString())
                     query.cursor?.let { put("cursor", it) }
@@ -180,7 +179,7 @@ class CoreStudioRepository(
         )
         val root = J.parse(body).obj() ?: return ContentPage(emptyList(), null)
         val items = root.a("data").mapNotNull { it.obj()?.let(StudioMappers::video) }
-            .filter { query.status == ContentStatus.SCHEDULED || it.status == query.status }
+            .filter { query.status == ContentStatus.SCHEDULED || query.status == ContentStatus.ALL || it.status == query.status }
         return ContentPage(items, root.s("cursor")?.ifEmpty { null })
     }
 
@@ -214,7 +213,11 @@ class CoreStudioRepository(
                 it.l("processing").toInt(),
                 it.l("failed").toInt(),
                 it.l("in_review").toInt(),
-                it.l("not_approved").toInt()
+                it.l("not_approved").toInt(),
+                // Absent on a server that predates Needs attention
+                if (it.containsKey("needs_attention")) it.l("needs_attention").toInt() else null,
+                if (it.containsKey(DUPLICATES_COUNT)) it.l(DUPLICATES_COUNT).toInt() else null,
+                if (it.containsKey("all")) it.l("all").toInt() else null
             )
         }
     } catch (e: CoreError.NotFound) {
@@ -461,6 +464,9 @@ class CoreStudioRepository(
 
     private companion object {
         const val SUGGESTION_LIMIT = 6
+
+        /** The summary count of videos with an open duplicate group (the Has duplicates filter). */
+        const val DUPLICATES_COUNT = "duplicates"
         const val MAX_UPLOAD_PLAYLISTS = 20
         const val MAX_TOP_TITLE_LOOKUPS = 10
     }

@@ -276,4 +276,66 @@
     <string name="studio_held_misinformation">Misinformation</string>
     <string name="studio_held_other">Other</string>
     <string name="studio_held_more">Load more comments</string>
+
+    <!-- Videos list filters (one filter system, as the web's Studio: AlUmmahNow docs/studio/VIDEO-FILTERS.md) -->
+    <string name="studio_status_needs_attention">Needs attention</string>
+    <string name="studio_attention_label">Why it needs attention</string>
+    <string name="studio_attention_failed">Processing failed</string>
+    <string name="studio_attention_not_approved">Not approved</string>
+    <string name="studio_attention_stuck">Stuck processing</string>
+    <string name="studio_attention_delivery">Playback problem</string>
+    <string name="studio_attention_caption_failed">Captions failed</string>
+    <string name="studio_attention_placeholder_title">Needs a title</string>
+    <string name="studio_attention_missing_thumbnail">No thumbnail</string>
+    <string name="studio_attention_thumbnail_mismatch">Check thumbnail</string>
+    <string name="studio_attention_duplicate">Possible duplicate</string>
+    <string name="studio_attention_open_cd">%1$s: fix it</string>
+    <string name="studio_filter_bar_cd">Filter videos</string>
+    <string name="studio_filter_status">Status</string>
+    <string name="studio_filter_status_value">Status: %1$s</string>
+    <string name="studio_filter_count_value">%1$s (%2$d)</string>
+    <string name="studio_filter_add">Filter</string>
+    <string name="studio_filters">Filters</string>
+    <string name="studio_filters_active">Filters (%1$d)</string>
+    <string name="studio_filter_clear_all">Clear all</string>
+    <string name="studio_filter_clear">Clear filters</string>
+    <string name="studio_filter_remove_cd">Remove filter: %1$s</string>
+    <string name="studio_filter_change_cd">Change filter: %1$s</string>
+    <string name="studio_filter_chip">%1$s: %2$s</string>
+    <string name="studio_filter_done">Show videos</string>
+    <string name="studio_filter_visibility">Visibility</string>
+    <string name="studio_filter_type">Type</string>
+    <string name="studio_filter_duration">Duration</string>
+    <string name="studio_filter_uploaded">Uploaded</string>
+    <string name="studio_filter_category">Category</string>
+    <string name="studio_filter_language">Language</string>
+    <string name="studio_filter_any">All</string>
+    <string name="studio_filter_videos">Videos</string>
+    <string name="studio_filter_shorts">Shorts</string>
+    <string name="studio_filter_duration_short">Under %1$d minutes</string>
+    <string name="studio_filter_duration_medium">%1$d to %2$d minutes</string>
+    <string name="studio_filter_duration_long">Over %1$d minutes</string>
+    <plurals name="studio_filter_uploaded_days">
+        <item quantity="one">Last %1$d day</item>
+        <item quantity="other">Last %1$d days</item>
+    </plurals>
+    <string name="studio_filter_uploaded_365d">Last year</string>
+    <string name="studio_filter_has_title_suggestion">Has title suggestion</string>
+    <string name="studio_filter_has_duplicates">Has duplicates</string>
+    <string name="studio_filter_more">More filters</string>
+    <string name="studio_sort">Sort by</string>
+    <string name="studio_sort_value">Sort by: %1$s</string>
+    <string name="studio_sort_newest">Newest</string>
+    <string name="studio_sort_oldest">Oldest</string>
+    <string name="studio_sort_views">Most viewed</string>
+    <string name="studio_sort_title">Title</string>
+    <string name="studio_empty_filtered">No videos match these filters.</string>
+    <string name="studio_empty_needs_attention">Nothing needs your attention.</string>
+    <string name="studio_status_all">All</string>
+    <string name="studio_filter_chosen">Chosen</string>
+    <!-- Each language named in its own language, in every locale -->
+    <string name="studio_language_name_ar" translatable="false">العربية</string>
+    <string name="studio_language_name_en" translatable="false">English</string>
+    <string name="studio_language_name_ur" translatable="false">اردو</string>
+    <string name="studio_language_name_fr" translatable="false">Français</string>
 </resources>
