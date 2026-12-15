@@ -11,19 +11,24 @@ question ids, which change; fill the form from the tables below (about five minu
 
 | Question | Answer | Why (source) |
 |---|---|---|
-| Does your app collect or share any of the required user data types? | TV: **No**. Viewer, Studio and Admin: **Yes** | tables below |
+| Does your app collect or share any of the required user data types? | **Yes** for every app. TV collects only the opt-in crash logs and diagnostics | tables below |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** | every base URL is `https://` (`build-logic/convention/src/main/kotlin/AndroidApplicationConventionPlugin.kt`); Admin traffic refuses plain HTTP on every hop (`core-bridge/.../admin/PrivateHttp.kt`) |
 | Do you provide a way for users to request that their data is deleted? | **Yes**: `https://profile.auth.alummahnow.net/delete-account` (AlUmmahNowAuth#532) and, in Studio and the viewer, Account sheet → Delete account (`DELETE /api/privacy/data`, then `DELETE /account`, #62; the viewer runs the same flow from `:feature-account`) | `core-bridge/.../studio/deletion/`, `feature-account/.../deletion/` |
 | Account creation (Studio, viewer) | **Username and password** and **Username and other authentication** (passkeys, sign-in links: the Auth web page the app opens) | `CoreAccountSession.kt` |
 | Delete account URL | `https://profile.auth.alummahnow.net/delete-account` | AlUmmahNowAuth |
 | Delete data without deleting the account (URL) | `https://videos.alummahnow.net/en/settings/privacy` (export, erase data, consent; the same page the viewer's Privacy & data links to) | AlUmmahNow `apps/web` settings/privacy |
 | Data shared with third parties? | **No** for every type. Bunny / Cloudflare store and deliver media for us (service providers, which Play does not count as sharing) | — |
-| Crash logs, diagnostics, analytics, advertising ID | Viewer: crash logs and diagnostics **only after the person opts in** (Diagnostics & crash reports, off by default; rows below). No advertising ID and no ads or third-party analytics SDK in any app. TV, Studio and Admin also carry the same opt-in switch: their answers are tracked in the issue linked from "Keep it true" | `CoreTelemetryService.kt` |
+| Crash logs, diagnostics, analytics, advertising ID | Crash logs and diagnostics **only after the person opts in**, in every app (Diagnostics & crash reports, off by default; the rows in each table). No advertising ID and no ads or third-party analytics SDK in any app | `CoreTelemetryService.kt` |
 | Location, contacts, messages, audio, calendar, health, financial info | **Not collected** | no such permissions in any `AndroidManifest.xml` |
 
 ## TV (`net.alummahnow.tv`)
 
-**No data collected, no data shared.** The TV app has no network features yet.
+No account and nothing shared. The only data collected is opt-in:
+
+| Category → type | Collected | Shared | Ephemeral | Required? | Purposes | When / what (source) |
+|---|---|---|---|---|---|---|
+| App info and performance → Crash logs | Yes | No | No | Optional | Analytics | only after the person turns on Diagnostics & crash reports (in TV Settings; off by default): a scrubbed crash report, kept on the device until sent; turning it off deletes what is waiting (`viewer-tv/.../MainActivity.kt`, `CoreTelemetryService.kt`) |
+| App info and performance → Diagnostics | Yes | No | No | Optional | Analytics | the same switch: basic usage and playback metrics with no personal data or viewing history (`CoreTelemetryService.kt`) |
 
 ## Viewer (`net.alummahnow.app`)
 
@@ -70,6 +75,8 @@ screens, **Ephemeral** becomes No here, in the CSV and in the Console, and the l
 | Photos and videos → Videos | Yes | No | No | Optional | App functionality | only the files the person picks to upload (`UploadScreen.kt`, `CoreUploadQueue.kt`) |
 | App activity → Other user-generated content | Yes | No | No | Optional | App functionality | titles, descriptions, tags, category, language, playlists, schedules (`CoreStudioRepository.kt`) |
 | App info and performance → Other app performance data | Yes | No | Yes | Required | Fraud prevention, security, and compliance | only when the videos admin turns Android attestation on: a Play Integrity verdict (no device id) is exchanged for a short-lived proof (`PlayIntegrityProofProvider.kt`) |
+| App info and performance → Crash logs | Yes | No | No | Optional | Analytics | only after the person turns on Diagnostics & crash reports (in the account sheet; off by default): a scrubbed crash report, kept on the device until sent; turning it off deletes what is waiting (`studio-mobile/.../AppContainer.kt`, `AccountSheet.kt`) |
+| App info and performance → Diagnostics | Yes | No | No | Optional | Analytics | the same switch: basic usage and playback metrics with no personal data or viewing history (`CoreTelemetryService.kt`) |
 
 ## Admin (`net.alummahnow.admin`, staff only)
 
@@ -81,6 +88,8 @@ Play does not ask for the data safety form while an app is only on internal test
 | Device or other IDs | Yes | No | No | Optional | App functionality | review alerts: FCM token, a random install id, locale, app version; removed on sign-out (`AdminPush.kt`, `AdminPrefs.kt`) |
 | App activity → Other actions | Yes | No | No | Required | App functionality | review decisions, notes, reveals, screenshot audit events (`HttpReviewService.kt`) |
 | App info and performance → Other app performance data | Yes | No | Yes | Required | Fraud prevention, security, and compliance | only when Android attestation is on |
+| App info and performance → Crash logs | Yes | No | No | Optional | Analytics | only after the person turns on Diagnostics & crash reports (in the app's settings; off by default): a scrubbed crash report, kept on the device until sent; turning it off deletes what is waiting (`AdminContainer.kt`, `AdminPrefs.kt`) |
+| App info and performance → Diagnostics | Yes | No | No | Optional | Analytics | the same switch: basic usage and playback metrics with no personal data or viewing history (`CoreTelemetryService.kt`) |
 
 ## Keep it true
 
