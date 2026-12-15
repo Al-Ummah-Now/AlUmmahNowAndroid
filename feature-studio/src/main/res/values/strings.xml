@@ -24,6 +24,7 @@
     <string name="studio_channel_main">Main channel</string>
     <string name="studio_channel_suspended">Suspended</string>
     <string name="studio_channel_switch">Switch channel</string>
+    <string name="studio_channel_share">Share channel</string>
     <string name="studio_error_forbidden">You don\'t have access to this.</string>
     <string name="studio_error_signed_out">Your session ended. Sign in again.</string>
     <string name="studio_error_restore_expired">It\'s been more than %1$d days, so it can\'t be restored.</string>
