@@ -44,6 +44,8 @@ class CoreViewerRepository(
     private val client: () -> ApiClient,
     private val proofs: NativeProofProvider = NoNativeProof,
     private val upload: AvatarUploader? = null,
+    /** False for a guest: the public reads ([PUBLIC_READS]) then go out without a token, on the guest client. */
+    private val signedIn: () -> Boolean = { true },
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
 ) : ViewerRepository {
     private val json = Json { ignoreUnknownKeys = true }
@@ -67,7 +69,7 @@ class CoreViewerRepository(
                         headers = headers,
                         bodyJson = body?.toString(),
                         idempotencyKey = idempotencyKey,
-                        authRequired = true
+                        authRequired = !(method == "GET" && path in PUBLIC_READS) || signedIn()
                     )
                 )
             }
@@ -677,6 +679,17 @@ class CoreViewerRepository(
     }
 
     companion object {
+        /** What a visitor reads on the website without an account: comments, community posts, live chat state. */
+        val PUBLIC_READS = setOf(
+            "/api/videos/{id}/comments",
+            "/api/videos/{id}/comments/{cid}/replies",
+            "/api/live-streams/{id}/state",
+            "/api/community/channels/{cid}/posts",
+            "/api/community/posts/{id}",
+            "/api/community/channels/{cid}/posts/{pid}",
+            "/api/community/channels/{cid}/posts/{pid}/comments",
+            "/api/community/channels/{cid}/posts/{pid}/comments/{id}/replies"
+        )
         private const val PAGE = 50
         private const val COMMENT_PAGE = 20
         private const val MAX_PICKER_PAGES = 10

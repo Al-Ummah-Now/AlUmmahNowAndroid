@@ -4,8 +4,8 @@
   "apps": {
     "viewer": {
       "package": "net.alummahnow.app",
-      "answers": { "iarcCategory": "Entertainment: video streaming", "usersInteract": "no", "sharesLocation": "no", "digitalPurchases": "no", "unrestrictedInternet": "no", "violence": "infrequent", "graphicViolence": "no", "sexualContent": "no", "language": "no", "controlledSubstances": "references", "gambling": "no", "targetAudience": "13-15,16-17,18+", "appealsToChildren": "no", "restrictMinorAccess": "off", "ads": "no", "category": "Video Players & Editors" },
-      "sources": ["viewer-mobile/src/main/AndroidManifest.xml", "viewer-mobile/src/main/kotlin/net/alummahnow/viewer/AppContainer.kt"]
+      "answers": { "iarcCategory": "Entertainment: video streaming", "usersInteract": "yes", "sharesLocation": "no", "digitalPurchases": "no", "unrestrictedInternet": "no", "violence": "infrequent", "graphicViolence": "no", "sexualContent": "no", "language": "no", "controlledSubstances": "references", "gambling": "no", "targetAudience": "13-15,16-17,18+", "appealsToChildren": "no", "restrictMinorAccess": "off", "ads": "no", "category": "Video Players & Editors" },
+      "sources": ["viewer-mobile/src/main/AndroidManifest.xml", "viewer-mobile/src/main/kotlin/net/alummahnow/viewer/AppContainer.kt", "feature-viewer/src/main/kotlin/net/alummahnow/feature/viewer/terms/ViewerTermsStore.kt", "feature-viewer/src/main/kotlin/net/alummahnow/feature/viewer/comments/CommentsSheet.kt"]
     },
     "viewer-tv": {
       "package": "net.alummahnow.tv",

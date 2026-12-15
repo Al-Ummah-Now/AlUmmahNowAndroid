@@ -1,0 +1,555 @@
+package net.alummahnow.feature.viewer.comments
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.FormatStyle
+import net.alummahnow.core.bridge.viewer.CommentAuthor
+import net.alummahnow.core.bridge.viewer.CommentSettings
+import net.alummahnow.core.bridge.viewer.CommentSort
+import net.alummahnow.core.bridge.viewer.ReportReason
+import net.alummahnow.core.bridge.viewer.ViewerComment
+import net.alummahnow.design.components.ConfirmDialog
+import net.alummahnow.design.components.FanousButton
+import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.components.FanousChip
+import net.alummahnow.design.components.LanternLoader
+import net.alummahnow.design.format.aunPlural
+import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.avatarInitial
+import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.dateLabel
+import net.alummahnow.design.format.isolate
+import net.alummahnow.design.format.joinMeta
+import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.feature.viewer.R
+
+/** What the comment list does; the view model's functions, plus the app's block and sign-in. */
+data class CommentsActions(
+    val onSort: (CommentSort) -> Unit,
+    val onMore: () -> Unit,
+    val onRetry: () -> Unit,
+    val onReplies: (ViewerComment) -> Unit,
+    val onMoreReplies: (String) -> Unit,
+    val onPost: (String, String?) -> Unit,
+    val onEdit: (ViewerComment, String) -> Unit,
+    val onDelete: (ViewerComment) -> Unit,
+    val onLike: (ViewerComment) -> Unit,
+    val onReport: (ViewerComment, ReportReason, String?) -> Unit,
+    val onBlock: (CommentAuthor) -> Unit,
+    val onSignIn: () -> Unit
+)
+
+/** The comments row on the watch page: the count and the first comment, opening the sheet. */
+@Composable
+fun CommentsEntry(count: Int?, first: ViewerComment?, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+            .clickable(onClick = onOpen)
+            .padding(FanousTokens.Spacing.md)
+            .testTag("comments-entry"),
+        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.viewer_comments), style = MaterialTheme.typography.titleSmall)
+            if (count != null && count > 0) {
+                Text(
+                    compactCount(count.toLong()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        first?.let {
+            Text(
+                it.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommentsSheet(
+    state: CommentsState,
+    userId: String?,
+    isBlocked: (CommentAuthor) -> Boolean,
+    actions: CommentsActions,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        CommentsContent(state, userId, isBlocked, actions, Modifier.fillMaxHeight(SHEET_HEIGHT))
+    }
+}
+
+@Composable
+fun CommentsContent(
+    state: CommentsState,
+    userId: String?,
+    isBlocked: (CommentAuthor) -> Boolean,
+    actions: CommentsActions,
+    modifier: Modifier = Modifier
+) {
+    var replyTo by remember { mutableStateOf<ViewerComment?>(null) }
+    var reportFor by remember { mutableStateOf<ViewerComment?>(null) }
+    reportFor?.let { target ->
+        ReportForm(
+            onSend = { reason, details ->
+                reportFor = null
+                actions.onReport(target, reason, details)
+            },
+            onCancel = { reportFor = null },
+            modifier = modifier.navigationBarsPadding().imePadding()
+        )
+        return
+    }
+    Column(modifier.navigationBarsPadding().imePadding().testTag("comments-sheet")) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+        ) {
+            Text(
+                stringResource(R.string.viewer_comments),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            FanousChip(stringResource(R.string.viewer_sort_top), state.sort == CommentSort.TOP, { actions.onSort(CommentSort.TOP) })
+            FanousChip(stringResource(R.string.viewer_sort_newest), state.sort == CommentSort.NEWEST, {
+                actions.onSort(CommentSort.NEWEST)
+            })
+        }
+        HorizontalDivider()
+        Box(Modifier.weight(1f)) {
+            when {
+                state.loading -> Box(Modifier.fillMaxWidth().padding(FanousTokens.Spacing.xl), contentAlignment = Alignment.Center) {
+                    LanternLoader()
+                }
+                state.failed -> Column(Modifier.padding(FanousTokens.Spacing.lg)) {
+                    Text(stringResource(R.string.viewer_load_failed), color = MaterialTheme.colorScheme.error)
+                    FanousButton(stringResource(R.string.viewer_retry), onClick = actions.onRetry, kind = FanousButtonKind.Ghost)
+                }
+                else -> CommentList(state, userId, isBlocked, actions, onReply = { replyTo = it }, onReport = {
+                    if (state.signedIn) {
+                        reportFor =
+                            it
+                    } else {
+                        actions.onSignIn()
+                    }
+                })
+            }
+        }
+        HorizontalDivider()
+        Composer(state, replyTo, onCancelReply = { replyTo = null }, actions) { replyTo = null }
+    }
+}
+
+@Composable
+private fun CommentList(
+    state: CommentsState,
+    userId: String?,
+    isBlocked: (CommentAuthor) -> Boolean,
+    actions: CommentsActions,
+    onReply: (ViewerComment) -> Unit,
+    onReport: (ViewerComment) -> Unit
+) {
+    val visible = state.comments.filterNot { isBlocked(it.author) }
+    LazyColumn(Modifier.fillMaxWidth().testTag("comments-list")) {
+        if (state.settings == CommentSettings.HELD) {
+            item(key = "held-mode") { Note(stringResource(R.string.viewer_comments_held_mode)) }
+        }
+        if (visible.isEmpty()) {
+            item(key = "empty") {
+                Note(
+                    stringResource(
+                        if (state.settings ==
+                            CommentSettings.OFF
+                        ) {
+                            R.string.viewer_comments_off
+                        } else {
+                            R.string.viewer_comments_empty
+                        }
+                    )
+                )
+            }
+        }
+        visible.forEach { comment ->
+            item(key = comment.id) {
+                CommentRow(comment, userId, actions, onReply = {
+                    onReply(comment)
+                }, onReport = { onReport(comment) }, canReply = state.canWrite)
+            }
+            if (comment.repliesCount > 0 || comment.id in state.replies) {
+                item(key = comment.id + "-toggle") {
+                    val open = comment.id in state.replies
+                    TextButton(
+                        onClick = { actions.onReplies(comment) },
+                        modifier = Modifier.padding(start = REPLY_INDENT.dp).testTag("comment-replies-" + comment.id)
+                    ) {
+                        Text(
+                            if (open) {
+                                stringResource(
+                                    R.string.viewer_hide_replies
+                                )
+                            } else {
+                                aunPlural(R.plurals.viewer_replies, comment.repliesCount, comment.repliesCount)
+                            }
+                        )
+                    }
+                }
+            }
+            state.replies[comment.id]?.let { replies ->
+                items(replies.items.filterNot { isBlocked(it.author) }, key = { "r-" + it.id }) { reply ->
+                    CommentRow(reply, userId, actions, onReply = {
+                        onReply(comment)
+                    }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true)
+                }
+                if (replies.loading) {
+                    item(key = comment.id + "-loading") {
+                        Box(Modifier.fillMaxWidth().padding(FanousTokens.Spacing.sm), contentAlignment = Alignment.Center) {
+                            LanternLoader()
+                        }
+                    }
+                } else if (replies.nextCursor != null) {
+                    item(key = comment.id + "-more") {
+                        TextButton(onClick = { actions.onMoreReplies(comment.id) }, modifier = Modifier.padding(start = REPLY_INDENT.dp)) {
+                            Text(stringResource(R.string.viewer_more_replies))
+                        }
+                    }
+                }
+            }
+        }
+        if (state.nextCursor != null) {
+            item(key = "more") {
+                Box(Modifier.fillMaxWidth().padding(FanousTokens.Spacing.sm), contentAlignment = Alignment.Center) {
+                    FanousButton(
+                        stringResource(R.string.viewer_load_more),
+                        onClick = actions.onMore,
+                        kind = FanousButtonKind.Ghost,
+                        enabled = !state.loadingMore
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(FanousTokens.Spacing.lg).testTag("comments-note")
+    )
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun CommentRow(
+    comment: ViewerComment,
+    userId: String?,
+    actions: CommentsActions,
+    onReply: () -> Unit,
+    onReport: () -> Unit,
+    canReply: Boolean,
+    indent: Boolean = false
+) {
+    var menu by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmBlock by remember { mutableStateOf(false) }
+    val mine = comment.isMine(userId)
+    val name = comment.author.displayName.ifBlank { comment.author.handle.orEmpty() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (indent) REPLY_INDENT.dp else FanousTokens.Spacing.lg,
+                end = FanousTokens.Spacing.xs,
+                top = FanousTokens.Spacing.sm,
+                bottom = FanousTokens.Spacing.xs
+            )
+            .testTag("comment-" + comment.id),
+        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+    ) {
+        Box(
+            Modifier.size((if (indent) AVATAR_SMALL else AVATAR).dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(avatarInitial(name), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
+                if (comment.isPinned) {
+                    Icon(
+                        Icons.Filled.PushPin,
+                        contentDescription = stringResource(R.string.viewer_comment_pinned),
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    joinMeta(
+                        name,
+                        dateLabel(
+                            Instant.ofEpochMilli(comment.createdAtMs).atZone(ZoneId.systemDefault()).toLocalDate(),
+                            FormatStyle.MEDIUM
+                        ),
+                        if (comment.isEdited) stringResource(R.string.viewer_comment_edited) else null
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (comment.isHeld) {
+                Text(
+                    stringResource(R.string.viewer_comment_held_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+            if (editing) {
+                InlineEdit(comment.text, onSave = { actions.onEdit(comment, it) }, onDone = { editing = false })
+                return@Column
+            }
+            Text(comment.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { actions.onLike(comment) }, modifier = Modifier.testTag("comment-like-" + comment.id)) {
+                    Icon(
+                        if (comment.isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                        contentDescription = stringResource(if (comment.isLiked) R.string.viewer_unlike else R.string.viewer_like),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                if (comment.likesCount > 0) Text(compactCount(comment.likesCount), style = MaterialTheme.typography.labelMedium)
+                if (comment.isHearted) {
+                    Icon(
+                        Icons.Filled.Favorite,
+                        contentDescription = stringResource(R.string.viewer_comment_hearted),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = FanousTokens.Spacing.sm).size(16.dp)
+                    )
+                }
+                if (canReply) {
+                    TextButton(onClick = onReply, modifier = Modifier.testTag("comment-reply-" + comment.id)) {
+                        Text(stringResource(R.string.viewer_reply))
+                    }
+                }
+            }
+        }
+        Box {
+            IconButton(onClick = { menu = true }, modifier = Modifier.testTag("comment-menu-" + comment.id)) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.viewer_more_actions))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (mine) {
+                    DropdownMenuItem(text = {
+                        Text(stringResource(R.string.viewer_comment_edit))
+                    }, modifier = Modifier.testTag("comment-edit"), onClick = {
+                        menu = false
+                        editing = true
+                    })
+                    DropdownMenuItem(text = {
+                        Text(stringResource(R.string.viewer_comment_delete))
+                    }, modifier = Modifier.testTag("comment-delete"), onClick = {
+                        menu = false
+                        confirmDelete = true
+                    })
+                } else {
+                    DropdownMenuItem(text = {
+                        Text(stringResource(R.string.viewer_report))
+                    }, modifier = Modifier.testTag("comment-report"), onClick = {
+                        menu = false
+                        onReport()
+                    })
+                    if (comment.author.userId != null) {
+                        DropdownMenuItem(text = {
+                            Text(stringResource(R.string.viewer_block_user))
+                        }, modifier = Modifier.testTag("comment-block"), onClick = {
+                            menu = false
+                            confirmBlock = true
+                        })
+                    }
+                }
+            }
+        }
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = stringResource(R.string.viewer_comment_delete_title),
+            message = stringResource(R.string.viewer_comment_delete_body),
+            confirmLabel = stringResource(R.string.viewer_comment_delete),
+            onConfirm = {
+                confirmDelete = false
+                actions.onDelete(comment)
+            },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+    if (confirmBlock) {
+        ConfirmDialog(
+            title = aunString(R.string.viewer_block_user_title, isolate(name)),
+            message = stringResource(R.string.viewer_block_user_body),
+            confirmLabel = stringResource(R.string.viewer_block),
+            onConfirm = {
+                confirmBlock = false
+                actions.onBlock(comment.author)
+            },
+            onDismiss = { confirmBlock = false }
+        )
+    }
+}
+
+@Composable
+private fun InlineEdit(text: String, onSave: (String) -> Unit, onDone: () -> Unit) {
+    var value by rememberSaveable { mutableStateOf(text) }
+    Column(Modifier.testTag("comment-edit-box")) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { value = it.take(CommentsViewModel.MAX_LENGTH) },
+            maxLines = COMPOSER_LINES,
+            modifier = Modifier.fillMaxWidth().testTag("comment-edit-field")
+        )
+        Row(Modifier.align(Alignment.End)) {
+            TextButton(onClick = onDone) { Text(stringResource(R.string.viewer_cancel)) }
+            TextButton(onClick = {
+                onSave(value)
+                onDone()
+            }, enabled = value.isNotBlank(), modifier = Modifier.testTag("comment-edit-save")) {
+                Text(stringResource(R.string.viewer_save_edit))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Composer(
+    state: CommentsState,
+    replyTo: ViewerComment?,
+    onCancelReply: () -> Unit,
+    actions: CommentsActions,
+    onSent: () -> Unit
+) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    Column(Modifier.padding(horizontal = FanousTokens.Spacing.md, vertical = FanousTokens.Spacing.sm)) {
+        when {
+            !state.canWrite -> Unit
+            !state.signedIn -> FanousButton(
+                stringResource(R.string.viewer_comments_sign_in),
+                onClick = actions.onSignIn,
+                modifier = Modifier.fillMaxWidth().testTag("comments-sign-in")
+            )
+            else -> {
+                if (replyTo != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            aunString(R.string.viewer_replying_to, isolate(replyTo.author.displayName)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onCancelReply) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.viewer_cancel))
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it.take(CommentsViewModel.MAX_LENGTH) },
+                        placeholder = {
+                            Text(
+                                stringResource(
+                                    if (replyTo !=
+                                        null
+                                    ) {
+                                        R.string.viewer_reply_hint
+                                    } else {
+                                        R.string.viewer_comment_hint
+                                    }
+                                )
+                            )
+                        },
+                        maxLines = COMPOSER_LINES,
+                        modifier = Modifier.weight(1f).testTag("comment-field")
+                    )
+                    IconButton(
+                        onClick = {
+                            actions.onPost(text, replyTo?.id)
+                            text = ""
+                            focus.clearFocus()
+                            onSent()
+                        },
+                        enabled = text.isNotBlank() && !state.posting,
+                        modifier = Modifier.testTag("comment-send")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.viewer_send))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val SHEET_HEIGHT = 0.85f
+private const val AVATAR = 36
+private const val AVATAR_SMALL = 28
+private const val REPLY_INDENT = 64
+private const val COMPOSER_LINES = 4

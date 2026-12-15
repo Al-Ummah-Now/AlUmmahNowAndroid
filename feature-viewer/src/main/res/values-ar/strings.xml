@@ -70,4 +70,65 @@
     <string name="viewer_empty_watch_later">احفظ مرئيات لمشاهدتها لاحقًا، وستظهر هنا.</string>
     <string name="viewer_empty_subscriptions">تظهر هنا القنوات التي تشترك فيها.</string>
     <string name="viewer_more_actions">إجراءات أخرى</string>
+    <!-- Comments -->
+    <string name="viewer_comments">التعليقات</string>
+    <string name="viewer_sort_top">الأبرز</string>
+    <string name="viewer_sort_newest">الأحدث</string>
+    <string name="viewer_comment_hint">أضف تعليقًا…</string>
+    <string name="viewer_reply_hint">أضف ردًّا…</string>
+    <string name="viewer_replying_to">ردًّا على %1$s</string>
+    <string name="viewer_send">إرسال</string>
+    <string name="viewer_reply">رد</string>
+    <plurals name="viewer_replies">
+        <item quantity="zero">لا ردود</item>
+        <item quantity="one">ردّ واحد</item>
+        <item quantity="two">ردّان</item>
+        <item quantity="few">%1$s ردود</item>
+        <item quantity="many">%1$s ردًّا</item>
+        <item quantity="other">%1$s ردّ</item>
+    </plurals>
+    <string name="viewer_hide_replies">إخفاء الردود</string>
+    <string name="viewer_more_replies">عرض مزيد من الردود</string>
+    <string name="viewer_comment_edit">تعديل</string>
+    <string name="viewer_comment_delete">حذف</string>
+    <string name="viewer_comment_delete_title">أتحذف هذا التعليق؟</string>
+    <string name="viewer_comment_delete_body">سيُحذف عند الجميع مع ردوده.</string>
+    <string name="viewer_comment_deleted">حُذف التعليق</string>
+    <string name="viewer_comment_edited">معدَّل</string>
+    <string name="viewer_comment_pinned">مثبَّت</string>
+    <string name="viewer_comment_hearted">أعجب صاحبَ القناة</string>
+    <string name="viewer_comment_held_label">بانتظار مراجعة صاحب القناة</string>
+    <string name="viewer_comment_held">تعليقك بانتظار أن يراجعه صاحب القناة.</string>
+    <string name="viewer_comments_off">التعليقات متوقفة.</string>
+    <string name="viewer_comments_held_mode">يراجع صاحب القناة التعليقات قبل ظهورها.</string>
+    <string name="viewer_comments_empty">لا تعليقات بعد. ابدأ الحديث.</string>
+    <string name="viewer_comments_sign_in">سجّل الدخول لتعلّق</string>
+    <string name="viewer_save_edit">حفظ</string>
+    <string name="viewer_cancel">إلغاء</string>
+    <string name="viewer_report">إبلاغ</string>
+    <string name="viewer_block">حظر</string>
+    <string name="viewer_block_user">حظر المستخدم</string>
+    <string name="viewer_block_user_title">أتحظر %1$s؟</string>
+    <string name="viewer_block_user_body">لن ترى تعليقاته ولا رسائله في الدردشة على هذا الجهاز.</string>
+
+    <!-- Report -->
+    <string name="viewer_report_title">الإبلاغ عن تعليق</string>
+    <string name="viewer_report_details">تفاصيل أخرى (اختياري)</string>
+    <string name="viewer_report_send">إرسال البلاغ</string>
+    <string name="viewer_report_sent">شكرًا لك، سنراجع بلاغك.</string>
+    <string name="viewer_report_child_safety">سلامة الأطفال</string>
+    <string name="viewer_report_inappropriate">محتوى غير لائق</string>
+    <string name="viewer_report_spam">رسائل مزعجة أو مضلِّلة</string>
+    <string name="viewer_report_harassment">تحرّش أو تنمّر</string>
+    <string name="viewer_report_copyright">حقوق النشر</string>
+    <string name="viewer_report_misinformation">معلومات مضلِّلة</string>
+    <string name="viewer_report_other">سبب آخر</string>
+
+    <!-- Terms -->
+    <string name="viewer_terms_title">قبل أن تنشر</string>
+    <string name="viewer_terms_body">التعليقات ورسائل الدردشة والمنشورات علنية، وبالنشر توافق على شروط الخدمة وإرشادات المجتمع. يُحذف ما يخالفها، وتُحظر الحسابات التي تكرّر المخالفة.</string>
+    <string name="viewer_terms_guidelines">إرشادات المجتمع</string>
+    <string name="viewer_terms_terms">شروط الخدمة</string>
+    <string name="viewer_terms_accept">أوافق</string>
+    <string name="viewer_terms_cancel">ليس الآن</string>
 </resources>

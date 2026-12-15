@@ -25,6 +25,7 @@ import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
+import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.fixtures.BrandChannel
 import net.alummahnow.fixtures.FakeViewerRepository
 
@@ -131,6 +132,7 @@ internal class SignInContainer(
     override val live: LiveRepository = NoLive()
     override val displayPrefs = DisplayPrefsStore(context)
     override val blockStore = ViewerBlockStore()
+    override val viewerTerms = ViewerTermsStore()
     override val authState: StateFlow<AuthState> = bridge.state
     val forgotten = mutableListOf<String>()
 
