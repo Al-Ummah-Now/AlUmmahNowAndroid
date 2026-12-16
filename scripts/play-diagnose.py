@@ -33,7 +33,7 @@ def grants(http, me: str, package: str, developer: str) -> None:
     the identity the release job actually uses. Other users are only counted, never named (public logs)."""
     print(f"-- grants as Play's API sees them (users.list, developer {developer})")
     r = http.get(f"https://androidpublisher.googleapis.com/androidpublisher/v3/developers/{developer}/users",
-                 params={"pageSize": 200})
+                 params={"pageSize": -1})
     if r.status_code >= 300:
         print(f"    users.list -> {r.status_code} {r.text[:400]}")
         return
