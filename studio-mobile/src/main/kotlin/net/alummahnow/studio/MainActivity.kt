@@ -84,7 +84,9 @@ class MainActivity : ComponentActivity() {
             return false
         }
         return try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse(url))
+            val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+            tab.intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$packageName"))
+            tab.launchUrl(this, Uri.parse(url))
             true
         } catch (e: ActivityNotFoundException) {
             AunLog.w("auth", "no browser", "type" to e.javaClass.simpleName)

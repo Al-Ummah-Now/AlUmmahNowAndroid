@@ -51,6 +51,7 @@
                     android:host="auth"
                     android:path="/callback"
                     android:scheme="alummahnow" />
+                <data android:path="/logout" />
             </intent-filter>
             <!-- Android App Links (NAT-REL): verified against https://${webHost}/.well-known/assetlinks.json. The paths match
                  the server's fixed table for the viewer; AppLinkParser routes them. -->
