@@ -59,7 +59,7 @@ STUB
 }
 run() { # root -> output, then exit code on the last line
   local out status=0
-  out="$(VERSION_CODE=34806 VERSION_NAME=2026.12.15.8 "$1/scripts/play-publish.sh" app ProdRelease 2>&1)" || status=$?
+  out="$(ANDROID_PUBLISHER_CREDENTIALS='{"client_email": "ci-release@example.iam.gserviceaccount.com"}' VERSION_CODE=34806 VERSION_NAME=2026.12.15.8 "$1/scripts/play-publish.sh" app ProdRelease 2>&1)" || status=$?
   printf '%s\nexit=%s\n' "$out" "$status"
 }
 
@@ -69,13 +69,14 @@ expect "re-run: both listing steps still run" 2 "$(grep -c '^ran :app:publishPro
 expect "re-run: succeeds" "exit=0" "$(tail -1 <<<"$out")"
 
 out="$(run "$(fake :app:publishProdReleaseBundle "$tmp/permission.log")")"
-expect "bundle 403 names Release to testing tracks" 1 "$(grep -c '::error title=app Play permission missing::.*grant "Release to testing tracks"' <<<"$out")"
+expect "bundle 403 names the account and Release apps to testing tracks" 1 "$(grep -c '::error title=app refused by Play (403)::.*ci-release@….*"Release apps to testing tracks"' <<<"$out")"
 expect "bundle 403 stops before the listing" 0 "$(grep -c '^ran :app:publishProdReleaseListing' <<<"$out")"
 expect "bundle 403 fails" "exit=1" "$(tail -1 <<<"$out")"
 
 root="$(fake :app:publishProdReleaseListing "$tmp/permission.log")"
 out="$(run "$root")"
-expect "listing 403 names Manage store presence" 1 "$(grep -c 'grant "Manage store presence"' <<<"$out")"
+expect "listing 403 names the account, store presence and Play diagnose" 1 "$(grep -c '::error title=app refused by Play (403)::.*ci-release@….*"Manage store presence".*Play diagnose' <<<"$out")"
+expect "the key itself is never printed" 0 "$(grep -c 'example.iam.gserviceaccount.com' <<<"$out")"
 expect "listing 403 fails" "exit=1" "$(tail -1 <<<"$out")"
 expect "listing failure puts the graphics back" yes "$([ -f "$root/app/src/main/play/listings/ar/graphics/icon/icon.png" ] && echo yes || echo no)"
 

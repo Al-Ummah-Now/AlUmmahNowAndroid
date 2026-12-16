@@ -32,11 +32,15 @@ classify() {
   fi
 }
 
-# The Play Console permission (Users and permissions → the service account → app permissions) a step needs.
-permission_for() {
-  case "$1" in
-    bundle) echo "Release to testing tracks" ;;
-    listing) echo "Manage store presence" ;;
+# What a 403 on a step means, in one line. Play accepts the staged calls and refuses the edit at validate/commit, so
+# the 403 says only that this account may not make that kind of change on this app. The "Play diagnose" workflow
+# (scripts/play-diagnose.py) shows which kinds of change Play refuses, without a release and without committing.
+explain_403() {
+  local kind="$1" account
+  account="$(python3 -c 'import json, os; print(json.loads(os.environ["ANDROID_PUBLISHER_CREDENTIALS"])["client_email"].split("@")[0])' 2>/dev/null || echo "the service account")"
+  case "$kind" in
+    bundle) echo "Play refused the release (403 PERMISSION_DENIED) for service account $account@…: in Play Console → Users and permissions, that exact account needs \"Release apps to testing tracks\" on this app." ;;
+    listing) echo "Play accepted the store-listing texts but refused to commit them (403 PERMISSION_DENIED) for service account $account@…; releases still go through. Play Console → Users and permissions: open that exact account (the one whose key is PLAY_SERVICE_ACCOUNT_JSON) and check \"Manage store presence\" is on for this app, then Apply. A change can take up to 24 hours to reach the API. Run Actions → Play diagnose to check without a release, then re-run the play job." ;;
   esac
 }
 
@@ -67,7 +71,7 @@ step() {
       fi
       ;;
     permission)
-      echo "::error title=$project Play permission missing::$task got 403 PERMISSION_DENIED. Play Console → Users and permissions → the service account → $project's app: grant \"$(permission_for "$kind")\", then re-run the play job."
+      echo "::error title=$project refused by Play (403)::$task: $(explain_403 "$kind")"
       ;;
   esac
   return "$status"
