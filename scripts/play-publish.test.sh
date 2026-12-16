@@ -33,12 +33,18 @@ cat > "$tmp/other.log" <<'LOG'
    > 404 Not Found
      "message": "Listing for language 'ar' not found.",
 LOG
+# A new app created in Play Console and never sent for review (Studio and TV, 2026-12-16).
+cat > "$tmp/draft-app.log" <<'LOG'
+> Task :studio-mobile:publishProdReleaseBundle FAILED
+   > 400 Bad Request
+     "message": "Only releases with status draft may be created on draft app.",
+LOG
 
 expect() { # name, expected, actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2], got [$3]"; failures=$((failures + 1)); fi
 }
 
-for kind in permission version-used other; do
+for kind in draft-app permission version-used other; do
   expect "classify $kind" "$kind" "$("$here/play-publish.sh" --classify bundle "$tmp/$kind.log")"
 done
 
@@ -50,8 +56,11 @@ fake() { # task-to-fail, log
   touch "$root/app/src/main/play/listings/ar/graphics/icon/icon.png"
   cat > "$root/gradlew" <<STUB
 #!/usr/bin/env bash
-task="\${@: -1}"
-echo "ran \$task"
+task="\$(printf '%s\\n' "\$@" | grep '^:' | tail -1)"
+draft=""
+case " \$* " in *" --release-status draft "*) draft=" (draft)";; esac
+echo "ran \$task\$draft"
+[ -n "\$draft" ] && exit 0
 if [ "\$task" = "$1" ]; then cat "$2"; exit 1; fi
 STUB
   chmod +x "$root/gradlew"
@@ -83,6 +92,12 @@ expect "listing failure puts the graphics back" yes "$([ -f "$root/app/src/main/
 out="$(run "$(fake :app:publishProdReleaseListing "$tmp/other.log")")"
 expect "other failures get no permission line" 0 "$(grep -c '::error' <<<"$out")"
 expect "other failures fail" "exit=1" "$(tail -1 <<<"$out")"
+
+out="$(run "$(fake :app:publishProdReleaseBundle "$tmp/draft-app.log")")"
+expect "draft app: a notice, then the bundle again as a draft release" 1 "$(grep -c '::notice title=app is a draft app::' <<<"$out")"
+expect "draft app: the draft upload runs once" 1 "$(grep -c '^ran :app:publishProdReleaseBundle (draft)' <<<"$out")"
+expect "draft app: both listing steps still run" 2 "$(grep -c '^ran :app:publishProdReleaseListing' <<<"$out")"
+expect "draft app: succeeds" "exit=0" "$(tail -1 <<<"$out")"
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
 echo "all passed"
