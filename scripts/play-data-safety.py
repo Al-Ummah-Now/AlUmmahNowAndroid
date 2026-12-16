@@ -97,6 +97,29 @@ PURPOSES = [
 ENCRYPTED_IN_TRANSIT = True
 USER_CAN_REQUEST_DELETION = True
 
+# Play's account section (applications.dataSafety refuses a form without PSL_SUPPORTED_ACCOUNT_CREATION_METHODS).
+# Accounts are made on the Auth web page the apps open (email and password; passkeys are added later on the web).
+# Deleting the account: profile.auth (AlUmmahNowAuth#532) and Account -> Delete account in the apps. Deleting data
+# without the account: the website's Settings -> Privacy & data (data-safety.md).
+ACCOUNT_DELETION_URL = "https://profile.auth.alummahnow.net/delete-account"
+DATA_DELETION_URL = "https://videos.alummahnow.net/en/settings/privacy"
+ACCOUNT_METHODS = [("PSL_ACM_USER_ID_PASSWORD", "Username and password"),
+                   ("PSL_ACM_USER_ID_OTHER_AUTH", "Username and other authentication"),
+                   ("PSL_ACM_USER_ID_PASSWORD_OTHER_AUTH", "Username, password, and other authentication"),
+                   ("PSL_ACM_OAUTH", "OAuth"),
+                   ("PSL_ACM_OTHER", "Other"),
+                   ("PSL_ACM_NONE", "My app does not allow users to create an account")]
+OUTSIDE_TYPES = [("PSL_LOGIN_WITH_OUTSIDE_APP_ID", "Out of app identification (e.g. SIM binding, service subscription)"),
+                 ("PSL_LOGIN_THROUGH_EMPLOYMENT_OR_ENTERPRISE_ACCOUNT", "Through employment, or enterprise accounts"),
+                 ("PSL_OUTSIDE_APP_ACCOUNT_TYPE_OTHER", "Other")]
+# package -> (account creation method, accounts made outside the app: None or the way they are made)
+ACCOUNTS = {
+    "net.alummahnow.app": ("PSL_ACM_USER_ID_PASSWORD", None),     # optional sign-in; sign-up on the Auth page
+    "net.alummahnow.studio": ("PSL_ACM_USER_ID_PASSWORD", None),
+    "net.alummahnow.tv": ("PSL_ACM_NONE", None),                   # guest only, no sign-in
+    "net.alummahnow.admin": ("PSL_ACM_NONE", "PSL_LOGIN_THROUGH_EMPLOYMENT_OR_ENTERPRISE_ACCOUNT"),  # staff accounts
+}
+
 TRUE, FALSE = "TRUE", "FALSE"
 
 
@@ -127,15 +150,37 @@ def answers() -> dict[str, dict[str, dict]]:
     return apps
 
 
-def form(collected: dict[str, dict]) -> str:
+def form(package: str, collected: dict[str, dict]) -> str:
     """Play's CSV for one app: every question of the form, with this app's answers."""
     rows = [HEADER,
             ["PSL_DATA_COLLECTION_COLLECTS_PERSONAL_DATA", "", TRUE if collected else FALSE, "REQUIRED",
              "Does your app collect or share any of the required user data types?"],
             ["PSL_DATA_COLLECTION_ENCRYPTED_IN_TRANSIT", "", TRUE if ENCRYPTED_IN_TRANSIT else FALSE, "MAYBE_REQUIRED",
              "Is all of the user data collected by your app encrypted in transit?"],
-            ["PSL_DATA_COLLECTION_USER_REQUEST_DELETE", "", TRUE if USER_CAN_REQUEST_DELETION else FALSE, "MAYBE_REQUIRED",
-             "Do you provide a way for users to request that their data is deleted?"]]
+]
+    method, outside = ACCOUNTS[package]
+    question = "Which of the following methods of account creation does your app support? Select all that apply / "
+    rows += [["PSL_SUPPORTED_ACCOUNT_CREATION_METHODS", rid, TRUE if rid == method else "", "MULTIPLE_CHOICE", question + name]
+             for rid, name in ACCOUNT_METHODS]
+    has_accounts = method != "PSL_ACM_NONE"
+    rows += [["PSL_ACM_SPECIFY", "", "", "MAYBE_REQUIRED", "Describe the method of account creation that your app supports"],
+             ["PSL_ACCOUNT_DELETION_URL", "", ACCOUNT_DELETION_URL if has_accounts else "", "MAYBE_REQUIRED",
+              "Add a link that users can use to request that their account and associated data is deleted"]]
+    # Anyone with an account (made in the app or outside it) can ask for their data to be deleted; TV has no
+    # accounts and its only data is an opt-in crash report that is not linked to anyone
+    deletion = "DATA_DELETION_YES" if USER_CAN_REQUEST_DELETION and (has_accounts or outside) else "DATA_DELETION_NO"
+    question = "Do you provide a way for users to request that their data is deleted? / "
+    rows += [["PSL_SUPPORT_DATA_DELETION_BY_USER", rid, TRUE if rid == deletion else "", "SINGLE_CHOICE", question + name]
+             for rid, name in [("DATA_DELETION_YES", "Yes"), ("DATA_DELETION_NO", "No"),
+                               ("DATA_DELETION_NO_AUTO_DELETED", "No, but user data is automatically deleted within 90 days")]]
+    rows.append(["PSL_DATA_DELETION_URL", "", DATA_DELETION_URL if deletion == "DATA_DELETION_YES" else "", "MAYBE_REQUIRED",
+                 "Delete data URL"])
+    # Play accepts the outside-accounts answer only beside "no account creation in the app"
+    if not has_accounts:
+        rows.append(["PSL_HAS_OUTSIDE_APP_ACCOUNTS", "", TRUE if outside else FALSE, "OPTIONAL",
+                     "Can users login to your app with accounts created outside of the app?"])
+        rows += [["PSL_OUTSIDE_APP_ACCOUNT_TYPES", rid, TRUE if rid == outside else "", "MULTIPLE_CHOICE",
+                  "How are these accounts created? / " + name] for rid, name in OUTSIDE_TYPES]
     for question, response, category, kind in TYPES:
         label = f"{PLAY_CATEGORIES.get(category, category)}\n{PLAY_LABELS.get(response, kind)}"
         rows.append([question, response, TRUE if response in collected else "", "MULTIPLE_CHOICE", label])
@@ -174,7 +219,7 @@ def form(collected: dict[str, dict]) -> str:
 
 
 def files() -> dict[pathlib.Path, str]:
-    return {OUT / f"{package}.csv": form(collected) for package, collected in sorted(answers().items())}
+    return {OUT / f"{package}.csv": form(package, collected) for package, collected in sorted(answers().items())}
 
 
 def post(packages: list[str]) -> int:
