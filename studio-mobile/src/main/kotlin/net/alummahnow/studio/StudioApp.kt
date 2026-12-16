@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -217,7 +218,8 @@ fun StudioApp(
             openInBrowser(target)
         }
     }
-    LaunchedEffect(links) { links.collect(::openTarget) }
+    val latestOpenTarget by rememberUpdatedState(::openTarget)
+    LaunchedEffect(links) { links.collect { latestOpenTarget(it) } }
 
     fun startSignIn(mode: SignInMode) {
         signIn.start(mode)?.let { url -> if (!openInBrowser(url)) signIn.noBrowser() }
@@ -376,8 +378,10 @@ fun StudioApp(
             val link = pendingLink ?: return@LaunchedEffect
             if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
             if (link.videoId != null && link.channelId == null) return@LaunchedEffect
-            link.section?.let { tab = it.toTab() }
-            if (canEdit) link.videoId?.let { editing = it }
+            val video = link.videoId
+            tab = link.section?.toTab() ?: if (video == null) StudioTab.DASHBOARD else StudioTab.CONTENT
+            editing = video?.takeIf { canEdit }
+            if (video != null && !canEdit) pendingLinkUrl?.let(::openExternalLink)
             pendingLink = null
         }
         val content: ContentViewModel = viewModel(viewModelStoreOwner = channelStoreOwner, key = "content-$key") {
