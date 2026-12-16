@@ -70,11 +70,11 @@ internal fun rememberStudioInbox(notifications: NotificationsRepository?, reposi
 internal suspend fun StudioInboxState.refreshBadge(notifications: NotificationsRepository) {
     try {
         badgeCount = notifications.badge().visibleCount
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
+    } catch (_: StudioError.FeatureOff) {
+        hide()
+    } catch (error: CoreError) {
         when (error) {
-            is StudioError.FeatureOff, is CoreError.NotFound, is CoreError.NotSignedIn -> hide()
+            is CoreError.NotFound, is CoreError.NotSignedIn -> hide()
             is CoreError.Http -> if (error.code == HTTP_SERVICE_UNAVAILABLE) hide()
             else -> Unit
         }
