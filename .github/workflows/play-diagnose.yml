@@ -10,8 +10,6 @@ on:
         type: choice
         options: [viewer-mobile, viewer-tv, studio-mobile]
         default: viewer-mobile
-  push:
-    branches: [fix/play-commit-403]
 
 permissions:
   contents: read
