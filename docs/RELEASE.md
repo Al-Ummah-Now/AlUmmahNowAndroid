@@ -127,8 +127,13 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
 2. Google Cloud → enable the **Google Play Android Developer API** → create a service account → JSON key.
    Play Console → Users and permissions → invite the service account email → **Release manager** on the three apps
    (and Admin), or at least these app permissions: **Release to testing tracks** (bundle upload) and **Manage store
-   presence** (store listing texts and graphics). Without the second the job uploads the bundle, then fails the
-   listing with 403 PERMISSION_DENIED and says which permission to grant; grant it and re-run the `play` job.
+   presence** (store listing texts and graphics). Without the second the job uploads the bundle, then Play accepts the
+   listing texts but refuses to commit them (403 PERMISSION_DENIED); the job names the service account. Check that
+   permission on that exact account (the one whose key is `PLAY_SERVICE_ACCOUNT_JSON`) and press Apply; a change can
+   take up to 24 hours to reach the API. **Actions → Play diagnose** (read-only, `scripts/play-diagnose.py`) checks it
+   without a release: it opens edits, stages a no-op track update, the repo's listing texts and a no-op app-details
+   update, asks Play to validate each and deletes every edit (nothing is committed). It ends with
+   "All checks validate" when the next release's listing upload will commit, then re-run the `play` job.
    Secret **`PLAY_SERVICE_ACCOUNT_JSON`** = the whole JSON (environment `play-release`).
 3. Push a tag. Download the `play-bundles` artifact from the run. For each app: Testing → Internal testing → Create
    release → upload its `.aab` (Play requires the first upload by hand) → add testers.
