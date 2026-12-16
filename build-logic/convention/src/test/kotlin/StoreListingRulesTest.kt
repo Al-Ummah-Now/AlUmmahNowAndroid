@@ -7,10 +7,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StoreListingRulesTest {
-    private fun play(files: Map<String, String>): File {
+    /** A listing with [files]; with [graphics], each language also has the icon and feature graphic every app needs. */
+    private fun play(files: Map<String, String>, graphics: Boolean = true, module: String = "app"): File {
         val root = Files.createTempDirectory("listing").toFile()
-        val play = File(root, "app/src/main/play")
+        val play = File(root, "$module/src/main/play")
         files.forEach { (path, text) -> File(play, path).apply { parentFile.mkdirs() }.writeText(text) }
+        if (graphics) {
+            listOf("en-US", "ar").filter { File(play, "listings/$it").isDirectory }.forEach {
+                image(play, "listings/$it/graphics/icon/icon.png", 512, 512)
+                image(play, "listings/$it/graphics/feature-graphic/feature-graphic.png", 1024, 500)
+            }
+        }
         return play
     }
 
@@ -35,21 +42,37 @@ class StoreListingRulesTest {
         assertTrue(StoreListingRules.check(p).any { it.contains("same files") })
     }
 
-    private fun image(play: File, path: String, w: Int, h: Int) =
-        ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png", File(play, path).apply { parentFile.mkdirs() })
+    private fun image(play: File, path: String, w: Int, h: Int, type: Int = BufferedImage.TYPE_INT_RGB) =
+        ImageIO.write(BufferedImage(w, h, type), "png", File(play, path).apply { parentFile.mkdirs() })
 
     @Test fun `graphics of Play's size in both languages pass`() {
-        val p = play(good("en-US") + good("ar"))
-        listOf("en-US", "ar").forEach {
-            image(p, "listings/$it/graphics/icon/icon.png", 512, 512)
-            image(p, "listings/$it/graphics/feature-graphic/feature-graphic.png", 1024, 500)
-        }
+        assertEquals(emptyList<String>(), StoreListingRules.check(play(good("en-US") + good("ar"))))
+    }
+
+    @Test fun `a listing without its icon and feature graphic fails`() {
+        val problems = StoreListingRules.check(play(good("en-US") + good("ar"), graphics = false))
+        assertEquals(4, problems.size)
+        assertTrue(problems.any { it.endsWith("ar/graphics: missing icon (scripts/play-graphics.py draws it)") })
+        assertTrue(problems.any { it.endsWith("en-US/graphics: missing feature-graphic (scripts/play-graphics.py draws it)") })
+    }
+
+    @Test fun `a TV app needs its banner`() {
+        val p = play(good("en-US") + good("ar"), module = "viewer-tv")
+        assertTrue(StoreListingRules.check(p).all { it.contains("missing tv-banner") })
+        assertEquals(2, StoreListingRules.check(p).size)
+        listOf("en-US", "ar").forEach { image(p, "listings/$it/graphics/tv-banner/tv-banner.png", 1280, 720) }
         assertEquals(emptyList<String>(), StoreListingRules.check(p))
+    }
+
+    @Test fun `a feature graphic with alpha fails`() {
+        val p = play(good("en-US") + good("ar"))
+        image(p, "listings/ar/graphics/feature-graphic/feature-graphic.png", 1024, 500, BufferedImage.TYPE_INT_ARGB)
+        assertTrue(StoreListingRules.check(p).single().contains("alpha channel"))
     }
 
     @Test fun `a feature graphic of the wrong size fails`() {
         val p = play(good("en-US") + good("ar"))
-        listOf("en-US", "ar").forEach { image(p, "listings/$it/graphics/feature-graphic/f.png", 1024, 512) }
+        listOf("en-US", "ar").forEach { image(p, "listings/$it/graphics/feature-graphic/feature-graphic.png", 1024, 512) }
         val problems = StoreListingRules.check(p)
         assertEquals(2, problems.size)
         assertTrue(problems.all { it.contains("1024×512, Play needs 1024×500") })
@@ -57,7 +80,7 @@ class StoreListingRulesTest {
 
     @Test fun `a graphic in one language only fails`() {
         val p = play(good("en-US") + good("ar"))
-        image(p, "listings/en-US/graphics/feature-graphic/f.png", 1024, 500)
+        image(p, "listings/en-US/graphics/tv-banner/b.png", 1280, 720)
         assertTrue(StoreListingRules.check(p).single().contains("same graphics"))
     }
 

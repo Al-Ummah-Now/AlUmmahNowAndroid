@@ -15,7 +15,9 @@ name: Release
 #                   exists; then, per app, bundle + store listing (with generated screenshots) to the Play
 #                   internal track once PLAY_SERVICE_ACCOUNT_JSON is set and the owner has set that app's
 #                   repo variable (PLAY_VIEWER_READY / PLAY_TV_READY / PLAY_STUDIO_READY = true, after the
-#                   first manual upload Play requires). Anything missing is skipped with a ::notice::.
+#                   first manual upload Play requires), with each app's contact details
+#                   (store/play/contact.json) and Data safety form (store/play/data-safety/). Anything missing is
+#                   skipped with a ::notice::.
 #   amazon:         Fire TV APK into the open Amazon Appstore edit (not submitted) once the
 #                   AMAZON_APPSTORE_* secrets exist; skipped with a ::notice:: until then.
 #   Admin app:      Play internal testing ONLY (wiki AUN-ADMIN-NATIVE, AD10). Never attached to a GitHub
@@ -342,14 +344,16 @@ jobs:
           :viewer-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*'
           :studio-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*'
           :viewer-tv:testProdGoogleDebugUnitTest --tests '*StoreScreenshots*'
-      - name: Contact details for new apps (copied from the viewer app)
-        if: steps.ready.outputs.publish == 'true' && (vars.PLAY_TV_READY == 'true' || vars.PLAY_STUDIO_READY == 'true')
+      - name: Contact details from the repo (store/play/contact.json)
+        if: steps.ready.outputs.publish == 'true' && (vars.PLAY_VIEWER_READY == 'true' || vars.PLAY_TV_READY == 'true' || vars.PLAY_STUDIO_READY == 'true')
         env:
           ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        # Play refuses every commit on an app with no contact email; Studio and TV were created without one.
+        # Before the uploads: Play refuses every commit on an app with no contact email (Studio and TV were created
+        # without one; they get the viewer app's). Only fields that differ are committed.
         run: |
           pip install --quiet google-auth requests
           targets=()
+          [ "${{ vars.PLAY_VIEWER_READY }}" = true ] && targets+=(net.alummahnow.app)
           [ "${{ vars.PLAY_TV_READY }}" = true ] && targets+=(net.alummahnow.tv)
           [ "${{ vars.PLAY_STUDIO_READY }}" = true ] && targets+=(net.alummahnow.studio)
           python3 scripts/play-contact.py net.alummahnow.app "${targets[@]}"
@@ -373,6 +377,20 @@ jobs:
           if [ "$STUDIO_READY" = true ]; then scripts/play-publish.sh studio-mobile ProdRelease || failed+=(studio-mobile)
           else echo "::notice title=Studio not uploaded::Create net.alummahnow.studio in Play Console (no bundle needed: a draft app gets a draft release), then set the repo variable PLAY_STUDIO_READY=true."; fi
           if [ ${#failed[@]} -gt 0 ]; then echo "::error title=Play upload failed::${failed[*]} (see the groups above)"; exit 1; fi
+      - name: Data safety forms (store/play/data-safety/<package>.csv), per app
+        if: steps.ready.outputs.publish == 'true' && (vars.PLAY_VIEWER_READY == 'true' || vars.PLAY_TV_READY == 'true' || vars.PLAY_STUDIO_READY == 'true')
+        # After the listings. applications.dataSafety replaces the whole form, so sending the same file again changes
+        # nothing. A refusal is shown as an error but does not hold back the Amazon job (needs: play).
+        continue-on-error: true
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          pip install --quiet google-auth requests
+          targets=()
+          [ "${{ vars.PLAY_VIEWER_READY }}" = true ] && targets+=(net.alummahnow.app)
+          [ "${{ vars.PLAY_TV_READY }}" = true ] && targets+=(net.alummahnow.tv)
+          [ "${{ vars.PLAY_STUDIO_READY }}" = true ] && targets+=(net.alummahnow.studio)
+          python3 scripts/play-data-safety.py --post "${targets[@]}"
       - name: Admin app to the Play internal track (staff only, never a public APK)
         if: steps.ready.outputs.publish == 'true' && vars.ADMIN_PLAY_READY == 'true'
         env:
