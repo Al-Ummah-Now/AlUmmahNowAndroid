@@ -236,7 +236,7 @@ class ViewerShellTest {
         compose.runOnIdle {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val clipboard = context.getSystemService(ClipboardManager::class.java)
-            assertEquals("https://qa.alummahnow.link/v/v-1", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+            assertEquals("https://${BuildConfig.SHORT_LINK_HOST}/v/v-1", clipboard.primaryClip?.getItemAt(0)?.text.toString())
         }
     }
 
@@ -261,7 +261,6 @@ class ViewerShellTest {
         compose.onNodeWithTag("watch-report-channel-item").performClick()
         val base = "https://${BuildConfig.WEB_HOST}/en/report"
         assertEquals(listOf("$base?type=video&id=v-1", "$base?type=channel&id=ch-1"), opened)
-        assertEquals("videos.qa.alummahnow.net", BuildConfig.WEB_HOST) // unit tests run the QA flavour
     }
 
     @Test

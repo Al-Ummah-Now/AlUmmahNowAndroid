@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.net.URI
 import kotlinx.coroutines.flow.MutableSharedFlow
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
@@ -130,7 +131,7 @@ class ViewerProfileTest {
         fromSheet("account-edit-profile", "profile-screen")
         waitForTag("profile-account-settings")
         compose.onNodeWithTag("profile-account-settings").performScrollTo().performClick()
-        assertEquals(listOf("https://profile.auth.qa.alummahnow.net/"), opened)
+        assertEquals(listOf(expectedAccountUrl), opened)
     }
 
     @Test
@@ -153,10 +154,12 @@ class ViewerProfileTest {
         compose.onNodeWithTag("privacy-account-settings").performScrollTo().performClick()
         compose.onNodeWithTag("privacy-open-site").performScrollTo().performClick()
         assertEquals(
-            listOf("https://profile.auth.qa.alummahnow.net/", "https://videos.qa.alummahnow.net/en/settings/privacy"),
+            listOf(expectedAccountUrl, "${BuildConfig.WEB_BASE_URL}/en/settings/privacy"),
             opened
         )
     }
+
+    private val expectedAccountUrl = "https://profile.${URI(BuildConfig.AUTH_ISSUER).host}/"
 
     private companion object {
         const val TIMEOUT_MS = 10_000L
