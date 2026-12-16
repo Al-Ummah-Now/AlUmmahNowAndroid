@@ -134,6 +134,9 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
    without a release: it opens edits, stages a no-op track update, the repo's listing texts and a no-op app-details
    update, asks Play to validate each and deletes every edit (nothing is committed). It ends with
    "All checks validate" when the next release's listing upload will commit, then re-run the `play` job.
+   Give it the developer account ID (the number after `/developers/` in the Play Console URL) and it also prints
+   this service account's grants as Play's API records them (`users.list`), plus a SHA-256 fingerprint of its address
+   to compare with the account shown in Console (`printf %s '<address>' | shasum -a 256`).
    Secret **`PLAY_SERVICE_ACCOUNT_JSON`** = the whole JSON (environment `play-release`).
 3. Push a tag. Download the `play-bundles` artifact from the run. For each app: Testing → Internal testing → Create
    release → upload its `.aab` (Play requires the first upload by hand) → add testers.

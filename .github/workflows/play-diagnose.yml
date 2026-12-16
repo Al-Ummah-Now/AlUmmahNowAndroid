@@ -14,8 +14,6 @@ on:
         description: Play developer account ID (the number in the Console URL after /developers/), to list this account's grants
         type: string
         required: false
-  push:
-    branches: [fix/play-diagnose-grants]
 
 permissions:
   contents: read
@@ -35,7 +33,7 @@ jobs:
         env:
           ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           APP: ${{ inputs.app || 'viewer-mobile' }}
-          PLAY_DEVELOPER_ID: ${{ inputs.developer_id || '-' }}
+          PLAY_DEVELOPER_ID: ${{ inputs.developer_id }}
         run: |
           case "$APP" in
             viewer-mobile) package=net.alummahnow.app ;;

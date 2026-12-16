@@ -14,6 +14,7 @@ Checks, each in its own edit:
   listings (repo)  every locale folder's texts, as the release job sends them (listings.update)
   details no-op    app details patched with their current values
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -93,7 +94,10 @@ def main() -> int:
         print(f"==> {name}: validate {'OK' if ok else 'REFUSED (above)'}")
 
     # The name only (before the @), so the owner can match it in Play Console → Users and permissions.
-    print(f"Service account {info.get('client_email', '?').split('@')[0]}@… (key in PLAY_SERVICE_ACCOUNT_JSON)")
+    email = info.get("client_email", "?")
+    # Name and a fingerprint only: compare with `printf %s '<address from Play Console>' | shasum -a 256`.
+    print(f"Service account {email.split('@')[0]}@… sha256(address)={hashlib.sha256(email.encode()).hexdigest()[:16]} "
+          "(key in PLAY_SERVICE_ACCOUNT_JSON)")
     if os.environ.get("PLAY_DEVELOPER_ID"):
         grants(http, info.get("client_email", ""), package, os.environ["PLAY_DEVELOPER_ID"])
     try:
