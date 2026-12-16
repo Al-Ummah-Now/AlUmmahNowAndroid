@@ -321,7 +321,7 @@ class CoreStudioRepository(
     }
 
     override suspend fun video(id: String): StudioVideo {
-        val body = call("GET", "/api/videos/{id}", mapOf("id" to id))
+        val body = call("GET", "/api/videos/{id}", mapOf("id" to id), query = mapOf("for" to "edit"))
         return J.parse(body).unwrap().obj()?.let(StudioMappers::video) ?: throw CoreError.NotFound(id)
     }
 

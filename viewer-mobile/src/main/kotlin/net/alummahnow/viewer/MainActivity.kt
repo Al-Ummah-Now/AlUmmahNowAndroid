@@ -111,6 +111,8 @@ import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryHubViewModel
 import net.alummahnow.feature.viewer.library.LibraryList
+import net.alummahnow.feature.viewer.notifications.EventsCalendarSheet
+import net.alummahnow.feature.viewer.notifications.NotificationsSheet
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.feature.watch.WatchSafetyActions

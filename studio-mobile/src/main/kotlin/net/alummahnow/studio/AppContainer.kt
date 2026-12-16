@@ -16,6 +16,7 @@ import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
+import net.alummahnow.core.bridge.notifications.CoreNotificationsRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.playlistsuggest.CorePlaylistSuggestRepository
@@ -103,6 +104,8 @@ class AppContainer(context: Context) : StudioContainer {
 
     /** The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`). */
     val siteTheme = SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme, PrefsSiteThemeCache(context))
+
+    override fun notificationsFor(userId: String) = CoreNotificationsRepository { clientFor(userId) }
 
     override val exports = PendingExports(editorExportDir(context), File(context.filesDir, "pending-exports.json"))
 

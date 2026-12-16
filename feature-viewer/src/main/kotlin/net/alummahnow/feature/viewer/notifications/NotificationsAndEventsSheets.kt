@@ -1,4 +1,4 @@
-package net.alummahnow.viewer
+package net.alummahnow.feature.viewer.notifications
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,6 +53,7 @@ import net.alummahnow.core.bridge.notifications.CalendarEvent
 import net.alummahnow.core.bridge.notifications.EventsFilter
 import net.alummahnow.core.bridge.notifications.EventsRepository
 import net.alummahnow.core.bridge.notifications.NotificationEntry
+import net.alummahnow.core.bridge.notifications.NotificationMenuOpenMode
 import net.alummahnow.core.bridge.notifications.NotificationQuietHours
 import net.alummahnow.core.bridge.notifications.NotificationsRepository
 import net.alummahnow.core.bridge.notifications.PrayerQuietWindow
@@ -100,7 +101,7 @@ fun NotificationsSheet(
             val page = repository.list()
             val badge = if (page.items.isNotEmpty()) repository.markSeen(page.items.map { it.id }) else page.badge
             onBadgeChange(badge.visibleCount)
-            InboxState(page.items, page.nextCursor)
+            InboxState(page.items.afterMenuOpened(badge.menuOpen), page.nextCursor)
         }.fold({ Loadable.Ready(it) }, ::failure)
     }
 
@@ -108,8 +109,19 @@ fun NotificationsSheet(
         val cursor = current.nextCursor ?: return
         inbox = Loadable.Ready(current.copy(loadingMore = true))
         scope.launch {
-            inbox = runCatching { repository.list(cursor = cursor) }.fold(
-                { page -> Loadable.Ready(InboxState((current.items + page.items).distinctBy { it.id }, page.nextCursor)) },
+            inbox = runCatching {
+                val page = repository.list(cursor = cursor)
+                val unread = page.items.filter { it.isUnread }
+                val added = if (page.badge.menuOpen == NotificationMenuOpenMode.READ && unread.isNotEmpty()) {
+                    val badge = repository.markSeen(unread.map { it.id })
+                    onBadgeChange(badge.visibleCount)
+                    page.items.afterMenuOpened(badge.menuOpen)
+                } else {
+                    page.items
+                }
+                InboxState((current.items + added).distinctBy { it.id }, page.nextCursor)
+            }.fold(
+                { Loadable.Ready(it) },
                 { Loadable.Ready(current.copy(loadingMore = false)) }
             )
         }
@@ -169,6 +181,9 @@ fun NotificationsSheet(
         }
     }
 }
+
+private fun List<NotificationEntry>.afterMenuOpened(mode: NotificationMenuOpenMode): List<NotificationEntry> =
+    if (mode == NotificationMenuOpenMode.READ) map { it.copy(isUnread = false) } else this
 
 @Composable
 private fun NotificationRow(entry: NotificationEntry, onOpen: (() -> Unit)?) {
@@ -302,7 +317,7 @@ private fun QuietHoursLoader(repository: NotificationsRepository, localPrayerWin
 }
 
 /** The change for the daily switch; turning it on also stores this device's time zone (E22-D6). */
-internal fun quietHoursToggle(
+fun quietHoursToggle(
     current: NotificationQuietHours,
     enabled: Boolean,
     deviceZone: String
