@@ -60,7 +60,7 @@ class FixtureReviewService(
             open.add(
                 0,
                 ReviewItem(
-                    id = "fx-minor", subjectId = "v-minor", title = "Swimming lesson", channelId = "c-5",
+                    id = "fx-minor", subjectId = "v-minor", title = "Swimming for beginners", channelId = "c-5",
                     channelName = "Sports Club", channelTrust = "new", risk = 0.7, escalate = true, minor = true,
                     holdCause = HoldCause.ESCALATION, topCategory = "minor_present", slaDueAt = due(5), version = 1
                 )

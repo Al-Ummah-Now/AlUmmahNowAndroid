@@ -28,7 +28,7 @@ class VideoPickerViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private val channel = ContentPage(
-        items = (1..6).map { StudioVideo("fiqh-$it", "Fiqh of Purification – Lesson $it") },
+        items = (1..6).map { StudioVideo("fiqh-$it", "Fiqh of Purification – part $it") },
         cursor = null
     )
 
@@ -36,7 +36,7 @@ class VideoPickerViewModelTest {
         repository = repo,
         channelId = "c1",
         playlistId = EXISTING_PLAYLIST_ID,
-        playlistTitle = "Weekend classes",
+        playlistTitle = "Weekend picks",
         suggestionsEnabled = suggestions,
         channelVideos = { channel }
     )
