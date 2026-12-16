@@ -58,6 +58,8 @@ class ViewerQaSignInTest {
         compose.onNodeWithTag("account-sign-out").performClick()
         compose.onNodeWithTag("confirm-ok").performClick()
         compose.waitUntil(TIMEOUT_MS) { app.container.session.accounts.value.none { it.userId == state.accountId } }
+        // authState is derived from the session's accounts on another coroutine: it follows a moment later
+        compose.waitUntil(TIMEOUT_MS) { app.container.authState.value == AuthState.SignedOut }
         assertEquals(AuthState.SignedOut, app.container.authState.value)
         device.pressBack() // the logout page in the browser
     }
