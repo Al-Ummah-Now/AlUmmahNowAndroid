@@ -65,10 +65,13 @@ class CredentialManagerAuthenticator(private val context: Context) : PasskeyAuth
             e is GetCredentialCancellationException -> PasskeyError.Cancelled()
             e is NoCredentialException -> PasskeyError.NoCredential()
             e is GetCredentialUnsupportedException || e is GetCredentialProviderConfigurationException -> PasskeyError.Unsupported(e)
-            // Providers report "the person dismissed it" or a timeout as NotAllowedError.
-            e is GetPublicKeyCredentialDomException && e.domError is NotAllowedError -> PasskeyError.Cancelled()
+            // A WebAuthn NotAllowedError can also mean a timeout or a provider refusal. Only an explicit
+            // Credential Manager cancellation should be silent.
             else -> PasskeyError.Failed(e)
-        }.also { AunLog.w("passkey", "get failed", "type" to e.javaClass.simpleName) }
+        }.also {
+            val domError = (e as? GetPublicKeyCredentialDomException)?.domError
+            AunLog.w("passkey", "get failed", "type" to (domError?.javaClass?.simpleName ?: e.javaClass.simpleName))
+        }
 
         fun mapCreate(e: CreateCredentialException): PasskeyError = when {
             e is CreateCredentialCancellationException -> PasskeyError.Cancelled()

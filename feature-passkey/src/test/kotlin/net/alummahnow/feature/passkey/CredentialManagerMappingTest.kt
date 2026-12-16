@@ -38,10 +38,16 @@ class CredentialManagerMappingTest {
         assertTrue(mapGet(NoCredentialException()) is PasskeyError.NoCredential)
         assertTrue(mapGet(GetCredentialUnsupportedException()) is PasskeyError.Unsupported)
         assertTrue(mapGet(GetCredentialProviderConfigurationException()) is PasskeyError.Unsupported)
-        assertTrue(mapGet(GetPublicKeyCredentialDomException(NotAllowedError())) is PasskeyError.Cancelled)
         // A SecurityError is what a missing or wrong assetlinks.json looks like: a real failure, not a cancel.
         assertTrue(mapGet(GetPublicKeyCredentialDomException(SecurityError())) is PasskeyError.Failed)
         assertTrue(mapGet(GetCredentialUnknownException()) is PasskeyError.Failed)
+    }
+
+    @Test fun `ambiguous provider refusal is surfaced as a sign-in failure`() {
+        val error = GetPublicKeyCredentialDomException(NotAllowedError())
+        val failure = mapGet(error)
+        assertTrue(failure is PasskeyError.Failed)
+        assertTrue(failure.cause === error)
     }
 
     @Test fun `create failures`() {
