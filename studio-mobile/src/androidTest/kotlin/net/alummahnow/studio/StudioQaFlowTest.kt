@@ -274,11 +274,14 @@ class StudioQaFlowTest {
         compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") }
     }
 
-    /** Picks the seed channel "Al Ummah Now QA — Lectures" (or the only one). */
+    /**
+     * Picks the seed main channel "Al Ummah Now QA — Videos" (or the only one). The prefix also matches its former name
+     * "… — Lectures", which QA keeps until the next seed run renames it.
+     */
     private fun pickChannel(): String {
         compose.waitUntil(LIST_TIMEOUT_MS) { has("channel-list") || has("dashboard") }
         if (has("channel-list")) {
-            compose.onNode(hasText("Lectures", substring = true) and channelRow).performClick()
+            compose.onNode(hasText("Al Ummah Now QA —", substring = true) and channelRow).performClick()
         }
         compose.waitUntil(LIST_TIMEOUT_MS) { app.container.session.active.value?.activeChannelId != null }
         return app.container.session.active.value!!.activeChannelId!!
