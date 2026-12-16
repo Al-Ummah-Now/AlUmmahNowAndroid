@@ -92,7 +92,7 @@ internal fun StudioNotificationBell(count: Int, onClick: () -> Unit) {
         leading = {
             BadgedBox(
                 badge = {
-                    if (badge != null) Badge(modifier = Modifier.testTag("studio-notifications-badge")) { Text(badge) }
+                    if (badge != null) Badge { Text(badge, modifier = Modifier.testTag("studio-notifications-badge")) }
                 }
             ) {
                 Icon(
@@ -112,6 +112,27 @@ internal fun isStudioWebTarget(url: String): Boolean {
         uri.host.equals(BuildConfig.WEB_HOST, ignoreCase = true) &&
         uri.rawUserInfo == null
 }
+
+/** Mirrors the Studio destinations available in the Android shell. */
+internal fun hasNativeStudioDestination(path: String): Boolean {
+    val segments = path.split('/').filter { it.isNotEmpty() }.drop(2)
+    val first = segments.firstOrNull() ?: return true
+    val rest = segments.drop(1)
+    return when (first) {
+        "go" -> rest in STUDIO_WEB_SECTIONS
+        "video" -> rest.size == 2 && rest.last() == "edit"
+        else -> rest.isEmpty() ||
+            rest in STUDIO_WEB_SECTIONS ||
+            (rest.size == 4 && rest.take(2) == listOf("content", "videos") && rest.last() == "edit")
+    }
+}
+
+private val STUDIO_WEB_SECTIONS = setOf(
+    listOf("dashboard"),
+    listOf("analytics"),
+    listOf("content"),
+    listOf("content", "videos")
+)
 
 internal fun localizeStudioNotificationPath(path: String, language: String): String {
     if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/app/")) return path
