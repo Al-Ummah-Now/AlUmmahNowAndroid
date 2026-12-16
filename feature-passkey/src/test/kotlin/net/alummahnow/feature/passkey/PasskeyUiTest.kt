@@ -11,6 +11,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.credentials.exceptions.domerrors.NotAllowedError
+import androidx.credentials.exceptions.publickeycredential.GetPublicKeyCredentialDomException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.Dispatchers
@@ -113,8 +115,10 @@ class PasskeyUiTest {
         compose.onNodeWithTag("passkey-dialog").assertDoesNotExist()
     }
 
-    @Test fun `a failed passkey can be tried again`() {
-        val auth = FakeAuthenticator().apply { onSignIn = { throw PasskeyError.Failed() } }
+    @Test fun `a provider refusal is visible and can be retried`() {
+        val auth = FakeAuthenticator().apply {
+            onSignIn = { throw CredentialManagerAuthenticator.mapGet(GetPublicKeyCredentialDomException(NotAllowedError())) }
+        }
         val vm = PasskeyViewModel(FakeSession())
         compose.setContent { SignIn(vm, auth) {} }
         compose.onNodeWithTag("signin-passkey").performClick()
