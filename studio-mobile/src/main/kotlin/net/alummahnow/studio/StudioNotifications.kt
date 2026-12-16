@@ -1,0 +1,123 @@
+package net.alummahnow.studio
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import java.net.URI
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.notifications.NotificationsRepository
+import net.alummahnow.core.bridge.studio.StudioError
+import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.FanousHeaderButton
+import net.alummahnow.design.format.badgeCap9Label
+import net.alummahnow.design.theme.LocalFanous
+import net.alummahnow.design.theme.color
+
+internal class StudioInboxState {
+    var badgeCount by mutableStateOf<Int?>(null)
+    var open by mutableStateOf(false)
+    var quietHoursEnabled by mutableStateOf(false)
+
+    fun hide() {
+        badgeCount = null
+        open = false
+    }
+}
+
+@Composable
+internal fun rememberStudioInbox(notifications: NotificationsRepository?, repository: StudioRepository): StudioInboxState {
+    val inbox = remember(notifications, repository) { StudioInboxState() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(notifications, repository, lifecycle, inbox.open) {
+        if (notifications == null || inbox.open) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                inbox.refreshBadge(notifications)
+                try {
+                    inbox.quietHoursEnabled = repository.features(null).quietHours
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Keep the last successful feature response.
+                }
+                delay(BADGE_REFRESH_MS)
+            }
+        }
+    }
+    return inbox
+}
+
+internal suspend fun StudioInboxState.refreshBadge(notifications: NotificationsRepository) {
+    try {
+        badgeCount = notifications.badge().visibleCount
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        when (error) {
+            is StudioError.FeatureOff, is CoreError.NotFound, is CoreError.NotSignedIn -> hide()
+            is CoreError.Http -> if (error.code == HTTP_SERVICE_UNAVAILABLE) hide()
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun StudioNotificationBell(count: Int, onClick: () -> Unit) {
+    val badge = badgeCap9Label(count)
+    FanousHeaderButton(
+        onClick = onClick,
+        contentDescription = stringResource(DesignR.string.aun_notifications),
+        modifier = Modifier.testTag("studio-notifications"),
+        outlined = false,
+        leading = {
+            BadgedBox(
+                badge = {
+                    if (badge != null) Badge(modifier = Modifier.testTag("studio-notifications-badge")) { Text(badge) }
+                }
+            ) {
+                Icon(
+                    Icons.Filled.Notifications,
+                    contentDescription = null,
+                    tint = LocalFanous.current.parts.navIcon.color,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    )
+}
+
+internal fun isStudioWebTarget(url: String): Boolean {
+    val uri = runCatching { URI(url) }.getOrNull() ?: return false
+    return uri.scheme.equals("https", ignoreCase = true) &&
+        uri.host.equals(BuildConfig.WEB_HOST, ignoreCase = true) &&
+        uri.rawUserInfo == null
+}
+
+internal fun localizeStudioNotificationPath(path: String, language: String): String {
+    if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/app/")) return path
+    val first = path.substringAfter('/').substringBefore('/').substringBefore('?').substringBefore('#')
+    return if (first in setOf("en", "ar")) path else "/${if (language == "ar") "ar" else "en"}$path"
+}
+
+private const val HTTP_SERVICE_UNAVAILABLE = 503
+private const val BADGE_REFRESH_MS = 60_000L

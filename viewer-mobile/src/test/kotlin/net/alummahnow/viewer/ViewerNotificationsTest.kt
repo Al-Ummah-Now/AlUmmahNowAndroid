@@ -21,6 +21,9 @@ import net.alummahnow.core.bridge.notifications.QuietHoursPatch
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.viewer.notifications.EventsCalendarSheet
+import net.alummahnow.feature.viewer.notifications.NotificationsSheet
+import net.alummahnow.feature.viewer.notifications.quietHoursToggle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

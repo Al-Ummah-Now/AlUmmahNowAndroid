@@ -231,7 +231,8 @@ data class StudioVideo(
     /** Failed list only: "upload" or "publish" (the web's failureKind). */
     val failureKind: String? = null,
     /** What fixes a failed video: "process_again", "upload_again" or "contact_team". */
-    val failureRecovery: String? = null
+    val failureRecovery: String? = null,
+    val channelId: String? = null
 ) {
     /** A failed upload whose only fix is sending the file again (Studio's "Upload again", as on the web and Desktop). */
     val needsUploadAgain: Boolean

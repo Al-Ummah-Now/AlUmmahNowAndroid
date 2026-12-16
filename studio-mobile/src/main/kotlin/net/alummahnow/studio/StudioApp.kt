@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,6 +56,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -64,6 +66,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.links.AppLink
+import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.links.StudioSection
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.ChannelRole
@@ -146,6 +149,8 @@ import net.alummahnow.feature.studio.terms.CreatorTermsViewModel
 import net.alummahnow.feature.upload.PickedFile
 import net.alummahnow.feature.upload.UploadRoute
 import net.alummahnow.feature.upload.UploadViewModel
+import net.alummahnow.feature.viewer.notifications.NotificationsSheet
+import net.alummahnow.push.AppPushNotifications
 
 /** Studio's top level: sign-in, then the channel picker, then the channel's Studio. */
 @Composable
@@ -153,7 +158,7 @@ fun StudioApp(
     container: StudioContainer,
     redirects: Flow<String>,
     openInBrowser: (String) -> Boolean,
-    links: Flow<AppLink.Studio> = emptyFlow()
+    links: Flow<String> = emptyFlow()
 ) {
     val session = container.session
     val active by session.active.collectAsStateWithLifecycle()
@@ -192,7 +197,27 @@ fun StudioApp(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.telemetry.persist() }
     // An App Link waits here until the person is signed in and the link's channel is loaded.
     var pendingLink by remember { mutableStateOf<AppLink.Studio?>(null) }
-    LaunchedEffect(Unit) { links.collect { pendingLink = it } }
+    var pendingLinkUrl by remember { mutableStateOf<String?>(null) }
+    val notificationLanguage = currentLocale().language
+    fun openTarget(url: String) {
+        if (!isStudioWebTarget(url)) return
+        val data = Uri.parse(url)
+        val path = buildString {
+            append(data.encodedPath.orEmpty().ifEmpty { "/" })
+            data.encodedQuery?.let { append('?').append(it) }
+            data.encodedFragment?.let { append('#').append(it) }
+        }
+        val target = AppPushNotifications.openUri(BuildConfig.WEB_HOST, localizeStudioNotificationPath(path, notificationLanguage))
+            ?.toString() ?: return
+        val link = AppLinkParser.parse(target, BuildConfig.WEB_HOST)
+        if (link is AppLink.Studio) {
+            pendingLinkUrl = target
+            pendingLink = link
+        } else {
+            openInBrowser(target)
+        }
+    }
+    LaunchedEffect(links) { links.collect(::openTarget) }
 
     fun startSignIn(mode: SignInMode) {
         signIn.start(mode)?.let { url -> if (!openInBrowser(url)) signIn.noBrowser() }
@@ -239,6 +264,8 @@ fun StudioApp(
 
     val accountStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_ACCOUNT, current.userId)
     val pinnedRepo = remember(container, current.userId) { container.repositoryFor(current.userId) }
+    val notifications = remember(container, current.userId) { container.notificationsFor(current.userId) }
+    val inbox = rememberStudioInbox(notifications, pinnedRepo)
     val pinnedDuplicates = remember(container, current.userId) { container.duplicatesFor(current.userId) }
     val pinnedSuggest = remember(container, current.userId) { container.playlistSuggestFor(current.userId) }
     val channels: ChannelsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "channels-${current.userId}") {
@@ -302,6 +329,21 @@ fun StudioApp(
         snackbar.showSnackbar(noticeText, withDismissAction = true, duration = SnackbarDuration.Indefinite)
         deletion.noticeShown()
     }
+    LaunchedEffect(pendingLink, pinnedRepo) {
+        val link = pendingLink ?: return@LaunchedEffect
+        val video = link.videoId ?: return@LaunchedEffect
+        if (link.channelId != null) return@LaunchedEffect
+        try {
+            val channelId = pinnedRepo.video(video).channelId
+            pendingLink = channelId?.let { link.copy(channelId = it) }
+            if (channelId == null) pendingLinkUrl?.let(::openExternalLink)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            pendingLink = null
+            pendingLinkUrl?.let(::openExternalLink)
+        }
+    }
     LaunchedEffect(pendingLink, channelsState) {
         val link = pendingLink ?: return@LaunchedEffect
         val loaded = channelsState as? ChannelsUiState.Content ?: return@LaunchedEffect
@@ -330,6 +372,7 @@ fun StudioApp(
         LaunchedEffect(pendingLink, selected.id, canEdit) {
             val link = pendingLink ?: return@LaunchedEffect
             if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
+            if (link.videoId != null && link.channelId == null) return@LaunchedEffect
             link.section?.let { tab = it.toTab() }
             if (canEdit) link.videoId?.let { editing = it }
             pendingLink = null
@@ -408,6 +451,18 @@ fun StudioApp(
             snackbar.showSnackbar(resources.getString(R.string.studio_upload_refused_terms))
         }
     }
+    if (inbox.open && notifications != null) {
+        NotificationsSheet(
+            repository = notifications,
+            quietHoursEnabled = inbox.quietHoursEnabled,
+            onBadgeChange = { inbox.badgeCount = it },
+            onOpenAction = { path ->
+                inbox.open = false
+                AppPushNotifications.openUri(BuildConfig.WEB_HOST, path)?.let { openTarget(it.toString()) }
+            },
+            onDismiss = { inbox.open = false }
+        )
+    }
     val wide = LocalConfiguration.current.screenWidthDp.dp >= RAIL_BREAKPOINT
     Scaffold(
         topBar = {
@@ -417,7 +472,9 @@ fun StudioApp(
                     // Phones: identity at the end of the header. Large screens: in the rail's header instead.
                     identity = if (wide && selected != null) null else selected,
                     railAligned = wide && selected != null,
-                    onAccount = { sheetOpen = true }
+                    onAccount = { sheetOpen = true },
+                    notificationBadgeCount = inbox.badgeCount,
+                    onNotifications = { inbox.open = true }
                 )
             }
         },
@@ -688,10 +745,18 @@ private const val STEP_UP_MAX_AGE_S = 900
  * account sheet. On large screens the title starts on the rail's edge and identity lives in the rail header.
  */
 @Composable
-internal fun StudioTopBar(title: String, identity: StudioChannel?, railAligned: Boolean, onAccount: () -> Unit) {
+internal fun StudioTopBar(
+    title: String,
+    identity: StudioChannel?,
+    railAligned: Boolean,
+    onAccount: () -> Unit,
+    notificationBadgeCount: Int? = null,
+    onNotifications: () -> Unit = {}
+) {
     FanousHeaderBar {
         if (railAligned) Spacer(Modifier.width(RAIL_WIDTH - 12.dp))
         FanousHeaderTitle(title, Modifier.weight(1f), large = true)
+        if (notificationBadgeCount != null) StudioNotificationBell(notificationBadgeCount, onNotifications)
         when {
             identity != null -> IdentityButton(identity, onClick = onAccount)
             // No channel chosen yet (the channel picker): the account menu stays reachable, to switch or sign out.

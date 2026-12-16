@@ -120,7 +120,8 @@ object StudioMappers {
             originalFilename = v.s("originalFilename")?.trim()?.ifEmpty { null },
             fileSize = v.l("fileSize").takeIf { it > 0 },
             failureKind = v.s("failureKind"),
-            failureRecovery = v.o("processingFailure")?.s("recovery")
+            failureRecovery = v.o("processingFailure")?.s("recovery"),
+            channelId = v.s("channelId")
         )
     }
 

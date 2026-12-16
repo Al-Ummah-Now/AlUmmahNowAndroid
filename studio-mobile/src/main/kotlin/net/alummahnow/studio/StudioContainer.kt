@@ -4,6 +4,7 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import net.alummahnow.core.bridge.duplicates.DemoDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
+import net.alummahnow.core.bridge.notifications.NotificationsRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.playlistsuggest.DemoPlaylistSuggestRepository
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
@@ -44,6 +45,9 @@ interface StudioContainer {
 
     /** For work that must finish although the screen that asked for it is gone (the last sign-out, a deletion). */
     val appScope: CoroutineScope
+
+    /** The signed-in user’s inbox. The API keys notifications by token subject. */
+    fun notificationsFor(userId: String): NotificationsRepository? = null
 
     /** FCM registration for the active account (`E22`). Null without Firebase config, and in tests. */
     val push: PushRegistration? get() = null
