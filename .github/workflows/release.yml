@@ -342,6 +342,17 @@ jobs:
           :viewer-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*'
           :studio-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*'
           :viewer-tv:testProdGoogleDebugUnitTest --tests '*StoreScreenshots*'
+      - name: Contact details for new apps (copied from the viewer app)
+        if: steps.ready.outputs.publish == 'true' && (vars.PLAY_TV_READY == 'true' || vars.PLAY_STUDIO_READY == 'true')
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        # Play refuses every commit on an app with no contact email; Studio and TV were created without one.
+        run: |
+          pip install --quiet google-auth requests
+          targets=()
+          [ "${{ vars.PLAY_TV_READY }}" = true ] && targets+=(net.alummahnow.tv)
+          [ "${{ vars.PLAY_STUDIO_READY }}" = true ] && targets+=(net.alummahnow.studio)
+          python3 scripts/play-contact.py net.alummahnow.app "${targets[@]}"
       - name: Upload to the Play internal track (bundle + store listing), per app
         if: steps.ready.outputs.publish == 'true'
         env:

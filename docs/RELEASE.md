@@ -141,7 +141,7 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
    the TV UI ships). From the next tag CI uploads bundles, listings and screenshots.
 5. Per app, Policy → App content: **Privacy policy** URL, **App access** (Studio and Admin need sign-in: give Google's reviewers a
    dedicated reviewer account, never the owner's), **Ads: no**, **Content rating** questionnaire and **Target audience** from [`store/play/content-rating.md`](../store/play/content-rating.md) (re-check them at every release), **Data safety** from `store/play/data-safety.md`, **Data deletion** URL
-   (the account deletion page). Store settings: app category, contact email and website (CI does not set them).
+   (the account deletion page). Store settings: app category, contact email and website (CI copies the viewer app's contact email and website to Studio and TV when they have none: scripts/play-contact.py).
    The other App content declarations, which Play asks of every app:
    - **Foreground service permissions** (targetSdk 34+): one entry per type, each with a short screen recording of the
      user action that starts it. Viewer `mediaPlayback` (`AunPlaybackService`: playback the person started, continued in
