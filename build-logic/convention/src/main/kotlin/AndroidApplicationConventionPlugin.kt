@@ -13,6 +13,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         extensions.configure<ApplicationExtension> {
             configureAndroidCommon(this)
             defaultConfig.targetSdk = AunAndroid.TARGET_SDK
+            // AGP needs llvm-objcopy for bundle metadata and llvm-strip for the runtime libraries.
+            ndkVersion = "29.0.14206865"
             buildFeatures.buildConfig = true
             flavorDimensions += "env"
             productFlavors {
@@ -58,12 +60,16 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("aunDebugSignRelease").orNull == "true" }
             buildTypes {
                 getByName("release") {
+                    ndk.debugSymbolLevel = "FULL"
                     if (releaseSigning != null) signingConfig = releaseSigning
                     isMinifyEnabled = true
                     isShrinkResources = true
                     proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                 }
             }
+        }
+        if (name in setOf("viewer-mobile", "viewer-tv", "studio-mobile", "admin-mobile")) {
+            configureReleaseAdvertisingIdCheck()
         }
     }
 }
