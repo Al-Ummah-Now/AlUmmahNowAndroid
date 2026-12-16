@@ -1,0 +1,31 @@
+name: Play signing certificates
+
+# Read only. Prints the SHA-256 of the certificate Play signs installs with, per app (scripts/play-signing-certs.py).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  certs:
+    runs-on: ubuntu-24.04
+    environment: play-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Play's universal APKs
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          pip install --quiet google-auth requests
+          mkdir -p "$RUNNER_TEMP/apks"
+          python3 scripts/play-signing-certs.py "$RUNNER_TEMP/apks" net.alummahnow.studio net.alummahnow.app net.alummahnow.tv net.alummahnow.admin
+      - name: Print each signing certificate's SHA-256
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in "$RUNNER_TEMP"/apks/*.apk; do
+            pkg=$(basename "$apk" .apk)
+            sha=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+            echo "$pkg: $sha"
+            echo "- \`$pkg\`: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+          done
