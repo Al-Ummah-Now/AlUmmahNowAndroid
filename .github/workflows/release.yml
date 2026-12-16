@@ -356,11 +356,11 @@ jobs:
           set -uo pipefail
           failed=()
           if [ "$VIEWER_READY" = true ]; then scripts/play-publish.sh viewer-mobile ProdRelease || failed+=(viewer-mobile)
-          else echo "::notice title=Viewer not uploaded::Create net.alummahnow.app in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_VIEWER_READY=true."; fi
+          else echo "::notice title=Viewer not uploaded::Create net.alummahnow.app in Play Console (no bundle needed: a draft app gets a draft release), then set the repo variable PLAY_VIEWER_READY=true."; fi
           if [ "$TV_READY" = true ]; then scripts/play-publish.sh viewer-tv ProdGoogleRelease || failed+=(viewer-tv)
-          else echo "::notice title=TV not uploaded::Create net.alummahnow.tv in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_TV_READY=true."; fi
+          else echo "::notice title=TV not uploaded::Create net.alummahnow.tv in Play Console (no bundle needed: a draft app gets a draft release), then set the repo variable PLAY_TV_READY=true."; fi
           if [ "$STUDIO_READY" = true ]; then scripts/play-publish.sh studio-mobile ProdRelease || failed+=(studio-mobile)
-          else echo "::notice title=Studio not uploaded::Create net.alummahnow.studio in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_STUDIO_READY=true."; fi
+          else echo "::notice title=Studio not uploaded::Create net.alummahnow.studio in Play Console (no bundle needed: a draft app gets a draft release), then set the repo variable PLAY_STUDIO_READY=true."; fi
           if [ ${#failed[@]} -gt 0 ]; then echo "::error title=Play upload failed::${failed[*]} (see the groups above)"; exit 1; fi
       - name: Admin app to the Play internal track (staff only, never a public APK)
         if: steps.ready.outputs.publish == 'true' && vars.ADMIN_PLAY_READY == 'true'

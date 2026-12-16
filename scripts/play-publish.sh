@@ -23,7 +23,9 @@ set -euo pipefail
 classify() {
   local log="$2"
   # Checked first: Play reports a used version code as 403 "forbidden" too.
-  if grep -qiE "version code is too low or has already been used|version code that has already been used|apkUpgradeVersionConflict|apkNotificationMessageKeyUpgradeVersionConflict" "$log"; then
+  if grep -qiE "Only releases with status draft may be created on draft app" "$log"; then
+    echo draft-app
+  elif grep -qiE "version code is too low or has already been used|version code that has already been used|apkUpgradeVersionConflict|apkNotificationMessageKeyUpgradeVersionConflict" "$log"; then
     echo version-used
   elif grep -qE "403 Forbidden|PERMISSION_DENIED|The caller does not have permission" "$log"; then
     echo permission
@@ -59,11 +61,21 @@ log="$(mktemp)"
 gradle() { "$root/gradlew" -p "$root" -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME" "$@"; }
 
 # Runs one publish step (kind bundle or listing), keeping its output; explains a failure in one line.
+# A draft app (created in Play Console, never sent for review) takes only draft releases: the bundle is then
+# uploaded again as a draft release on the same track, which Play Console can roll out once the app is set up.
 step() {
   local kind="$1" task="$2" status=0
-  gradle "$task" 2>&1 | tee "$log" || status=$?
+  shift 2
+  gradle "$task" "$@" 2>&1 | tee "$log" || status=$?
   [ "$status" -eq 0 ] && return 0
   case "$(classify "$kind" "$log")" in
+    draft-app)
+      if [ "$kind" = bundle ] && [ "$#" -eq 0 ]; then
+        echo "::notice title=$project is a draft app::Play takes only draft releases until the app is set up in Play Console; uploading version $VERSION_CODE as a draft release."
+        step bundle "$task" --release-status draft
+        return $?
+      fi
+      ;;
     version-used)
       if [ "$kind" = bundle ]; then
         echo "::notice title=$project bundle already on Play::Version code $VERSION_CODE is already uploaded (a re-run of this job); continuing with the store listing."
