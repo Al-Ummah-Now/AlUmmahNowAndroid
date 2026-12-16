@@ -60,6 +60,16 @@ class FanousRegistryTest {
         }
     }
 
+    @Test fun notificationBadgeTextMeetsContrastInEveryTheme() {
+        for (id in FanousThemeId.entries) {
+            for (dark in listOf(false, true)) {
+                val parts = FanousTheme(id.tokens, dark).parts
+                val ratio = contrast(parts.buttonDestructiveText.color, parts.buttonDestructiveBg.color)
+                assertTrue("$id dark=$dark notification badge contrast is $ratio", ratio >= 4.5f)
+            }
+        }
+    }
+
     private fun contrast(a: Color, b: Color): Float {
         val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
         return (hi + 0.05f) / (lo + 0.05f)

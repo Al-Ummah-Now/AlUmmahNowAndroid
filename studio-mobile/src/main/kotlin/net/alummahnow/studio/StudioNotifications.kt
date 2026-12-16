@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +30,7 @@ import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.FanousHeaderButton
+import net.alummahnow.design.components.NotificationCountBadge
 import net.alummahnow.design.format.badgeCap9Label
 
 internal class StudioInboxState {
@@ -96,12 +95,12 @@ internal fun StudioNotificationBell(count: Int, onClick: () -> Unit) {
             outlined = false
         )
         if (badge != null) {
-            Badge(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 2.dp)
-                    .semantics { hideFromAccessibility() }
-            ) {
-                Text(badge, modifier = Modifier.testTag("studio-notifications-badge"))
-            }
+            NotificationCountBadge(
+                label = badge,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 5.dp)
+                    .semantics { hideFromAccessibility() },
+                textModifier = Modifier.testTag("studio-notifications-badge")
+            )
         }
     }
 }
