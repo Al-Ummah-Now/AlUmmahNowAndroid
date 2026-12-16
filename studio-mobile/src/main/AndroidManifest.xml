@@ -47,6 +47,7 @@
                     android:host="auth"
                     android:path="/callback"
                     android:scheme="alummahnow-studio" />
+                <data android:path="/logout" />
             </intent-filter>
             <!-- Android App Links (NAT-REL): Studio's paths in the server's assetlinks table, verified per env host. -->
             <intent-filter android:autoVerify="true">

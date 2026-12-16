@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.studio.core
 
+import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +29,15 @@ data class OAuthClientSettings(
     val clientId: String,
     val redirectUri: String,
     val scopes: List<String> = listOf("openid", "profile", "email", "offline_access")
-)
+) {
+    internal val logoutUrl: String
+        get() = issuer.trimEnd('/').toHttpUrl().newBuilder()
+            .addPathSegment("logout")
+            .addQueryParameter("client_id", clientId)
+            .addQueryParameter("post_logout_redirect_uri", URI(redirectUri).resolve("logout").toString())
+            .build()
+            .toString()
+}
 
 /** [AccountSession] over aun-auth's `AuthManager`. */
 class CoreAccountSession(
@@ -110,7 +119,7 @@ class CoreAccountSession(
         logoutUrl
     }
 
-    override val logoutUrl: String get() = settings.issuer.trimEnd('/') + "/logout"
+    override val logoutUrl: String get() = settings.logoutUrl
 
     override suspend fun removeLocally(userId: String) = withContext(Dispatchers.IO) {
         if (manager.accounts().any { it.userId == userId }) coreCall { manager.signOut(userId) }

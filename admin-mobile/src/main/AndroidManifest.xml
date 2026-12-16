@@ -60,6 +60,7 @@
                     android:host="auth"
                     android:path="/callback"
                     android:scheme="alummahnow-admin" />
+                <data android:path="/logout" />
             </intent-filter>
         </activity>
 
