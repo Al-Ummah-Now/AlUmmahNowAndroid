@@ -1,6 +1,7 @@
 package net.alummahnow.viewer
 
 import android.Manifest
+import android.app.Activity
 import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
@@ -27,6 +28,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -42,6 +45,7 @@ import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -112,6 +116,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        setFullscreen(false)
         val pipListener = Consumer<PictureInPictureModeChangedInfo> { inPip.value = it.isInPictureInPictureMode }
         addOnPictureInPictureModeChangedListener(pipListener)
         val container = (application as AunViewerApp).container
@@ -239,17 +244,21 @@ class MainActivity : ComponentActivity() {
             enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
         }
     }
+}
 
-    fun setFullscreen(fullscreen: Boolean) {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        if (fullscreen) {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+internal fun Activity.setFullscreen(fullscreen: Boolean) {
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    if (fullscreen) {
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        requestedOrientation = if (resources.configuration.smallestScreenWidthDp in 1 until LARGE_WINDOW_DP) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+    } else {
+        controller.show(WindowInsetsCompat.Type.systemBars())
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 }
 
@@ -477,14 +486,12 @@ internal fun ViewerNavHost(
                     container.blockStore.isChannelBlocked(currentVideo.summary.channelId, currentVideo.summary.channelName)
             }
             val player = rememberPlayer()
-            var fullscreen by remember { mutableStateOf(false) }
+            var fullscreen by rememberFullscreen(inPip, onFullscreen)
             PipEligibility(player, onPipEligible)
             if (currentVideo != null && !isChannelBlocked) {
                 RecordWatchProgress(viewerRepo, signedIn, player, currentVideo.id, container.appScope)
             }
-            LaunchedEffect(fullscreen) { onFullscreen(fullscreen) }
-            BackHandler(enabled = fullscreen) { fullscreen = false }
-            DisposableEffect(Unit) { onDispose { onFullscreen(false) } }
+
             val safety = remember(locale.language, player, context) {
                 WatchSafetyActions(
                     onReportVideo = {
@@ -826,12 +833,10 @@ private fun LiveWatchRoute(
             container.blockStore.isChannelBlocked(currentStream.channelId, currentStream.channelName)
     }
     val player = rememberPlayer()
-    var fullscreen by remember { mutableStateOf(false) }
+    var fullscreen by rememberFullscreen(inPip, onFullscreen)
     val locale = currentLocale()
     PipEligibility(player, onPipEligible)
-    LaunchedEffect(fullscreen) { onFullscreen(fullscreen) }
-    BackHandler(enabled = fullscreen) { fullscreen = false }
-    DisposableEffect(Unit) { onDispose { onFullscreen(false) } }
+
     RunLive(vm, player)
     var reportMessage by remember { mutableStateOf<LiveChatMessage?>(null) }
     val chatControls = chat?.let { LiveChatControlsFor(it, id, vm, reportMessage) { reportMessage = null } }
@@ -898,3 +903,24 @@ private fun PipEligibility(player: Player?, onPipEligible: (Boolean) -> Unit) {
 }
 
 private const val MILLIS_PER_SECOND = 1_000L
+
+private const val LARGE_WINDOW_DP = 600
+
+@Composable
+internal fun rememberFullscreen(inPip: Boolean, onFullscreen: (Boolean) -> Unit): MutableState<Boolean> {
+    // Folding crosses this boundary. Rotating a phone to play video retains its smallest width.
+    val large = LocalConfiguration.current.smallestScreenWidthDp >= LARGE_WINDOW_DP
+    val fullscreen = remember(large, inPip) { mutableStateOf(false) }
+    val applyFullscreen by rememberUpdatedState(onFullscreen)
+    if (fullscreen.value) {
+        LifecycleResumeEffect(fullscreen) {
+            applyFullscreen(true)
+            onPauseOrDispose {
+                fullscreen.value = false
+                applyFullscreen(false)
+            }
+        }
+    }
+    BackHandler(enabled = fullscreen.value) { fullscreen.value = false }
+    return fullscreen
+}
