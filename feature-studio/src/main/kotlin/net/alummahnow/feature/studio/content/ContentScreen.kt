@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -324,7 +325,8 @@ private fun SearchBox(state: ContentUiState, actions: ContentActions, modifier: 
         OutlinedTextField(
             value = state.query,
             onValueChange = actions.onQuery,
-            placeholder = { Text(stringResource(R.string.studio_search_hint)) },
+            // One line: a long hint (Arabic on a narrow phone) ellipsizes instead of growing the field into a box
+            placeholder = { Text(stringResource(R.string.studio_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.query.isNotEmpty()) {
@@ -334,6 +336,7 @@ private fun SearchBox(state: ContentUiState, actions: ContentActions, modifier: 
                 }
             },
             singleLine = true,
+            shape = CircleShape,
             modifier = Modifier.fillMaxWidth().testTag("content-search")
         )
         if (state.suggestions.isNotEmpty()) {

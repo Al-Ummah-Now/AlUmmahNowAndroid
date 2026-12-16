@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -48,13 +49,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.studio.AttentionReason
@@ -71,6 +75,7 @@ import net.alummahnow.design.format.StudioLabels
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -263,8 +268,8 @@ private fun ContentActions.remove(state: ContentUiState, group: FilterGroup) = w
 
 /**
  * Studio Videos' one filter bar (docs/studio/VIDEO-FILTERS.md §1). Tablet: `[Filter ▾] [Search…] [chip ×] … [Clear all]`
- * on the start side and a small Sort at the end, wrapping only past a few chips. Phone: `[Search…] [Filters (n)]` and
- * nothing else; status, every filter and sort are in one Filters sheet.
+ * on the start side and a small Sort at the end, wrapping only past a few chips. Phone: `[Search…] [⚟ n]`, a round
+ * Filters icon button (its name says "Filters (n)") and nothing else; status, every filter and sort are in one Filters sheet.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -281,15 +286,9 @@ internal fun VideoFilterBar(state: ContentUiState, actions: ContentActions, wide
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
         ) {
+            // The search takes the row; Filters is a round icon button the field's height, so neither squeezes the other
             search(Modifier.weight(1f))
-            val n = state.chipCount
-            FilterPill(
-                text = if (n > 0) aunString(R.string.studio_filters_active, n) else stringResource(R.string.studio_filters),
-                active = n > 0,
-                icon = Icons.Filled.FilterList,
-                onClick = { sheet = true },
-                modifier = Modifier.testTag("filters-button")
-            )
+            FiltersIconButton(state.chipCount) { sheet = true }
         }
         if (sheet) FiltersSheet(state, actions) { sheet = false }
         return
@@ -355,7 +354,8 @@ private fun FilterMenuButton(state: ContentUiState, actions: ContentActions) {
             active = false,
             icon = Icons.Filled.FilterList,
             onClick = { open = true },
-            modifier = Modifier.testTag("filter-menu")
+            // As tall as the search beside it, so the two read as one row of pills
+            modifier = Modifier.heightIn(min = FIELD_HEIGHT).testTag("filter-menu")
         )
         GroupsMenu(open, state, actions) { open = false }
     }
@@ -575,6 +575,53 @@ private fun FilterPill(
     }
 }
 
+/** Phone Filters: a round icon button as tall as the search field, with the active count in a badge at its top end. */
+@Composable
+private fun FiltersIconButton(n: Int, onClick: () -> Unit) {
+    val f = LocalFanous.current
+    val label = if (n > 0) aunString(R.string.studio_filters_active, n) else stringResource(R.string.studio_filters)
+    val look = if (n > 0) {
+        Modifier.setLook(CircleShape)
+    } else {
+        Modifier.clip(CircleShape).border(1.dp, f.parts.buttonSecondaryBorder.color, CircleShape)
+    }
+    Box(
+        Modifier
+            .size(FIELD_HEIGHT)
+            // The tag goes outside: clearAndSetSemantics drops everything to its right, a tag included
+            .testTag("filters-button")
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                onClick {
+                    onClick()
+                    true
+                }
+            }
+    ) {
+        Box(Modifier.matchParentSize().then(look).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.FilterList, contentDescription = null, tint = f.colors.textPrimary.color)
+        }
+        if (n > 0) {
+            Text(
+                numberLabel(n.toLong()),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimary,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .heightIn(min = BADGE)
+                    .widthIn(min = BADGE)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .padding(horizontal = FanousTokens.Spacing.xs)
+                    .wrapContentHeight(Alignment.CenterVertically),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
 /** Sort: a small control of its own, its icon and the order (`[⇅ Newest]`); its name says "Sort by: Newest". */
 @Composable
 private fun SortMenu(state: ContentUiState, actions: ContentActions) {
@@ -776,5 +823,9 @@ private val MENU_ITEM_HEIGHT = 48.dp
 private const val ONE_LINE_CHIPS = 3
 private val MIN_TOUCH = 48.dp
 private val CHECK_SIZE = 18.dp
+
+/** Material's outlined text field height, so the phone Filters button lines up with the search beside it. */
+private val FIELD_HEIGHT = 56.dp
+private val BADGE = 18.dp
 private val CHIP_PAD_V = 10.dp
 private val REASON_PAD_V = 4.dp

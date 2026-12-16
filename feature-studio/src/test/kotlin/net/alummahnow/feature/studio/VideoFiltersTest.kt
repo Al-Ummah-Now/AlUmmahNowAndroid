@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -216,12 +217,36 @@ class VideoFiltersTest {
 
     private val selected = SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
 
+    @Test fun `the search stays one line high - Arabic narrow phone`() = searchIsOneLine("ar-ldrtl-w360dp-h780dp-port", "filters-button")
+
+    @Test fun `the search stays one line high - Arabic phone`() = searchIsOneLine("ar-ldrtl-w411dp-h891dp-port", "filters-button")
+
+    @Test fun `the search stays one line high - English phone`() = searchIsOneLine("en-ldltr-w360dp-h780dp-port", "filters-button")
+
+    @Test fun `the search stays one line high - Arabic tablet`() = searchIsOneLine("ar-ldrtl-w1280dp-h800dp-land", "filter-menu")
+
+    /**
+     * Material's one-line field is 56dp (59dp with Arabic line height); the wrapped Arabic hint had grown it to about
+     * 128dp beside a one-line Filters pill.
+     */
+    private fun searchIsOneLine(qualifiers: String, filtersTag: String) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        compose.setContent {
+            AunTheme { ContentScreen(ContentUiState(videos = sampleVideos, loading = false, counts = newCounts), actions) }
+        }
+        val density = compose.density.density
+        val search = compose.onNodeWithTag("content-search").fetchSemanticsNode().boundsInRoot
+        val filters = compose.onNodeWithTag(filtersTag).fetchSemanticsNode().boundsInRoot
+        assertTrue("search is ${search.height / density}dp high", search.height / density <= ONE_LINE_FIELD_DP)
+        assertTrue("search $search overlaps Filters $filters", search.left >= filters.right || search.right <= filters.left)
+    }
+
     @Test
     fun `phone - one Filters button with the count, and a sheet of choices that apply at once`() {
         var state by mutableStateOf(ContentUiState(videos = sampleVideos, loading = false, counts = newCounts))
         RuntimeEnvironment.setQualifiers("ar-ldrtl-w411dp-h891dp-port")
         compose.setContent { AunTheme { ContentScreen(state, actions) } }
-        compose.onNodeWithTag("filters-button").assertTextEquals("عوامل التصفية")
+        compose.onNodeWithTag("filters-button").assertContentDescriptionEquals("عوامل التصفية")
         compose.onAllNodesWithTag("filter-chip-status").assertCountEquals(0)
         compose.onNodeWithTag("filters-button").performClick()
         // All is chosen, with its count in Arabic digits
@@ -244,7 +269,7 @@ class VideoFiltersTest {
         assertEquals(listOf("clear:VISIBILITY", "status:ALL"), log)
         compose.onNodeWithTag("sheet-done").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("filters-button").assertTextEquals("عوامل التصفية (٣)")
+        compose.onNodeWithTag("filters-button").assertContentDescriptionEquals("عوامل التصفية (٣)")
     }
 
     @Test
@@ -412,3 +437,5 @@ class VideoFiltersTest {
         val newCounts = ContentCounts(published = 9, drafts = 1, failed = 1, needsAttention = 4, duplicates = 2, all = 12)
     }
 }
+
+private const val ONE_LINE_FIELD_DP = 64f
