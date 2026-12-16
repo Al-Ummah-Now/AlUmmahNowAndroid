@@ -79,6 +79,14 @@ class StudioNotificationsTest {
     }
 
     @Test
+    fun studioPagesWithoutAnAndroidScreenKeepTheirWebDestination() {
+        assertEquals(true, hasNativeStudioDestination("/ar/studio/channel/content/videos/vid/edit"))
+        assertEquals(true, hasNativeStudioDestination("/app/studio/channel/analytics"))
+        assertEquals(false, hasNativeStudioDestination("/ar/studio/channel/content/live/stream"))
+        assertEquals(false, hasNativeStudioDestination("/en/studio/channel/content/youtube"))
+    }
+
+    @Test
     fun sameSiteRoutingKeepsLocaleAndRejectsOtherHosts() {
         assertEquals("/ar/video/abc?t=30", localizeStudioNotificationPath("/video/abc?t=30", "ar"))
         assertEquals("/en/studio/video/abc/edit", localizeStudioNotificationPath("/en/studio/video/abc/edit", "ar"))

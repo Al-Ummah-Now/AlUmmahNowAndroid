@@ -210,7 +210,7 @@ fun StudioApp(
         val target = AppPushNotifications.openUri(BuildConfig.WEB_HOST, localizeStudioNotificationPath(path, notificationLanguage))
             ?.toString() ?: return
         val link = AppLinkParser.parse(target, BuildConfig.WEB_HOST)
-        if (link is AppLink.Studio) {
+        if (link is AppLink.Studio && hasNativeStudioDestination(Uri.parse(target).path.orEmpty())) {
             pendingLinkUrl = target
             pendingLink = link
         } else {
@@ -349,7 +349,10 @@ fun StudioApp(
         val loaded = channelsState as? ChannelsUiState.Content ?: return@LaunchedEffect
         val wanted = link.channelId ?: return@LaunchedEffect
         when {
-            loaded.channels.none { it.id == wanted } -> pendingLink = null // not this account's channel
+            loaded.channels.none { it.id == wanted } -> {
+                pendingLink = null
+                pendingLinkUrl?.let(::openExternalLink)
+            }
             loaded.selectedId != wanted -> channels.select(wanted)
         }
     }
