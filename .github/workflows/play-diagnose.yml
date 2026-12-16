@@ -1,0 +1,40 @@
+name: Play diagnose
+
+# Read-only: opens Play edits with the release service account, reads the app's state, stages what the release job
+# sends and asks Play to validate it, then deletes every edit. Nothing is committed (scripts/play-diagnose.py).
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to check
+        type: choice
+        options: [viewer-mobile, viewer-tv, studio-mobile]
+        default: viewer-mobile
+  push:
+    branches: [fix/play-commit-403]
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: play-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet google-auth requests
+      - name: Diagnose (no commit)
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          APP: ${{ inputs.app || 'viewer-mobile' }}
+        run: |
+          case "$APP" in
+            viewer-mobile) package=net.alummahnow.app ;;
+            viewer-tv) package=net.alummahnow.tv ;;
+            studio-mobile) package=net.alummahnow.studio ;;
+          esac
+          python3 scripts/play-diagnose.py "$package" "$APP"
