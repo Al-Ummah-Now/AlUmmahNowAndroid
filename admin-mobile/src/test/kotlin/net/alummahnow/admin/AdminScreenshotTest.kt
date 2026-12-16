@@ -67,7 +67,7 @@ class AdminScreenshotTest {
         "Family Kitchen" to "مطبخ العائلة",
         "Debate night" to "ليلة المناظرة",
         "Campus Voices" to "أصوات الجامعة",
-        "Swimming lesson" to "تعلّم السباحة",
+        "Swimming for beginners" to "تعلّم السباحة",
         "Sports Club" to "النادي الرياضي",
         "Morning reminder" to "تذكير الصباح",
         "A slow walk through the old city's evening market: spice stalls, lanterns and the call to prayer at sunset." to
@@ -79,7 +79,7 @@ class AdminScreenshotTest {
         "The student union's open debate on free speech, recorded live in the main hall." to
             "مناظرة اتحاد الطلبة المفتوحة عن حرية التعبير، مسجّلة مباشرة في القاعة الكبرى.",
         "Week three of the beginners' swimming class: floating and breathing." to
-            "الأسبوع الثالث من دروس السباحة للمبتدئين: الطفو والتنفس.",
+            "الأسبوع الثالث من السباحة للمبتدئين: الطفو والتنفس.",
         "Donate now, limited time" to "تبرّع الآن، لفترة محدودة",
         "Free iftar box for every viewer" to "سلة إفطار مجانية لكل مشاهد",
         "Sit down, nobody wants to hear you" to "اجلس، لا أحد يريد سماعك",

@@ -44,7 +44,7 @@ class StudioPlaylistSuggestTest {
             hideDashboard = true
             featuresResult = UserFeatures(features)
             videos = StudioLibrary.published
-            playlistsResult = listOf(StudioPlaylist(DemoPlaylistSuggestRepository.EXISTING_PLAYLIST_ID, "Weekend classes", true))
+            playlistsResult = listOf(StudioPlaylist(DemoPlaylistSuggestRepository.EXISTING_PLAYLIST_ID, "Weekend picks", true))
         }
         val container = FakeContainer(File(tmp.root, "studio"), session, mapOf("u1" to repo)).also { it.suggest = suggest }
         compose.setContent {

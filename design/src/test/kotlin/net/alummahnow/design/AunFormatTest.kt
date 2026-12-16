@@ -156,7 +156,7 @@ class AunFormatTest {
     }
 
     @Test fun `text arguments are never rewritten`() {
-        assertEquals("Lesson 3 · ١", AunFormat.format("%1\$s · %2\$d", ar, "Lesson 3", 1))
+        assertEquals("Part 3 · ١", AunFormat.format("%1\$s · %2\$d", ar, "Part 3", 1))
     }
 
     @Test fun `typed Eastern Arabic and Persian digits normalise to Arabic numerals`() {

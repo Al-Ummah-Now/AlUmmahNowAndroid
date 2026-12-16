@@ -60,23 +60,7 @@ class ChannelShareTest {
         compose.onNodeWithTag("share-channel").assertTextEquals("مشاركة القناة", includeEditableText = false)
     }
 
-    @Test fun shareEnDarkPhone() = shoot("account_sheet_share", Lang.EN, ThemeMode.DARK, content = { sheet() })
-
-    @Test fun shareEnLightPhone() = shoot("account_sheet_share", Lang.EN, ThemeMode.LIGHT, content = { sheet() })
-
-    @Test fun shareArDarkPhone() = shoot("account_sheet_share", Lang.AR, ThemeMode.DARK, content = { sheet() })
-
-    @Test fun shareArLightPhone() = shoot("account_sheet_share", Lang.AR, ThemeMode.LIGHT, content = { sheet() })
-
-    @Test fun shareEnDarkTablet() = shoot("account_sheet_share", Lang.EN, ThemeMode.DARK, Device.TABLET) { sheet() }
-
-    @Test fun shareEnLightTablet() = shoot("account_sheet_share", Lang.EN, ThemeMode.LIGHT, Device.TABLET) { sheet() }
-
-    @Test fun shareArDarkTablet() = shoot("account_sheet_share", Lang.AR, ThemeMode.DARK, Device.TABLET) { sheet() }
-
-    @Test fun shareArLightTablet() = shoot("account_sheet_share", Lang.AR, ThemeMode.LIGHT, Device.TABLET) { sheet() }
-
-    /** The sheet as it opens over Studio: the channel, Share channel, then the accounts. */
+    /** The sheet's content (the frames over the real shell are studio-mobile's ChannelShareShots). */
     @Composable
     private fun sheet() {
         Box(

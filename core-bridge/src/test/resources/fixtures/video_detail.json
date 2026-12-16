@@ -1,6 +1,6 @@
 {
  "id": "ddd1c77b-4833-4d75-b1ce-105a4d083480",
- "title": "QA Lecture 1 — Introduction to Tafsir",
+ "title": "QA video 1 — Introduction to Tafsir",
  "description": "Seeded QA video: an introduction to tafsir. Generated test pattern with tone.",
  "userId": "usr_redacted",
  "channelId": "b4beecaf-7cec-4b4a-a3bf-6ae32f15dce7",
@@ -30,15 +30,15 @@
  "tags": [
   "qa-seed",
   "tafsir",
-  "lecture"
+  "introduction"
  ],
  "uploadStatus": "ready",
  "fileSize": 29738711,
  "originalFormat": "video/mp4",
  "duration": 75,
  "titleLocalized": {
-  "en": "QA Lecture 1 — Introduction to Tafsir",
-  "ar": "محاضرة اختبار ١ — مقدمة في التفسير"
+  "en": "QA video 1 — Introduction to Tafsir",
+  "ar": "مرئي اختبار ١ — مقدمة في التفسير"
  },
  "descriptionLocalized": {
   "en": "Seeded QA video: an introduction to tafsir. Generated test pattern with tone.",
@@ -128,7 +128,7 @@
   "ar"
  ],
  "commentSettings": "on",
- "channelName": "Al Ummah Now QA — Lectures",
+ "channelName": "Al Ummah Now QA — Tafsir",
  "likesCount": 1,
  "dislikesCount": 0,
  "commentsCount": 0

@@ -56,7 +56,7 @@ class OfflineAndListenTest {
     )
     private val lecture = VideoSummary(
         id = "v-lecture-2",
-        title = LocalizedText("Seerah Lesson 1"),
+        title = LocalizedText("Seerah, part 1"),
         thumbnailUrl = null,
         durationSeconds = 2400,
         views = 500,
