@@ -33,7 +33,7 @@ def main() -> int:
     creds = service_account.Credentials.from_service_account_info(info, scopes=[SCOPE])
     http = AuthorizedSession(creds)
     base = f"{API}/{package}"
-    edits: list[str] = []
+    results: dict[str, bool] = {}
 
     def call(method: str, path: str, body=None, quiet=False):
         r = http.request(method, base + path, json=body)
@@ -48,17 +48,20 @@ def main() -> int:
             print(f"    {method} {path} -> {r.status_code}")
         return ok, data
 
+    # Play keeps one open edit per app for this caller: opening a new one discards the last, so each check opens
+    # its own edit, validates it and deletes it before the next.
     def new_edit() -> str | None:
         ok, data = call("POST", "/edits", {}, quiet=True)
-        if ok:
-            edits.append(data["id"])
-            return data["id"]
-        return None
+        return data["id"] if ok else None
 
     def validate(name: str, edit: str):
         ok, _ = call("POST", f"/edits/{edit}:validate", quiet=True)
+        call("DELETE", f"/edits/{edit}", quiet=True)
+        results[name] = ok
         print(f"==> {name}: validate {'OK' if ok else 'REFUSED (above)'}")
 
+    # The name only (before the @), so the owner can match it in Play Console → Users and permissions.
+    print(f"Service account {info.get('client_email', '?').split('@')[0]}@… (key in PLAY_SERVICE_ACCOUNT_JSON)")
     try:
         print(f"Package {package}")
         edit = new_edit()
@@ -78,6 +81,7 @@ def main() -> int:
         if not current:
             print("    listings: none")
         _, tracks = call("GET", f"/edits/{edit}/tracks", quiet=True)
+        state_edit = edit
         for t in tracks.get("tracks", []):
             rel = [(r.get("status"), r.get("versionCodes"), r.get("name")) for r in t.get("releases", [])]
             print(f"    track {t['track']}: {rel}")
@@ -87,7 +91,7 @@ def main() -> int:
                 print(f"    images {lang}/{kind}: {len(imgs.get('images', []))}")
 
         print("-- baseline (no changes)")
-        validate("baseline", edit)
+        validate("baseline", state_edit)
 
         print("-- track no-op (internal, current content)")
         e = new_edit()
@@ -127,11 +131,20 @@ def main() -> int:
         if e and details:
             call("PATCH", f"/edits/{e}/details", {k: v for k, v in details.items() if k != "kind"})
             validate("details no-op", e)
-        return 0
     finally:
-        for e in edits:
-            call("DELETE", f"/edits/{e}", quiet=True)
-        print(f"Deleted {len(edits)} edit(s); nothing was committed.")
+        print("Every edit was deleted; nothing was committed.")
+
+    listing = [ok for name, ok in results.items() if name.startswith("listing") or name == "details no-op"]
+    if results.get("track no-op") and listing and not any(listing):
+        print("::error title=Play refuses store-presence changes::Releases validate, but every change to the store "
+              "listing or app details is refused with 403 PERMISSION_DENIED. Play Console → Users and permissions → "
+              "this service account → App permissions → this app: \"Manage store presence\" must be on for this "
+              "exact account (or granted under Account permissions), then Apply. Permission changes can take up to "
+              "24 hours to reach the API: run this workflow again to check, no release needed.")
+        return 1
+    if results and all(results.values()):
+        print("All checks validate: the release job's listing upload should commit.")
+    return 0 if all(results.values()) else 1
 
 
 if __name__ == "__main__":
