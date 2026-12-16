@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +50,7 @@ import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FullScreenLoading
+import net.alummahnow.design.components.NotificationCountBadge
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.VideoCard
 import net.alummahnow.design.components.VideoCardData
@@ -276,7 +276,7 @@ private fun HomeHeader(
                 BadgedBox(
                     badge = {
                         if (badgeText != null) {
-                            Badge { Text(badgeText) }
+                            NotificationCountBadge(badgeText)
                         }
                     }
                 ) {

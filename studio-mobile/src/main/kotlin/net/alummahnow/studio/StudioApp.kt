@@ -476,8 +476,7 @@ fun StudioApp(
             if (openVideo == null) {
                 StudioTopBar(
                     title = if (channelScope == null) stringResource(R.string.app_name) else stringResource(channelScope.shown.label),
-                    // Phones: identity at the end of the header. Large screens: in the rail's header instead.
-                    identity = if (wide && selected != null) null else selected,
+                    identity = selected,
                     railAligned = wide && selected != null,
                     onAccount = { sheetOpen = true },
                     notificationBadgeCount = inbox.badgeCount,
@@ -549,8 +548,7 @@ fun StudioApp(
                     channelScope.tabs,
                     channelScope.shown,
                     onSelect = { tab = it },
-                    modifier = body,
-                    railHeader = { IdentityButton(activeChannel, onClick = { sheetOpen = true }) }
+                    modifier = body
                 ) { t ->
                     when (t) {
                         StudioTab.CONTENT -> StudioContentTab(
@@ -748,8 +746,8 @@ internal fun StudioUploadTab(
 private const val STEP_UP_MAX_AGE_S = 900
 
 /**
- * The web header: the screen title and, on phones, the identity (the channel being acted as), which opens the
- * account sheet. On large screens the title starts on the rail's edge and identity lives in the rail header.
+ * The web header: the title, notifications, and the channel identity that opens the account sheet.
+ * On large screens the title aligns with the rail's inner edge.
  */
 @Composable
 internal fun StudioTopBar(
