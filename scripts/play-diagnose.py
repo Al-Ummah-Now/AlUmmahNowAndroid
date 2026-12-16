@@ -27,6 +27,38 @@ SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 TEXTS = {"title": "title.txt", "shortDescription": "short-description.txt", "fullDescription": "full-description.txt"}
 
 
+def grants(http, me: str, package: str, developer: str) -> None:
+    """Play's own record of this account's permissions (users.list), so a Console screenshot can be checked against
+    the identity the release job actually uses. Other users are only counted, never named (public logs)."""
+    print(f"-- grants as Play's API sees them (users.list, developer {developer})")
+    r = http.get(f"https://androidpublisher.googleapis.com/androidpublisher/v3/developers/{developer}/users",
+                 params={"pageSize": 200})
+    if r.status_code >= 300:
+        print(f"    users.list -> {r.status_code} {r.text[:400]}")
+        return
+    data = r.json()
+    users = data.get("users", [])
+    if data.get("partial"):
+        print("    (partial list: Play returned only what this account may see)")
+    mine = [u for u in users if u.get("email", "").lower() == me.lower()]
+    if not mine:
+        print(f"    this account is NOT in the user list ({len(users)} users visible)")
+    for u in mine:
+        print(f"    this account: accessState={u.get('accessState')} expires={u.get('expirationTime', 'never')}")
+        print(f"    account-level: {sorted(u.get('developerAccountPermissions', []))}")
+        for g in u.get("grants", []):
+            app = g.get("packageName") or g.get("name", "?")
+            print(f"    app {app}: {sorted(g.get('appLevelPermissions', []))}")
+        if not u.get("grants"):
+            print("    app-level grants: none")
+    listing = "CAN_MANAGE_PUBLIC_LISTING"
+    others = [u for u in users if u not in mine and (
+        listing + "_GLOBAL" in u.get("developerAccountPermissions", [])
+        or any(g.get("packageName") == package and listing in g.get("appLevelPermissions", []) for g in u.get("grants", [])))]
+    kinds = sorted("service account" if u.get("email", "").endswith("gserviceaccount.com") else "Google account" for u in others)
+    print(f"    other users with Manage store presence on {package}: {len(others)} {kinds}")
+
+
 def main() -> int:
     package, project = sys.argv[1], sys.argv[2]
     info = json.loads(os.environ["ANDROID_PUBLISHER_CREDENTIALS"])
@@ -62,6 +94,8 @@ def main() -> int:
 
     # The name only (before the @), so the owner can match it in Play Console → Users and permissions.
     print(f"Service account {info.get('client_email', '?').split('@')[0]}@… (key in PLAY_SERVICE_ACCOUNT_JSON)")
+    if os.environ.get("PLAY_DEVELOPER_ID"):
+        grants(http, info.get("client_email", ""), package, os.environ["PLAY_DEVELOPER_ID"])
     try:
         print(f"Package {package}")
         edit = new_edit()
