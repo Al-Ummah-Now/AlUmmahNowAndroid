@@ -4,8 +4,10 @@ Drawn from what the code really sends off the device (audited 2026-11-25). The m
 [`data-safety.csv`](data-safety.csv): one row per data type, with the source file for each answer.
 `./gradlew checkStoreListings` fails if a cited source file disappears, so a refactor flags this page for review.
 
-Play Console asks these per app under **Policy → App content → Data safety**. The Console's CSV import uses its own
-question ids, which change; fill the form from the tables below (about five minutes per app).
+Play Console asks these per app under **Policy → App content → Data safety**. The release job sends them for each app
+(`applications.dataSafety`): `scripts/play-data-safety.py` turns `data-safety.csv` into Play's own CSV, the whole form
+with Play's question ids, in `store/play/data-safety/<package>.csv` (CI checks those files match). Edit
+`data-safety.csv` and this page, then run the script; the Console import ("Import from CSV") takes the same files.
 
 ## Answers shared by every app
 
@@ -72,6 +74,7 @@ screens, **Ephemeral** becomes No here, in the CSV and in the Console, and the l
 |---|---|---|---|---|---|---|
 | Personal info → User IDs | Yes | No | No | Required | App functionality, Account management | signed-in calls carry the account's access token, the two account-deletion calls included (`CoreAccountSession.kt`, `DeletionApi.kt`). The email and password are typed into the Auth web page in a browser tab, not into the app |
 | Personal info → Other info | Yes | No | No | Optional | Account management | only when adding or using a passkey: the WebAuthn response goes to the Auth server (`PasskeyApi.kt`) |
+| Device or other IDs | Yes | No | No | Optional | App functionality | signed in, with notifications allowed, in a build with Firebase configured: the FCM registration token, a random install id, locale and app version (`StudioPush.kt`, `AppContainer.kt`); removed at sign-out. Release builds ship without Firebase today, but the answer is declared so turning push on needs no new form |
 | Photos and videos → Videos | Yes | No | No | Optional | App functionality | only the files the person picks to upload (`UploadScreen.kt`, `CoreUploadQueue.kt`) |
 | App activity → Other user-generated content | Yes | No | No | Optional | App functionality | titles, descriptions, tags, category, language, playlists, schedules (`CoreStudioRepository.kt`) |
 | App info and performance → Other app performance data | Yes | No | Yes | Required | Fraud prevention, security, and compliance | only when the videos admin turns Android attestation on: a Play Integrity verdict (no device id) is exchanged for a short-lived proof (`PlayIntegrityProofProvider.kt`) |
@@ -93,5 +96,5 @@ Play does not ask for the data safety form while an app is only on internal test
 
 ## Keep it true
 
-Adding analytics, crash reporting, push to Studio, a new signed-in viewer feature, or any new upload type changes
-these answers: update the CSV and this page in the same PR, and tell the owner to update the Console form.
+Adding analytics, crash reporting, a new signed-in viewer feature, or any new upload type changes these answers: update
+the CSV and this page in the same PR and run `scripts/play-data-safety.py`; the next release sends the form.
