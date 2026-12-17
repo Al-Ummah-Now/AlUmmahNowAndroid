@@ -9,10 +9,10 @@ on:
     inputs:
       upload_kbps:
         description: Emulator upload speed while recording (kbit/s)
-        default: "400"
+        default: "6000"
       clip_kb:
         description: Size of the sample clip (kB)
-        default: "400"
+        default: "16000"
 
 permissions:
   contents: read
