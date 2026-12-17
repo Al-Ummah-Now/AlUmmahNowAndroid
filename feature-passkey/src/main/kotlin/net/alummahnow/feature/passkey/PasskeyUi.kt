@@ -35,6 +35,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.alummahnow.core.bridge.auth.passkey.PasskeyAuthenticator
+import net.alummahnow.design.format.AunFormat
+import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.FanousTokens
 
 /** The platform passkey API for this screen. Tests provide a fake; apps keep the default (Credential Manager). */
@@ -149,6 +153,7 @@ fun PasskeyDialog(
                 Dialog(
                     title = stringResource(p.title),
                     body = passkeyText(p.body),
+                    diagnostic = state.diagnostic,
                     confirm = stringResource(R.string.passkey_sign_in_other) to onOtherWay,
                     dismiss = if (p == PasskeyProblem.NO_PASSKEY || p == PasskeyProblem.SIGN_IN_UNSUPPORTED) {
                         stringResource(net.alummahnow.design.R.string.aun_cancel) to onDismiss
@@ -161,12 +166,20 @@ fun PasskeyDialog(
                     onDismissRequest = onDismiss
                 )
             } else {
-                Dialog(stringResource(p.title), passkeyText(p.body), stringResource(R.string.passkey_ok) to onDismiss, null, onDismiss)
+                Dialog(
+                    stringResource(p.title),
+                    passkeyText(p.body),
+                    stringResource(R.string.passkey_ok) to onDismiss,
+                    null,
+                    onDismiss,
+                    state.diagnostic
+                )
             }
         }
-        PasskeyUiState.NeedsSignInAgain -> Dialog(
+        is PasskeyUiState.NeedsSignInAgain -> Dialog(
             title = stringResource(R.string.passkey_add),
             body = stringResource(R.string.passkey_stale),
+            diagnostic = state.diagnostic,
             confirm = stringResource(R.string.passkey_sign_in_again) to onSignInAgain,
             dismiss = stringResource(net.alummahnow.design.R.string.aun_cancel) to onDismiss,
             onDismissRequest = onDismiss
@@ -188,13 +201,28 @@ private fun Dialog(
     body: String,
     confirm: Pair<String, () -> Unit>,
     dismiss: Pair<String, () -> Unit>?,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    diagnostic: PasskeyDiagnostic? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
         modifier = Modifier.semantics { paneTitle = title }.testTag("passkey-dialog"),
         title = { Text(title) },
-        text = { Text(body, modifier = Modifier.testTag("passkey-dialog-body")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+                Text(body, modifier = Modifier.testTag("passkey-dialog-body"))
+                if (diagnostic != null) {
+                    val locale = currentLocale()
+                    val details = diagnostic.text { AunFormat.digits(it.toString(), locale) }
+                    Text(
+                        aunString(R.string.passkey_details, isolate(details)),
+                        modifier = Modifier.testTag("passkey-dialog-details"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = confirm.second, modifier = Modifier.heightIn(min = MinTarget).testTag("passkey-dialog-confirm")) {
                 Text(confirm.first)

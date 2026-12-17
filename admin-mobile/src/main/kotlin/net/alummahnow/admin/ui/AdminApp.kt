@@ -178,7 +178,7 @@ private fun AdminContent(
         }
     }
 
-    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(services.session) }
+    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(services.session, services.telemetry) }
     val passkeyState by passkeys.state.collectAsStateWithLifecycle()
     val passkeyAddHidden by passkeys.addHidden.collectAsStateWithLifecycle()
     val authenticator = rememberPasskeyAuthenticator()

@@ -7,7 +7,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.auth.passkey.PasskeyApi
 import net.alummahnow.core.bridge.auth.passkey.PasskeyError
+import net.alummahnow.core.bridge.telemetry.TelemetryConsent
+import net.alummahnow.core.bridge.telemetry.TelemetryService
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,7 +26,8 @@ class PasskeyViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun problem(p: PasskeyProblem) = PasskeyUiState.Problem(p)
+    private fun problem(p: PasskeyProblem, diagnostic: String = "DifferentAccount") =
+        PasskeyUiState.Problem(p, PasskeyDiagnostic(diagnostic))
 
     @Test fun `sign-in succeeds and reports the account`() {
         val session = FakeSession()
@@ -58,7 +62,7 @@ class PasskeyViewModelTest {
             val session = FakeSession().apply { serverErrors += error }
             val vm = PasskeyViewModel(session)
             vm.signIn(FakeAuthenticator())
-            assertEquals(error.javaClass.simpleName, problem(expected), vm.state.value)
+            assertEquals(error.javaClass.simpleName, expected, (vm.state.value as PasskeyUiState.Problem).problem)
             assertEquals(true, expected.offerOtherWay)
         }
     }
@@ -89,21 +93,26 @@ class PasskeyViewModelTest {
 
     @Test fun `add problems map to dialogs`() {
         val cases = listOf(
-            PasskeyError.AlreadyRegistered() to problem(PasskeyProblem.ALREADY_ADDED),
-            PasskeyError.Rejected("exists", 409) to problem(PasskeyProblem.ALREADY_ADDED),
-            PasskeyError.Rejected("limit", 409) to problem(PasskeyProblem.LIMIT),
-            PasskeyError.Unsupported() to problem(PasskeyProblem.ADD_UNSUPPORTED),
-            PasskeyError.RateLimited(null) to problem(PasskeyProblem.ADD_RATE_LIMITED),
-            PasskeyError.Rejected("invalid_registration", 400) to problem(PasskeyProblem.ADD_FAILED),
-            CoreError.Network(java.io.IOException()) to problem(PasskeyProblem.ADD_OFFLINE),
-            CoreError.NotSignedIn() to problem(PasskeyProblem.ADD_FAILED),
-            PasskeyError.StepUpRequired() to PasskeyUiState.NeedsSignInAgain,
-            PasskeyError.Rejected("stale_sign_in", 401) to PasskeyUiState.NeedsSignInAgain
+            PasskeyError.AlreadyRegistered() to PasskeyProblem.ALREADY_ADDED,
+            PasskeyError.Rejected("exists", 409) to PasskeyProblem.ALREADY_ADDED,
+            PasskeyError.Rejected("limit", 409) to PasskeyProblem.LIMIT,
+            PasskeyError.Unsupported() to PasskeyProblem.ADD_UNSUPPORTED,
+            PasskeyError.RateLimited(null) to PasskeyProblem.ADD_RATE_LIMITED,
+            PasskeyError.Rejected("invalid_registration", 400) to PasskeyProblem.ADD_FAILED,
+            CoreError.Network(java.io.IOException()) to PasskeyProblem.ADD_OFFLINE,
+            CoreError.NotSignedIn() to PasskeyProblem.ADD_FAILED,
+            PasskeyError.StepUpRequired() to null,
+            PasskeyError.Rejected("stale_sign_in", 401) to null
         )
         cases.forEach { (error, expected) ->
             val vm = PasskeyViewModel(FakeSession(signedIn = true).apply { serverErrors += error })
             vm.add(FakeAuthenticator())
-            assertEquals(error.javaClass.simpleName, expected, vm.state.value)
+            val state = vm.state.value
+            if (expected == null) {
+                assertEquals(PasskeyDiagnostic.from(error), (state as PasskeyUiState.NeedsSignInAgain).diagnostic)
+            } else {
+                assertEquals(PasskeyUiState.Problem(expected, PasskeyDiagnostic.from(error)), state)
+            }
         }
     }
 
@@ -112,7 +121,7 @@ class PasskeyViewModelTest {
         val vm = PasskeyViewModel(session)
         val auth = FakeAuthenticator()
         vm.add(auth)
-        assertEquals(PasskeyUiState.NeedsSignInAgain, vm.state.value)
+        assertEquals(PasskeyUiState.NeedsSignInAgain(PasskeyDiagnostic("StepUpRequired")), vm.state.value)
         assertEquals(0, auth.creates)
         vm.signInAgainStarted()
         assertEquals(PasskeyUiState.AwaitingSignIn("u1"), vm.state.value)
@@ -129,6 +138,49 @@ class PasskeyViewModelTest {
         vm.signInAgainStarted()
         vm.signedIn(account("u2"))
         assertEquals(problem(PasskeyProblem.OTHER_ACCOUNT), vm.state.value)
+    }
+
+    @Test fun `server failure shows the same safe details as the opt-in report`() {
+        val error = PasskeyApi.failure(503, """{"error":"server_error","error_description":"private@example.test"}""", null, "finish")
+        val session = FakeSession(signedIn = true).apply { serverErrors += error }
+        val telemetry = RecordingTelemetry()
+        val vm = PasskeyViewModel(session, telemetry)
+        vm.add(FakeAuthenticator())
+        val state = vm.state.value as PasskeyUiState.Problem
+        assertEquals("Http / server finish 503 server_error", state.diagnostic.text())
+        assertEquals(emptyList<String>(), telemetry.reports)
+
+        telemetry.setConsent(TelemetryConsent.FULL)
+        session.serverErrors += error
+        vm.add(FakeAuthenticator())
+        assertEquals(listOf("Http / server finish 503 server_error"), telemetry.reports)
+    }
+
+    @Test fun `an unknown server error string does not enter the diagnostic`() {
+        val error = PasskeyApi.failure(400, """{"error":"account_12345"}""", null, "options")
+        assertEquals("Rejected / server options 400", PasskeyDiagnostic.from(error).text())
+    }
+
+    private class RecordingTelemetry : TelemetryService {
+        override var consent = TelemetryConsent.OFF
+            private set
+        val reports = mutableListOf<String>()
+
+        override fun setConsent(consent: TelemetryConsent): Boolean {
+            this.consent = consent
+            return true
+        }
+
+        override fun reportError(code: String, detail: String) {
+            assertEquals("passkey.add.Http", code)
+            reports += detail
+        }
+
+        override fun reportCrash(kind: String, message: String, stack: String?) = error("Expected a handled error")
+
+        override fun persist() = Unit
+        override suspend fun flush() = Unit
+        override fun close() = Unit
     }
 
     @Test fun `an ordinary sign-in does not trigger a retry`() {

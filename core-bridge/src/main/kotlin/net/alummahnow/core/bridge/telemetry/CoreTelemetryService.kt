@@ -4,6 +4,8 @@ import android.os.Build
 import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import net.alummahnow.core.TelemetryAppInfo
 import net.alummahnow.core.TelemetryClient
 import net.alummahnow.core.TelemetryClientConfig
@@ -43,6 +45,14 @@ class CoreTelemetryService internal constructor(private val client: TelemetryCli
     override fun reportCrash(kind: String, message: String, stack: String?) {
         guarded(Unit) {
             client.reportCrash(TelemetryCrashReport(kind, message, stack, System.currentTimeMillis(), false, null))
+            client.persist()
+        }
+    }
+
+    override fun reportError(code: String, detail: String) {
+        if (consent != TelemetryConsent.FULL) return
+        guarded(Unit) {
+            client.trackError(code, buildJsonObject { put("detail", detail) }.toString())
             client.persist()
         }
     }

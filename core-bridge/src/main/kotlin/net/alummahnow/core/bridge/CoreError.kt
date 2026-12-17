@@ -1,7 +1,13 @@
 package net.alummahnow.core.bridge
 
+/** Metadata from a failed HTTP response. Contains only the status and machine-readable fields. */
+data class ServerFailure(val status: Int, val code: String?, val stage: String?)
+
 /** Errors every core call can raise. The UI maps these to localised messages, never raw text. */
 sealed class CoreError(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    var serverFailure: ServerFailure? = null
+        internal set
+
     class Network(cause: Throwable) : CoreError("network", cause)
 
     /** [retryAfterMs]: when the server says to ask again (`Retry-After` on a 429 or 503). */
