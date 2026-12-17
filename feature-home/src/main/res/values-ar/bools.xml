@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Arabic keeps the headline style for the app name. -->
+    <bool name="home_brand_small">false</bool>
+</resources>
