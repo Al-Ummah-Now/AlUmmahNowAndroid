@@ -98,7 +98,13 @@ jobs:
           cp studio-mobile/build/outputs/bundle/prodRelease/studio-mobile-prod-release.aab "studio-production/AlUmmahNowStudio-$VERSION_NAME.aab"
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/studio-apk-certs.txt"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 2f920bb9045517a812139dcbe5a763817c2c5f35aca7acf9da9d12206ce76afa' "$RUNNER_TEMP/studio-apk-certs.txt"
+          # apksigner names the signer "Signer #1" or "Signer (minSdkVersion=…)" depending on the scheme, so
+          # match only the digest line; on a mismatch print the (public) certificate digests it did find.
+          if ! grep -Eqi 'certificate SHA-256 digest: 2f920bb9045517a812139dcbe5a763817c2c5f35aca7acf9da9d12206ce76afa$' "$RUNNER_TEMP/studio-apk-certs.txt"; then
+            echo "::error title=Studio APK not signed with the upload key::apksigner found these certificates:"
+            grep -i 'certificate SHA-256 digest' "$RUNNER_TEMP/studio-apk-certs.txt" || cat "$RUNNER_TEMP/studio-apk-certs.txt"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: studio-production
