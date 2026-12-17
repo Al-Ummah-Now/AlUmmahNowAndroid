@@ -324,7 +324,6 @@ jobs:
       - name: Decode upload keystore
         if: steps.ready.outputs.build == 'true'
         env:
-          AUN_UPLOAD_KEYSTORE_PATH: ${{ runner.temp }}/studio-upload.jks
           KEYSTORE: ${{ secrets.AUN_UPLOAD_KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE" | base64 -d > "$AUN_UPLOAD_KEYSTORE_PATH"
       - name: Signed prod bundles (viewer, TV, Studio) and the Fire TV APK
