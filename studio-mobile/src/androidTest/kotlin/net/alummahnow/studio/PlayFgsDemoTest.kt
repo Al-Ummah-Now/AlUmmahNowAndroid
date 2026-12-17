@@ -104,6 +104,7 @@ class PlayFgsDemoTest {
         compose.waitUntil(LIST_TIMEOUT_MS) { has("upload-pick") }
         compose.waitForIdle()
 
+        dismissNotResponding()
         val recording = startRecording()
         try {
             pause(2_000)
@@ -206,6 +207,15 @@ class PlayFgsDemoTest {
         find()
     }
 
+    /** A slow CI emulator's launcher can raise "… isn't responding" over the app; it must not be in the recording. */
+    private fun dismissNotResponding() {
+        repeat(NOT_RESPONDING_CHECKS) {
+            device.findObject(By.textContains("isn't responding"))?.let { device.findObject(By.text("Wait"))?.click() }
+            Thread.sleep(POLL_MS)
+        }
+        device.waitForIdle()
+    }
+
     private fun startRecording(): ParcelFileDescriptor {
         val pfd = instrumentation.uiAutomation.executeShellCommand(
             "screenrecord --bit-rate 8000000 --time-limit 120 $RECORDING"
@@ -257,6 +267,7 @@ class PlayFgsDemoTest {
         const val LIST_TIMEOUT_MS = 30_000L
         const val DONE_WAIT_MS = 25_000L
         const val POLL_MS = 500L
+        const val NOT_RESPONDING_CHECKS = 4
         val CHROME_PROMPTS = listOf(
             "Wait",
             "Accept & continue",

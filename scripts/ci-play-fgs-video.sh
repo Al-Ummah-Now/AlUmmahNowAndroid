@@ -13,6 +13,9 @@ mkdir -p "$OUT"
 adb install -r studio-mobile/build/outputs/apk/qa/debug/studio-mobile-qa-debug.apk
 adb install -r studio-mobile/build/outputs/apk/androidTest/qa/debug/studio-mobile-qa-debug-androidTest.apk
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+# A slow CI emulator's launcher raises "isn't responding" dialogs; none may cover the recording.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put global anr_show_background 0 || true
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 
