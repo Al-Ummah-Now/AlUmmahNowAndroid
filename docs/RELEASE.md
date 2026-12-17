@@ -7,13 +7,13 @@ run `publish*` tasks locally.
 ## What a release tag does today
 
 A `vYYYY.MM.DD[.N]` tag on `main` runs `.github/workflows/release.yml`. versionName is the tag without `v`
-(`2026.11.14`, QA builds add `-qa`); versionCode is derived from it (below). Nothing fails because a secret or variable
-is missing: that step is skipped with a `::notice::` naming what is missing.
+(`2026.11.14`, QA builds add `-qa`); versionCode is derived from it (below). Required release credentials fail the release when missing. Optional store uploads are skipped with a notice.
 
 | Job | Does | Needs (else skipped with a notice) |
 |---|---|---|
-| `qa-e2e` (gate) | instrumented tests against the deployed QA (`qa-e2e.yml`, list in `scripts/qa-deployed-tests.sh`): Studio's sign-in → upload → bulk edit → delete/restore → sign-out flow and the viewer's QA playback. `github-release` and `play` wait for it, so a red gate publishes nothing. PRs and `main` never run these tests (owner rule 2026-11-13: QA E2E only on releases); run it by hand from Actions → **QA E2E (release gate)** | `QA_SEED_PASSWORD` (fails, not skipped, when missing) |
-| `github-release` → `publish` | GitHub Release with `AlUmmahNowStudio-<v>.apk` (prod), `-qa.apk`, `.aab`, `app-release.json` + `.sig`, `SHA256SUMS.txt` | the upload key secrets, **or** the pre-release key secrets (set) |
+| `qa-e2e` (gate) | instrumented tests against the deployed QA (`qa-e2e.yml`, list in `scripts/qa-deployed-tests.sh`): Studio's sign-in → upload → bulk edit → delete/restore → sign-out flow and the viewer's QA playback. `studio-production` and `play` wait for it, so a red gate publishes nothing. PRs and `main` never run these tests (owner rule 2026-11-13: QA E2E only on releases); run it by hand from Actions → **QA E2E (release gate)** | `QA_SEED_PASSWORD` (fails, not skipped, when missing) |
+| `studio-production` | Upload-signed Studio production APK and AAB, with the APK signer verified before artifact upload | the four `AUN_UPLOAD_*` secrets in `play-release` |
+| `github-release` → `publish` | GitHub Release with `AlUmmahNowStudio-<v>.apk` (prod), `-qa.apk`, `.aab`, `app-release.json` + `.sig`, `SHA256SUMS.txt` | the production artifact and the pre-release key secrets in `github-release` for QA |
 | `manifest` → `sign` | `app-release.json` (wiki AUN-APP-UPDATES §3.1) listing only the production APK (`studio` / `android` / `apk`; channel `stable`), notes from `studio-mobile/src/main/play/release-notes/`. `sign` is the only job with the key, for a tag whose commit is on `main`, and checks the signature against the `update-keys` release's key list. The videos site's app downloads list the APK from it | secret `UPDATE_SIGNING_KEY` in the environment `update-signing` (set). Without it the tag **fails** and nothing is released |
 | `play` → build | signed prod bundles for viewer, TV (Google), Studio as the `play-bundles` artifact (for each app's first manual upload), and the signed Fire TV APK as `fire-tv-apk` | the four `AUN_UPLOAD_*` secrets |
 | `play` → upload | per app (`scripts/play-publish.sh`): bundle, then listing texts, then listing graphics, each its own Play edit (a listing failure never loses the bundle; a new language such as `ar` is created before its images) to the Play **internal** track. Re-running the job is safe: a bundle Play already has (same version code) is noted and skipped, and the listing steps still run. A 403 prints the Play Console permission the step needs (see below). Texts and checked-in graphics from `src/main/play/`, screenshots generated in the job | the above + `PLAY_SERVICE_ACCOUNT_JSON` + that app's repo variable `PLAY_VIEWER_READY` / `PLAY_TV_READY` / `PLAY_STUDIO_READY` = `true` |
@@ -21,14 +21,15 @@ is missing: that step is skipped with a `::notice::` naming what is missing.
 | `amazon` | Fire TV APK into the app's open Amazon Appstore edit (not submitted for review) | the build step + `AMAZON_APPSTORE_CLIENT_ID`, `AMAZON_APPSTORE_CLIENT_SECRET`, `AMAZON_APPSTORE_APP_ID` |
 
 Every dated tag is a **full release**: a normal GitHub release marked latest, whose `AlUmmahNowStudio-<v>.apk`
-points at production. Unsigned or CI-signed does not mean preview (owner rule). Routine releases are these dated
-tags; a pre-release is only for a build someone explicitly wants tested first, and is marked so by hand.
+points at production. The production APK is signed with the Play upload key, and its manifest entry
+sets `osSigned: true`. Publishing requires the verified upload-signed APK.
 
-Until the owner provides the upload key, the APK is signed with the CI **pre-release key** (`AUN_PRERELEASE_*` secrets, alias `aun-prerelease`, certificate SHA-256
+If you installed an older production APK signed with the CI pre-release key, uninstall it once before
+installing the new APK. Android refuses an update signed with a different key. Google Play also uses a
+separate app signing key, so switching between the Play and download builds requires an uninstall.
+
+The QA APK uses the CI pre-release key (alias `aun-prerelease`, SHA-256
 `5A:1B:3D:2B:57:6E:9A:2D:F0:BF:1B:E3:F1:8C:40:20:13:F9:5C:09:EA:EE:7C:F7:31:10:C4:2F:B5:69:DD:C0`).
-Testers can install and update it from the release page. Play never accepts it, and a copy installed
-from Play can't be updated with it (or the other way round). Its entry in `app-release.json` says `osSigned: false`, so
-the download page doesn't present it as OS-signed; an upload-key APK says `osSigned: true`.
 
 Every CI run also uploads `studio-apks-debug-signed`: QA debug plus QA/prod **release** (R8) APKs
 signed with that run's debug key, for quick testing.
@@ -131,7 +132,7 @@ base64 -i upload.jks | pbcopy                                  # → AUN_UPLOAD_
 keytool -list -v -keystore upload.jks -alias aun-upload | grep SHA256   # → "upload key SHA-256" below
 ```
 
-GitHub → repo Settings → Environments → **`play-release`** and **`github-release`** (or repository secrets):
+GitHub → repo Settings → Environments → **`play-release`** (or repository secrets):
 
 | Secret | Value |
 |---|---|
