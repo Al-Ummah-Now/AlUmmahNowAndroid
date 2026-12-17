@@ -29,9 +29,11 @@ adb shell content call --uri content://media --method scan_volume --arg external
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/qa-video-sample.mp4 || true
 
 # The emulator's own system notifications (serial console, keyboard) would share the shade with the upload one.
-quiet_system_notifications() {
-  adb shell dumpsys notification --noredact | grep -oE "key=0\|android\|[^ ,]+" | sed 's/^key=//' | sort -u |
-    while read -r key; do adb shell cmd notification snooze --for 3600000 "'$key'" >/dev/null 2>&1 || true; done
+quiet_system_notifications() { # best effort: never stops the script (set -e, pipefail)
+  local keys
+  keys=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -oE "key=0\|android\|[^ ,:]+" | sed 's/^key=//' | sort -u) || true
+  echo "snoozing $(printf '%s' "$keys" | grep -c . || true) system notification(s)"
+  for key in $keys; do adb shell cmd notification snooze --for 3600000 "'$key'" >/dev/null 2>&1 || true; done
 }
 
 run() { # one test method; fails when it fails or errors
@@ -46,7 +48,7 @@ run signIn -e qaEmail qa-creator@delivered.resend.dev -e qaPassword "$QA_SEED_PA
 if [ $rc -eq 0 ]; then
   adb emu network speed "${UPLOAD_KBPS:-400}:20000" || true
   adb emu network delay umts || true
-  quiet_system_notifications
+  quiet_system_notifications || true
   start=$(date +%s)
   run recordUpload || rc=1
   echo "recordUpload took $(( $(date +%s) - start )) s"
