@@ -1,0 +1,256 @@
+package net.alummahnow.studio
+
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.ContentQuery
+import net.alummahnow.core.bridge.studio.ContentStatus
+import net.alummahnow.core.bridge.studio.StudioError
+import net.alummahnow.core.bridge.studio.UploadPhase
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+
+/**
+ * The screen recording for Google Play's FOREGROUND_SERVICE_DATA_SYNC declaration, against QA. Run only by
+ * play-fgs-video.yml (by hand), one method per `am instrument` call so the network can be throttled between them:
+ * [signIn] (not recorded: the password never shows), [recordUpload] (recorded), then [cleanUp] (deletes the clip for good).
+ * Skipped unless `-e playFgsDemo true` is passed, so the PR and release emulator runs never do it.
+ */
+@RunWith(AndroidJUnit4::class)
+class PlayFgsDemoTest {
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule(order = 1)
+    val screenshotOnFailure = object : TestWatcher() {
+        override fun failed(e: Throwable?, description: Description) {
+            val dir = args.getString("additionalTestOutputDir") ?: OUT_DIR
+            runCatching { device.takeScreenshot(File(dir, "${description.methodName}-failure.png")) }
+        }
+    }
+
+    private val args = InstrumentationRegistry.getArguments()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val app get() = compose.activity.application as StudioApplication
+
+    private fun requireDemo() = assumeTrue("not the Play FGS demo run", args.getString("playFgsDemo") == "true")
+
+    @Test
+    fun signIn() {
+        requireDemo()
+        val email = args.getString("qaEmail") ?: "qa-creator@delivered.resend.dev"
+        val password = args.getString("qaPassword")
+        assumeTrue("QA password not provided", !password.isNullOrBlank())
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("signin-button") || has("account-button") }
+        if (!has("account-button")) {
+            compose.onNodeWithTag("signin-button").performClick()
+            val deadline = System.currentTimeMillis() + SIGN_IN_TIMEOUT_MS
+            var submitted = false
+            while (System.currentTimeMillis() < deadline && !has("account-button")) {
+                val prompt = CHROME_PROMPTS.firstNotNullOfOrNull { device.findObject(By.text(it)) }
+                if (prompt != null) {
+                    prompt.click()
+                } else if (!submitted) {
+                    val fields = device.findObjects(By.clazz("android.widget.EditText"))
+                    if (fields.size >= 2) {
+                        fields.first().text = email
+                        fields.last().text = password
+                        device.findObject(By.text("Continue"))?.click() ?: device.pressEnter()
+                        submitted = true
+                    }
+                }
+                device.waitForIdle(POLL_MS)
+                Thread.sleep(POLL_MS)
+            }
+            compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") }
+        }
+        pickChannel()
+        runBlocking {
+            val access = app.container.repository.creatorAccess()
+            if (access.termsAccepted == false) access.termsVersion?.let { app.container.repository.acceptCreatorTerms(it) }
+        }
+        // A clip an earlier, failed run left behind would show up in the recording's lists.
+        removeLeftovers()
+    }
+
+    @Test
+    fun recordUpload() {
+        requireDemo()
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") }
+        pickChannel()
+        compose.onNodeWithTag("tab-upload").performClick()
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("upload-pick") }
+        compose.waitForIdle()
+
+        val recording = startRecording()
+        try {
+            pause(2_000)
+
+            // The system file picker, then the sample clip the workflow pushed to Movies.
+            compose.onNodeWithTag("upload-pick").performClick()
+            val clip = By.textContains(CLIP_NAME)
+            if (!device.wait(Until.hasObject(clip), 6_000)) {
+                device.findObject(By.desc("Show roots"))?.click()
+                device.wait(Until.findObject(By.text("Videos")), 4_000)?.click()
+                device.wait(Until.hasObject(clip), 8_000)
+            }
+            pause(1_000)
+            device.findObject(clip).click()
+            compose.waitUntil(LIST_TIMEOUT_MS) { has("upload-title-0") }
+            pause(1_000)
+
+            compose.onNodeWithTag("upload-title-0").performTextClearance()
+            compose.onNodeWithTag("upload-title-0").performTextInput(TITLE)
+            device.pressBack() // hide the keyboard
+            compose.onNodeWithTag("upload-visibility-private").performScrollTo().performClick()
+            pause(800)
+            compose.onNodeWithTag("upload-start").performScrollTo().performClick()
+            compose.waitUntil(LIST_TIMEOUT_MS) { app.container.uploads.items.value.any { it.title == TITLE } }
+            val id = app.container.uploads.items.value.first { it.title == TITLE }.id
+            runCatching { compose.onNodeWithTag("upload-item-$id").performScrollTo() }
+            pause(3_000)
+
+            // Leave the app: the upload carries on in the dataSync foreground service, with its notification.
+            device.pressHome()
+            pause(1_500)
+            device.openNotification()
+            device.wait(Until.hasObject(By.textStartsWith("Uploading")), 5_000)
+            pause(5_000)
+
+            // Back to Studio through the notification (or the launcher, if it has already finished).
+            val notification = device.findObject(By.textStartsWith("Uploading"))
+                ?: device.findObject(By.text("Al Ummah Now Studio"))
+            if (notification != null) notification.click() else instrumentation.context.startActivity(launchIntent())
+            device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), 5_000)
+            runCatching { compose.onNodeWithTag("upload-item-$id").performScrollTo() }
+            val until = System.currentTimeMillis() + DONE_WAIT_MS
+            while (System.currentTimeMillis() < until && !finished(id)) Thread.sleep(POLL_MS)
+            pause(3_000)
+        } finally {
+            stopRecording(recording)
+        }
+        val item = app.container.uploads.items.value.first { it.title == TITLE }
+        AunLog.i(TAG, "upload", "phase" to item.phase, "sent" to item.sentBytes, "total" to item.totalBytes)
+    }
+
+    @Test
+    fun cleanUp() {
+        requireDemo()
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") || has("signin-button") }
+        if (!has("account-button")) return
+        pickChannel()
+        val queued = app.container.uploads.items.value.filter { it.title == TITLE }
+        val until = System.currentTimeMillis() + DONE_WAIT_MS
+        while (System.currentTimeMillis() < until && queued.any { !finished(it.id) }) Thread.sleep(POLL_MS)
+        val left = removeLeftovers()
+        check(left.isEmpty()) { "left on QA: $left" }
+    }
+
+    private fun finished(id: String) = app.container.uploads.items.value.firstOrNull { it.id == id }?.phase
+        .let { it == null || it == UploadPhase.DONE || it == UploadPhase.FAILED }
+
+    private fun launchIntent() = app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(
+        android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+    )
+
+    /** Deletes every "QA Video sample" on the channel for good (also ones a failed earlier run left). Returns what is still there. */
+    private fun removeLeftovers(): List<String> = runBlocking {
+        val repository = app.container.repository
+        val channel = app.container.session.active.value!!.activeChannelId!!
+        val queued = app.container.uploads.items.value.filter { it.title == TITLE }
+        queued.filterNot { it.isFinished }.forEach { runCatching { app.container.uploads.cancel(it.id) } }
+        suspend fun find() = ContentStatus.entries.flatMap { status ->
+            runCatching { repository.content(ContentQuery(channel, status, TITLE)).items }.getOrDefault(emptyList())
+        }.filter { it.title == TITLE }.map { it.id }
+        val ids = (queued.mapNotNull { it.videoId } + find()).distinct()
+        ids.forEach { id ->
+            runCatching { repository.delete(listOf(id), channel) }
+            runCatching { repository.deletePermanently(id, channel) }.onFailure { failure ->
+                if (failure !is CoreError.NotFound && failure !is StudioError.NotSupported) {
+                    AunLog.w(TAG, "purge failed", "error" to failure)
+                }
+            }
+        }
+        AunLog.i(TAG, "removed demo uploads", "count" to ids.size)
+        find()
+    }
+
+    private fun startRecording(): ParcelFileDescriptor {
+        val pfd = instrumentation.uiAutomation.executeShellCommand(
+            "screenrecord --bit-rate 8000000 --time-limit 120 $RECORDING"
+        )
+        Thread.sleep(1_000)
+        return pfd
+    }
+
+    private fun stopRecording(pfd: ParcelFileDescriptor) {
+        instrumentation.uiAutomation.executeShellCommand("pkill -INT screenrecord").close()
+        // screenrecord exits (and closes its output) once the file is finalised.
+        runCatching { ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() } }
+        Thread.sleep(1_500)
+    }
+
+    private fun pause(ms: Long) {
+        compose.waitForIdle()
+        Thread.sleep(ms)
+    }
+
+    private fun has(tag: String): Boolean = runCatching {
+        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, tag)).fetchSemanticsNodes().isNotEmpty()
+    }.getOrDefault(false)
+
+    private fun pickChannel() {
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("channel-list") || has("dashboard") || has("tab-upload") }
+        if (has("channel-list")) {
+            compose.onNode(hasText("Al Ummah Now QA —", substring = true) and channelRow).performClick()
+        }
+        compose.waitUntil(LIST_TIMEOUT_MS) { app.container.session.active.value?.activeChannelId != null }
+    }
+
+    private val channelRow = SemanticsMatcher("channel row") {
+        it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("channel-") == true
+    }
+
+    private companion object {
+        const val TAG = "PlayFgsDemo"
+        const val TITLE = "QA Video sample"
+        const val CLIP_NAME = "qa-video-sample"
+        const val RECORDING = "/data/local/tmp/studio-upload-dataSync.mp4"
+        const val OUT_DIR = "/sdcard/Download"
+        const val SIGN_IN_TIMEOUT_MS = 90_000L
+        const val LIST_TIMEOUT_MS = 30_000L
+        const val DONE_WAIT_MS = 25_000L
+        const val POLL_MS = 500L
+        val CHROME_PROMPTS = listOf(
+            "Wait",
+            "Accept & continue",
+            "Use without an account",
+            "No thanks",
+            "No, thanks",
+            "Got it",
+            "Continue as guest"
+        )
+    }
+}
