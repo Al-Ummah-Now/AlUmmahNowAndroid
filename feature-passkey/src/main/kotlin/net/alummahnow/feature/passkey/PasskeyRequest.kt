@@ -83,12 +83,15 @@ internal object PasskeyRequest {
      * (`63:C1:67:17…BA:60`): the fingerprint providers compare with `/.well-known/assetlinks.json`. Public, not personal.
      */
     fun appSigner(context: Context): String? = try {
-        val bytes = signerCertificate(context) ?: return null
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        val hex = digest.map { "%02X".format(it) }
-        hex.take(4).joinToString(":") + "…" + hex.takeLast(2).joinToString(":")
+        signerCertificate(context)?.let(::shortFingerprint)
     } catch (_: Exception) {
         null
+    }
+
+    /** SHA-256 of [certificate] as `AA:BB:CC:DD…YY:ZZ` (first four and last two bytes). */
+    fun shortFingerprint(certificate: ByteArray): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(certificate).map { hex(it) }
+        return bytes.take(4).joinToString(":") + "…" + bytes.takeLast(2).joinToString(":")
     }
 
     private fun signerCertificate(context: Context): ByteArray? {
@@ -104,6 +107,13 @@ internal object PasskeyRequest {
         }
     }
 
+    /** A byte as two upper-case hex digits. An identifier, so always Latin, never localized. */
+    private fun hex(b: Byte): String {
+        val v = b.toInt() and 0xFF
+        return "${HEX[v shr 4]}${HEX[v and 0x0F]}"
+    }
+
+    private const val HEX = "0123456789ABCDEF"
     private const val MAX_MESSAGE = 160
     private val domain = Regex("^[A-Za-z0-9.-]{1,253}$")
     private val email = Regex("[^\\s@]+@[^\\s@]+")

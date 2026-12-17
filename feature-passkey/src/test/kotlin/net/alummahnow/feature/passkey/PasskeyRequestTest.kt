@@ -79,6 +79,11 @@ class PasskeyRequestTest {
         assertTrue(long.endsWith("…"))
     }
 
+    @Test fun `short fingerprint of a known input`() {
+        // SHA-256("abc") = BA7816BF 8F01CFEA … B00361A3 96177A9C B410FF61 F20015AD
+        assertEquals("BA:78:16:BF…15:AD", PasskeyRequest.shortFingerprint("abc".toByteArray()))
+    }
+
     @Test fun `app signer is a short SHA-256 fingerprint`() {
         val signer = PasskeyRequest.appSigner(RuntimeEnvironment.getApplication())
         if (signer != null) assertTrue(signer, Regex("^([0-9A-F]{2}:){3}[0-9A-F]{2}…[0-9A-F]{2}:[0-9A-F]{2}$").matches(signer))
