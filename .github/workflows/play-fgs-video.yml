@@ -10,6 +10,9 @@ on:
       upload_kbps:
         description: Emulator upload speed while recording (kbit/s)
         default: "400"
+      clip_kb:
+        description: Size of the sample clip (kB)
+        default: "400"
 
 permissions:
   contents: read
@@ -43,6 +46,7 @@ jobs:
         env:
           QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
           UPLOAD_KBPS: ${{ inputs.upload_kbps }}
+          CLIP_KB: ${{ inputs.clip_kb }}
         with:
           api-level: 35
           target: google_apis
