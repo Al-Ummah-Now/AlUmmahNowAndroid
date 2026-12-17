@@ -161,7 +161,7 @@ fun StudioApp(
     val signIn: SignInViewModel = viewModel { SignInViewModel(session) }
     val signInState by signIn.state.collectAsStateWithLifecycle()
 
-    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(session) }
+    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(session, container.telemetry) }
     val passkeyState by passkeys.state.collectAsStateWithLifecycle()
     val passkeyAddHidden by passkeys.addHidden.collectAsStateWithLifecycle()
     val authenticator = rememberPasskeyAuthenticator()

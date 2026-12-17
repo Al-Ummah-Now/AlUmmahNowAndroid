@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.ServerFailure
 import net.alummahnow.core.bridge.admin.PrivateHttp
 import net.alummahnow.core.bridge.studio.core.J
 import net.alummahnow.core.bridge.studio.core.o
@@ -104,7 +105,7 @@ class PasskeyApi(issuer: String, private val http: OkHttpClient = PrivateHttp.cl
                 throw CoreError.Network(e)
             }
         }
-        if (status !in HTTP_OK_RANGE) throw failure(status, text, retryAfter)
+        if (status !in HTTP_OK_RANGE) throw failure(status, text, retryAfter, if (path.endsWith("/options")) "options" else "finish")
         return parseObject(text)
     }
 
@@ -121,9 +122,9 @@ class PasskeyApi(issuer: String, private val http: OkHttpClient = PrivateHttp.cl
         private val JSON = "application/json".toMediaType()
 
         /** Maps an error response: the server's `error` first, then the status. */
-        fun failure(status: Int, text: String, retryAfter: String?): Exception {
+        fun failure(status: Int, text: String, retryAfter: String?, stage: String? = null): Exception {
             val error = runCatching { J.parse(text).obj()?.s("error") }.getOrNull()
-            return when {
+            val result = when {
                 error == "step_up_required" -> PasskeyError.StepUpRequired()
                 status == HTTP_TOO_MANY -> PasskeyError.RateLimited(retryAfter?.trim()?.toLongOrNull())
                 error == null && status == HTTP_UNAUTHORIZED -> CoreError.NotSignedIn()
@@ -131,6 +132,12 @@ class PasskeyApi(issuer: String, private val http: OkHttpClient = PrivateHttp.cl
                 status >= HTTP_SERVER -> CoreError.Http(status)
                 else -> PasskeyError.Rejected(error, status)
             }
+            val failure = ServerFailure(status, error, stage)
+            when (result) {
+                is CoreError -> result.serverFailure = failure
+                is PasskeyError -> result.serverFailure = failure
+            }
+            return result
         }
 
         private val HTTP_OK_RANGE = 200..299

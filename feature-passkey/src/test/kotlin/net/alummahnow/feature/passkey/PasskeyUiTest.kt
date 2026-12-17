@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.credentials.exceptions.domerrors.NotAllowedError
+import androidx.credentials.exceptions.domerrors.NotReadableError
+import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
 import androidx.credentials.exceptions.publickeycredential.GetPublicKeyCredentialDomException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -190,10 +192,29 @@ class PasskeyUiTest {
     }
 
     @Test fun `screenshots - no passkey dialog`() = matrix("passkey_dialog_none") {
-        PasskeyDialog(PasskeyUiState.Problem(PasskeyProblem.NO_PASSKEY), {}, {}, {}, {})
+        PasskeyDialog(PasskeyUiState.Problem(PasskeyProblem.NO_PASSKEY, PasskeyDiagnostic("NoCredentialException")), {}, {}, {}, {})
+    }
+
+    @Test fun `screenshots - add provider failure in dark mode`() {
+        val error = CredentialManagerAuthenticator.mapCreate(CreatePublicKeyCredentialDomException(NotReadableError()))
+        val state = PasskeyUiState.Problem(PasskeyProblem.ADD_FAILED, PasskeyDiagnostic.from(error))
+        for (lang in listOf("en", "ar")) {
+            shoot("passkey_dialog_add_failed", lang, ThemeMode.DARK) {
+                PasskeyDialog(state, {}, {}, {}, {})
+            }
+        }
     }
 
     @Test fun `screenshots - sign in again dialog`() = matrix("passkey_dialog_stale") {
-        PasskeyDialog(PasskeyUiState.NeedsSignInAgain, {}, {}, {}, {})
+        PasskeyDialog(
+            PasskeyUiState.NeedsSignInAgain(
+                PasskeyDiagnostic("StepUpRequired", status = 401, code = "step_up_required", stage = "options")
+            ),
+            {
+            },
+            {},
+            {},
+            {}
+        )
     }
 }

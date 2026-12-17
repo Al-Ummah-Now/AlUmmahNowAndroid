@@ -4,7 +4,10 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-android { namespace = "net.alummahnow.feature.passkey" }
+android {
+    namespace = "net.alummahnow.feature.passkey"
+    defaultConfig { consumerProguardFiles("consumer-rules.pro") }
+}
 
 // Native passkeys for Studio and Admin (AUTH-PASSKEYS "Native apps"): Credential Manager, the sign-in buttons, the
 // in-app dialogs and their en/ar copy. Server calls live in :core-bridge (PasskeyApi / AccountSession).

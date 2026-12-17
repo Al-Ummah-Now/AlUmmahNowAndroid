@@ -10,6 +10,7 @@ import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.credentials.exceptions.domerrors.InvalidStateError
 import androidx.credentials.exceptions.domerrors.NotAllowedError
+import androidx.credentials.exceptions.domerrors.NotReadableError
 import androidx.credentials.exceptions.domerrors.SecurityError
 import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
 import androidx.credentials.exceptions.publickeycredential.GetPublicKeyCredentialDomException
@@ -18,6 +19,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.auth.passkey.PasskeyError
 import net.alummahnow.feature.passkey.CredentialManagerAuthenticator.Companion.mapCreate
 import net.alummahnow.feature.passkey.CredentialManagerAuthenticator.Companion.mapGet
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -53,9 +55,19 @@ class CredentialManagerMappingTest {
     @Test fun `create failures`() {
         assertTrue(mapCreate(CreateCredentialCancellationException()) is PasskeyError.Cancelled)
         assertTrue(mapCreate(CreatePublicKeyCredentialDomException(InvalidStateError())) is PasskeyError.AlreadyRegistered)
-        assertTrue(mapCreate(CreatePublicKeyCredentialDomException(NotAllowedError())) is PasskeyError.Cancelled)
+        assertTrue(mapCreate(CreatePublicKeyCredentialDomException(NotAllowedError())) is PasskeyError.Failed)
         assertTrue(mapCreate(CreateCredentialNoCreateOptionException()) is PasskeyError.Unsupported)
         assertTrue(mapCreate(CreateCredentialUnknownException()) is PasskeyError.Failed)
+    }
+
+    @Test fun `diagnostics preserve provider and DOM class names without messages`() {
+        val create = mapCreate(CreatePublicKeyCredentialDomException(NotReadableError(), "private@example.test"))
+        val get = mapGet(GetPublicKeyCredentialDomException(NotAllowedError(), "private@example.test"))
+        val duplicate = mapCreate(CreatePublicKeyCredentialDomException(InvalidStateError()))
+        assertEquals("CreatePublicKeyCredentialDomException / NotReadableError", PasskeyDiagnostic.from(create).text())
+        assertEquals("GetPublicKeyCredentialDomException / NotAllowedError", PasskeyDiagnostic.from(get).text())
+        assertEquals("CreatePublicKeyCredentialDomException / InvalidStateError", PasskeyDiagnostic.from(duplicate).text())
+        assertEquals("NoCredentialException", PasskeyDiagnostic.from(mapGet(NoCredentialException())).text())
     }
 
     @Test fun `supported from Android 9`() {

@@ -8,6 +8,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.ServerFailure
 import okhttp3.Headers.Companion.headersOf
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -103,6 +104,7 @@ class PasskeyApiTest {
         server.enqueue(json(400, """{"error":"invalid_credential","error_description":"unknown passkey"}"""))
         val e = runCatching { api.verifySignIn("ch", "c", "{}") }.exceptionOrNull()
         assertTrue(e is PasskeyError.Rejected && e.code == "invalid_credential" && e.status == 400)
+        assertEquals(ServerFailure(400, "invalid_credential", "finish"), (e as PasskeyError).serverFailure)
     }
 
     @Test fun `bare 401 is NotSignedIn, bare 404 is Unavailable, 5xx is Http`() = runTest {
@@ -113,6 +115,7 @@ class PasskeyApiTest {
         server.enqueue(json(503, """{"error":"server_error"}"""))
         val e = runCatching { api.signInOptions("c", "x") }.exceptionOrNull()
         assertTrue(e is CoreError.Http && e.code == 503)
+        assertEquals(ServerFailure(503, "server_error", "options"), (e as CoreError).serverFailure)
     }
 
     @Test fun `missing fields are Decode errors`() = runTest {

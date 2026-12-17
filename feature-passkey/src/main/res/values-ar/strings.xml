@@ -23,4 +23,5 @@
     <string name="passkey_offline">أنت غير متصل. تحقق من اتصالك وحاول مرة أخرى.</string>
     <string name="passkey_try_again">حاول مرة أخرى</string>
     <string name="passkey_ok">حسنًا</string>
+    <string name="passkey_details">التفاصيل: %1$s</string>
 </resources>
