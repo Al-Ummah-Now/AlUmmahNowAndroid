@@ -155,7 +155,7 @@ class PlayFgsDemoTest {
             pause(1_000)
             runCatching { compose.onNodeWithTag("upload-item-$id").performScrollTo() }
             val until = System.currentTimeMillis() + DONE_WAIT_MS
-            while (System.currentTimeMillis() < until && !finished(id)) Thread.sleep(POLL_MS)
+            while (System.currentTimeMillis() < until && !finished(id)) pause(POLL_MS)
             pause(3_000)
         } finally {
             stopRecording(recording)
@@ -221,9 +221,12 @@ class PlayFgsDemoTest {
         Thread.sleep(1_500)
     }
 
+    /** Holds the screen for [ms]. The test clock only moves while the test waits, so it is moved along with real time:
+     *  otherwise the "added to uploads" snackbar never times out and covers the upload's progress. */
     private fun pause(ms: Long) {
         compose.waitForIdle()
         Thread.sleep(ms)
+        compose.mainClock.advanceTimeBy(ms)
     }
 
     private fun has(tag: String): Boolean = runCatching {
