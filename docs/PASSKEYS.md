@@ -77,3 +77,24 @@ To turn a SHA-256 into the origin: `python3 -c "import base64,sys;print('android
 
 The apps also carry the reverse link (`asset_statements` in the manifest, per flavour in `src/qa` and `src/prod`)
 pointing at the same file.
+
+## When a provider refuses
+
+Every failed or cancelled passkey attempt writes one diagnostics line (the AunLog `passkey` tag, and Admin → Errors
+when full diagnostics is on). Dialogs show the same line as "Details:". A cancel shows nothing on screen, because
+Google Password Manager and 1Password show their own error and then return a cancel. The line reads:
+
+`<platform exception> / <DOM error> / server … / provider: <provider's message> / rp <RP id> / app <signer>`
+
+- `provider:` is the provider's own message. Emails, URL paths and anything shaped like an id are removed.
+- `rp` is the RP id the request named (production: `alummahnow.net`).
+- `app` is the short SHA-256 of the certificate the installed app is signed with, written as
+  `63:C1:67:17…BA:60`. Providers compare it with `https://<rp>/.well-known/assetlinks.json`.
+
+`DataError` from Google Password Manager (for example "RP ID cannot be validated") and a 1Password refusal both
+usually mean the provider could not tie this app to the RP id. Check that `app` is one of the fingerprints listed in
+assetlinks.json and in Auth's `ANDROID_APP_CERTS` for this package.
+
+Before the options reach Credential Manager, the app removes an empty `hints` list. It also drops credential
+transport names outside `usb`, `nfc`, `ble`, `internal` and `hybrid`; older Play services fail the whole request on
+an unknown one. Nothing else in Auth's options is changed.

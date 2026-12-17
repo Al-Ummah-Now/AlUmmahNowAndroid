@@ -24,6 +24,7 @@ import androidx.credentials.exceptions.publickeycredential.GetPublicKeyCredentia
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.auth.passkey.PasskeyAuthenticator
 import net.alummahnow.core.bridge.auth.passkey.PasskeyError
+import net.alummahnow.core.bridge.auth.passkey.PasskeyPlatformDetails
 
 /**
  * [PasskeyAuthenticator] over androidx Credential Manager: the OS passkey sheet (Google Password Manager, 1Password
@@ -38,37 +39,51 @@ class CredentialManagerAuthenticator(private val context: Context) : PasskeyAuth
     override val isSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
     override suspend fun signIn(requestJson: String): String {
-        val request = parseRequest { GetCredentialRequest(listOf(GetPublicKeyCredentialOption(requestJson))) }
+        val json = PasskeyRequest.sanitize(requestJson)
+        val request = parseRequest(json) { GetCredentialRequest(listOf(GetPublicKeyCredentialOption(json))) }
         val credential = try {
             manager.getCredential(context, request).credential
         } catch (e: GetCredentialException) {
-            throw mapGet(e)
+            throw mapGet(e).withPlatform(json, e.errorMessage)
         }
         return (credential as? PublicKeyCredential)?.authenticationResponseJson
             ?: throw PasskeyError.Failed(IllegalStateException("not a passkey: ${credential.type}"))
     }
 
     override suspend fun create(requestJson: String): String {
-        val request = parseRequest { CreatePublicKeyCredentialRequest(requestJson) }
+        val json = PasskeyRequest.sanitize(requestJson)
+        val request = parseRequest(json) { CreatePublicKeyCredentialRequest(json) }
         val response = try {
             manager.createCredential(context, request)
         } catch (e: CreateCredentialException) {
-            throw mapCreate(e)
+            throw mapCreate(e).withPlatform(json, e.errorMessage)
         }
         return (response as? CreatePublicKeyCredentialResponse)?.registrationResponseJson
             ?: throw PasskeyError.Failed(IllegalStateException("not a passkey: ${response.type}"))
     }
 
-    private inline fun <T> parseRequest(request: () -> T): T = try {
+    private inline fun <T> parseRequest(json: String, request: () -> T): T = try {
         request()
     } catch (e: IllegalArgumentException) {
-        throw PasskeyError.Failed(e)
+        throw PasskeyError.Failed(e).withPlatform(json, null)
+    }
+
+    /**
+     * Adds the safe context providers decide on: the RP id asked for and this app's signing certificate (they must
+     * match `/.well-known/assetlinks.json` on that domain), and the provider's message without ids or emails.
+     */
+    private fun PasskeyError.withPlatform(json: String, message: CharSequence?): PasskeyError = apply {
+        platform = PasskeyPlatformDetails(
+            rpId = PasskeyRequest.rpId(json),
+            appSigner = PasskeyRequest.appSigner(context),
+            providerMessage = PasskeyRequest.scrub(message)
+        )
     }
 
     companion object {
         /** Platform failures → [PasskeyError]. Only the exception type is logged, never the message (it can carry ids). */
         fun mapGet(e: GetCredentialException): PasskeyError = when {
-            e is GetCredentialCancellationException -> PasskeyError.Cancelled()
+            e is GetCredentialCancellationException -> PasskeyError.Cancelled(e)
             e is NoCredentialException -> PasskeyError.NoCredential(e)
             e is GetCredentialUnsupportedException || e is GetCredentialProviderConfigurationException -> PasskeyError.Unsupported(e)
             // A WebAuthn NotAllowedError can also mean a timeout or a provider refusal. Only an explicit
@@ -80,7 +95,7 @@ class CredentialManagerAuthenticator(private val context: Context) : PasskeyAuth
         }
 
         fun mapCreate(e: CreateCredentialException): PasskeyError = when {
-            e is CreateCredentialCancellationException -> PasskeyError.Cancelled()
+            e is CreateCredentialCancellationException -> PasskeyError.Cancelled(e)
             e is CreatePublicKeyCredentialDomException && e.domError is InvalidStateError -> PasskeyError.AlreadyRegistered(e)
             // Like sign-in, an ambiguous NotAllowedError can be a timeout or provider refusal.
             e is CreateCredentialUnsupportedException ||

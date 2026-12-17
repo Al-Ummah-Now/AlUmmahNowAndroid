@@ -9,6 +9,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.auth.passkey.PasskeyApi
 import net.alummahnow.core.bridge.auth.passkey.PasskeyError
+import net.alummahnow.core.bridge.auth.passkey.PasskeyPlatformDetails
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.telemetry.TelemetryService
 import org.junit.After
@@ -154,6 +155,26 @@ class PasskeyViewModelTest {
         session.serverErrors += error
         vm.add(FakeAuthenticator())
         assertEquals(listOf("Http / server finish 503 server_error"), telemetry.reports)
+        assertEquals(listOf("passkey.add.Http"), telemetry.codes)
+    }
+
+    @Test fun `a cancel stays silent on screen but is reported with the provider's details`() {
+        val telemetry = RecordingTelemetry().apply { setConsent(TelemetryConsent.FULL) }
+        val vm = PasskeyViewModel(FakeSession(signedIn = true), telemetry)
+        val cancel = PasskeyError.Cancelled(
+            androidx.credentials.exceptions.CreateCredentialCancellationException("closed")
+        ).apply { platform = PasskeyPlatformDetails("example.com", "63:C1:67:17…BA:60", "closed") }
+        vm.add(FakeAuthenticator().apply { onCreate = { throw cancel } })
+        assertEquals(PasskeyUiState.Idle, vm.state.value)
+        assertEquals(listOf("passkey.add.CreateCredentialCancellationException"), telemetry.codes)
+        assertEquals(
+            listOf("CreateCredentialCancellationException / provider: closed / rp example.com / app 63:C1:67:17…BA:60"),
+            telemetry.reports
+        )
+
+        vm.signIn(FakeAuthenticator().apply { onSignIn = { throw PasskeyError.Cancelled() } })
+        assertEquals(PasskeyUiState.Idle, vm.state.value)
+        assertEquals("passkey.sign-in.Cancelled", telemetry.codes.last())
     }
 
     @Test fun `an unknown server error string does not enter the diagnostic`() {
@@ -165,6 +186,7 @@ class PasskeyViewModelTest {
         override var consent = TelemetryConsent.OFF
             private set
         val reports = mutableListOf<String>()
+        val codes = mutableListOf<String>()
 
         override fun setConsent(consent: TelemetryConsent): Boolean {
             this.consent = consent
@@ -172,7 +194,7 @@ class PasskeyViewModelTest {
         }
 
         override fun reportError(code: String, detail: String) {
-            assertEquals("passkey.add.Http", code)
+            codes += code
             reports += detail
         }
 

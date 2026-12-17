@@ -54,8 +54,9 @@ sealed interface PasskeyUiState {
 }
 
 /**
- * Native passkey sign-in and "Add a passkey" for Studio and Admin. Cancel in the OS sheet is silent; everything else is
- * an in-app dialog. The authenticator is passed per call (it holds the Activity), never kept.
+ * Native passkey sign-in and "Add a passkey" for Studio and Admin. Cancel in the OS sheet is silent on screen (still
+ * logged and reported like every other outcome); everything else is an in-app dialog with a Details line. The
+ * authenticator is passed per call (it holds the Activity), never kept.
  */
 class PasskeyViewModel(
     private val session: AccountSession,
@@ -150,9 +151,11 @@ class PasskeyViewModel(
     }
 
     private fun withDiagnostic(operation: String, error: Exception, problem: PasskeyProblem?): PasskeyUiState {
-        if (error is PasskeyError.Cancelled) return PasskeyUiState.Idle
         val diagnostic = PasskeyDiagnostic.from(error)
         report(operation, diagnostic)
+        // A cancel says nothing on screen, but is still reported: providers that refuse a request on their own
+        // screen hand it back as a cancel once it is closed.
+        if (error is PasskeyError.Cancelled) return PasskeyUiState.Idle
         return if (problem == null) PasskeyUiState.NeedsSignInAgain(diagnostic) else PasskeyUiState.Problem(problem, diagnostic)
     }
 
