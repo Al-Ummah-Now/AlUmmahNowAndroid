@@ -46,11 +46,16 @@ run() { # one test method; fails when it fails or errors
 rc=0
 run signIn -e qaEmail qa-creator@delivered.resend.dev -e qaPassword "$QA_SEED_PASSWORD" || rc=1
 if [ $rc -eq 0 ]; then
-  adb emu network speed "${UPLOAD_KBPS:-6000}:20000" || true
   quiet_system_notifications || true
+  # Slow the upload only once the test is about to tap Upload: loading the app at that speed timed out.
+  adb logcat -c || true
+  ( timeout 180 adb logcat -s AUN/PlayFgsDemo:I | grep -m1 -q "throttle now" &&
+      adb emu network speed "${UPLOAD_KBPS:-6000}:20000" && echo "upload throttled to ${UPLOAD_KBPS:-6000} kbit/s" ) &
+  watcher=$!
   start=$(date +%s)
   run recordUpload || rc=1
   echo "recordUpload took $(( $(date +%s) - start )) s"
+  kill "$watcher" 2>/dev/null || true
   adb emu network speed full || true
   adb pull /data/local/tmp/studio-upload-dataSync.mp4 "$OUT/studio-upload-dataSync.mp4" || rc=1
 fi

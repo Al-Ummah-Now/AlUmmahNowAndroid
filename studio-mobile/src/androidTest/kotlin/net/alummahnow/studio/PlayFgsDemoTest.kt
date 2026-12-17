@@ -126,6 +126,9 @@ class PlayFgsDemoTest {
             device.pressBack() // hide the keyboard
             compose.onNodeWithTag("upload-visibility-private").performScrollTo().performClick()
             pause(800)
+            // The workflow slows the emulator's upload on this line (loading the app at that speed timed out).
+            AunLog.i(TAG, THROTTLE_MARK)
+            Thread.sleep(THROTTLE_SETTLE_MS)
             compose.onNodeWithTag("upload-start").performScrollTo().performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { app.container.uploads.items.value.any { it.title == TITLE } }
             val id = app.container.uploads.items.value.first { it.title == TITLE }.id
@@ -242,6 +245,8 @@ class PlayFgsDemoTest {
     private companion object {
         const val TAG = "PlayFgsDemo"
         const val TITLE = "QA Video sample"
+        const val THROTTLE_MARK = "throttle now"
+        const val THROTTLE_SETTLE_MS = 1_500L
         const val CLIP_NAME = "qa-video-sample"
         const val RECORDING = "/data/local/tmp/studio-upload-dataSync.mp4"
         const val OUT_DIR = "/sdcard/Download"
