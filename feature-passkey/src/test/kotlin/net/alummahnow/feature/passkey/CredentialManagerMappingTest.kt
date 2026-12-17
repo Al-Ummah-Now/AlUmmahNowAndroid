@@ -68,6 +68,12 @@ class CredentialManagerMappingTest {
         assertEquals("GetPublicKeyCredentialDomException / NotAllowedError", PasskeyDiagnostic.from(get).text())
         assertEquals("CreatePublicKeyCredentialDomException / InvalidStateError", PasskeyDiagnostic.from(duplicate).text())
         assertEquals("NoCredentialException", PasskeyDiagnostic.from(mapGet(NoCredentialException())).text())
+        // A provider that refused on its own screen hands back a cancel: the platform type still reaches the log.
+        assertEquals(
+            "CreateCredentialCancellationException",
+            PasskeyDiagnostic.from(mapCreate(CreateCredentialCancellationException())).text()
+        )
+        assertEquals("GetCredentialCancellationException", PasskeyDiagnostic.from(mapGet(GetCredentialCancellationException())).text())
     }
 
     @Test fun `supported from Android 9`() {

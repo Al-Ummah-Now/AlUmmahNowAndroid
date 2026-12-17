@@ -12,18 +12,32 @@ data class PasskeyDiagnostic internal constructor(
     val domError: String? = null,
     val status: Int? = null,
     val code: String? = null,
-    val stage: String? = null
+    val stage: String? = null,
+    /** The provider's own message, already scrubbed of ids and emails ([PasskeyRequest.scrub]). */
+    val providerMessage: String? = null,
+    /** The RP id the request named. */
+    val rpId: String? = null,
+    /** Short SHA-256 of this app's signing certificate, to compare with assetlinks.json. */
+    val appSigner: String? = null
 ) {
     internal fun text(formatStatus: (Int) -> String = Int::toString): String {
         val server = status?.let {
             listOfNotNull("server", stage, formatStatus(it), code).joinToString(" ")
         }
-        return listOfNotNull(type, domError, server).joinToString(" / ")
+        return listOfNotNull(
+            type,
+            domError,
+            server,
+            providerMessage?.let { "provider: $it" },
+            rpId?.let { "rp $it" },
+            appSigner?.let { "app $it" }
+        ).joinToString(" / ")
     }
 
     internal companion object {
         fun from(error: Exception): PasskeyDiagnostic {
             val platform = (error as? PasskeyError)?.cause
+            val platformDetails = (error as? PasskeyError)?.platform
             val dom = when (platform) {
                 is CreatePublicKeyCredentialDomException -> platform.domError
                 is GetPublicKeyCredentialDomException -> platform.domError
@@ -40,7 +54,10 @@ data class PasskeyDiagnostic internal constructor(
                 domError = dom?.javaClass?.simpleName,
                 status = server?.status ?: (error as? CoreError.Http)?.code,
                 code = server?.code?.takeIf { it in knownServerCodes },
-                stage = server?.stage
+                stage = server?.stage,
+                providerMessage = platformDetails?.providerMessage,
+                rpId = platformDetails?.rpId,
+                appSigner = platformDetails?.appSigner
             )
         }
 

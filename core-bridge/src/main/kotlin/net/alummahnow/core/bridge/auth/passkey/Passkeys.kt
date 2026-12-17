@@ -33,8 +33,14 @@ sealed class PasskeyError(message: String, cause: Throwable? = null) : Exception
     var serverFailure: ServerFailure? = null
         internal set
 
-    /** The person closed the OS sheet. The app says nothing. */
-    class Cancelled : PasskeyError("cancelled")
+    /** What the platform authenticator knew when it failed (no ids or personal data); for diagnostics. */
+    var platform: PasskeyPlatformDetails? = null
+
+    /**
+     * The person closed the OS sheet. The app says nothing on screen. Providers also report "closed after my own error
+     * screen" this way, so [cause] (the platform exception) still goes into the diagnostics log.
+     */
+    class Cancelled(cause: Throwable? = null) : PasskeyError("cancelled", cause)
 
     /** No passkey for this app on the device or in any provider. The app offers "Sign in another way". */
     class NoCredential(cause: Throwable? = null) : PasskeyError("no credential", cause)
@@ -57,3 +63,10 @@ sealed class PasskeyError(message: String, cause: Throwable? = null) : Exception
     /** Anything else from the platform (bad options, provider failure). */
     class Failed(cause: Throwable? = null) : PasskeyError("failed", cause)
 }
+
+/**
+ * Safe context for a platform failure: the RP id the request named, a short SHA-256 of the certificate this app is
+ * signed with (what providers check against `/.well-known/assetlinks.json`), and the provider's own message with ids
+ * and emails removed.
+ */
+data class PasskeyPlatformDetails(val rpId: String? = null, val appSigner: String? = null, val providerMessage: String? = null)
