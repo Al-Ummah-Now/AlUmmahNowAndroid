@@ -16,9 +16,9 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 
-# A small, neutral sample clip: colour bars with a tone, 12 s, about ${CLIP_KB} kB. Constant bitrate with light grain:
-# plain bars compress to ~130 kB, which uploads in one step.
-CLIP_KB=${CLIP_KB:-400}
+# A neutral sample clip: colour bars with a tone, 12 s, about ${CLIP_KB} kB. Uploads go in 5 MB chunks and progress moves
+# per chunk, so ~16 MB shows several steps. Constant bitrate with light grain: plain bars compress to ~130 kB.
+CLIP_KB=${CLIP_KB:-16000}
 VKBPS=$(( CLIP_KB * 8 / 12 - 64 ))
 ffmpeg -loglevel error -y -f lavfi -i "smptehdbars=size=1280x720:rate=30" -f lavfi -i "sine=frequency=440:sample_rate=44100" \
   -vf "noise=alls=12:allf=t" -t 12 -c:v libx264 -pix_fmt yuv420p -b:v "${VKBPS}k" -minrate "${VKBPS}k" -maxrate "${VKBPS}k" \
@@ -31,7 +31,7 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 # The emulator's own system notifications (serial console, keyboard) would share the shade with the upload one.
 quiet_system_notifications() { # best effort: never stops the script (set -e, pipefail)
   local keys
-  keys=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -oE "key=0\|android\|[^ ,:]+" | sed 's/^key=//' | sort -u) || true
+  keys=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -oE "key=-?[0-9]+\|android\|[^ ,:]+" | sed 's/^key=//' | sort -u) || true
   echo "snoozing $(printf '%s' "$keys" | grep -c . || true) system notification(s)"
   for key in $keys; do adb shell cmd notification snooze --for 3600000 "'$key'" >/dev/null 2>&1 || true; done
 }
@@ -46,14 +46,12 @@ run() { # one test method; fails when it fails or errors
 rc=0
 run signIn -e qaEmail qa-creator@delivered.resend.dev -e qaPassword "$QA_SEED_PASSWORD" || rc=1
 if [ $rc -eq 0 ]; then
-  adb emu network speed "${UPLOAD_KBPS:-400}:20000" || true
-  adb emu network delay umts || true
+  adb emu network speed "${UPLOAD_KBPS:-6000}:20000" || true
   quiet_system_notifications || true
   start=$(date +%s)
   run recordUpload || rc=1
   echo "recordUpload took $(( $(date +%s) - start )) s"
   adb emu network speed full || true
-  adb emu network delay none || true
   adb pull /data/local/tmp/studio-upload-dataSync.mp4 "$OUT/studio-upload-dataSync.mp4" || rc=1
 fi
 run cleanUp || rc=1
