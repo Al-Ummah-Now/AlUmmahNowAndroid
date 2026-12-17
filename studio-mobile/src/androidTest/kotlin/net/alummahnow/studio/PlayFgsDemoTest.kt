@@ -139,11 +139,17 @@ class PlayFgsDemoTest {
             device.wait(Until.hasObject(By.textStartsWith("Uploading")), 5_000)
             pause(5_000)
 
-            // Back to Studio through the notification (or the launcher, if it has already finished).
+            // Back to Studio through the notification: "Uploading…" while it runs, "Uploads finished" once done.
             val notification = device.findObject(By.textStartsWith("Uploading"))
-                ?: device.findObject(By.text("Al Ummah Now Studio"))
-            if (notification != null) notification.click() else instrumentation.context.startActivity(launchIntent())
+                ?: device.findObject(By.text("Uploads finished"))
+            if (notification != null) {
+                notification.click()
+            } else {
+                device.pressBack()
+                app.startActivity(launchIntent())
+            }
             device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), 5_000)
+            pause(1_000)
             runCatching { compose.onNodeWithTag("upload-item-$id").performScrollTo() }
             val until = System.currentTimeMillis() + DONE_WAIT_MS
             while (System.currentTimeMillis() < until && !finished(id)) Thread.sleep(POLL_MS)

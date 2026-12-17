@@ -16,13 +16,23 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 
-# A small, neutral sample clip: colour bars with a tone, 12 s, about 1.4 MB.
+# A small, neutral sample clip: colour bars with a tone, 12 s, about ${CLIP_KB} kB. Constant bitrate with light grain:
+# plain bars compress to ~130 kB, which uploads in one step.
+CLIP_KB=${CLIP_KB:-400}
+VKBPS=$(( CLIP_KB * 8 / 12 - 64 ))
 ffmpeg -loglevel error -y -f lavfi -i "smptehdbars=size=1280x720:rate=30" -f lavfi -i "sine=frequency=440:sample_rate=44100" \
-  -t 12 -c:v libx264 -pix_fmt yuv420p -b:v 850k -c:a aac -b:a 64k "$OUT/qa-video-sample.mp4"
+  -vf "noise=alls=12:allf=t" -t 12 -c:v libx264 -pix_fmt yuv420p -b:v "${VKBPS}k" -minrate "${VKBPS}k" -maxrate "${VKBPS}k" \
+  -bufsize "${VKBPS}k" -x264-params nal-hrd=cbr -c:a aac -b:a 64k "$OUT/qa-video-sample.mp4"
 ls -l "$OUT/qa-video-sample.mp4"
 adb push "$OUT/qa-video-sample.mp4" /sdcard/Movies/qa-video-sample.mp4
 adb shell content call --uri content://media --method scan_volume --arg external_primary || true
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/qa-video-sample.mp4 || true
+
+# The emulator's own system notifications (serial console, keyboard) would share the shade with the upload one.
+quiet_system_notifications() {
+  adb shell dumpsys notification --noredact | grep -oE "key=0\|android\|[^ ,]+" | sed 's/^key=//' | sort -u |
+    while read -r key; do adb shell cmd notification snooze --for 3600000 "'$key'" >/dev/null 2>&1 || true; done
+}
 
 run() { # one test method; fails when it fails or errors
   local log="$OUT/$1.txt"
@@ -36,6 +46,7 @@ run signIn -e qaEmail qa-creator@delivered.resend.dev -e qaPassword "$QA_SEED_PA
 if [ $rc -eq 0 ]; then
   adb emu network speed "${UPLOAD_KBPS:-400}:20000" || true
   adb emu network delay umts || true
+  quiet_system_notifications
   start=$(date +%s)
   run recordUpload || rc=1
   echo "recordUpload took $(( $(date +%s) - start )) s"
