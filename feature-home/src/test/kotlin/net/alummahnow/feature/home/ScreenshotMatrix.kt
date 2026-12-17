@@ -7,11 +7,13 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import org.robolectric.RuntimeEnvironment
 
-/** en/ar × dark/light × phone/tablet. Robolectric needs ldrtl/ldltr spelled out (see CLAUDE.md). */
+/** en/ar × dark/light × phone (411dp, 360dp)/fold/tablet. Robolectric needs ldrtl/ldltr spelled out (see CLAUDE.md). */
 internal enum class Lang(val qualifier: String) { EN("en-ldltr"), AR("ar-ldrtl") }
 
 internal enum class Device(val qualifier: String) {
     PHONE("w411dp-h891dp-port-xxhdpi"),
+    SMALL_PHONE("w360dp-h780dp-port-xxhdpi"),
+    FOLD("w673dp-h841dp-port-xhdpi"),
     TABLET("w1280dp-h800dp-land-xhdpi")
 }
 
