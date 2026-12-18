@@ -3,24 +3,17 @@ package net.alummahnow.viewer
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.Player
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
-import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SupportLinks
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
@@ -369,57 +362,6 @@ internal fun rememberNotices(notices: Flow<ViewerNotice>, onSignIn: () -> Unit):
         }
     }
 }
-
-/**
- * Records how far the signed-in viewer got in [videoId] (the website's watch history): every
- * [PROGRESS_INTERVAL_MS] while it plays, and when it pauses. A paused history is skipped by the server.
- */
-@Composable
-internal fun RecordWatchProgress(
-    repository: ViewerRepository?,
-    signedIn: Boolean,
-    player: Player?,
-    videoId: String,
-    appScope: CoroutineScope?
-) {
-    if (!signedIn || repository == null || player == null) return
-    // The last record runs as the page closes: on the app's scope, which outlives this screen.
-    val scope = appScope ?: rememberCoroutineScope()
-    fun record() {
-        if (player.currentMediaItem?.mediaId != videoId) return
-        val position = player.currentPosition / MS_PER_S
-        val duration = player.duration.takeIf { it > 0 }?.div(MS_PER_S) ?: return
-        if (position < MIN_SECONDS) return
-        scope.launch {
-            runCatching { repository.recordProgress(videoId, position, duration) }
-                .onFailure { AunLog.w("viewer", "progress not recorded", "type" to it.javaClass.simpleName) }
-        }
-    }
-    DisposableEffect(player, videoId) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying) record()
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            record()
-            player.removeListener(listener)
-        }
-    }
-    LaunchedEffect(player, videoId) {
-        while (true) {
-            delay(PROGRESS_INTERVAL_MS)
-            if (player.isPlaying) record()
-        }
-    }
-}
-
-private const val PROGRESS_INTERVAL_MS = 15_000L
-private const val MS_PER_S = 1_000L
-
-/** Opening a video is not watching it: nothing is recorded before this. */
-private const val MIN_SECONDS = 5L
 
 /** One library list. Videos open in the app; playlists and channels open on the site (no native screen yet). */
 @Composable

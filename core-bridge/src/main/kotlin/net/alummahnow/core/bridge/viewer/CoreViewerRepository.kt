@@ -275,6 +275,22 @@ class CoreViewerRepository(
         }
     }
 
+    override suspend fun savedProgress(videoId: String): SavedProgress? {
+        val answer = try {
+            call("GET", "/api/watch-history/{id}/progress", mapOf("id" to videoId))
+        } catch (_: CoreError.NotFound) {
+            return null
+        }
+        val position = answer.double("progress") ?: return null
+        return SavedProgress(position, answer.double("duration") ?: 0.0, answer.bool("completed") == true)
+    }
+
+    override suspend fun autoplayNext(): Boolean? = call("GET", "/api/profile/playback").bool("autoplayNext")
+
+    override suspend fun setAutoplayNext(on: Boolean) {
+        call("PUT", "/api/profile/playback", body = buildJsonObject { put("autoplayNext", on) })
+    }
+
     override suspend fun history(cursor: String?): LibraryPage {
         val answer = call("GET", "/api/watch-history", query = mapOf("limit" to "$PAGE", "cursor" to cursor, "sort" to "newest"))
         val items = answer.array("entries").mapNotNull { e ->

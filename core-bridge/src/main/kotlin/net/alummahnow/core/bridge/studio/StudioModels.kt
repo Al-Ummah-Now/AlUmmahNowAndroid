@@ -385,8 +385,14 @@ enum class CommentReportReason(val apiValue: String) {
  * A feature that is off, not configured or not in the tier is invisible: no tab, button or text about it.
  * Only keys the server answered `true` are on; a missing or unknown key is hidden (fail closed).
  */
-data class UserFeatures(val enabled: Set<String>) {
+data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = emptySet()) {
     operator fun contains(key: String): Boolean = key in enabled
+
+    /** The Quran Foundation credit in the player: shown unless the answer says `false` (the website's `!== false`). */
+    val playerCredits: Boolean get() = PLAYER_CREDITS !in disabled
+
+    /** "Download captions" in the player's Captions menu. */
+    val viewerCaptionDownload: Boolean get() = VIEWER_CAPTION_DOWNLOAD in enabled
 
     val upload: Boolean get() = UPLOAD in enabled
     val eventCalendar: Boolean get() = EVENT_CALENDAR in enabled
@@ -408,6 +414,8 @@ data class UserFeatures(val enabled: Set<String>) {
         const val DUPLICATES = "duplicates"
         const val STUDIO_DUPLICATES = "studioDuplicates"
         const val PLAYLIST_SUGGESTIONS = "playlistSuggestions"
+        const val PLAYER_CREDITS = "playerCredits"
+        const val VIEWER_CAPTION_DOWNLOAD = "viewerCaptionDownload"
 
         /** Every feature hidden: what the app uses before it has read the answer. */
         val NONE = UserFeatures(emptySet())

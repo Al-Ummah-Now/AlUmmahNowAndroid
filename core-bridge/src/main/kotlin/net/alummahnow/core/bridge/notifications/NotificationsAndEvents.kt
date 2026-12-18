@@ -341,10 +341,8 @@ class HttpEventsRepository(
     override suspend fun viewerFeatures(): UserFeatures {
         val url = base.newBuilder().addPathSegments("api/me/features").build()
         val dto = executeJson<FeaturesDto>(client, json, "GET", url, token = accessToken())
-        val enabled = dto.features.entries
-            .mapNotNull { (k, v) -> k.takeIf { (v as? JsonPrimitive)?.booleanOrNull == true } }
-            .toSet()
-        return UserFeatures(enabled)
+        val flags = dto.features.mapValues { (_, v) -> (v as? JsonPrimitive)?.booleanOrNull }
+        return UserFeatures(enabled = flags.filterValues { it == true }.keys, disabled = flags.filterValues { it == false }.keys)
     }
 
     override suspend fun upcomingEvents(filter: EventsFilter, limit: Int): List<CalendarEvent> {

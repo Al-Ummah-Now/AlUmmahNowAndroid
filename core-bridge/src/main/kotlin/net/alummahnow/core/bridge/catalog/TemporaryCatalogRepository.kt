@@ -255,7 +255,19 @@ class TemporaryCatalogRepository(
         return UserFeatures(on)
     }
 
+    /**
+     * The website's related shelf: `GET /api/recommendations` for the video (a numbered series' next video first,
+     * flagged `seriesNext`), then same-category and trending videos to fill it when that is short or fails.
+     */
     override suspend fun related(video: VideoDetail, limit: Int): List<VideoSummary> {
+        val recommended = runCatching {
+            list("api/recommendations", "videoId" to video.id, "limit" to "$limit")
+        }.getOrDefault(emptyList()).filterNot { it.id == video.id }
+        if (recommended.size >= limit) return recommended.take(limit)
+        return (recommended + similar(video, limit)).distinctBy { it.id }.take(limit)
+    }
+
+    private suspend fun similar(video: VideoDetail, limit: Int): List<VideoSummary> {
         val category = video.summary.category
         val sameCategory = if (category != null) {
             runCatching {

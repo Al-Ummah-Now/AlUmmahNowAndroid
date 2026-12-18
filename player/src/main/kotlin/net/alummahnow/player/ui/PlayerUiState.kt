@@ -35,6 +35,12 @@ class PlayerUiState internal constructor(private val player: Player) {
         internal set
     var hasError by mutableStateOf(player.playerError != null)
         internal set
+    var hasEnded by mutableStateOf(player.playbackState == Player.STATE_ENDED)
+        internal set
+
+    /** The height of the rendition playing now (the Quality row's "Auto (720p)"), or null before the first frame. */
+    var playingHeight by mutableStateOf(player.videoSize.height.takeIf { it > 0 })
+        internal set
 
     internal fun refresh() {
         isPlaying = player.isPlaying
@@ -45,6 +51,8 @@ class PlayerUiState internal constructor(private val player: Player) {
         speed = player.playbackParameters.speed
         params = player.trackSelectionParameters
         hasError = player.playerError != null
+        hasEnded = player.playbackState == Player.STATE_ENDED
+        playingHeight = player.videoSize.height.takeIf { it > 0 }
     }
 
     internal val listener = object : Player.Listener {

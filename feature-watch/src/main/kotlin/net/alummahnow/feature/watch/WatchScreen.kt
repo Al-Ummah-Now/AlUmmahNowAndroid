@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.window.core.layout.WindowSizeClass
 import java.util.Locale
@@ -92,7 +93,15 @@ import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.player.MediaItems
+import net.alummahnow.player.UpNext
+import net.alummahnow.player.UpNextChoice
+import net.alummahnow.player.WatchedThisSession
+import net.alummahnow.player.captionDownloadUrl
 import net.alummahnow.player.ui.AunVideoPlayer
+import net.alummahnow.player.ui.AutoplayToggle
+import net.alummahnow.player.ui.EndCard
+import net.alummahnow.player.ui.EndScreenModel
+import net.alummahnow.player.ui.PlayerExtras
 
 /** Report and block actions shown in the watch screen's overflow menu when supplied by the app. */
 data class WatchSafetyActions(
@@ -100,6 +109,20 @@ data class WatchSafetyActions(
     val onReportChannel: (VideoDetail) -> Unit,
     val onBlockChannel: (VideoDetail) -> Unit,
     val onCopyLink: ((VideoDetail) -> Unit)? = null
+)
+
+/**
+ * How the watch page plays, beyond the video itself: the Autoplay switch (saved by the app), the `/api/me/features`
+ * switches the player follows (`playerCredits`, `viewerCaptionDownload`), "Report a problem" on the error screen, and
+ * how links the player offers open.
+ */
+class WatchPlayback(
+    val autoplay: Boolean = true,
+    val onAutoplayChange: ((Boolean) -> Unit)? = null,
+    val credits: Boolean = true,
+    val captionDownload: Boolean = false,
+    val onReportProblem: ((VideoDetail) -> Unit)? = null,
+    val onOpenUrl: ((String) -> Unit)? = null
 )
 
 /**
@@ -137,7 +160,8 @@ fun WatchScreen(
     /** The viewer's channel-row and action-row parts (subscribe, like, save …) and the comments, drawn by the app. */
     engagement: WatchEngagementSlots? = null,
     /** Opens a channel's page (the watch page's channel row and the Up next cards' channel names). */
-    onChannelClick: ((String) -> Unit)? = null
+    onChannelClick: ((String) -> Unit)? = null,
+    playback: WatchPlayback = WatchPlayback()
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -156,20 +180,47 @@ fun WatchScreen(
                         onUnblock = onUnblockChannel
                     )
                 } else {
-                    if (player != null) PlayVideoEffect(player, state.video, startPositionMs)
+                    val video = state.video
+                    // A link's `?t=` wins over the saved position, as on the website.
+                    val startAt = if (startPositionMs > 0) startPositionMs else state.resumeAtMs ?: 0L
+                    if (player != null) PlayVideoEffect(player, video, startAt)
+                    LaunchedEffect(video.id) { WatchedThisSession.record(video.id) }
+                    val upNext = remember(video.id, state.related) {
+                        UpNext.pick(video.id, video.isShort, state.related, WatchedThisSession.ids().filter { it != video.id })
+                    }
+                    val extras = playerExtras(
+                        video,
+                        upNext,
+                        playback,
+                        player,
+                        onVideoClick,
+                        startAt.takeIf {
+                            state.resumeAtMs != null &&
+                                startPositionMs <= 0
+                        }
+                    )
                     val playerBox: @Composable (Modifier) -> Unit = { m ->
                         PlayerArea(
                             player,
-                            state.video.summary.thumbnailUrl,
+                            video.summary.thumbnailUrl,
                             isFullscreen,
                             onToggleFullscreen,
                             controls = !isInPictureInPicture,
-                            modifier = m
+                            modifier = m,
+                            extras = if (isInPictureInPicture) PlayerExtras() else extras
                         )
                     }
                     when {
                         isInPictureInPicture || isFullscreen -> playerBox(Modifier.fillMaxSize())
-                        else -> WatchLayout(state, player, playerBox, onVideoClick, safety, engagement, onChannelClick)
+                        else -> WatchLayout(
+                            state.copy(related = upNext.ordered),
+                            player,
+                            playerBox,
+                            onVideoClick,
+                            safety,
+                            engagement,
+                            onChannelClick
+                        )
                     }
                 }
             }
@@ -213,15 +264,70 @@ private fun BlockedChannelView(channelName: String?, onUnblock: (() -> Unit)?) {
     }
 }
 
+/** The player's watch-page parts: Next, chapters, resume, the end screen, the error screen and the switches. */
+@Composable
+private fun playerExtras(
+    video: VideoDetail,
+    upNext: UpNextChoice,
+    playback: WatchPlayback,
+    player: Player?,
+    onVideoClick: (String) -> Unit,
+    resumedAtMs: Long?
+): PlayerExtras {
+    val locale = currentLocale()
+    val language = locale.language
+    val card = { v: VideoSummary ->
+        EndCard(v.id, v.title.resolve(locale), v.channelLabel(language), v.thumbnailUrl) { onVideoClick(v.id) }
+    }
+    val next = upNext.next
+    return remember(video, upNext, playback, player, resumedAtMs, language) {
+        PlayerExtras(
+            onNext = next?.let { { onVideoClick(it.id) } },
+            chapters = video.chapters,
+            credits = playback.credits,
+            captionDownloadUrl = if (playback.captionDownload) {
+                { index -> video.subtitles.getOrNull(index)?.url?.let(::captionDownloadUrl) }
+            } else {
+                null
+            },
+            audioTracks = video.audioTracks,
+            resumedAtMs = resumedAtMs,
+            endScreen = if (video.isLive) {
+                null
+            } else {
+                EndScreenModel(
+                    upNext = next?.let(card),
+                    suggestions = upNext.ordered.filter { it.id != next?.id }.take(2).map(card),
+                    autoAdvanceSeconds = if (playback.autoplay) AUTO_ADVANCE_SECONDS else 0,
+                    onReplay = {
+                        player?.seekTo(0)
+                        player?.play()
+                    }
+                )
+            },
+            onReportProblem = playback.onReportProblem?.let { report -> { report(video) } },
+            autoplay = playback.onAutoplayChange?.let { AutoplayToggle(playback.autoplay, it) },
+            onOpenUrl = playback.onOpenUrl
+        )
+    }
+}
+
+/** Seconds the end screen counts down before the next video plays (the website's `AUTO_ADVANCE_SECONDS`). */
+private const val AUTO_ADVANCE_SECONDS = 3
+
 /** Loads the video into the shared player once; returning to the same video keeps the position. */
 @Composable
 private fun PlayVideoEffect(player: Player, video: VideoDetail, startPositionMs: Long) {
     val locale = currentLocale()
     LaunchedEffect(player, video.id) {
         if (player.currentMediaItem?.mediaId != video.id) {
-            // Captions follow the app language when the video has that track (Arabic UI → Arabic captions).
+            // Only the API's default caption track starts on (the website's rule): no language preference from the app,
+            // no override or Off carried over from the last video.
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                .setPreferredTextLanguage(locale.language)
+                .setPreferredTextLanguage(null)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                 .build()
             val item = MediaItems.playable(video, locale)
             if (startPositionMs > 0 && !video.isShort) player.setMediaItem(item, startPositionMs) else player.setMediaItem(item)
@@ -238,7 +344,8 @@ private fun PlayerArea(
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     controls: Boolean,
-    modifier: Modifier
+    modifier: Modifier,
+    extras: PlayerExtras
 ) {
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (player == null) {
@@ -252,7 +359,8 @@ private fun PlayerArea(
                 onToggleFullscreen = onToggleFullscreen,
                 controlsInitiallyVisible = controls,
                 modifier = Modifier.fillMaxSize(),
-                poster = poster
+                poster = poster,
+                extras = extras
             )
         }
     }
@@ -279,7 +387,7 @@ private fun WatchLayout(
         Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             LazyColumn(Modifier.weight(0.64f).testTag("watch-list")) {
                 item { playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
-                details(state.video, locale, onChapter, safety, engagement, onChannelClick)
+                details(state.video, locale, player, onChapter, safety, engagement, onChannelClick)
             }
             LazyColumn(Modifier.weight(0.36f).padding(horizontal = FanousTokens.Spacing.sm).testTag("watch-related-list")) {
                 related(state.related, locale, onVideoClick, onChannelClick, twoPane = true)
@@ -289,7 +397,7 @@ private fun WatchLayout(
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
             playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             LazyColumn(Modifier.fillMaxSize().testTag("watch-list")) {
-                details(state.video, locale, onChapter, safety, engagement, onChannelClick)
+                details(state.video, locale, player, onChapter, safety, engagement, onChannelClick)
                 related(state.related, locale, onVideoClick, onChannelClick)
             }
         }
@@ -299,11 +407,13 @@ private fun WatchLayout(
 private fun LazyListScope.details(
     video: VideoDetail,
     locale: Locale,
+    player: Player?,
     onChapter: (Chapter) -> Unit,
     safety: WatchSafetyActions?,
     engagement: WatchEngagementSlots?,
     onChannelClick: ((String) -> Unit)?
 ) {
+    if (video.chapters.isNotEmpty()) item(key = "chapter-bar") { ChapterBar(video.chapters, player, locale, onChapter) }
     item(key = "details") { WatchDetailsHeader(video, locale, safety, engagement, onChannelClick) }
     if (video.chapters.isNotEmpty()) {
         item(key = "chapters-title") { SectionHeader(stringResource(R.string.watch_chapters)) }

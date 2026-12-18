@@ -1,0 +1,216 @@
+package net.alummahnow.viewer
+
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.google.common.collect.ImmutableList
+import java.time.Instant
+import java.util.TimeZone
+import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.model.AudioTrackInfo
+import net.alummahnow.core.bridge.model.AudioTrackKind
+import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.viewer.SavedProgress
+import net.alummahnow.core.bridge.viewer.ViewerRepository
+import net.alummahnow.design.format.LocalNowMs
+import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.fixtures.FakeViewerRepository
+import net.alummahnow.fixtures.PausedPlayer
+import net.alummahnow.player.R as PlayerR
+import net.alummahnow.player.WatchedThisSession
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The watch page's player as on the website (#165): resumed where the viewer stopped with "Start from beginning",
+ * chapter markers and the chapter bar, the Next button and the Autoplay switch; the settings sheet (Quality "Auto",
+ * 0.25× to 2×, the audio tracks, captions named in the app's language and marked when machine-made, caption style);
+ * the end screen counting down to Up next; the error screen with "Report a problem". Roborazzi goldens (recorded on
+ * Linux): en and ar, dark and light, phone and tablet. One activity per frame.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = android.app.Application::class)
+class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.Look, private val tablet: Boolean) {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val suffix get() = "${look.file}_${if (tablet) "tablet" else "phone"}"
+    private val zone = TimeZone.getDefault()
+    private val resources get() = RuntimeEnvironment.getApplication().resources
+
+    @Before
+    fun qualifiers() {
+        val device = if (tablet) "w1024dp-h640dp-land-xhdpi" else "w411dp-h891dp-port-xxhdpi"
+        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-$device")
+        Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Riyadh"))
+        WatchedThisSession.clear()
+    }
+
+    @After
+    fun restore() {
+        TimeZone.setDefault(zone)
+        WatchedThisSession.clear()
+    }
+
+    /** Autoplay on, as it starts for everyone. */
+    private val autoplay = AutoplayPreference(
+        RuntimeEnvironment.getApplication().getSharedPreferences("frames-autoplay", android.content.Context.MODE_PRIVATE).also {
+            it.edit().clear().commit()
+        },
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+    )
+
+    /** The viewer stopped five minutes into Surat Al-Kahf last time. */
+    private val viewer: ViewerRepository = object : ViewerRepository by FakeViewerRepository(look.ar) {
+        override suspend fun savedProgress(videoId: String) = SavedProgress(RESUME_S, DURATION_S, completed = false)
+    }
+
+    /** The video's two audio tracks, as `GET /api/videos/{id}` names them. */
+    private val catalog: CatalogRepository = object : CatalogRepository by WatchChannelCatalog {
+        override suspend fun video(id: String): VideoDetail = WatchChannelCatalog.video(id).copy(
+            audioTracks = listOf(
+                AudioTrackInfo("a-ar", "ar", "العربية", AudioTrackKind.ORIGINAL, isDefault = true),
+                AudioTrackInfo("a-en", "en", "English", AudioTrackKind.DUB, isDefault = false)
+            )
+        )
+    }
+
+    /** What the stream offers: three renditions, the two audio tracks, and the creator's Arabic captions plus a machine English track. */
+    private fun streamTracks(): Tracks {
+        fun group(
+            format: Format,
+            selected: Boolean = false
+        ) = Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected))
+        val video = Tracks.Group(
+            TrackGroup(
+                *listOf(1080, 720, 360).map { h ->
+                    Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(h * 16 / 9).setHeight(h).build()
+                }.toTypedArray()
+            ),
+            true,
+            intArrayOf(C.FORMAT_HANDLED, C.FORMAT_HANDLED, C.FORMAT_HANDLED),
+            booleanArrayOf(true, true, true)
+        )
+        val audio = listOf("ar" to "العربية", "en" to "English").mapIndexed { i, (lang, label) ->
+            group(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setLanguage(lang).setLabel(label).build(), selected = i == 0)
+        }
+        val captions = listOf(
+            Triple("ar", if (look.ar) "العربية" else "Arabic", true),
+            Triple("en", if (look.ar) "الإنجليزية (ترجمة آلية)" else "English (auto-translated)", false)
+        ).mapIndexed { i, (lang, label, on) ->
+            group(
+                Format.Builder().setId("caption:$i").setSampleMimeType(MimeTypes.TEXT_VTT).setLanguage(lang).setLabel(label).build(),
+                selected = on
+            )
+        }
+        return Tracks(ImmutableList.copyOf(listOf(video) + audio + captions))
+    }
+
+    private fun show(player: PausedPlayer) {
+        compose.setContent {
+            AunTheme(mode = look.mode) {
+                CompositionLocalProvider(LocalNowMs provides { NOW }) {
+                    DiscoveryFrameShell(
+                        catalog,
+                        Routes.watch(WatchChannelCatalog.MAIN_ID),
+                        look.ar,
+                        viewer = viewer,
+                        player = player,
+                        autoplay = autoplay
+                    )
+                }
+            }
+        }
+        waitForTag("watch-channel")
+    }
+
+    private fun waitForTag(tag: String) =
+        compose.waitUntil(TIMEOUT_MS) {
+            compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        captureScreenRoboImage("src/test/screenshots/${name}_$suffix.png")
+    }
+
+    private fun resumed() = PausedPlayer(
+        WatchChannelCatalog.MAIN_ID,
+        DURATION_MS,
+        RESUME_MS,
+        bufferedMs = RESUME_MS + 90_000,
+        tracks = streamTracks()
+    )
+
+    @Test
+    fun resume() {
+        show(resumed())
+        waitForTag("player-start-over")
+        waitForTag("watch-chapter-bar")
+        capture("watch_player_resume")
+    }
+
+    @Test
+    fun settings() {
+        show(resumed())
+        waitForTag("player-start-over")
+        compose.onNodeWithContentDescription(resources.getString(PlayerR.string.aun_player_settings)).performClick()
+        waitForTag("player-settings")
+        capture("watch_player_settings")
+    }
+
+    @Test
+    fun endScreen() {
+        val player = resumed()
+        show(player)
+        waitForTag("player-start-over")
+        // From here the clock only moves when the test moves it: the countdown is one second in, on every runner.
+        compose.mainClock.autoAdvance = false
+        player.end()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(COUNTDOWN_SHOWN_MS)
+        capture("watch_player_end")
+    }
+
+    @Test
+    fun error() {
+        show(PausedPlayer(WatchChannelCatalog.MAIN_ID, DURATION_MS, failed = true))
+        waitForTag("player-report-problem")
+        capture("watch_player_error")
+    }
+
+    companion object {
+        private const val TIMEOUT_MS = 10_000L
+        private const val DURATION_S = 2_710.0
+        private const val RESUME_S = 300.0
+        private const val DURATION_MS = 2_710_000L
+        private const val RESUME_MS = 300_000L
+        private const val COUNTDOWN_SHOWN_MS = 1_000L
+        private val NOW = Instant.parse("2026-12-18T12:00:00Z").toEpochMilli()
+
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}_tablet={1}")
+        fun params(): List<Array<Any>> =
+            ViewerEngagementFramesTest.Look.entries.flatMap { look -> listOf(false, true).map { arrayOf<Any>(look, it) } }
+    }
+}

@@ -47,6 +47,9 @@ data class SubscribedChannel(val id: String, val name: String, val avatarUrl: St
 
 // --- Video reactions and saving ---
 
+/** A saved watch position, in seconds; [completed] once the server counts the video as watched. */
+data class SavedProgress(val positionSeconds: Double, val durationSeconds: Double, val completed: Boolean)
+
 /** [liked] is for the signed-in account (the web reads it from the video's `likes`). Dislikes are off on the server. */
 data class VideoReaction(
     val liked: Boolean,
