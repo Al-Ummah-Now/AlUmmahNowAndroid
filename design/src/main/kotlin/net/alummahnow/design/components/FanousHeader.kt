@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,7 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.sqrt
 import net.alummahnow.design.theme.FanousTheme
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -112,24 +114,39 @@ private fun headerInk(): FanousHeaderInk = LocalFanousHeaderInk.current ?: Local
 /**
  * The bottom edge of the header on its own, for bars drawn by someone else (rail header slot, TV). [line] draws the
  * `navBorder` rule above the edge; a light bar has no dark rule, only the theme's edge.
+ *
+ * The edge is the web's `box-shadow: var(--m-header-edge)` under a full-width bar. Hard lines (no blur, e.g.
+ * Fawanees' gold rule) take their height in the layout. A blurred shadow (Lantern, Zujaj, Nahas: a soft glow with a
+ * negative spread) takes no space and draws over what follows, fading as CSS fades it: a Gaussian with
+ * σ = blur / 2 around the shadow's edge, `y + spread` below the bar. It is never a solid band.
  */
 @Composable
 fun FanousHeaderEdge(theme: FanousTheme = LocalFanous.current, line: Boolean = true) {
     val edge = theme.material.headerEdge.filter { !it.inset }
-    val bleed = edge.maxOfOrNull { max(it.y, 0f) + it.blur + max(0f, it.spread) } ?: 0f
+    val solid = edge.filter { it.blur <= 0f }.maxOfOrNull { max(it.y + it.spread, 0f) } ?: 0f
     Column(Modifier.fillMaxWidth()) {
         if (line) Box(Modifier.fillMaxWidth().height(1.dp).background(theme.parts.navBorder.color))
-        if (bleed > 0f) {
+        if (edge.isNotEmpty()) {
             Spacer(
-                Modifier.fillMaxWidth().height(bleed.dp).drawBehind {
+                Modifier.fillMaxWidth().height(solid.dp).drawBehind {
+                    // CSS paints the first shadow on top, so draw from the last.
                     for (s in edge.asReversed()) {
-                        val reach = (s.y + max(0f, s.spread)).dp.toPx()
+                        val reach = s.y + s.spread
                         if (s.blur <= 0f) {
-                            drawRect(s.color.color, topLeft = Offset.Zero, size = Size(size.width, reach))
+                            if (reach > 0f) drawRect(s.color.color, size = Size(size.width, reach.dp.toPx()))
                         } else {
+                            val extent = reach + s.blur
+                            if (extent <= 0f) continue
+                            val sigma = s.blur / 2f
+                            val steps = 16
+                            val stops = Array(steps + 1) { i ->
+                                val t = extent * i / steps
+                                val alpha = s.color.color.alpha * shadowCoverage((t - reach) / sigma)
+                                (i.toFloat() / steps) to s.color.color.copy(alpha = alpha)
+                            }
                             drawRect(
-                                Brush.verticalGradient(listOf(s.color.color, Color.Transparent), 0f, reach + s.blur.dp.toPx()),
-                                size = Size(size.width, reach + s.blur.dp.toPx())
+                                Brush.verticalGradient(*stops, startY = 0f, endY = extent.dp.toPx()),
+                                size = Size(size.width, extent.dp.toPx())
                             )
                         }
                     }
@@ -137,6 +154,20 @@ fun FanousHeaderEdge(theme: FanousTheme = LocalFanous.current, line: Boolean = t
             )
         }
     }
+}
+
+/** How much of a blurred shadow covers a point [z] standard deviations past its edge: 1 − Φ(z). */
+internal fun shadowCoverage(z: Float): Float = (0.5 * erfc(z / sqrt(2.0))).toFloat().coerceIn(0f, 1f)
+
+/** Complementary error function (Numerical Recipes' erfcc; error below 1.2e-7). */
+private fun erfc(x: Double): Double {
+    val z = abs(x)
+    val t = 1.0 / (1.0 + 0.5 * z)
+    val r = t * exp(
+        -z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
+            t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))
+    )
+    return if (x >= 0) r else 2.0 - r
 }
 
 /** A screen title on the header, in `navText`. */

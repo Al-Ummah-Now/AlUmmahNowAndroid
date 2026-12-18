@@ -28,8 +28,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import net.alummahnow.design.components.fanousNavigationBarItemColors
+import net.alummahnow.design.components.fanousNavigationRailItemColors
+import net.alummahnow.design.components.fanousTabBarInk
+import net.alummahnow.design.theme.LocalFanous
 
 @Composable
 internal fun BrowsingNavigation(
@@ -55,10 +60,14 @@ internal fun BrowsingNavigation(
         }
         add(BrowseItem(R.string.browse_more, Icons.Filled.MoreHoriz, false, onMore))
     }
+    // The web's phone tab bar colours (drawer bg/text/active text), so the selected label reads in every theme.
+    val tabInk = fanousTabBarInk(LocalFanous.current)
+    val barColors = fanousNavigationBarItemColors(tabInk)
+    val railColors = fanousNavigationRailItemColors(tabInk)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= 840.dp) {
             Row(Modifier.fillMaxSize()) {
-                NavigationRail {
+                NavigationRail(containerColor = tabInk.bar) {
                     destinations.forEach { item ->
                         NavigationRailItem(
                             selected = item.selected,
@@ -69,9 +78,11 @@ internal fun BrowsingNavigation(
                                     stringResource(item.label),
                                     maxLines = 1,
                                     softWrap = false,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.sp)
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.sp),
+                                    fontWeight = if (item.selected) FontWeight.SemiBold else null
                                 )
-                            }
+                            },
+                            colors = railColors
                         )
                     }
                 }
@@ -80,7 +91,7 @@ internal fun BrowsingNavigation(
         } else {
             Column(Modifier.fillMaxSize()) {
                 content(Modifier.weight(1f))
-                NavigationBar {
+                NavigationBar(containerColor = tabInk.bar, tonalElevation = 0.dp) {
                     destinations.forEach { item ->
                         NavigationBarItem(
                             selected = item.selected,
@@ -91,9 +102,11 @@ internal fun BrowsingNavigation(
                                     stringResource(item.label),
                                     maxLines = 1,
                                     softWrap = false,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.sp)
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.sp),
+                                    fontWeight = if (item.selected) FontWeight.SemiBold else null
                                 )
-                            }
+                            },
+                            colors = barColors
                         )
                     }
                 }
