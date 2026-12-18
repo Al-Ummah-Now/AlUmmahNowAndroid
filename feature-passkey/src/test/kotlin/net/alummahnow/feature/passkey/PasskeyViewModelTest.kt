@@ -135,6 +135,18 @@ class PasskeyViewModelTest {
         assertEquals(1, auth.creates)
     }
 
+    @Test fun `a second stale response does not reopen the browser or report an error`() {
+        val session = FakeSession(signedIn = true).apply { repeat(2) { serverErrors += PasskeyError.StepUpRequired() } }
+        val telemetry = RecordingTelemetry().apply { setConsent(TelemetryConsent.FULL) }
+        val vm = PasskeyViewModel(session, telemetry)
+        vm.add(FakeAuthenticator())
+        vm.signInAgainStarted()
+        vm.signedIn(account("u1"))
+        vm.add(FakeAuthenticator())
+        assertEquals(PasskeyUiState.NeedsSignInAgain(PasskeyDiagnostic("StepUpRequired")), vm.state.value)
+        assertEquals(emptyList<String>(), telemetry.codes)
+    }
+
     @Test fun `signing in again as someone else does not add the passkey there`() {
         val vm = PasskeyViewModel(FakeSession(signedIn = true).apply { serverErrors += PasskeyError.StepUpRequired() })
         vm.add(FakeAuthenticator())

@@ -80,9 +80,10 @@ pointing at the same file.
 
 ## When a provider refuses
 
-Every failed or cancelled passkey attempt writes one diagnostics line (the AunLog `passkey` tag, and Admin → Errors
-when full diagnostics is on). Dialogs show the same line as "Details:". A cancel shows nothing on screen, because
-Google Password Manager and 1Password show their own error and then return a cancel. The line reads:
+Closing the provider sheet is silent. A stale sign-in opens browser confirmation automatically and the app
+retries creation for the same account. If the new sign-in is still stale, confirmation requires a tap.
+Neither cancellation nor a stale sign-in sends a diagnostic. Failures write one line to the AunLog
+`passkey` tag and to Admin → Errors when full diagnostics is on. Dialogs show the same line under “Details”.
 
 `<platform exception> / <DOM error> / server … / provider: <provider's message> / rp <RP id> / app <signer>`
 
