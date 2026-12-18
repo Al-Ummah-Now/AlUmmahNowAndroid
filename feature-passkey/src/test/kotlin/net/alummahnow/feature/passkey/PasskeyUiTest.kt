@@ -161,8 +161,7 @@ class PasskeyUiTest {
             }
         }
         vm.add(auth)
-        compose.onNodeWithText(res.getString(R.string.passkey_stale)).assertIsDisplayed()
-        compose.onNodeWithTag("passkey-dialog-confirm").performClick()
+        compose.waitForIdle()
         assertEquals(1, stepUps)
         compose.onNodeWithTag("passkey-dialog").assertDoesNotExist()
         // The browser re-sign-in came back as the same person: the add runs again by itself.

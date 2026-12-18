@@ -42,6 +42,8 @@ sealed interface PasskeyUiState {
     data class Problem(val problem: PasskeyProblem, val diagnostic: PasskeyDiagnostic) : PasskeyUiState
 
     /** Adding needs a sign-in under 15 minutes old: "Sign in again", then the add runs again by itself. */
+    data object StartStepUp : PasskeyUiState
+
     data class NeedsSignInAgain(val diagnostic: PasskeyDiagnostic) : PasskeyUiState
 
     /** The browser re-sign-in is open; [userId] must come back. */
@@ -92,6 +94,7 @@ class PasskeyViewModel(
 
     fun add(authenticator: PasskeyAuthenticator) {
         if (mutableState.value is PasskeyUiState.Working) return
+        val retry = mutableState.value == PasskeyUiState.RetryAdd
         mutableState.value = PasskeyUiState.Working(adding = true)
         viewModelScope.launch {
             mutableState.value = try {
@@ -102,7 +105,14 @@ class PasskeyViewModel(
                     session.active.value?.userId?.let { id -> mutableAddHidden.value += id }
                     PasskeyUiState.Idle
                 } else {
-                    withDiagnostic("add", e, addProblem(e))
+                    val problem = addProblem(e)
+                    when {
+                        e is PasskeyError.Cancelled -> PasskeyUiState.Idle
+                        problem != null -> withDiagnostic("add", e, problem)
+                        // Never launch a second browser flow automatically if the new sign-in is still stale.
+                        retry -> PasskeyUiState.NeedsSignInAgain(PasskeyDiagnostic.from(e))
+                        else -> PasskeyUiState.StartStepUp
+                    }
                 }
             } catch (e: CoreError) {
                 val problem = if (e is CoreError.Network) PasskeyProblem.ADD_OFFLINE else PasskeyProblem.ADD_FAILED
@@ -152,11 +162,9 @@ class PasskeyViewModel(
 
     private fun withDiagnostic(operation: String, error: Exception, problem: PasskeyProblem?): PasskeyUiState {
         val diagnostic = PasskeyDiagnostic.from(error)
-        report(operation, diagnostic)
-        // A cancel says nothing on screen, but is still reported: providers that refuse a request on their own
-        // screen hand it back as a cancel once it is closed.
         if (error is PasskeyError.Cancelled) return PasskeyUiState.Idle
-        return if (problem == null) PasskeyUiState.NeedsSignInAgain(diagnostic) else PasskeyUiState.Problem(problem, diagnostic)
+        report(operation, diagnostic)
+        return PasskeyUiState.Problem(requireNotNull(problem), diagnostic)
     }
 
     private fun stepUpProblem(problem: PasskeyProblem, reason: String): PasskeyUiState.Problem {

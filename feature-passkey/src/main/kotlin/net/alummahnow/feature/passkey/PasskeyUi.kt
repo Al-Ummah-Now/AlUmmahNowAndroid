@@ -121,7 +121,16 @@ fun PasskeySignInOptions(
 fun PasskeyHost(vm: PasskeyViewModel, onOtherWay: () -> Unit, onSignInAgain: () -> Unit, onSignedIn: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     val authenticator = rememberPasskeyAuthenticator()
-    LaunchedEffect(state) { if (state == PasskeyUiState.RetryAdd) vm.add(authenticator) }
+    LaunchedEffect(state) {
+        when (state) {
+            PasskeyUiState.StartStepUp -> {
+                vm.signInAgainStarted()
+                onSignInAgain()
+            }
+            PasskeyUiState.RetryAdd -> vm.add(authenticator)
+            else -> Unit
+        }
+    }
     PasskeyDialog(
         state = state,
         onDismiss = vm::dismiss,
