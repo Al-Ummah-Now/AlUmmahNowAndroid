@@ -37,8 +37,8 @@ sealed class PasskeyError(message: String, cause: Throwable? = null) : Exception
     var platform: PasskeyPlatformDetails? = null
 
     /**
-     * The person closed the OS sheet. The app says nothing on screen. Providers also report "closed after my own error
-     * screen" this way, so [cause] (the platform exception) still goes into the diagnostics log.
+     * The person closed the OS sheet. The app treats this as a silent dismissal, even when a provider
+     * showed its own error before returning cancellation.
      */
     class Cancelled(cause: Throwable? = null) : PasskeyError("cancelled", cause)
 

@@ -56,9 +56,9 @@ sealed interface PasskeyUiState {
 }
 
 /**
- * Native passkey sign-in and "Add a passkey" for Studio and Admin. Cancel in the OS sheet is silent on screen (still
- * logged and reported like every other outcome); everything else is an in-app dialog with a Details line. The
- * authenticator is passed per call (it holds the Activity), never kept.
+ * Native passkey sign-in and "Add a passkey" for Studio and Admin.
+ * Cancellation and the request for fresh sign-in are normal flow. Only failures go to diagnostics.
+ * The authenticator is passed per call because it holds the Activity.
  */
 class PasskeyViewModel(
     private val session: AccountSession,
@@ -93,7 +93,7 @@ class PasskeyViewModel(
     }
 
     fun add(authenticator: PasskeyAuthenticator) {
-        if (mutableState.value is PasskeyUiState.Working) return
+        if (mutableState.value is PasskeyUiState.Working || mutableState.value == PasskeyUiState.StartStepUp) return
         val retry = mutableState.value == PasskeyUiState.RetryAdd
         mutableState.value = PasskeyUiState.Working(adding = true)
         viewModelScope.launch {
