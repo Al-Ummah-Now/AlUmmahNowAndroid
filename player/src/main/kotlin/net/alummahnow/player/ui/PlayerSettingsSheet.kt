@@ -11,9 +11,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -207,7 +209,7 @@ private fun CaptionStyleSection(state: CaptionStyleState) {
     }
     ChipRow(stringResource(R.string.aun_player_caption_size)) {
         CaptionStyle.SCALES.forEach { scale ->
-            FilterChip(
+            StyleChip(
                 selected = style.scale == scale,
                 onClick = { state.update(style.copy(scale = scale)) },
                 label = { Text(AunFormat.percent(scale.toDouble(), locale)) }
@@ -216,7 +218,7 @@ private fun CaptionStyleSection(state: CaptionStyleState) {
     }
     ChipRow(stringResource(R.string.aun_player_caption_color)) {
         CaptionColor.entries.forEach { color ->
-            FilterChip(
+            StyleChip(
                 selected = style.color == color,
                 onClick = { state.update(style.copy(color = color)) },
                 label = { Text(stringResource(color.label)) }
@@ -225,7 +227,7 @@ private fun CaptionStyleSection(state: CaptionStyleState) {
     }
     ChipRow(stringResource(R.string.aun_player_caption_background)) {
         CaptionBackground.entries.forEach { background ->
-            FilterChip(
+            StyleChip(
                 selected = style.background == background,
                 onClick = { state.update(style.copy(background = background)) },
                 label = { Text(stringResource(background.label)) }
@@ -284,4 +286,24 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
             modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 12.dp)
         )
     }
+}
+
+/** A caption style choice; the chosen one is filled in the lantern colour and ticked, as on the website. */
+@Composable
+private fun StyleChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        leadingIcon = if (selected) {
+            { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
+        } else {
+            null
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+        )
+    )
 }

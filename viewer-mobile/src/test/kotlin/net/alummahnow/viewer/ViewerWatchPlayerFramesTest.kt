@@ -3,10 +3,13 @@ package net.alummahnow.viewer
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -180,6 +183,18 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         capture("watch_player_settings")
     }
 
+    /** The bottom of the same sheet: audio tracks, captions with their notes, and the caption style. */
+    @Test
+    fun settingsCaptions() {
+        show(resumed())
+        waitForTag("player-start-over")
+        compose.onNodeWithContentDescription(resources.getString(PlayerR.string.aun_player_settings)).performClick()
+        waitForTag("player-settings")
+        // To the end of the sheet, whatever its height on this device.
+        compose.onNodeWithTag("player-settings").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, SHEET_END_PX) }
+        capture("watch_player_settings_captions")
+    }
+
     @Test
     fun endScreen() {
         val player = resumed()
@@ -207,6 +222,7 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         private const val DURATION_MS = 2_710_000L
         private const val RESUME_MS = 300_000L
         private const val COUNTDOWN_SHOWN_MS = 1_000L
+        private const val SHEET_END_PX = 10_000f
         private val NOW = Instant.parse("2026-12-18T12:00:00Z").toEpochMilli()
 
         @JvmStatic
