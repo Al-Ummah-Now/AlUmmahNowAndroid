@@ -88,7 +88,10 @@ fun HomeScreen(
     onOpenLibrary: (() -> Unit)? = null,
     /** The header's account control (the web's: "Sign in", or the signed-in avatar), last in the row. */
     accountControl: @Composable () -> Unit = {},
-    onOpenSearch: (() -> Unit)? = null
+    onOpenSearch: (() -> Unit)? = null,
+    timeline: VideoFeedState? = null,
+    timelineVideos: List<VideoSummary> = emptyList(),
+    yourLibrary: (@Composable () -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -120,8 +123,20 @@ fun HomeScreen(
                                 onOpenSearch = onOpenSearch
                             )
                         }
+                        timelineVideos.firstOrNull()?.let { featured ->
+                            item(key = "home-featured") {
+                                VideoCard(
+                                    featured.toCard(locale),
+                                    { onVideoClick(featured.id) },
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                    width = null
+                                )
+                            }
+                        }
                         item(key = "live") { liveRail(cardWidth) }
-                        if (state.rails.isEmpty() && !hasLive) {
+                        val noRailsOrLive = state.rails.isEmpty() && !hasLive
+                        val showBlockedNotice = allBlocked && timelineVideos.isEmpty()
+                        if (noRailsOrLive && (timeline == null || showBlockedNotice)) {
                             item(key = "empty") {
                                 Box(
                                     Modifier.fillMaxWidth().padding(FanousTokens.Spacing.xl),
@@ -138,14 +153,27 @@ fun HomeScreen(
                         } else if (columns > 1) {
                             state.rails.forEach { rail -> tabletRail(rail, locale, columns, onVideoClick) }
                         } else {
-                            items(state.rails, key = { it.kind.name }) { rail ->
+                            items(state.rails, key = { it.key }) { rail ->
                                 VideoRail(
-                                    title = stringResource(rail.kind.titleRes()),
+                                    title = rail.displayTitle(locale),
                                     items = rail.videos.map { it.toCard(locale) },
                                     onItemClick = { onVideoClick(it.id) },
                                     cardWidth = cardWidth
                                 )
                             }
+                        }
+                        yourLibrary?.let { item(key = "home-library") { it() } }
+                        timeline?.let {
+                            videoFeed(
+                                it,
+                                timelineVideos,
+                                R.string.feed_latest,
+                                onVideoClick,
+                                R.string.home_empty.takeUnless {
+                                    allBlocked
+                                },
+                                columns
+                            )
                         }
                     }
                 }
@@ -155,8 +183,8 @@ fun HomeScreen(
 }
 
 private fun LazyListScope.tabletRail(rail: Rail, locale: Locale, columns: Int, onVideoClick: (String) -> Unit) {
-    item(key = "${rail.kind.name}-title") { SectionHeader(stringResource(rail.kind.titleRes())) }
-    items(rail.videos.chunked(columns), key = { "${rail.kind.name}-${it.first().id}" }) { row ->
+    item(key = "${rail.key}-title") { SectionHeader(rail.displayTitle(locale)) }
+    items(rail.videos.chunked(columns), key = { "${rail.key}-${it.first().id}" }) { row ->
         Row(
             Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
@@ -278,6 +306,22 @@ fun VideoSummary.toCard(locale: Locale) = VideoCardData(
     title = title.resolve(locale),
     thumbnailUrl = thumbnailUrl,
     durationSeconds = durationSeconds,
-    channelName = channelName,
+    channelName = localizedChannelName?.resolve(locale) ?: channelName,
     views = views
+)
+
+@Composable
+fun Rail.displayTitle(locale: Locale): String = categoryLabel?.resolve(locale) ?: stringResource(
+    when (rankingLabel) {
+        "trending_today" -> R.string.feed_trending_today
+        "trending_this_week" -> R.string.feed_trending_week
+        "trending_this_month" -> R.string.feed_trending_month
+        "new_today" -> R.string.feed_new_today
+        "new_this_week" -> R.string.feed_new_week
+        "new_this_month" -> R.string.feed_new_month
+        "latest" -> R.string.feed_latest
+        "featured" -> R.string.feed_featured
+        "popular" -> DesignR.string.aun_rail_popular
+        else -> kind.titleRes()
+    }
 )

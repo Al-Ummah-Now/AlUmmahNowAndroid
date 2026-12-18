@@ -86,6 +86,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
+import net.alummahnow.feature.home.rememberVideoFeed
 import net.alummahnow.feature.live.LiveListScreen
 import net.alummahnow.feature.live.LiveListUiState
 import net.alummahnow.feature.live.LiveListViewModel
@@ -274,6 +275,7 @@ internal fun Activity.setFullscreen(fullscreen: Boolean) {
 object Routes {
     const val HOME = "home"
     const val EXPLORE = "explore"
+    const val SUBSCRIPTIONS = "subscriptions"
     const val SEARCH = "search?category={category}"
     fun search(category: String? = null) = category?.let { "search?category=${Uri.encode(it)}" } ?: "search"
     const val WATCH = "watch/{id}?t={t}"
@@ -474,7 +476,9 @@ internal fun ViewerNavHost(
             }
         }
         composable(Routes.HOME) {
-            val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog))
+            val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog, locale.language))
+            val timeline = rememberVideoFeed(container.catalog, container.catalog::newestVideos)
+            val timelineVideos = remember(timeline.videos, blockedEntries) { container.blockStore.filterVideos(timeline.videos) }
             val state by vm.state.collectAsStateWithLifecycle()
             val liveVm: LiveListViewModel = viewModel(factory = LiveListViewModel.Factory(container.live))
             val live by liveVm.state.collectAsStateWithLifecycle()
@@ -499,6 +503,15 @@ internal fun ViewerNavHost(
                     // and the account, so the app name stays one line beside them on a phone.
                     onOpenSettings = null,
                     onOpenSearch = openSearch,
+                    timeline = timeline,
+                    timelineVideos = timelineVideos,
+                    yourLibrary = if (signedIn && viewerRepo != null) {
+                        {
+                            HomeLibraryLinks { nav.navigate(Routes.youList(it)) }
+                        }
+                    } else {
+                        null
+                    },
                     liveRail = { width ->
                         LiveRail(
                             filteredLive,
@@ -646,6 +659,21 @@ internal fun ViewerNavHost(
                 )
             }
         }
+        composable(Routes.SUBSCRIPTIONS) {
+            if (viewerRepo == null || userId == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                SubscriptionFeed(
+                    repository = viewerRepo,
+                    userId = userId,
+                    onBack = { nav.popBackStack() },
+                    onSearch = openSearch,
+                    onChannels = { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) },
+                    onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
+                    filter = { videos -> container.blockStore.filterVideos(videos) }
+                )
+            }
+        }
         composable(Routes.YOU) {
             if (!signedIn || viewerRepo == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
@@ -717,7 +745,7 @@ internal fun ViewerNavHost(
     if (moreOpen) {
         val actions = buildList<Pair<Int, () -> Unit>> {
             if (signedIn && viewerRepo != null) {
-                add(R.string.browse_subscriptions to { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) })
+                add(R.string.browse_subscriptions to { nav.navigate(Routes.SUBSCRIPTIONS) })
                 add(R.string.browse_library to { nav.navigate(Routes.YOU) })
                 add(ViewerR.string.viewer_manage_playlists to { nav.navigate(Routes.youList(LibraryList.PLAYLISTS)) })
                 add(R.string.browse_history to { nav.navigate(Routes.youList(LibraryList.HISTORY)) })

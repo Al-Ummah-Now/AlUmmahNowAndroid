@@ -29,6 +29,9 @@ import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
 import net.alummahnow.core.bridge.attestation.NativeProofProvider
 import net.alummahnow.core.bridge.attestation.NoNativeProof
 import net.alummahnow.core.bridge.attestation.withNativeProof
+import net.alummahnow.core.bridge.internal.ListEnvelope
+import net.alummahnow.core.bridge.internal.toSummary
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -114,6 +117,12 @@ class CoreViewerRepository(
                 put("bell", level.apiValue)
             }
         )
+    }
+
+    override suspend fun subscriptionFeed(cursor: String?): VideoFeedPage {
+        val answer = call("GET", "/api/profile/subscriptions/feed", query = mapOf("limit" to "20", "cursor" to cursor))
+        val page = json.decodeFromJsonElement(ListEnvelope.serializer(), answer)
+        return VideoFeedPage(page.data.map { it.toSummary() }, page.cursor)
     }
 
     override suspend fun subscriptions(page: Int): List<SubscribedChannel> {

@@ -15,13 +15,16 @@ import kotlinx.serialization.json.contentOrNull
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.internal.HomeDiscoveryEnvelope
 import net.alummahnow.core.bridge.internal.ListEnvelope
 import net.alummahnow.core.bridge.internal.VideoDto
 import net.alummahnow.core.bridge.internal.toDetail
 import net.alummahnow.core.bridge.internal.toSummary
+import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.studio.UserFeatures
 import okhttp3.HttpUrl
@@ -60,6 +63,39 @@ class TemporaryCatalogRepository(
             result.onFailure { AunLog.w("catalog", "rail failed", "kind" to kind, "error" to it.message) }
             result.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Rail(kind, it) }
         }
+    }
+
+    override suspend fun rankedHomeRails(language: String): List<Rail> {
+        val url = base.newBuilder().addPathSegments("api/discovery/home")
+            .addQueryParameter("limit", "12")
+            .apply { if (language == "ar" || language == "en") addQueryParameter("language", language) }
+            .build()
+        return get<HomeDiscoveryEnvelope>(url, what = "api/discovery/home").data.rails.mapNotNull { rail ->
+            val kind = when (rail.key) {
+                "trending" -> RailKind.TRENDING
+                "new" -> RailKind.RECENT
+                "featured", "popular" -> RailKind.POPULAR
+                "categories" -> RailKind.CATEGORY
+                else -> return@mapNotNull null
+            }
+            Rail(
+                kind = kind,
+                videos = rail.data.map { it.toSummary() },
+                key = "${rail.rail}:${rail.category.orEmpty()}",
+                rankingLabel = rail.info.label,
+                categoryLabel = rail.categoryLabel.takeIf { it.isNotEmpty() }
+                    ?.let { LocalizedText(it["en"].orEmpty(), it) }
+            )
+        }.filter { it.videos.isNotEmpty() }
+    }
+
+    override suspend fun newestVideos(cursor: String?): VideoFeedPage {
+        val url = base.newBuilder().addPathSegments("api/videos")
+            .addQueryParameter("limit", "15")
+            .apply { cursor?.let { addQueryParameter("cursor", it) } }
+            .build()
+        val page = get<ListEnvelope>(url, what = "api/videos")
+        return VideoFeedPage(page.data.map { it.toSummary() }, page.cursor)
     }
 
     override suspend fun video(id: String): VideoDetail {

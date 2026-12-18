@@ -38,6 +38,7 @@ dependencies {
     implementation(project(":design"))
     implementation(project(":player"))
     implementation(project(":feature-tv"))
+    implementation(project(":feature-home"))
     implementation(project(":feature-viewer"))
     implementation(libs.media3.ui)
     implementation(libs.androidx.core.ktx)

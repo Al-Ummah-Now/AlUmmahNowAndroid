@@ -19,6 +19,7 @@ internal data class VideoDto(
     val views: Long = 0,
     val channelId: String? = null,
     val channelName: String? = null,
+    val channelNameLocalized: Map<String, String> = emptyMap(),
     val dateCreated: String? = null,
     val category: String? = null,
     val availableResolutions: List<String> = emptyList(),
@@ -55,3 +56,22 @@ internal data class SubtitleDto(
     val kind: String? = null,
     val extra: JsonElement? = null
 )
+
+@Serializable
+internal data class HomeDiscoveryEnvelope(val data: HomeDiscoveryData)
+
+@Serializable
+internal data class HomeDiscoveryData(val rails: List<HomeRailDto>)
+
+@Serializable
+internal data class HomeRailDto(
+    val key: String,
+    val rail: String,
+    val category: String? = null,
+    val categoryLabel: Map<String, String> = emptyMap(),
+    val info: HomeRailInfo,
+    val data: List<VideoDto>
+)
+
+@Serializable
+internal data class HomeRailInfo(val label: String)

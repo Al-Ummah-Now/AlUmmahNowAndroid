@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.catalog
 
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.studio.UserFeatures
 
@@ -12,6 +13,10 @@ import net.alummahnow.core.bridge.studio.UserFeatures
 interface CatalogRepository {
     /** Home rails in display order. Empty rails are dropped. */
     suspend fun homeRails(): List<Rail>
+
+    suspend fun rankedHomeRails(language: String): List<Rail> = homeRails()
+
+    suspend fun newestVideos(cursor: String?): VideoFeedPage = VideoFeedPage(emptyList())
 
     suspend fun video(id: String): VideoDetail
 

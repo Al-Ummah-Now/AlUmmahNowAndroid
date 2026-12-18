@@ -24,7 +24,8 @@ data class VideoSummary(
     val channelId: String?,
     val channelName: String?,
     val publishedAt: String?,
-    val category: String?
+    val category: String?,
+    val localizedChannelName: LocalizedText? = null
 )
 
 data class Chapter(val id: String, val startSeconds: Double, val endSeconds: Double?, val title: LocalizedText)
@@ -49,6 +50,14 @@ data class VideoDetail(
 }
 
 /** A home rail. [kind] drives the localised heading in the UI; the core never returns display strings. */
-data class Rail(val kind: RailKind, val videos: List<VideoSummary>)
+data class Rail(
+    val kind: RailKind,
+    val videos: List<VideoSummary>,
+    val key: String = kind.name,
+    val rankingLabel: String? = null,
+    val categoryLabel: LocalizedText? = null
+)
+
+data class VideoFeedPage(val videos: List<VideoSummary>, val cursor: String? = null)
 
 enum class RailKind { CONTINUE_WATCHING, TRENDING, RECOMMENDED, POPULAR, RECENT, CATEGORY }

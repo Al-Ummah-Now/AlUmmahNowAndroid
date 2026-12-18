@@ -1,5 +1,7 @@
 package net.alummahnow.core.bridge.viewer
 
+import net.alummahnow.core.bridge.model.VideoFeedPage
+
 /**
  * Everything a signed-in viewer does (likes, subscriptions, playlists, history, comments, live chat, posts, reports,
  * profile, privacy), as the videos API serves it to the web. Every call needs a signed-in account
@@ -12,6 +14,8 @@ interface ViewerRepository {
     suspend fun setSubscribed(channelId: String, subscribed: Boolean): SubscriptionState
     suspend fun bell(channelId: String): BellLevel?
     suspend fun setBell(channelId: String, level: BellLevel)
+    suspend fun subscriptionFeed(cursor: String?): VideoFeedPage = VideoFeedPage(emptyList())
+
     suspend fun subscriptions(page: Int): List<SubscribedChannel>
 
     // Likes and saving
