@@ -53,7 +53,9 @@ fun FanousButton(
     kind: FanousButtonKind = FanousButtonKind.Secondary,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    wrap: Boolean = false
+    wrap: Boolean = false,
+    /** The website's `.b-sm`: 36dp high, for a button inside a row of text (the watch page's Subscribe). */
+    small: Boolean = false
 ) {
     val f = LocalFanous.current
     val p = f.parts
@@ -88,11 +90,11 @@ fun FanousButton(
     }
     Row(
         modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = if (small) 36.dp else 44.dp)
             .then(surface)
             .clip(CircleShape)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = if (wrap) 8.dp else 0.dp),
+            .padding(horizontal = if (small) 14.dp else 16.dp, vertical = if (wrap) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {

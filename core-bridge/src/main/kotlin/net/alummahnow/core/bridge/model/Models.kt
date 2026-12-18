@@ -25,8 +25,24 @@ data class VideoSummary(
     val channelName: String?,
     val publishedAt: String?,
     val category: String?,
-    val localizedChannelName: LocalizedText? = null
-)
+    val localizedChannelName: LocalizedText? = null,
+    /** The channel's logo; null when it has none (the UI then shows the name's first letter). */
+    val channelAvatarUrl: String? = null,
+    /** The channel carries the scholar / institution badge (API `channelIsVerified`). */
+    val channelVerified: Boolean = false
+) {
+    /**
+     * The channel name to show in [language], as the website's `channelLabel` picks it: the name in that language,
+     * else the default name, else any other language's name; null when the video names no channel.
+     */
+    fun channelLabel(language: String): String? {
+        val names = localizedChannelName?.translations.orEmpty()
+        names[language]?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        channelName?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        localizedChannelName?.fallback?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return names.values.firstNotNullOfOrNull { it.trim().takeIf { name -> name.isNotEmpty() } }
+    }
+}
 
 data class Chapter(val id: String, val startSeconds: Double, val endSeconds: Double?, val title: LocalizedText)
 
@@ -45,7 +61,10 @@ data class VideoDetail(
     val isReady: Boolean,
     val isPrivate: Boolean = false,
     val isShort: Boolean = false,
-    val sharesCount: Long? = null
+    val sharesCount: Long? = null,
+    /** The account that owns the video's channel: the owner sees no Subscribe on their own videos. */
+    val ownerUserId: String? = null,
+    val commentsCount: Long = 0
 ) {
     val id: String get() = summary.id
 }

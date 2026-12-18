@@ -110,7 +110,7 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
     @Test
     fun saveSheet() {
         show()
-        open(Routes.watch(BrandChannel.kahf.id), "engagement-bar")
+        open(Routes.watch(BrandChannel.kahf.id), "watch-actions")
         compose.onNodeWithTag("engage-save").performScrollTo().performClick()
         waitForTag("save-playlist-p2")
         capture("viewer_save_sheet")

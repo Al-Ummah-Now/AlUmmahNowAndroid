@@ -778,11 +778,10 @@ internal fun ViewerNavHost(
                 isChannelBlocked = isChannelBlocked,
                 onUnblockChannel = currentVideo?.summary?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
                 startPositionMs = startSeconds * MILLIS_PER_SECOND,
-                actions = if (viewerRepo != null) {
-                    { video -> WatchEngagement(viewerRepo, userId, video, onSignIn = account::signIn, community = community) }
-                } else {
-                    null
-                }
+                engagement = remember(viewerRepo, userId, community) {
+                    viewerRepo?.let { watchEngagementSlots(it, userId, onSignIn = account::signIn, community = community) }
+                },
+                onChannelClick = { nav.navigate(Routes.channel(it)) }
             )
         }
         composable(Routes.LIVE_LIST) {

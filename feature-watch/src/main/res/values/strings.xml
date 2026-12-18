@@ -14,4 +14,9 @@
     <string name="watch_channel_blocked_unnamed">Videos from this channel are hidden on this device.</string>
     <string name="watch_block_channel_title_unnamed">Block this channel?</string>
     <string name="watch_copy_link">Copy link</string>
+    <string name="watch_live_now">Live now</string>
+    <string name="watch_published_on">Published on %1$s</string>
+    <string name="watch_open_channel">Open channel</string>
+    <string name="watch_show_more">Show more</string>
+    <string name="watch_show_less">Show less</string>
 </resources>

@@ -2,15 +2,19 @@ package net.alummahnow.feature.watch
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
@@ -19,13 +23,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,17 +47,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.window.core.layout.WindowSizeClass
 import java.util.Locale
 import net.alummahnow.core.bridge.model.Chapter
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.design.components.ChannelAvatar
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
@@ -61,16 +72,25 @@ import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.LanternLoader
 import net.alummahnow.design.components.SectionHeader
-import net.alummahnow.design.components.VideoCard
-import net.alummahnow.design.components.VideoCardData
+import net.alummahnow.design.components.Thumbnail
+import net.alummahnow.design.components.VIDEO_CARD_TAG
+import net.alummahnow.design.components.VerifiedBadge
 import net.alummahnow.design.components.VideoPoster
+import net.alummahnow.design.components.WatchActionPill
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
+import net.alummahnow.design.format.exactDateTimeLabel
 import net.alummahnow.design.format.isolate
-import net.alummahnow.design.format.joinMeta
+import net.alummahnow.design.format.joinWatchMeta
+import net.alummahnow.design.format.relativeTimeLabel
+import net.alummahnow.design.format.subscribersLabel
+import net.alummahnow.design.format.viewsExactLabel
 import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.LocalFanous
+import net.alummahnow.design.theme.color
+import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.player.MediaItems
 import net.alummahnow.player.ui.AunVideoPlayer
 
@@ -80,6 +100,19 @@ data class WatchSafetyActions(
     val onReportChannel: (VideoDetail) -> Unit,
     val onBlockChannel: (VideoDetail) -> Unit,
     val onCopyLink: ((VideoDetail) -> Unit)? = null
+)
+
+/**
+ * The signed-in (or guest) viewer's parts of the watch page, drawn by the app: each slot gets the video and reads the
+ * same engagement state. [subscriberCount] is the channel's count once known (null while loading or without a channel),
+ * shown under the channel name; [subscribe] sits at the end of the channel row; [actions] are the pills of the one-line
+ * action row (Like, Watch later, Save …), before the ⋯ menu; [below] comes after the description (comments).
+ */
+class WatchEngagementSlots(
+    val subscriberCount: @Composable (VideoDetail) -> Long?,
+    val subscribe: @Composable (VideoDetail) -> Unit,
+    val actions: @Composable (VideoDetail) -> Unit,
+    val below: @Composable (VideoDetail) -> Unit = {}
 )
 
 /**
@@ -101,8 +134,10 @@ fun WatchScreen(
     onUnblockChannel: (() -> Unit)? = null,
     /** Where a fresh load starts (a link's `?t=`), in ms. Ignored when the player already has this video. */
     startPositionMs: Long = 0L,
-    /** The signed-in viewer's actions under the title (like, subscribe, save), drawn by the app. */
-    actions: (@Composable (VideoDetail) -> Unit)? = null
+    /** The viewer's channel-row and action-row parts (subscribe, like, save …) and the comments, drawn by the app. */
+    engagement: WatchEngagementSlots? = null,
+    /** Opens a channel's page (the watch page's channel row and the Up next cards' channel names). */
+    onChannelClick: ((String) -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -117,7 +152,7 @@ fun WatchScreen(
                 }
                 if (isChannelBlocked) {
                     BlockedChannelView(
-                        channelName = state.video.summary.channelName?.takeIf { it.isNotBlank() },
+                        channelName = state.video.summary.channelLabel(currentLocale().language),
                         onUnblock = onUnblockChannel
                     )
                 } else {
@@ -134,7 +169,7 @@ fun WatchScreen(
                     }
                     when {
                         isInPictureInPicture || isFullscreen -> playerBox(Modifier.fillMaxSize())
-                        else -> WatchLayout(state, player, playerBox, onVideoClick, safety, actions)
+                        else -> WatchLayout(state, player, playerBox, onVideoClick, safety, engagement, onChannelClick)
                     }
                 }
             }
@@ -230,7 +265,8 @@ private fun WatchLayout(
     playerBox: @Composable (Modifier) -> Unit,
     onVideoClick: (String) -> Unit,
     safety: WatchSafetyActions?,
-    actions: (@Composable (VideoDetail) -> Unit)?
+    engagement: WatchEngagementSlots?,
+    onChannelClick: ((String) -> Unit)?
 ) {
     val locale = currentLocale()
     var seekRequest by remember { mutableStateOf<Long?>(null) }
@@ -241,20 +277,20 @@ private fun WatchLayout(
     if (twoPane) {
         // Tablets, unfolded foldables, large landscape: player + details start, related end (spec 12.12).
         Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            LazyColumn(Modifier.weight(0.64f)) {
+            LazyColumn(Modifier.weight(0.64f).testTag("watch-list")) {
                 item { playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
-                details(state.video, locale, onChapter, safety, actions)
+                details(state.video, locale, onChapter, safety, engagement, onChannelClick)
             }
-            LazyColumn(Modifier.weight(0.36f).padding(horizontal = FanousTokens.Spacing.sm)) {
-                related(state.related, locale, onVideoClick, twoPane = true)
+            LazyColumn(Modifier.weight(0.36f).padding(horizontal = FanousTokens.Spacing.sm).testTag("watch-related-list")) {
+                related(state.related, locale, onVideoClick, onChannelClick, twoPane = true)
             }
         }
     } else {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
             playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-            LazyColumn(Modifier.fillMaxSize()) {
-                details(state.video, locale, onChapter, safety, actions)
-                related(state.related, locale, onVideoClick)
+            LazyColumn(Modifier.fillMaxSize().testTag("watch-list")) {
+                details(state.video, locale, onChapter, safety, engagement, onChannelClick)
+                related(state.related, locale, onVideoClick, onChannelClick)
             }
         }
     }
@@ -265,9 +301,10 @@ private fun LazyListScope.details(
     locale: Locale,
     onChapter: (Chapter) -> Unit,
     safety: WatchSafetyActions?,
-    actions: (@Composable (VideoDetail) -> Unit)? = null
+    engagement: WatchEngagementSlots?,
+    onChannelClick: ((String) -> Unit)?
 ) {
-    item(key = "details") { WatchDetailsHeader(video, locale, safety, actions) }
+    item(key = "details") { WatchDetailsHeader(video, locale, safety, engagement, onChannelClick) }
     if (video.chapters.isNotEmpty()) {
         item(key = "chapters-title") { SectionHeader(stringResource(R.string.watch_chapters)) }
         items(video.chapters, key = { "ch-" + it.id }) { chapter ->
@@ -292,51 +329,187 @@ private fun LazyListScope.details(
         }
         item(key = "chapters-divider") { HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.sm)) }
     }
+    if (engagement != null) {
+        item(key = "below") {
+            Box(Modifier.padding(horizontal = FanousTokens.Spacing.lg)) { engagement.below(video) }
+        }
+    }
 }
 
+/**
+ * The website's watch details (`VideoDetails` + `.watch-actions` + `.watch-desc`): the title; one channel row with the
+ * logo, the name in the app's language (verified badge after it) over the subscriber count, and Subscribe at the end;
+ * the action pills on one line that scrolls sideways when it is wider than the screen (never wraps); then the
+ * description box, whose summary is "views، how long ago" and which opens on the exact count and date and the text.
+ */
 @Composable
 private fun WatchDetailsHeader(
     video: VideoDetail,
     locale: Locale,
     safety: WatchSafetyActions?,
-    actions: (@Composable (VideoDetail) -> Unit)?
+    engagement: WatchEngagementSlots?,
+    onChannelClick: ((String) -> Unit)?
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.padding(FanousTokens.Spacing.lg)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Text(
-                video.summary.title.resolve(locale),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f).semantics { heading() }
-            )
-            if (safety != null) WatchSafetyMenu(video, safety)
-        }
+    Column(Modifier.padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.md)) {
         Text(
-            joinMeta(video.summary.channelName, viewsLabel(video.summary.views)),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = FanousTokens.Spacing.xs)
+            video.summary.title.resolve(locale),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag("watch-title")
         )
-        if (actions != null) {
-            Box(Modifier.padding(top = FanousTokens.Spacing.md)) { actions(video) }
+        WatchChannelRow(video, locale, engagement, onChannelClick, Modifier.padding(top = 10.dp))
+        WatchActionRow(video, safety, engagement, Modifier.padding(top = FanousTokens.Spacing.md))
+        WatchDescription(video, locale, Modifier.padding(top = FanousTokens.Spacing.md))
+    }
+}
+
+@Composable
+private fun WatchChannelRow(
+    video: VideoDetail,
+    locale: Locale,
+    engagement: WatchEngagementSlots?,
+    onChannelClick: ((String) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val summary = video.summary
+    val name = summary.channelLabel(locale.language).orEmpty()
+    val channelId = summary.channelId?.takeIf { it.isNotBlank() }
+    val open = if (channelId != null && onChannelClick != null) ({ onChannelClick(channelId) }) else null
+    val openLabel = stringResource(R.string.watch_open_channel)
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 42.dp).testTag("watch-channel"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ChannelAvatar(
+            summary.channelAvatarUrl,
+            name,
+            Modifier
+                .then(if (open != null) Modifier.clip(CircleShape).clickable(onClick = open) else Modifier)
+                // The name next to it is the link people hear; the logo is the same link for the finger.
+                .clearAndSetSemantics {}
+                .testTag("watch-channel-avatar")
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .then(
+                    if (open != null) {
+                        Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = openLabel, role = Role.Button, onClick = open)
+                    } else {
+                        Modifier
+                    }
+                )
+                .testTag("watch-channel-link")
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).testTag("watch-channel-name")
+                )
+                if (summary.channelVerified) VerifiedBadge(Modifier.padding(start = 4.dp))
+            }
+            val count = if (channelId != null) engagement?.subscriberCount?.invoke(video) else null
+            if (count != null) {
+                Text(
+                    subscribersLabel(count),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                    color = LocalFanous.current.colors.textMuted.color,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("watch-subscriber-count")
+                )
+            }
         }
-        val description = video.description.resolve(locale)
-        if (description.isNotBlank()) {
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(top = FanousTokens.Spacing.md)
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable { expanded = !expanded }
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(FanousTokens.Spacing.md)
+        if (channelId != null && engagement != null) engagement.subscribe(video)
+    }
+}
+
+@Composable
+private fun WatchActionRow(
+    video: VideoDetail,
+    safety: WatchSafetyActions?,
+    engagement: WatchEngagementSlots?,
+    modifier: Modifier = Modifier
+) {
+    if (engagement == null && safety == null) return
+    Row(
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .testTag("watch-actions"),
+        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        engagement?.actions?.invoke(video)
+        if (safety != null) WatchSafetyMenu(video, safety)
+    }
+}
+
+@Composable
+private fun WatchDescription(video: VideoDetail, locale: Locale, modifier: Modifier = Modifier) {
+    var expanded by rememberSaveable(video.id) { mutableStateOf(false) }
+    val f = LocalFanous.current
+    val summary = video.summary
+    val fill = when {
+        f.tokens.id == FanousThemeId.FAWANEES && f.dark -> f.colors.surfaceRaised.color
+        f.tokens.id == FanousThemeId.FAWANEES -> f.colors.heroStart.color
+        else -> f.colors.textPrimary.color.copy(alpha = DESC_TINT)
+    }
+    val description = video.description.resolve(locale)
+    val clickLabel = stringResource(if (expanded) R.string.watch_show_less else R.string.watch_show_more)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(fill)
+            .then(
+                if (f.tokens.id == FanousThemeId.FAWANEES &&
+                    !f.dark
+                ) {
+                    Modifier.border(1.dp, f.colors.divider.color, MaterialTheme.shapes.large)
+                } else {
+                    Modifier
+                }
             )
+            .clickable(onClickLabel = clickLabel) { expanded = !expanded }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("watch-description")
+    ) {
+        val time = if (video.isLive) stringResource(R.string.watch_live_now) else relativeTimeLabel(summary.publishedAt)
+        Text(
+            joinWatchMeta(viewsLabel(summary.views), time),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("watch-meta-summary")
+        )
+        if (expanded) {
+            val exact = exactDateTimeLabel(summary.publishedAt)?.let { aunString(R.string.watch_published_on, it) }
+            Text(
+                joinWatchMeta(viewsExactLabel(summary.views), exact),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                color = f.colors.textSecondary.color,
+                modifier = Modifier.testTag("watch-published")
+            )
+            if (description.isNotBlank()) {
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        textDirection = TextDirection.Content
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(top = FanousTokens.Spacing.sm).testTag("watch-description-text")
+                )
+            }
         }
     }
 }
@@ -345,19 +518,16 @@ private fun WatchDetailsHeader(
 private fun WatchSafetyMenu(video: VideoDetail, safety: WatchSafetyActions) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
-    val channelName = video.summary.channelName?.takeIf { it.isNotBlank() }
+    val channelName = video.summary.channelLabel(currentLocale().language)
     val hasChannelId = !video.summary.channelId.isNullOrBlank()
     Box {
-        IconButton(
+        WatchActionPill(
+            Icons.Filled.MoreHoriz,
+            label = null,
             onClick = { menuOpen = true },
+            contentDescription = stringResource(R.string.watch_more_actions),
             modifier = Modifier.testTag("watch-more-actions")
-        ) {
-            Icon(
-                Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.watch_more_actions),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        )
         DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
@@ -426,21 +596,107 @@ private fun LazyListScope.related(
     videos: List<VideoSummary>,
     locale: Locale,
     onVideoClick: (String) -> Unit,
+    onChannelClick: ((String) -> Unit)?,
     twoPane: Boolean = false
 ) {
     if (videos.isEmpty()) return
     item(key = "related-title") {
         SectionHeader(
             stringResource(R.string.watch_related),
+            modifier = Modifier.testTag("watch-related-title"),
             topPadding = if (twoPane) 0.dp else FanousTokens.Spacing.sm
         )
     }
     items(videos, key = { "rel-" + it.id }) { v ->
-        VideoCard(
-            data = VideoCardData(v.id, v.title.resolve(locale), v.thumbnailUrl, v.durationSeconds, v.channelName, v.views),
+        RelatedVideoCard(
+            video = v,
+            locale = locale,
+            row = twoPane,
             onClick = { onVideoClick(v.id) },
-            width = null,
-            modifier = Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
+            onChannelClick = onChannelClick,
+            modifier = Modifier.padding(
+                horizontal = if (twoPane) 0.dp else FanousTokens.Spacing.lg,
+                vertical = if (twoPane) 2.dp else FanousTokens.Spacing.sm
+            )
         )
     }
 }
+
+/**
+ * An Up next card, as the website's `RelatedVideo`: the thumbnail with its duration, the title (two lines), the channel
+ * in the app's language (its own tap opens the channel), then "views، how long ago". Below the wide layout the
+ * thumbnail spans the card; beside the player ([row]) it sits at the start, 42% of the card up to 168dp.
+ */
+@Composable
+internal fun RelatedVideoCard(
+    video: VideoSummary,
+    locale: Locale,
+    row: Boolean,
+    onClick: () -> Unit,
+    onChannelClick: ((String) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val body: @Composable (Modifier) -> Unit = { m ->
+        Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                video.title.resolve(locale),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
+            val channel = video.channelLabel(locale.language)
+            val channelId = video.channelId?.takeIf { it.isNotBlank() }
+            if (channel != null) {
+                val open = if (channelId != null && onChannelClick != null) ({ onChannelClick(channelId) }) else null
+                Text(
+                    channel,
+                    style = RELATED_SUB,
+                    color = LocalFanous.current.colors.textSecondary.color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .then(
+                            if (open != null) {
+                                Modifier.clickable(onClickLabel = stringResource(R.string.watch_open_channel), onClick = open)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .testTag("related-channel")
+                )
+            }
+            Text(
+                joinWatchMeta(viewsLabel(video.views), relativeTimeLabel(video.publishedAt)),
+                style = RELATED_SUB,
+                color = LocalFanous.current.colors.textSecondary.color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+    val card = modifier
+        .fillMaxWidth()
+        .clip(MaterialTheme.shapes.large)
+        .clickable(onClick = onClick)
+        .testTag(VIDEO_CARD_TAG)
+    if (row) {
+        BoxWithConstraints(card.padding(6.dp)) {
+            val thumb = (maxWidth * RELATED_THUMB_SHARE).coerceIn(120.dp, 168.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Thumbnail(video.thumbnailUrl, video.durationSeconds, Modifier.width(thumb))
+                body(Modifier.weight(1f))
+            }
+        }
+    } else {
+        Column(card.padding(bottom = FanousTokens.Spacing.sm)) {
+            Thumbnail(video.thumbnailUrl, video.durationSeconds)
+            body(Modifier.padding(top = 10.dp))
+        }
+    }
+}
+
+private val RELATED_SUB = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+private const val RELATED_THUMB_SHARE = 0.42f
+private const val DESC_TINT = 0.07f

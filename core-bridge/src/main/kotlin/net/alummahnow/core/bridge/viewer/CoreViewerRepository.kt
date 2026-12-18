@@ -780,6 +780,8 @@ class CoreViewerRepository(
     companion object {
         /** What a visitor reads on the website without an account: comments, community posts, live chat state. */
         val PUBLIC_READS = setOf(
+            // The channel's subscriber count under its name on the watch page (the website reads it signed out too).
+            "/api/channels/{id}/subscriptions/status",
             "/api/videos/{id}/comments",
             "/api/videos/{id}/comments/{cid}/replies",
             "/api/live-streams/{id}/state",

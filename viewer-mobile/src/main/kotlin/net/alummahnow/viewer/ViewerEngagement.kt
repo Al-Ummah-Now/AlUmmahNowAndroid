@@ -2,8 +2,6 @@ package net.alummahnow.viewer
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +31,6 @@ import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
-import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.live.LiveChatControls
 import net.alummahnow.feature.live.LiveChatModeration
 import net.alummahnow.feature.live.LiveWatchViewModel
@@ -48,8 +45,9 @@ import net.alummahnow.feature.viewer.comments.CommentsSheet
 import net.alummahnow.feature.viewer.comments.CommentsViewModel
 import net.alummahnow.feature.viewer.comments.ComposerIdentity
 import net.alummahnow.feature.viewer.comments.ReportSheet
+import net.alummahnow.feature.viewer.engage.ChannelSubscribeButton
+import net.alummahnow.feature.viewer.engage.EngagementActionPills
 import net.alummahnow.feature.viewer.engage.EngagementActions
-import net.alummahnow.feature.viewer.engage.EngagementBar
 import net.alummahnow.feature.viewer.engage.EngagementViewModel
 import net.alummahnow.feature.viewer.engage.SavePlaylistSheet
 import net.alummahnow.feature.viewer.library.LibraryList
@@ -61,59 +59,76 @@ import net.alummahnow.feature.viewer.posts.PostScreen
 import net.alummahnow.feature.viewer.posts.PostViewModel
 import net.alummahnow.feature.viewer.terms.TermsDialog
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
+import net.alummahnow.feature.watch.WatchEngagementSlots
 
 /**
- * The watch page's action bar for [video]. A guest sees the same buttons; any of them offers sign-in, as on the
- * website. [userId] keys the view model, so signing in or out loads the account's own state.
+ * The watch page's engagement parts for the app's viewer, as on the website: the channel's subscriber count and
+ * Subscribe in the channel row, the Like / Watch later / Save pills in the action row, and the comments under the
+ * description. A guest sees the same buttons (any of them offers sign-in) and the channel's public count. Every slot
+ * reads one view model per video and account, keyed by [userId], so signing in or out loads the account's own state.
  */
-@Composable
-internal fun WatchEngagement(
+internal fun watchEngagementSlots(
     repository: ViewerRepository?,
     userId: String?,
-    video: VideoDetail,
     onSignIn: () -> Unit,
     community: CommunityHooks? = null
-) {
-    val vm: EngagementViewModel = viewModel(key = "engage-${video.id}-${viewerIdentityKey(userId, repository?.actingChannelId)}") {
-        EngagementViewModel(
-            repository = repository.takeIf { userId != null },
-            userId = userId,
-            videoId = video.id,
-            channelId = video.summary.channelId,
-            likes = video.likes
-        )
-    }
-    val state by vm.state.collectAsStateWithLifecycle()
-    var saveOpen by remember { mutableStateOf(false) }
-    val askSignIn = rememberNotices(vm.notices, onSignIn)
-    Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
-        EngagementBar(
-            state = state,
-            channelName = video.summary.channelName,
-            actions = EngagementActions(
-                onSubscribe = vm::toggleSubscribe,
-                onBell = vm::setBell,
-                onLike = vm::toggleLike,
-                onSave = { if (vm.openSave()) saveOpen = true },
-                onWatchLater = vm::toggleWatchLater
+): WatchEngagementSlots {
+    @Composable
+    fun engagement(video: VideoDetail): EngagementViewModel =
+        viewModel(key = "engage-${video.id}-${viewerIdentityKey(userId, repository?.actingChannelId)}") {
+            EngagementViewModel(
+                repository = repository,
+                userId = userId,
+                videoId = video.id,
+                channelId = video.summary.channelId,
+                likes = video.likes,
+                ownerUserId = video.ownerUserId
             )
-        )
-        if (repository != null && community != null) {
-            VideoComments(repository, userId, CommentThread.Video(video.id), community, onSignIn)
         }
-    }
-    if (saveOpen) {
-        SavePlaylistSheet(
-            videoId = video.id,
-            playlists = state.playlists,
-            failed = state.playlistsFailed,
-            onToggle = vm::togglePlaylist,
-            onCreate = vm::createPlaylist,
-            onRetry = { vm.openSave() },
-            onDismiss = { saveOpen = false }
-        )
-    }
-    askSignIn()
+
+    fun actionsOf(vm: EngagementViewModel, openSave: () -> Unit) = EngagementActions(
+        onSubscribe = vm::toggleSubscribe,
+        onBell = vm::setBell,
+        onLike = vm::toggleLike,
+        onSave = { if (vm.openSave()) openSave() },
+        onWatchLater = vm::toggleWatchLater
+    )
+    return WatchEngagementSlots(
+        subscriberCount = { video ->
+            val state by engagement(video).state.collectAsStateWithLifecycle()
+            state.subscriberCount.takeIf { state.subscriberCountKnown }
+        },
+        subscribe = { video ->
+            val vm = engagement(video)
+            val state by vm.state.collectAsStateWithLifecycle()
+            ChannelSubscribeButton(state, video.summary.channelLabel(currentLocale().language), actionsOf(vm) {})
+        },
+        actions = { video ->
+            val vm = engagement(video)
+            val state by vm.state.collectAsStateWithLifecycle()
+            var saveOpen by remember { mutableStateOf(false) }
+            // The one place this video's notices are collected: the sign-in prompt and failures of every slot.
+            val askSignIn = rememberNotices(vm.notices, onSignIn)
+            EngagementActionPills(state, actionsOf(vm) { saveOpen = true })
+            if (saveOpen) {
+                SavePlaylistSheet(
+                    videoId = video.id,
+                    playlists = state.playlists,
+                    failed = state.playlistsFailed,
+                    onToggle = vm::togglePlaylist,
+                    onCreate = vm::createPlaylist,
+                    onRetry = { vm.openSave() },
+                    onDismiss = { saveOpen = false }
+                )
+            }
+            askSignIn()
+        },
+        below = { video ->
+            if (repository != null && community != null) {
+                VideoComments(repository, userId, CommentThread.Video(video.id), community, onSignIn)
+            }
+        }
+    )
 }
 
 /** A community post's page on the website, for what the app does not draw (articles, card sets, links). */
