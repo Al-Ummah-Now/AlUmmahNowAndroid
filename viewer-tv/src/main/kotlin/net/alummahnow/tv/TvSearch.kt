@@ -32,7 +32,8 @@ import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.player.MediaItems
 
 @Composable
-internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onVideo: (String) -> Unit) {
+internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onVideo: (String) -> Unit, category: String? = null) {
+    val openSite = rememberTvSiteOpener()
     val context = LocalContext.current
     val locale = currentLocale()
     var spoken by rememberSaveable { mutableStateOf<String?>(null) }
@@ -43,6 +44,7 @@ internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onVideo
         repository = repository,
         onBack = onBack,
         voiceQuery = spoken,
+        initialCategory = category,
         voiceAction = {
             Button(onClick = {
                 try {
@@ -66,15 +68,26 @@ internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onVideo
                     "playlist" -> "playlist"
                     else -> "post"
                 }
-                val url = "${BuildConfig.WEB_BASE_URL}/${locale.language}/$path/${Uri.encode(id)}"
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(context, R.string.tv_no_browser, Toast.LENGTH_SHORT).show()
-                }
+                openSite(path, id)
             }
         }
     )
+}
+
+@Composable
+internal fun rememberTvSiteOpener(): (String, String) -> Unit {
+    val context = LocalContext.current
+    val locale = currentLocale()
+    return remember(context, locale) {
+        { path, id ->
+            val url = "${BuildConfig.WEB_BASE_URL}/${locale.language}/$path/${Uri.encode(id)}"
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.tv_no_browser, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }
 
 @Composable

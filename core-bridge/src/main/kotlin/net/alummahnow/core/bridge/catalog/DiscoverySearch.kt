@@ -62,6 +62,8 @@ data class DiscoveryEntity(
     val nameLocalized: Map<String, String> = emptyMap(),
     val channelId: String? = null,
     val channelName: String? = null,
+    val channelNameLocalized: Map<String, String> = emptyMap(),
+    val duration: Double? = null,
     val thumbnailUrl: String? = null,
     val avatarUrl: String? = null,
     val isShort: Boolean = false,

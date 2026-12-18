@@ -101,6 +101,7 @@ import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryList
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
@@ -277,6 +278,7 @@ internal fun Activity.setFullscreen(fullscreen: Boolean) {
 
 object Routes {
     const val HOME = "home"
+    const val EXPLORE = "explore"
     const val SEARCH = "search?category={category}"
     fun search(category: String? = null) = category?.let { "search?category=${Uri.encode(it)}" } ?: "search"
     const val WATCH = "watch/{id}?t={t}"
@@ -430,6 +432,11 @@ internal fun ViewerNavHost(
     }
 
     val openSearch: () -> Unit = { nav.navigate(Routes.search()) { launchSingleTop = true } }
+    val openExplore: () -> Unit = { nav.navigate(Routes.EXPLORE) { launchSingleTop = true } }
+    val openHome: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    val openMore: () -> Unit = { moreOpen = true }
+    val siteRoot = "${BuildConfig.WEB_BASE_URL}/${locale.language}"
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(
             Routes.SEARCH,
@@ -459,6 +466,22 @@ internal fun ViewerNavHost(
                 }
             )
         }
+        composable(Routes.EXPLORE) {
+            BrowsingNavigation(true, openHome, openExplore, openMore) { modifier ->
+                Column(modifier) {
+                    BrowsingHeader(onBack = openHome, onSearch = openSearch, title = stringResource(R.string.browse_explore))
+                    ExploreScreen(
+                        catalog = container.catalog,
+                        live = container.live,
+                        onCategory = { nav.navigate(Routes.search(it)) },
+                        onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
+                        onChannel = { openPage("$siteRoot/channels/${Uri.encode(it)}") },
+                        onLive = { nav.navigate(Routes.live(Uri.encode(it))) },
+                        isBlocked = container.blockStore::isChannelBlocked
+                    )
+                }
+            }
+        }
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog))
             val state by vm.state.collectAsStateWithLifecycle()
@@ -472,50 +495,48 @@ internal fun ViewerNavHost(
             }
             val allLive = (live as? LiveListUiState.Content)?.list?.all.orEmpty()
             val filteredLive = remember(live, blockedEntries) { container.blockStore.filterLiveStreams(allLive) }
-            HomeScreen(
-                filteredState,
-                onVideoClick = { nav.navigate(Routes.watch(it)) },
-                onRetry = {
-                    vm.load()
-                    liveVm.load()
-                },
-                onOpenSettings = { settingsOpen = true },
-                onOpenSearch = openSearch,
-                liveRail = { width ->
-                    LiveRail(
-                        filteredLive,
-                        onOpen = { nav.navigate(Routes.live(it)) },
-                        onSeeAll = { nav.navigate(Routes.LIVE_LIST) },
-                        cardWidth = width
-                    )
-                },
-                hasLive = filteredLive.isNotEmpty(),
-                allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true,
-                notificationBadgeCount = badgeCount,
-                onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
-                onOpenEvents = if (eventCalendarEnabled && container.events != null) ({ eventsOpen = true }) else null,
-                onOpenLibrary = when {
-                    signedIn && viewerRepo != null -> ({ nav.navigate(Routes.YOU) { launchSingleTop = true } })
-                    signedIn && duplicatesEnabled && container.duplicates != null -> (
-                        {
-                            nav.navigate(Routes.LIBRARY) {
-                                launchSingleTop =
-                                    true
-                            }
-                        }
+            BrowsingNavigation(false, openHome, openExplore, openMore) { modifier ->
+                HomeScreen(
+                    filteredState,
+                    modifier = modifier,
+                    onVideoClick = { nav.navigate(Routes.watch(it)) },
+                    onRetry = {
+                        vm.load()
+                        liveVm.load()
+                    },
+                    // Settings, events and You are in More, as on the website: the header keeps search, notifications
+                    // and the account, so the app name stays one line beside them on a phone.
+                    onOpenSettings = null,
+                    onOpenSearch = openSearch,
+                    liveRail = { width ->
+                        LiveRail(
+                            filteredLive,
+                            onOpen = { nav.navigate(Routes.live(it)) },
+                            onSeeAll = { nav.navigate(Routes.LIVE_LIST) },
+                            cardWidth = width
                         )
-                    else -> null
-                },
-                accountControl = {
-                    ViewerAccountControl(
-                        state = authState,
-                        signInAvailable = account.available,
-                        signingIn = account.signingIn,
-                        onSignIn = account::signIn,
-                        onOpenAccount = account::openSheet
-                    )
-                }
-            )
+                    },
+                    hasLive = filteredLive.isNotEmpty(),
+                    allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true,
+                    notificationBadgeCount = badgeCount,
+                    onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
+                    // Without the viewer library, duplicate cleanup has no place in More: keep its header entry.
+                    onOpenLibrary = if (viewerRepo == null && duplicatesEnabled && container.duplicates != null) {
+                        { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
+                    } else {
+                        null
+                    },
+                    accountControl = {
+                        ViewerAccountControl(
+                            state = authState,
+                            signInAvailable = account.available,
+                            signingIn = account.signingIn,
+                            onSignIn = account::signIn,
+                            onOpenAccount = account::openSheet
+                        )
+                    }
+                )
+            }
         }
         composable(
             Routes.WATCH,
@@ -776,6 +797,26 @@ internal fun ViewerNavHost(
                 )
             }
         }
+    }
+    if (moreOpen) {
+        val actions = buildList<Pair<Int, () -> Unit>> {
+            if (signedIn && viewerRepo != null) {
+                add(R.string.browse_subscriptions to { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) })
+                add(R.string.browse_library to { nav.navigate(Routes.YOU) })
+                add(R.string.browse_history to { nav.navigate(Routes.youList(LibraryList.HISTORY)) })
+                add(R.string.browse_watch_later to { nav.navigate(Routes.youList(LibraryList.WATCH_LATER)) })
+                add(R.string.browse_liked to { nav.navigate(Routes.youList(LibraryList.LIKED)) })
+                add(R.string.browse_privacy to { nav.navigate(Routes.PRIVACY) })
+            }
+            if (eventCalendarEnabled && container.events != null) {
+                add(R.string.browse_events to { eventsOpen = true })
+            }
+            add(R.string.browse_settings to { settingsOpen = true })
+            add(R.string.browse_about to { openPage("$siteRoot/about") })
+            add(R.string.browse_guidelines to { openPage("$siteRoot/community-guidelines") })
+            add(R.string.browse_contact to { openPage("$siteRoot/contact") })
+        }
+        BrowsingMore(actions) { moreOpen = false }
     }
     val notifications = container.notifications
     if (notificationsOpen && signedIn && notifications != null) {

@@ -75,7 +75,7 @@ fun HomeScreen(
     state: HomeUiState,
     onVideoClick: (String) -> Unit,
     onRetry: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /** Between the header and the rails: what is live (feature-live). Draws nothing when there is none. */
     liveRail: @Composable (cardWidth: Dp) -> Unit = {},
@@ -173,7 +173,7 @@ private fun LazyListScope.tabletRail(rail: Rail, locale: Locale, columns: Int, o
 private fun HomeError(
     message: String,
     onRetry: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
     accountControl: @Composable () -> Unit,
     onOpenSearch: (() -> Unit)?
 ) {
@@ -201,7 +201,7 @@ private fun HomeError(
 
 @Composable
 private fun HomeHeader(
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
     notificationBadgeCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
@@ -251,12 +251,14 @@ private fun HomeHeader(
                 }
             }
         }
-        IconButton(onClick = onOpenSettings) {
-            Icon(
-                Icons.Filled.Tune,
-                contentDescription = stringResource(R.string.home_settings),
-                tint = MaterialTheme.colorScheme.onBackground
-            )
+        if (onOpenSettings != null) {
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    Icons.Filled.Tune,
+                    contentDescription = stringResource(R.string.home_settings),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
         }
         accountControl()
     }

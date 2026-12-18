@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -30,11 +31,15 @@ import java.io.File
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
+import net.alummahnow.core.bridge.live.HttpLiveRepository
+import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.explore.ExploreScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +68,7 @@ class MainActivity : ComponentActivity() {
             TvApp(
                 telemetryEnabled = telemetryEnabled,
                 catalog = remember { TemporaryCatalogRepository(BuildConfig.API_BASE_URL) },
+                live = remember { HttpLiveRepository(BuildConfig.API_BASE_URL) },
                 onToggleTelemetry = {
                     val next = !telemetryEnabled
                     if (next) {
@@ -96,14 +102,19 @@ fun TvApp(
     mode: ThemeMode? = null,
     telemetryEnabled: Boolean = false,
     onToggleTelemetry: (() -> Unit)? = null,
-    catalog: CatalogRepository? = null
+    catalog: CatalogRepository? = null,
+    live: LiveRepository? = null
 ) {
     var screen by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var parentScreen by rememberSaveable { mutableStateOf(TvScreen.Search) }
+    var searchParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
     BackHandler(screen != TvScreen.Home) {
         screen = when (screen) {
             TvScreen.Support -> TvScreen.Settings
-            TvScreen.Video -> TvScreen.Search
+            TvScreen.Video -> parentScreen
+            TvScreen.Search -> searchParent
             else -> TvScreen.Home
         }
     }
@@ -117,7 +128,12 @@ fun TvApp(
                     TvScreen.Home -> {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                         if (catalog != null) {
-                            TvAction(stringResource(R.string.tv_search), initialFocus = true) { screen = TvScreen.Search }
+                            TvAction(stringResource(R.string.tv_search), initialFocus = true) {
+                                category = null
+                                searchParent = TvScreen.Home
+                                screen = TvScreen.Search
+                            }
+                            TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
                         }
                         TvAction(stringResource(R.string.settings), initialFocus = catalog == null) { screen = TvScreen.Settings }
                     }
@@ -145,11 +161,41 @@ fun TvApp(
                     TvScreen.Search -> if (catalog != null) {
                         TvSearch(
                             repository = catalog,
-                            onBack = { screen = TvScreen.Home },
+                            category = category,
+                            onBack = { screen = searchParent },
                             onVideo = { id ->
                                 videoId = id
+                                parentScreen = TvScreen.Search
                                 screen = TvScreen.Video
                             }
+                        )
+                    }
+                    TvScreen.Explore -> if (catalog != null) {
+                        val openSite = rememberTvSiteOpener()
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TvAction(stringResource(ViewerR.string.explore_title), initialFocus = true) { screen = TvScreen.Home }
+                            TvAction(stringResource(R.string.tv_search)) {
+                                category = null
+                                searchParent = TvScreen.Explore
+                                screen = TvScreen.Search
+                            }
+                        }
+                        ExploreScreen(
+                            catalog,
+                            live,
+                            onCategory = {
+                                category = it
+                                searchParent = TvScreen.Explore
+                                screen = TvScreen.Search
+                            },
+                            onVideo = {
+                                videoId = it
+                                parentScreen = TvScreen.Explore
+                                screen = TvScreen.Video
+                            },
+                            onChannel = { openSite("channels", it) },
+                            onLive = { openSite("live", it) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                     TvScreen.Video -> if (catalog != null) {
@@ -161,4 +207,4 @@ fun TvApp(
     }
 }
 
-private enum class TvScreen { Home, Settings, Support, Search, Video }
+private enum class TvScreen { Home, Settings, Support, Search, Explore, Video }

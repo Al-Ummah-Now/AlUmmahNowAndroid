@@ -9,7 +9,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -284,7 +283,9 @@ class ViewerShellTest {
         container.blockStore.blockChannel("ch-2", "Other Channel")
         show()
         waitForText("Everything here is from channels you've blocked")
-        compose.onNodeWithContentDescription("Display settings").performClick()
+        // Display settings open from More, as on the website.
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("Settings").performClick()
         waitForTag("settings-blocked-list")
         compose.onNodeWithTag("settings-blocked-list").performScrollTo().performClick()
         waitForTag("unblock-channel:id:ch-2")
