@@ -139,13 +139,15 @@ fun EngagementActionPills(state: EngagementState, actions: EngagementActions, af
         stringResource(if (state.inWatchLater) R.string.viewer_in_watch_later else R.string.viewer_watch_later),
         onClick = actions.onWatchLater,
         active = state.inWatchLater,
-        modifier = Modifier.testTag("engage-watch-later")
+        modifier = Modifier.testTag("engage-watch-later"),
+        collapsible = true
     )
     WatchActionPill(
         Icons.Outlined.PlaylistAdd,
         stringResource(R.string.viewer_save),
         onClick = actions.onSave,
-        modifier = Modifier.testTag("engage-save")
+        modifier = Modifier.testTag("engage-save"),
+        collapsible = true
     )
 }
 

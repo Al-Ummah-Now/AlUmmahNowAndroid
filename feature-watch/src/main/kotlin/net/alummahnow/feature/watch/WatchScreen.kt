@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Comment
@@ -77,14 +75,17 @@ import net.alummahnow.core.bridge.links.ShortLinks
 import net.alummahnow.core.bridge.model.Chapter
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.design.components.ActionRowFit
 import net.alummahnow.design.components.ChannelAvatar
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.components.FittingActionRow
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.LanternLoader
 import net.alummahnow.design.components.LinkedText
+import net.alummahnow.design.components.LocalActionRowFit
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.components.VIDEO_CARD_TAG
@@ -700,28 +701,33 @@ private fun WatchActionRow(page: WatchPage, onDownloadFailed: (Boolean) -> Unit,
                     sharePosition = sharePosition(video, page.player)
                     shareOpen = true
                 },
-                modifier = Modifier.testTag("share-button")
+                modifier = Modifier.testTag("share-button"),
+                collapsible = true
             )
         }
     }
-    Row(
-        modifier
+    val download = actions?.download?.takeIf { actions.viewerUserId != null && video.downloadable }
+    // One line, never scrolled: labels give way to icons, then to tighter pills (the website's useActionRowFit).
+    FittingActionRow(
+        video.id,
+        actions?.viewerUserId,
+        own,
+        download != null,
+        currentLocale().language,
+        modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .testTag("watch-actions"),
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
+            .testTag("watch-actions")
     ) {
         if (engagement != null) engagement.actions(video, afterLike) else afterLike()
-        val download = actions?.download
-        if (download != null && actions.viewerUserId != null && video.downloadable) DownloadPill(video, download, onDownloadFailed)
+        if (download != null) DownloadPill(video, download, onDownloadFailed)
         val edit = actions?.onEditVideo
         when {
             own && edit != null -> WatchActionPill(
                 Icons.Outlined.Edit,
                 stringResource(R.string.watch_edit_video),
                 onClick = { edit(video) },
-                modifier = Modifier.testTag("video-owner-edit-link")
+                modifier = Modifier.testTag("video-owner-edit-link"),
+                collapsible = true
             )
             own -> Unit
             hooks.safety != null -> WatchSafetyMenu(video, hooks.safety, signedIn = actions?.viewerUserId != null)
@@ -749,6 +755,8 @@ private fun WatchActionRow(page: WatchPage, onDownloadFailed: (Boolean) -> Unit,
 /** The comment count as a pill, opening the comments (the website's `.wa-comments`, zero included). */
 @Composable
 private fun CommentsPill(count: Long, onClick: () -> Unit) {
+    // The tightest row drops the count, as the website's `.wa-comments` does (the comments card still opens them).
+    if (LocalActionRowFit.current == ActionRowFit.TIGHT) return
     WatchActionPill(
         Icons.AutoMirrored.Outlined.Comment,
         compactCount(count),
@@ -781,7 +789,8 @@ private fun DownloadPill(video: VideoDetail, download: suspend (VideoDetail) -> 
             }
         },
         enabled = !busy,
-        modifier = Modifier.testTag("watch-download-button")
+        modifier = Modifier.testTag("watch-download-button"),
+        collapsible = true
     )
 }
 

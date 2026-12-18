@@ -92,6 +92,10 @@ fun VerifiedBadge(modifier: Modifier = Modifier, size: Dp = 16.dp) {
  * One of the watch page's action buttons (`.watch-actions` on the website): a 36dp pill filled with a faint tint of the
  * text colour, icon then label. [active] (liked, saved) draws the content in the primary colour, as `aria-pressed` does
  * on the web. Without a [label] it is a round icon button, read by [contentDescription].
+ *
+ * In a [FittingActionRow] short of room a [collapsible] pill (one whose label names the action: Share, Save) drops the
+ * word and keeps the icon, read by its label, as the website's `.wa-label` does; a count (Like) stays and, in
+ * [ActionRowFit.TIGHT], loses some padding.
  */
 @Composable
 fun WatchActionPill(
@@ -101,8 +105,13 @@ fun WatchActionPill(
     modifier: Modifier = Modifier,
     active: Boolean = false,
     enabled: Boolean = true,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    collapsible: Boolean = false
 ) {
+    val fit = LocalActionRowFit.current
+    val iconOnly = label == null || (collapsible && fit != ActionRowFit.FULL)
+    val shown = label.takeUnless { iconOnly }
+    val description = contentDescription ?: label.takeIf { iconOnly }
     val f = LocalFanous.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -120,24 +129,32 @@ fun WatchActionPill(
     Row(
         modifier
             .heightIn(min = PILL_HEIGHT)
-            .then(if (label == null) Modifier.widthIn(min = PILL_HEIGHT) else Modifier)
+            .then(if (iconOnly) Modifier.widthIn(min = PILL_HEIGHT) else Modifier)
             .clip(CircleShape)
             .background(fill)
             .border(1.dp, f.colors.divider.color, CircleShape)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
-            .padding(horizontal = if (label == null) 0.dp else 14.dp),
+            .then(if (description != null) Modifier.semantics { this.contentDescription = description } else Modifier)
+            .padding(
+                horizontal = when {
+                    iconOnly -> 0.dp
+                    fit == ActionRowFit.TIGHT -> TIGHT_PADDING
+                    else -> PILL_PADDING
+                }
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-        if (label != null) {
-            Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        if (shown != null) {
+            Text(shown, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
         }
     }
 }
 
 private val PILL_HEIGHT = 36.dp
+private val PILL_PADDING = 14.dp
+private val TIGHT_PADDING = 10.dp
 private const val PILL_ALPHA = 0.09f
 private const val PILL_PRESSED_ALPHA = 0.16f
 private const val AVATAR_RING_ALPHA = 0.7f
