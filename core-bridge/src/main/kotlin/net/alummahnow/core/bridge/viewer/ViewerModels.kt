@@ -213,6 +213,11 @@ data class CommunityPost(
 
 data class PostsPage(val posts: List<CommunityPost>, val page: Int, val hasNext: Boolean)
 
+// --- Downloads ---
+
+/** Where to save a video's plain MP4 ([url], served as an attachment) and its size when the server knows it. */
+data class VideoDownloadLink(val url: String, val bytes: Long?)
+
 // --- Reports ---
 
 enum class ReportTarget(val apiValue: String) {

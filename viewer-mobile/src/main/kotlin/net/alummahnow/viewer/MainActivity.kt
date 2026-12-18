@@ -5,9 +5,6 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -66,7 +63,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import java.util.Locale
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -77,7 +73,6 @@ import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.auth.AuthState
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
-import net.alummahnow.core.bridge.links.ShortLinks
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
@@ -118,6 +113,7 @@ import net.alummahnow.feature.viewer.notifications.NotificationsSheet
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.feature.watch.WatchPlayback
+import net.alummahnow.feature.watch.WatchPlaylist
 import net.alummahnow.feature.watch.WatchSafetyActions
 import net.alummahnow.feature.watch.WatchScreen
 import net.alummahnow.feature.watch.WatchUiState
@@ -301,11 +297,16 @@ object Routes {
     fun playlist(id: String) = "playlist/${Uri.encode(id)}"
     const val SEARCH = "search?category={category}"
     fun search(category: String? = null) = category?.let { "search?category=${Uri.encode(it)}" } ?: "search"
-    const val WATCH = "watch/{id}?t={t}"
+    const val WATCH = "watch/{id}?t={t}&list={list}"
 
-    /** [startSeconds] is a link's `?t=`: where playback starts. */
-    fun watch(id: String, startSeconds: Long? = null) =
-        if (startSeconds != null && startSeconds > 0) "watch/$id?t=$startSeconds" else "watch/$id"
+    /** [startSeconds] is a link's `?t=`: where playback starts. [list] is the public playlist it plays from. */
+    fun watch(id: String, startSeconds: Long? = null, list: String? = null): String {
+        val query = listOfNotNull(
+            startSeconds?.takeIf { it > 0 }?.let { "t=$it" },
+            list?.takeIf { it.isNotBlank() }?.let { "list=${Uri.encode(it)}" }
+        )
+        return "watch/$id" + if (query.isEmpty()) "" else "?" + query.joinToString("&")
+    }
     const val LIVE_LIST = "live"
     const val LIVE = "live/{id}"
     fun live(id: String) = "live/$id"
@@ -461,6 +462,7 @@ internal fun ViewerNavHost(
     }
     var playerCredits by remember { mutableStateOf(true) }
     var captionDownload by remember(userId) { mutableStateOf(false) }
+    var offlineDownloads by remember(userId) { mutableStateOf(false) }
     var quietHoursEnabled by remember { mutableStateOf(false) }
     var duplicatesEnabled by remember(userId) { mutableStateOf(false) }
     val push = container.pushRegistration
@@ -477,6 +479,7 @@ internal fun ViewerNavHost(
                     duplicatesEnabled = signedIn && it.duplicates
                     playerCredits = it.playerCredits
                     captionDownload = it.viewerCaptionDownload
+                    offlineDownloads = signedIn && it.offlineDownloads
                 }
             }
         }
@@ -490,6 +493,7 @@ internal fun ViewerNavHost(
                 duplicatesEnabled = signedIn && it.duplicates
                 playerCredits = it.playerCredits
                 captionDownload = it.viewerCaptionDownload
+                offlineDownloads = signedIn && it.offlineDownloads
             }
         }
         if (!signedIn) {
@@ -625,10 +629,12 @@ internal fun ViewerNavHost(
             BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
                 Column(modifier) {
                     browsingHeader(null)
+                    val listId = entry.arguments?.getString("id").orEmpty()
                     PublicPlaylistScreen(
                         repository = container.catalog,
-                        id = entry.arguments?.getString("id").orEmpty(),
-                        onVideo = { openDiscoveryItem("video", it) },
+                        id = listId,
+                        // A video opened from the list plays with the list's pane, and the list plays on (as on the web).
+                        onVideo = { nav.navigate(Routes.watch(it, list = listId)) },
                         isBlocked = container.blockStore::isChannelBlocked
                     )
                 }
@@ -728,14 +734,23 @@ internal fun ViewerNavHost(
                 navArgument("t") {
                     type = NavType.LongType
                     defaultValue = 0L
+                },
+                navArgument("list") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 }
             )
         ) { entry ->
             val id = entry.arguments?.getString("id").orEmpty()
             val startSeconds = entry.arguments?.getLong("t") ?: 0L
+            val listId = entry.arguments?.getString("list")?.takeIf { it.isNotBlank() }
             val device = container.watchProgress
             val positions = remember(viewerRepo, signedIn, device) { savedPositions(viewerRepo, signedIn, device) }
-            val vm: WatchViewModel = viewModel(key = id, factory = WatchViewModel.Factory(container.catalog, id, positions))
+            val vm: WatchViewModel = viewModel(
+                key = id + listId.orEmpty(),
+                factory = WatchViewModel.Factory(container.catalog, id, positions, listId)
+            )
             val state by vm.state.collectAsStateWithLifecycle()
             val filteredState = remember(state, blockedEntries) {
                 when (val s = state) {
@@ -766,26 +781,36 @@ internal fun ViewerNavHost(
             LaunchedEffect(autoplayPref, viewerRepo, signedIn) { autoplayPref?.attach(viewerRepo.takeIf { signedIn }) }
             val autoplayOn = autoplayPref?.on?.collectAsStateWithLifecycle()?.value ?: true
 
-            val safety = remember(locale.language, player, context) {
+            var reportVideo by remember { mutableStateOf<VideoDetail?>(null) }
+            val safety = remember(player) {
                 WatchSafetyActions(
-                    onReportVideo = {
-                        openPage(ViewerReportUrls.videoUrl(it.id, locale.language, BuildConfig.WEB_HOST))
-                    },
-                    onReportChannel = {
-                        val channelId = it.summary.channelId?.takeIf { id -> id.isNotBlank() }
-                        if (channelId != null) {
-                            openPage(ViewerReportUrls.channelUrl(channelId, locale.language, BuildConfig.WEB_HOST))
-                        }
-                    },
+                    onReportVideo = { reportVideo = it },
                     onBlockChannel = {
                         player?.stop()
                         player?.clearMediaItems()
                         container.blockStore.blockChannel(it.summary.channelId, it.summary.channelName)
                         nav.popBackStack()
-                    },
-                    onCopyLink = { video -> copyVideoLink(context, video, player, locale) }
+                    }
                 )
             }
+            val reportFor = reportVideo
+            if (reportFor != null && viewerRepo != null && signedIn) {
+                VideoReportSheet(viewerRepo, reportFor, context) { reportVideo = null }
+            }
+            // Links in a description: the app's own screens open here, any other page outside.
+            val openLink: (String) -> Unit = { url ->
+                val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
+                if (route != null) nav.navigate(route) else openExternal(context, url)
+            }
+            val watchActions = watchActions(
+                context,
+                viewerRepo,
+                userId.takeIf { signedIn },
+                downloadsOn = offlineDownloads,
+                language = locale.language,
+                openLink = openLink,
+                openPage = openPage
+            )
             WatchScreen(
                 state = filteredState,
                 player = player,
@@ -807,9 +832,24 @@ internal fun ViewerNavHost(
                     onAutoplayChange = autoplayPref?.let { pref -> pref::set },
                     credits = playerCredits,
                     captionDownload = captionDownload,
-                    onReportProblem = safety.onReportVideo,
+                    // "Report a problem" is the in-app report, so only a signed-in viewer gets it (the website's rule).
+                    onReportProblem = safety.onReportVideo.takeIf { signedIn && viewerRepo != null },
                     onOpenUrl = openPage
-                )
+                ),
+                actions = watchActions,
+                playlist = listId?.let { list ->
+                    WatchPlaylist(
+                        listId = list,
+                        onRetry = vm::retryPlaylist,
+                        onPlay = { video, _ ->
+                            nav.navigate(Routes.watch(video.id, list = list)) {
+                                // Moving through a list replaces the page, so Back leaves the list instead of stepping back through it.
+                                popUpTo(entry.destination.id) { inclusive = true }
+                            }
+                        }
+                    )
+                },
+                onRetryRelated = vm::retryRelated
             )
         }
         composable(Routes.LIVE_LIST) {
@@ -1129,25 +1169,6 @@ internal suspend fun setUsageData(container: ViewerContainer, enabled: Boolean) 
     val on = enabled && container.telemetry.setConsent(TelemetryConsent.FULL)
     if (!on) container.telemetry.setConsent(TelemetryConsent.OFF)
     container.displayPrefs.setTelemetryEnabled(on)
-}
-
-private fun copyVideoLink(context: Context, video: VideoDetail, player: Player?, locale: Locale) {
-    val seconds = player?.takeIf { it.currentMediaItem?.mediaId == video.id }?.currentPosition
-        ?.div(1_000)?.takeIf { it > 0 && !video.isShort }
-    val route = if (video.isShort) "shorts" else "video"
-    val kind = if (video.isShort) ShortLinks.Kind.SHORT else ShortLinks.Kind.VIDEO
-    val language = if (locale.language == "ar") "ar" else "en"
-    val page = "${BuildConfig.WEB_BASE_URL}/$language/$route/${Uri.encode(video.id)}"
-    val url = ShortLinks.shareUrl(
-        ShortLinks.Target(kind, video.id),
-        BuildConfig.WEB_BASE_URL,
-        if (seconds == null) page else "$page?t=$seconds",
-        language,
-        video.isPrivate,
-        startSeconds = seconds
-    ) ?: return
-    context.getSystemService(ClipboardManager::class.java)
-        .setPrimaryClip(ClipData.newPlainText(video.summary.title.resolve(locale), url))
 }
 
 @Composable

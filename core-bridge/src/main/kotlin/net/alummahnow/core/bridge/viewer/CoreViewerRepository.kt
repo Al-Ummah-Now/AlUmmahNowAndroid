@@ -406,6 +406,23 @@ class CoreViewerRepository(
         call(if (liked) "POST" else "DELETE", "/api/videos/{id}/comments/{cid}/likes", mapOf("id" to videoId, "cid" to commentId))
             .result().long("likesCount") ?: 0
 
+    override suspend fun approveComment(videoId: String, commentId: String) {
+        call("POST", "/api/videos/{id}/comments/{cid}/approve", mapOf("id" to videoId, "cid" to commentId))
+    }
+
+    override suspend fun videoDownload(videoId: String): VideoDownloadLink {
+        val r = call(
+            "POST",
+            "/api/v1/videos/{id}/downloads",
+            mapOf("id" to videoId),
+            body = buildJsonObject { put("disposition", "attachment") }
+        ).result()
+        val media = r.obj("media")
+        val url = media?.str("url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            ?: throw ViewerRejected("invalid_response", HTTP_BAD_GATEWAY)
+        return VideoDownloadLink(url, media.long("bytes")?.takeIf { it > 0 })
+    }
+
     private fun videoComment(e: JsonElement): ViewerComment? {
         val o = e as? JsonObject ?: return null
         val a = o.obj("author") ?: JsonObject(emptyMap())
@@ -861,6 +878,7 @@ class CoreViewerRepository(
         private const val HTTP_FORBIDDEN = 403
         private const val HTTP_CONFLICT = 409
         private const val HTTP_TOO_MANY = 429
+        private const val HTTP_BAD_GATEWAY = 502
         private const val MS_PER_S = 1000L
     }
 }

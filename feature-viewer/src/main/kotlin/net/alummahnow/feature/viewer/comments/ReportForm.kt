@@ -39,7 +39,12 @@ import net.alummahnow.feature.viewer.R
  * takes the sheet's place ([ReportForm]); elsewhere it opens its own sheet ([ReportSheet]).
  */
 @Composable
-fun ReportForm(onSend: (ReportReason, String?) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+fun ReportForm(
+    onSend: (ReportReason, String?) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null
+) {
     var reason by rememberSaveable { mutableStateOf<ReportReason?>(null) }
     var details by rememberSaveable { mutableStateOf("") }
     Column(
@@ -47,7 +52,7 @@ fun ReportForm(onSend: (ReportReason, String?) -> Unit, onCancel: () -> Unit, mo
         verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
     ) {
         Text(
-            stringResource(R.string.viewer_report_title),
+            title ?: stringResource(R.string.viewer_report_title),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() }
         )
@@ -69,12 +74,12 @@ fun ReportForm(onSend: (ReportReason, String?) -> Unit, onCancel: () -> Unit, mo
     }
 }
 
-/** [ReportForm] in its own sheet, for screens without one (the live chat, a post). */
+/** [ReportForm] in its own sheet, for screens without one (the live chat, a post, a video); [title] names what is reported. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReportSheet(onSend: (ReportReason, String?) -> Unit, onDismiss: () -> Unit) {
+fun ReportSheet(onSend: (ReportReason, String?) -> Unit, onDismiss: () -> Unit, title: String? = null) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        ReportForm(onSend = onSend, onCancel = onDismiss, modifier = Modifier.navigationBarsPadding().imePadding())
+        ReportForm(onSend = onSend, onCancel = onDismiss, modifier = Modifier.navigationBarsPadding().imePadding(), title = title)
     }
 }
 

@@ -26,10 +26,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,9 +55,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +72,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.window.core.layout.WindowSizeClass
 import java.util.Locale
+import kotlinx.coroutines.launch
+import net.alummahnow.core.bridge.links.ShortLinks
 import net.alummahnow.core.bridge.model.Chapter
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
@@ -72,18 +84,22 @@ import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.LanternLoader
+import net.alummahnow.design.components.LinkedText
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.components.VIDEO_CARD_TAG
 import net.alummahnow.design.components.VerifiedBadge
 import net.alummahnow.design.components.VideoPoster
 import net.alummahnow.design.components.WatchActionPill
+import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.exactDateTimeLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinWatchMeta
+import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.format.relativeTimeLabel
 import net.alummahnow.design.format.subscribersLabel
 import net.alummahnow.design.format.viewsExactLabel
@@ -103,13 +119,37 @@ import net.alummahnow.player.ui.EndCard
 import net.alummahnow.player.ui.EndScreenModel
 import net.alummahnow.player.ui.PlayerExtras
 
-/** Report and block actions shown in the watch screen's overflow menu when supplied by the app. */
+/**
+ * The watch page's ⋯ menu, as the website's: Report (in the app's report form, only for a signed-in viewer) and
+ * Block channel. The viewer's own video has no menu; Edit video takes its place ([WatchActions.onEditVideo]).
+ */
 data class WatchSafetyActions(
     val onReportVideo: (VideoDetail) -> Unit,
-    val onReportChannel: (VideoDetail) -> Unit,
-    val onBlockChannel: (VideoDetail) -> Unit,
-    val onCopyLink: ((VideoDetail) -> Unit)? = null
+    val onBlockChannel: (VideoDetail) -> Unit
 )
+
+/**
+ * The rest of the website's action row, provided by the app. [viewerUserId] is the signed-in account (null for a
+ * guest): Report needs it and the video's owner gets Edit video. Share builds the website's links from [siteOrigin];
+ * [download] (null when `offlineDownloads` is off or the viewer is signed out) asks for the video's file and answers
+ * whether the download started.
+ */
+class WatchActions(
+    val siteOrigin: String,
+    val viewerUserId: String? = null,
+    val onCopy: (label: String, text: String) -> Unit = { _, _ -> },
+    val onShareSheet: (title: String, url: String) -> Unit = { _, _ -> },
+    val onOpenUrl: (String) -> Unit = {},
+    val download: (suspend (VideoDetail) -> Boolean)? = null,
+    val onEditVideo: ((VideoDetail) -> Unit)? = null
+)
+
+/**
+ * The comments under the video: [open] shows the comments (the action row's comment pill opens them too) and
+ * [onSeek] moves the player to a time written in a comment, in seconds. The page draws the comments twice: the entry
+ * in the list ([sheet] false) and, outside the list so it opens wherever the list is scrolled, the sheet ([sheet] true).
+ */
+class WatchComments(val open: Boolean, val onOpenChange: (Boolean) -> Unit, val onSeek: (Long) -> Unit, val sheet: Boolean = false)
 
 /**
  * How the watch page plays, beyond the video itself: the Autoplay switch (saved by the app), the `/api/me/features`
@@ -129,13 +169,14 @@ class WatchPlayback(
  * The signed-in (or guest) viewer's parts of the watch page, drawn by the app: each slot gets the video and reads the
  * same engagement state. [subscriberCount] is the channel's count once known (null while loading or without a channel),
  * shown under the channel name; [subscribe] sits at the end of the channel row; [actions] are the pills of the one-line
- * action row (Like, Watch later, Save …), before the ⋯ menu; [below] comes after the description (comments).
+ * action row (Like, Watch later, Save …), with the page's comment count and Share drawn by `afterLike` right after
+ * Like, as on the website; [below] comes after the description (comments).
  */
 class WatchEngagementSlots(
     val subscriberCount: @Composable (VideoDetail) -> Long?,
     val subscribe: @Composable (VideoDetail) -> Unit,
-    val actions: @Composable (VideoDetail) -> Unit,
-    val below: @Composable (VideoDetail) -> Unit = {}
+    val actions: @Composable (video: VideoDetail, afterLike: @Composable () -> Unit) -> Unit,
+    val below: @Composable (VideoDetail, WatchComments) -> Unit = { _, _ -> }
 )
 
 /**
@@ -161,7 +202,13 @@ fun WatchScreen(
     engagement: WatchEngagementSlots? = null,
     /** Opens a channel's page (the watch page's channel row and the Up next cards' channel names). */
     onChannelClick: ((String) -> Unit)? = null,
-    playback: WatchPlayback = WatchPlayback()
+    playback: WatchPlayback = WatchPlayback(),
+    /** Share, Download and Edit video in the action row; null leaves them out (previews). */
+    actions: WatchActions? = null,
+    /** The playlist the video is watched from (`?list=`): its pane, and its next video plays next. */
+    playlist: WatchPlaylist? = null,
+    /** Try again on the related list. */
+    onRetryRelated: () -> Unit = {}
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -188,6 +235,8 @@ fun WatchScreen(
                     val upNext = remember(video.id, state.related) {
                         UpNext.pick(video.id, video.isShort, state.related, WatchedThisSession.ids().filter { it != video.id })
                     }
+                    // In a playlist the list's next video plays next, never a related one (the website's rule).
+                    val listNext = playlistNext(playlist, state.playlist, video.id)
                     val extras = playerExtras(
                         video,
                         upNext,
@@ -197,7 +246,8 @@ fun WatchScreen(
                         startAt.takeIf {
                             state.resumeAtMs != null &&
                                 startPositionMs <= 0
-                        }
+                        },
+                        listNext
                     )
                     val playerBox: @Composable (Modifier) -> Unit = { m ->
                         PlayerArea(
@@ -216,10 +266,7 @@ fun WatchScreen(
                             state.copy(related = upNext.ordered),
                             player,
                             playerBox,
-                            onVideoClick,
-                            safety,
-                            engagement,
-                            onChannelClick
+                            WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated)
                         )
                     }
                 }
@@ -272,17 +319,19 @@ private fun playerExtras(
     playback: WatchPlayback,
     player: Player?,
     onVideoClick: (String) -> Unit,
-    resumedAtMs: Long?
+    resumedAtMs: Long?,
+    listNext: Pair<VideoSummary, () -> Unit>?
 ): PlayerExtras {
     val locale = currentLocale()
     val language = locale.language
     val card = { v: VideoSummary ->
         EndCard(v.id, v.title.resolve(locale), v.channelLabel(language), v.thumbnailUrl) { onVideoClick(v.id) }
     }
-    val next = upNext.next
-    return remember(video, upNext, playback, player, resumedAtMs, language) {
+    val next = listNext?.first ?: upNext.next
+    val playNext: (() -> Unit)? = listNext?.second ?: next?.let { { onVideoClick(it.id) } }
+    return remember(video, upNext, playback, player, resumedAtMs, language, listNext?.first?.id) {
         PlayerExtras(
-            onNext = next?.let { { onVideoClick(it.id) } },
+            onNext = playNext,
             chapters = video.chapters,
             credits = playback.credits,
             captionDownloadUrl = if (playback.captionDownload) {
@@ -296,8 +345,11 @@ private fun playerExtras(
                 null
             } else {
                 EndScreenModel(
-                    upNext = next?.let(card),
-                    suggestions = upNext.ordered.filter { it.id != next?.id }.take(2).map(card),
+                    upNext = next?.let { v ->
+                        EndCard(v.id, v.title.resolve(locale), v.channelLabel(language), v.thumbnailUrl) { playNext?.invoke() }
+                    },
+                    // A playlist shows no suggestions on its end screen, as on the website.
+                    suggestions = if (listNext != null) emptyList() else upNext.ordered.filter { it.id != next?.id }.take(2).map(card),
                     autoAdvanceSeconds = if (playback.autoplay) AUTO_ADVANCE_SECONDS else 0,
                     onReplay = {
                         player?.seekTo(0)
@@ -310,6 +362,14 @@ private fun playerExtras(
             onOpenUrl = playback.onOpenUrl
         )
     }
+}
+
+/** The list's next video and how it opens, when the video is watched from a loaded playlist. */
+private fun playlistNext(playlist: WatchPlaylist?, load: PlaylistLoad?, currentId: String): Pair<VideoSummary, () -> Unit>? {
+    val ready = load as? PlaylistLoad.Ready ?: return null
+    playlist ?: return null
+    val next = PlaylistQueue(ready.videos, currentId, PlaylistChoicesStore.of(playlist.listId)).next ?: return null
+    return next to { playlist.onPlay(next, ready.videos.indexOf(next)) }
 }
 
 /** Seconds the end screen counts down before the next video plays (the website's `AUTO_ADVANCE_SECONDS`). */
@@ -366,61 +426,119 @@ private fun PlayerArea(
     }
 }
 
+/** What the page under the player needs from [WatchScreen]'s caller. */
+private class WatchLayoutHooks(
+    val onVideoClick: (String) -> Unit,
+    val safety: WatchSafetyActions?,
+    val engagement: WatchEngagementSlots?,
+    val onChannelClick: ((String) -> Unit)?,
+    val actions: WatchActions?,
+    val playlist: WatchPlaylist?,
+    val onRetryRelated: () -> Unit
+)
+
 @Composable
 private fun WatchLayout(
     state: WatchUiState.Content,
     player: Player?,
     playerBox: @Composable (Modifier) -> Unit,
-    onVideoClick: (String) -> Unit,
-    safety: WatchSafetyActions?,
-    engagement: WatchEngagementSlots?,
-    onChannelClick: ((String) -> Unit)?
+    hooks: WatchLayoutHooks
 ) {
     val locale = currentLocale()
     var seekRequest by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(seekRequest) { seekRequest?.let { player?.seekTo(it) } }
+    LaunchedEffect(seekRequest) {
+        seekRequest?.let {
+            player?.seekTo(it)
+            seekRequest = null
+        }
+    }
+    val seekSeconds: (Long) -> Unit = { seekRequest = it * 1000 }
     val onChapter: (Chapter) -> Unit = { seekRequest = (it.startSeconds * 1000).toLong() }
+    var commentsOpen by rememberSaveable(state.video.id) { mutableStateOf(false) }
+    val comments = WatchComments(commentsOpen, { commentsOpen = it }, { seconds ->
+        commentsOpen = false
+        seekSeconds(seconds)
+    })
+    val page = WatchPage(state, locale, player, onChapter, seekSeconds, comments, hooks)
+    // The comments sheet belongs to the page, not to the list's comments row, which is not drawn while scrolled away.
+    hooks.engagement?.below?.invoke(state.video, WatchComments(commentsOpen, comments.onOpenChange, comments.onSeek, sheet = true))
     val twoPane = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val playlistLoad = state.playlist.takeIf { hooks.playlist != null }
+    // With nothing to hold (no playlist, nothing related) the side column goes and the player takes the width.
+    val side = playlistLoad != null || state.relatedStatus != RelatedStatus.LOADED || state.related.isNotEmpty()
 
     if (twoPane) {
-        // Tablets, unfolded foldables, large landscape: player + details start, related end (spec 12.12).
+        // Tablets, unfolded foldables, large landscape: player + details start, playlist + related end (spec 12.12).
         Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            LazyColumn(Modifier.weight(0.64f).testTag("watch-list")) {
+            LazyColumn(Modifier.weight(if (side) 0.64f else 1f).testTag("watch-list")) {
                 item { playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
-                details(state.video, locale, player, onChapter, safety, engagement, onChannelClick)
+                details(page)
             }
-            LazyColumn(Modifier.weight(0.36f).padding(horizontal = FanousTokens.Spacing.sm).testTag("watch-related-list")) {
-                related(state.related, locale, onVideoClick, onChannelClick, twoPane = true)
+            if (side) {
+                LazyColumn(Modifier.weight(0.36f).padding(horizontal = FanousTokens.Spacing.sm).testTag("watch-related-list")) {
+                    if (playlistLoad != null && hooks.playlist != null) {
+                        item(key = "playlist-pane") {
+                            PlaylistPane(
+                                hooks.playlist,
+                                playlistLoad,
+                                state.video.id,
+                                locale,
+                                Modifier.padding(bottom = FanousTokens.Spacing.md)
+                            )
+                        }
+                    }
+                    related(state, locale, hooks, twoPane = true)
+                }
             }
         }
     } else {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
             playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             LazyColumn(Modifier.fillMaxSize().testTag("watch-list")) {
-                details(state.video, locale, player, onChapter, safety, engagement, onChannelClick)
-                related(state.related, locale, onVideoClick, onChannelClick)
+                details(page, playlistBelow = playlistLoad)
+                related(state, locale, hooks)
             }
         }
     }
 }
 
-private fun LazyListScope.details(
-    video: VideoDetail,
-    locale: Locale,
-    player: Player?,
-    onChapter: (Chapter) -> Unit,
-    safety: WatchSafetyActions?,
-    engagement: WatchEngagementSlots?,
-    onChannelClick: ((String) -> Unit)?
+/** Everything the details column draws, gathered once per composition. */
+private class WatchPage(
+    val state: WatchUiState.Content,
+    val locale: Locale,
+    val player: Player?,
+    val onChapter: (Chapter) -> Unit,
+    val onSeek: (Long) -> Unit,
+    val comments: WatchComments,
+    val hooks: WatchLayoutHooks
 ) {
-    if (video.chapters.isNotEmpty()) item(key = "chapter-bar") { ChapterBar(video.chapters, player, locale, onChapter) }
-    item(key = "details") { WatchDetailsHeader(video, locale, safety, engagement, onChannelClick) }
+    val video: VideoDetail get() = state.video
+}
+
+private fun LazyListScope.details(page: WatchPage, playlistBelow: PlaylistLoad? = null) {
+    val video = page.video
+    val locale = page.locale
+    if (video.chapters.isNotEmpty()) item(key = "chapter-bar") { ChapterBar(video.chapters, page.player, locale, page.onChapter) }
+    item(key = "details") { WatchDetailsHeader(page) }
+    // Below the wide layout the playlist sits under the details, above the comments (the website's order).
+    val list = page.hooks.playlist
+    if (playlistBelow != null && list != null) {
+        item(key = "playlist-pane") {
+            PlaylistPane(
+                list,
+                playlistBelow,
+                video.id,
+                locale,
+                Modifier.padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.md)
+            )
+        }
+    }
     if (video.chapters.isNotEmpty()) {
         item(key = "chapters-title") { SectionHeader(stringResource(R.string.watch_chapters)) }
         items(video.chapters, key = { "ch-" + it.id }) { chapter ->
             Row(
                 Modifier.fillMaxWidth().clickable {
-                    onChapter(chapter)
+                    page.onChapter(chapter)
                 }.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md),
                 horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
             ) {
@@ -439,9 +557,12 @@ private fun LazyListScope.details(
         }
         item(key = "chapters-divider") { HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.sm)) }
     }
+    val engagement = page.hooks.engagement
     if (engagement != null) {
         item(key = "below") {
-            Box(Modifier.padding(horizontal = FanousTokens.Spacing.lg)) { engagement.below(video) }
+            Box(Modifier.padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.md)) {
+                engagement.below(video, page.comments)
+            }
         }
     }
 }
@@ -453,23 +574,35 @@ private fun LazyListScope.details(
  * description box, whose summary is "views، how long ago" and which opens on the exact count and date and the text.
  */
 @Composable
-private fun WatchDetailsHeader(
-    video: VideoDetail,
-    locale: Locale,
-    safety: WatchSafetyActions?,
-    engagement: WatchEngagementSlots?,
-    onChannelClick: ((String) -> Unit)?
-) {
+private fun WatchDetailsHeader(page: WatchPage) {
+    val video = page.video
+    val hooks = page.hooks
+    var downloadError by remember(video.id) { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.md)) {
         Text(
-            video.summary.title.resolve(locale),
+            video.summary.title.resolve(page.locale),
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag("watch-title")
         )
-        WatchChannelRow(video, locale, engagement, onChannelClick, Modifier.padding(top = 10.dp))
-        WatchActionRow(video, safety, engagement, Modifier.padding(top = FanousTokens.Spacing.md))
-        WatchDescription(video, locale, Modifier.padding(top = FanousTokens.Spacing.md))
+        WatchChannelRow(video, page.locale, hooks.engagement, hooks.onChannelClick, Modifier.padding(top = 10.dp))
+        WatchActionRow(page, onDownloadFailed = { downloadError = it }, modifier = Modifier.padding(top = FanousTokens.Spacing.md))
+        if (downloadError) {
+            Text(
+                stringResource(R.string.watch_download_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalFanous.current.colors.errorText.color,
+                modifier = Modifier
+                    .padding(top = FanousTokens.Spacing.sm)
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(LocalFanous.current.colors.errorFill.color.copy(alpha = ERROR_TINT))
+                    .padding(horizontal = FanousTokens.Spacing.md, vertical = 10.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("watch-download-error")
+            )
+        }
+        WatchDescription(video, page.locale, page.onSeek, hooks.actions?.onOpenUrl, Modifier.padding(top = FanousTokens.Spacing.md))
     }
 }
 
@@ -542,14 +675,35 @@ private fun WatchChannelRow(
     }
 }
 
+/**
+ * The website's `.watch-actions`: Like, the comment count and Share, Watch later and Save (signed in), Download (when
+ * the switch and the video allow it), then Edit video on the viewer's own video or else the ⋯ menu. One line that
+ * scrolls sideways when wider than the screen.
+ */
 @Composable
-private fun WatchActionRow(
-    video: VideoDetail,
-    safety: WatchSafetyActions?,
-    engagement: WatchEngagementSlots?,
-    modifier: Modifier = Modifier
-) {
-    if (engagement == null && safety == null) return
+private fun WatchActionRow(page: WatchPage, onDownloadFailed: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val video = page.video
+    val hooks = page.hooks
+    val actions = hooks.actions
+    val engagement = hooks.engagement
+    if (engagement == null && hooks.safety == null && actions == null) return
+    var shareOpen by remember { mutableStateOf(false) }
+    var sharePosition by remember { mutableStateOf(0L) }
+    val own = actions?.viewerUserId != null && actions.viewerUserId == video.ownerUserId
+    val afterLike: @Composable () -> Unit = {
+        CommentsPill(video.commentsCount) { page.comments.onOpenChange(true) }
+        if (actions != null && !video.isPrivate) {
+            WatchActionPill(
+                Icons.Outlined.Share,
+                stringResource(R.string.watch_share),
+                onClick = {
+                    sharePosition = sharePosition(video, page.player)
+                    shareOpen = true
+                },
+                modifier = Modifier.testTag("share-button")
+            )
+        }
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -558,13 +712,87 @@ private fun WatchActionRow(
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        engagement?.actions?.invoke(video)
-        if (safety != null) WatchSafetyMenu(video, safety)
+        if (engagement != null) engagement.actions(video, afterLike) else afterLike()
+        val download = actions?.download
+        if (download != null && actions.viewerUserId != null && video.downloadable) DownloadPill(video, download, onDownloadFailed)
+        val edit = actions?.onEditVideo
+        when {
+            own && edit != null -> WatchActionPill(
+                Icons.Outlined.Edit,
+                stringResource(R.string.watch_edit_video),
+                onClick = { edit(video) },
+                modifier = Modifier.testTag("video-owner-edit-link")
+            )
+            own -> Unit
+            hooks.safety != null -> WatchSafetyMenu(video, hooks.safety, signedIn = actions?.viewerUserId != null)
+        }
+    }
+    if (shareOpen && actions != null) {
+        val list = (page.state.playlist as? PlaylistLoad.Ready)?.let { ready ->
+            hooks.playlist?.let { p ->
+                ShortLinks.PublicPlaylist(p.listId, ready.videos.indexOfFirst { it.id == video.id }.takeIf { it >= 0 })
+            }
+        }
+        WatchShareSheet(
+            video = video,
+            siteOrigin = actions.siteOrigin,
+            positionSeconds = sharePosition,
+            list = list,
+            onCopy = actions.onCopy,
+            onShareSheet = actions.onShareSheet,
+            onOpenUrl = actions.onOpenUrl,
+            onDismiss = { shareOpen = false }
+        )
     }
 }
 
+/** The comment count as a pill, opening the comments (the website's `.wa-comments`, zero included). */
 @Composable
-private fun WatchDescription(video: VideoDetail, locale: Locale, modifier: Modifier = Modifier) {
+private fun CommentsPill(count: Long, onClick: () -> Unit) {
+    WatchActionPill(
+        Icons.AutoMirrored.Outlined.Comment,
+        compactCount(count),
+        onClick = onClick,
+        contentDescription = aunPlural(R.plurals.watch_comments_count, count.toInt().coerceAtLeast(0), countArg(count)),
+        modifier = Modifier.testTag("video-comments-count")
+    )
+}
+
+@Composable
+private fun countArg(count: Long): String = numberLabel(count)
+
+/** Download (the website's `DownloadVideoButton`): asks for the file, shows "Preparing download…" meanwhile. */
+@Composable
+private fun DownloadPill(video: VideoDetail, download: suspend (VideoDetail) -> Boolean, onFailed: (Boolean) -> Unit) {
+    var busy by remember(video.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    WatchActionPill(
+        Icons.Outlined.Download,
+        stringResource(if (busy) R.string.watch_downloading else R.string.watch_download),
+        onClick = {
+            if (!busy) {
+                busy = true
+                onFailed(false)
+                scope.launch {
+                    val ok = download(video)
+                    busy = false
+                    onFailed(!ok)
+                }
+            }
+        },
+        enabled = !busy,
+        modifier = Modifier.testTag("watch-download-button")
+    )
+}
+
+@Composable
+private fun WatchDescription(
+    video: VideoDetail,
+    locale: Locale,
+    onSeek: (Long) -> Unit,
+    onOpenUrl: ((String) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     var expanded by rememberSaveable(video.id) { mutableStateOf(false) }
     val f = LocalFanous.current
     val summary = video.summary
@@ -609,7 +837,8 @@ private fun WatchDescription(video: VideoDetail, locale: Locale, modifier: Modif
                 modifier = Modifier.testTag("watch-published")
             )
             if (description.isNotBlank()) {
-                Text(
+                // Times in the text seek the player and web addresses open, as in comments.
+                LinkedText(
                     description,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 14.sp,
@@ -617,6 +846,9 @@ private fun WatchDescription(video: VideoDetail, locale: Locale, modifier: Modif
                         textDirection = TextDirection.Content
                     ),
                     color = MaterialTheme.colorScheme.onBackground,
+                    onSeek = onSeek,
+                    onOpenUrl = onOpenUrl,
+                    maxSeconds = video.summary.durationSeconds,
                     modifier = Modifier.padding(top = FanousTokens.Spacing.sm).testTag("watch-description-text")
                 )
             }
@@ -625,11 +857,13 @@ private fun WatchDescription(video: VideoDetail, locale: Locale, modifier: Modif
 }
 
 @Composable
-private fun WatchSafetyMenu(video: VideoDetail, safety: WatchSafetyActions) {
+private fun WatchSafetyMenu(video: VideoDetail, safety: WatchSafetyActions, signedIn: Boolean) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val channelName = video.summary.channelLabel(currentLocale().language)
     val hasChannelId = !video.summary.channelId.isNullOrBlank()
+    // Signed out with no channel to block: nothing to offer (the website shows no ⋯ then).
+    if (!signedIn && !hasChannelId && channelName == null) return
     Box {
         WatchActionPill(
             Icons.Filled.MoreHoriz,
@@ -644,37 +878,21 @@ private fun WatchSafetyMenu(video: VideoDetail, safety: WatchSafetyActions) {
             // The card under it can have the same colour: the edge tells them apart.
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
-            val onCopyLink = safety.onCopyLink
-            if (onCopyLink != null && !video.isPrivate) {
+            if (signedIn) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.watch_copy_link)) },
-                    modifier = Modifier.testTag("watch-copy-link-item"),
+                    text = { Text(stringResource(R.string.watch_report)) },
+                    leadingIcon = { Icon(Icons.Outlined.Flag, contentDescription = null) },
+                    modifier = Modifier.testTag("watch-more-report"),
                     onClick = {
                         menuOpen = false
-                        onCopyLink(video)
-                    }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.watch_report_video)) },
-                onClick = {
-                    menuOpen = false
-                    safety.onReportVideo(video)
-                }
-            )
-            if (hasChannelId) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.watch_report_channel)) },
-                    modifier = Modifier.testTag("watch-report-channel-item"),
-                    onClick = {
-                        menuOpen = false
-                        safety.onReportChannel(video)
+                        safety.onReportVideo(video)
                     }
                 )
             }
             if (channelName != null || hasChannelId) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.watch_block_channel)) },
+                    leadingIcon = { Icon(Icons.Outlined.Block, contentDescription = null) },
                     modifier = Modifier.testTag("watch-block-channel-item"),
                     onClick = {
                         menuOpen = false
@@ -702,14 +920,13 @@ private fun WatchSafetyMenu(video: VideoDetail, safety: WatchSafetyActions) {
     }
 }
 
-private fun LazyListScope.related(
-    videos: List<VideoSummary>,
-    locale: Locale,
-    onVideoClick: (String) -> Unit,
-    onChannelClick: ((String) -> Unit)?,
-    twoPane: Boolean = false
-) {
-    if (videos.isEmpty()) return
+/**
+ * The website's related shelf (`components/related`): while loading a placeholder, on failure "We couldn't load
+ * related videos right now." with Try again, and nothing at all when there is nothing related.
+ */
+private fun LazyListScope.related(state: WatchUiState.Content, locale: Locale, hooks: WatchLayoutHooks, twoPane: Boolean = false) {
+    val videos = state.related
+    if (state.relatedStatus == RelatedStatus.LOADED && videos.isEmpty()) return
     item(key = "related-title") {
         SectionHeader(
             stringResource(R.string.watch_related),
@@ -717,18 +934,47 @@ private fun LazyListScope.related(
             topPadding = if (twoPane) 0.dp else FanousTokens.Spacing.sm
         )
     }
-    items(videos, key = { "rel-" + it.id }) { v ->
-        RelatedVideoCard(
-            video = v,
-            locale = locale,
-            row = twoPane,
-            onClick = { onVideoClick(v.id) },
-            onChannelClick = onChannelClick,
-            modifier = Modifier.padding(
-                horizontal = if (twoPane) 0.dp else FanousTokens.Spacing.lg,
-                vertical = if (twoPane) 2.dp else FanousTokens.Spacing.sm
+    when (state.relatedStatus) {
+        RelatedStatus.LOADING -> item(key = "related-loading") {
+            Box(
+                Modifier.fillMaxWidth().padding(FanousTokens.Spacing.xl).testTag("watch-related-loading"),
+                contentAlignment = Alignment.Center
+            ) { LanternLoader() }
+        }
+        RelatedStatus.FAILED -> item(key = "related-failed") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (twoPane) 0.dp else FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
+                    .testTag("watch-related-failed"),
+                verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+            ) {
+                Text(
+                    stringResource(R.string.watch_related_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalFanous.current.colors.textSecondary.color
+                )
+                FanousButton(
+                    stringResource(R.string.watch_try_again),
+                    onClick = hooks.onRetryRelated,
+                    kind = FanousButtonKind.Secondary,
+                    modifier = Modifier.testTag("watch-related-retry")
+                )
+            }
+        }
+        RelatedStatus.LOADED -> items(videos, key = { "rel-" + it.id }) { v ->
+            RelatedVideoCard(
+                video = v,
+                locale = locale,
+                row = twoPane,
+                onClick = { hooks.onVideoClick(v.id) },
+                onChannelClick = hooks.onChannelClick,
+                modifier = Modifier.padding(
+                    horizontal = if (twoPane) 0.dp else FanousTokens.Spacing.lg,
+                    vertical = if (twoPane) 2.dp else FanousTokens.Spacing.sm
+                )
             )
-        )
+        }
     }
 }
 
@@ -810,3 +1056,4 @@ internal fun RelatedVideoCard(
 private val RELATED_SUB = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
 private const val RELATED_THUMB_SHARE = 0.42f
 private const val DESC_TINT = 0.07f
+private const val ERROR_TINT = 0.14f

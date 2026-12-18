@@ -93,6 +93,8 @@
     <string name="viewer_comment_delete">Delete</string>
     <string name="viewer_comment_delete_title">Delete this comment?</string>
     <string name="viewer_comment_delete_body">It is removed for everyone, with its replies.</string>
+    <string name="viewer_comment_approve">Approve</string>
+    <string name="viewer_comment_approved">Comment approved</string>
     <string name="viewer_comment_deleted">Comment deleted</string>
     <string name="viewer_comment_edited">edited</string>
     <string name="viewer_comment_pinned">Pinned</string>

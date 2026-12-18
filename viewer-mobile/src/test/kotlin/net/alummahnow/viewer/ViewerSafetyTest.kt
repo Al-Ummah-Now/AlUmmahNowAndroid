@@ -198,7 +198,6 @@ class ViewerSafetyTest {
                     onRetry = {},
                     safety = WatchSafetyActions(
                         onReportVideo = {},
-                        onReportChannel = {},
                         onBlockChannel = { blocked = it }
                     )
                 )
@@ -272,7 +271,7 @@ class ViewerSafetyTest {
                     onToggleFullscreen = {},
                     onVideoClick = {},
                     onRetry = {},
-                    safety = WatchSafetyActions(onReportVideo = {}, onReportChannel = {}, onBlockChannel = {})
+                    safety = WatchSafetyActions(onReportVideo = {}, onBlockChannel = {})
                 )
             }
         }

@@ -61,6 +61,32 @@ class CoreViewerRepositoryTest {
     }
 
     @Test
+    fun `approves a held comment and asks for a video's download as the website does`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/v1/videos/{id}/downloads" ->
+                    """{"videoId":"v1","r2Rev":"r1","media":{"url":"https://cdn.example/dl/v1/r1/a.mp4","bytes":2048,"rung":"480p"}}"""
+                else -> """{"success":true}"""
+            }
+        }
+        repo.approveComment("v1", "c9")
+        assertEquals(VideoDownloadLink("https://cdn.example/dl/v1/r1/a.mp4", 2048), repo.videoDownload("v1"))
+
+        assertEquals("/api/videos/{id}/comments/{cid}/approve", calls[0].pathTemplate)
+        assertEquals(mapOf("id" to "v1", "cid" to "c9"), calls[0].pathParams)
+        assertEquals("POST", calls[1].method)
+        assertEquals("""{"disposition":"attachment"}""", calls[1].bodyJson)
+        assertTrue(calls.all { it.authRequired })
+    }
+
+    @Test
+    fun `a download answer without a web address is refused`() = runTest {
+        val repo = repository { """{"videoId":"v1","media":{"url":"javascript:alert(1)"}}""" }
+        val error = runCatching { repo.videoDownload("v1") }.exceptionOrNull()
+        assertEquals("invalid_response", (error as ViewerRejected).code)
+    }
+
+    @Test
     fun `reads liked state from the video's likes for this account`() = runTest {
         val repo = repository {
             """{"id":"v1","likesCount":4,"commentsCount":2,"commentSettings":"held","likes":[{"channelId":"u1"},{"channelId":"u2"}]}"""

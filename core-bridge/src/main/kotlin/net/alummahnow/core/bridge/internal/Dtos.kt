@@ -42,7 +42,9 @@ internal data class VideoDto(
     val height: Double? = null,
     val format: String? = null,
     val seriesNext: Boolean? = null,
-    val audioTracks: List<AudioTrackDto> = emptyList()
+    val audioTracks: List<AudioTrackDto> = emptyList(),
+    val allowDownloads: Boolean? = null,
+    val contentUrl: String? = null
 )
 
 @Serializable

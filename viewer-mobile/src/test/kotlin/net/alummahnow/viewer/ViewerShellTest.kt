@@ -47,7 +47,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /** The viewer's own navigation over fakes: what a block does on Home, Watch, Up next, the live list and a live page. */
 @RunWith(AndroidJUnit4::class)
@@ -227,52 +226,39 @@ class ViewerShellTest {
     }
 
     @Test
-    fun watchMenuCopiesShortLink() {
+    fun shareCopiesShortLink() {
         show()
         go(Routes.watch("v-1"))
-        waitForTag("watch-more-actions")
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithTag("watch-copy-link-item").performClick()
+        waitForTag("share-button")
+        compose.onNodeWithTag("share-button").performClick()
+        waitForTag("share-copy-link")
+        compose.onNodeWithTag("share-copy-link").performClick()
         compose.runOnIdle {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val clipboard = context.getSystemService(ClipboardManager::class.java)
-            assertEquals("https://${BuildConfig.SHORT_LINK_HOST}/v/v-1", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+            val copied = clipboard.primaryClip?.getItemAt(0)?.text.toString()
+            assertTrue(copied, copied.startsWith("https://${BuildConfig.SHORT_LINK_HOST}/v/v-1"))
         }
     }
 
     @Test
-    fun privateWatchMenuHasNoCopyLink() {
+    fun privateVideoHasNoShare() {
         catalog.privateVideo = true
         show()
         go(Routes.watch("v-1"))
         waitForTag("watch-more-actions")
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithTag("watch-copy-link-item").assertDoesNotExist()
+        compose.onNodeWithTag("share-button").assertDoesNotExist()
     }
 
     @Test
-    fun reportsOpenThisBuildsHostWithTheTarget() {
+    fun signedOutMenuOffersBlockButNotReport() {
         show()
         go(Routes.watch("v-1"))
         waitForTag("watch-more-actions")
         compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithText("Report video").performClick()
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithTag("watch-report-channel-item").performClick()
-        val base = "https://${BuildConfig.WEB_HOST}/en/report"
-        assertEquals(listOf("$base?type=video&id=v-1", "$base?type=channel&id=ch-1"), opened)
-    }
-
-    @Test
-    fun withNoBrowserAReportSaysSo() {
-        browser = false
-        show()
-        go(Routes.watch("v-1"))
-        waitForTag("watch-more-actions")
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithText("Report video").performClick()
-        compose.waitForIdle()
-        assertEquals("No browser is available to open this page.", ShadowToast.getTextOfLatestToast())
+        waitForTag("watch-block-channel-item")
+        compose.onNodeWithTag("watch-more-report").assertDoesNotExist()
+        assertTrue(opened.isEmpty())
     }
 
     @Test

@@ -95,6 +95,7 @@ internal fun VideoDto.toDetail() = VideoDetail(
     isLive = isLive,
     isPrivate = isPublic == false && isUnlisted != true,
     isShort = isShort == true,
+    downloadable = allowDownloads == true && !isLive && isPublic != false && isUnlisted != true && !contentUrl.isNullOrBlank(),
     // Older records have no uploadStatus; treat them as ready when they carry a play URL.
     isReady = (uploadStatus == null || uploadStatus == "ready") && !playUrl.isNullOrBlank()
 )

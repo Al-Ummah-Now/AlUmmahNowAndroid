@@ -117,7 +117,7 @@ fun ChannelSubscribeButton(state: EngagementState, channelName: String?, actions
  * in. They go in a row that stays on one line (the watch page scrolls it sideways when it is wider than the screen).
  */
 @Composable
-fun EngagementActionPills(state: EngagementState, actions: EngagementActions) {
+fun EngagementActionPills(state: EngagementState, actions: EngagementActions, afterLike: @Composable () -> Unit = {}) {
     val likeLabel = stringResource(if (state.liked) R.string.viewer_unlike else R.string.viewer_like)
     WatchActionPill(
         if (state.liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
@@ -130,6 +130,8 @@ fun EngagementActionPills(state: EngagementState, actions: EngagementActions) {
             .testTag("engage-like")
             .semantics { stateDescription = likeLabel }
     )
+    // The watch page's comment count and Share follow Like, as on the website.
+    afterLike()
     // Watch later and Save are the account's lists: the website shows them only to a signed-in viewer.
     if (!state.signedIn) return
     WatchActionPill(

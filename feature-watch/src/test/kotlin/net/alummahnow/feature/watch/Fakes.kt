@@ -44,8 +44,10 @@ internal fun sampleDetail(ready: Boolean = true, lang: Lang = Lang.EN) = VideoDe
 internal class FakeCatalog(
     var railsResult: () -> List<Rail> = { listOf(Rail(RailKind.TRENDING, sampleVideos), Rail(RailKind.RECENT, recentVideos)) },
     var videoResult: (String) -> VideoDetail = { sampleDetail() },
-    var relatedResult: () -> List<VideoSummary> = { sampleVideos.drop(1) }
+    var relatedResult: () -> List<VideoSummary> = { sampleVideos.drop(1) },
+    var playlistResult: (String) -> net.alummahnow.core.bridge.catalog.PublicPlaylist = { networkError() }
 ) : CatalogRepository {
+    override suspend fun publicPlaylist(id: String) = playlistResult(id)
     var homeCalls = 0
     override suspend fun homeRails(): List<Rail> {
         homeCalls++
