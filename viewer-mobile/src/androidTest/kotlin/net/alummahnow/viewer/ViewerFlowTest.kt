@@ -4,7 +4,6 @@ import android.content.ComponentName
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -24,8 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end against the public QA API (release gate only, scripts/qa-deployed-tests.sh): home rails load,
- * a video opens, and the HLS stream reaches READY
+ * End-to-end against the public QA API (release gate only, scripts/qa-deployed-tests.sh): Home shows videos,
+ * the first one opens, and the HLS stream reaches READY
  * in the background playback service.
  */
 @RunWith(AndroidJUnit4::class)
@@ -35,19 +34,17 @@ class ViewerFlowTest {
 
     @Test
     fun homeLoadsAndVideoPlays() {
-        val trending = compose.activity.getString(net.alummahnow.design.R.string.aun_rail_trending)
+        // Home is the website's: a featured video, then the rails and the timeline, in one lazy list. A rail
+        // below the fold is not composed, so the test waits for any video card, found by tag (Arabic or English).
+        val cards = compose.onAllNodesWithTag(VIDEO_CARD_TAG)
         try {
-            compose.waitUntil(30_000) { compose.onAllNodesWithText(trending).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30_000) { cards.fetchSemanticsNodes().isNotEmpty() }
         } catch (e: ComposeTimeoutException) {
             // Is it the app or the server: ask again for what Home shows.
             val rails = runCatching { runBlocking { TemporaryCatalogRepository(BuildConfig.API_BASE_URL).homeRails() } }
                 .fold({ rails -> rails.joinToString(prefix = "rails: [", postfix = "]") { "${it.kind} ${it.videos.size}" } }, { "$it" })
-            throw AssertionError("Home has no Trending rail; the server says: $rails", e)
+            throw AssertionError("Home shows no video; the server says: $rails", e)
         }
-
-        // First card of the first rail, found by tag so the test works in Arabic and English.
-        val cards = compose.onAllNodesWithTag(VIDEO_CARD_TAG)
-        compose.waitUntil(10_000) { cards.fetchSemanticsNodes().isNotEmpty() }
         cards[0].performClick()
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
