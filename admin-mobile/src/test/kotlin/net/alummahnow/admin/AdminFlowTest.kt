@@ -108,8 +108,8 @@ class AdminFlowTest {
         waitForTag("settings")
         compose.onNodeWithTag("settings").performClick()
         compose.onNodeWithTag("add-passkey").performClick()
-        compose.onNodeWithText(res.getString(net.alummahnow.feature.passkey.R.string.passkey_stale)).assertIsDisplayed()
-        compose.onNodeWithTag("passkey-dialog-confirm").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("passkey-dialog").assertDoesNotExist()
         assertEquals(listOf(900), session.stepUps)
         assertEquals(1, browser.size)
         // The step-up redirect comes back: the add runs again by itself.
