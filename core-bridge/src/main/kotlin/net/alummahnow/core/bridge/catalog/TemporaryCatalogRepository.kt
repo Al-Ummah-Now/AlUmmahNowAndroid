@@ -154,6 +154,33 @@ class TemporaryCatalogRepository(
     override suspend fun search(query: String, limit: Int): List<VideoSummary> =
         list("api/videos/search", "q" to query, "limit" to "$limit")
 
+    override suspend fun discoverySearch(query: DiscoveryQuery, cursor: String?): DiscoveryPage {
+        val url = base.newBuilder().addPathSegments("api/search").apply {
+            query.parameters.forEach { (key, value) -> addQueryParameter(key, value) }
+            addQueryParameter("limit", "20")
+            cursor?.let { addQueryParameter("cursor", it) }
+        }.build()
+        return get(url, what = "api/search")
+    }
+
+    override suspend fun discoveryCategories(): List<DiscoveryCategory> {
+        val url = base.newBuilder().addPathSegments("api/categories").build()
+        return get<DiscoveryCategoryEnvelope>(url, what = "api/categories").result.categories
+    }
+
+    override suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> {
+        val url = base.newBuilder().addPathSegments("api/search/suggestions")
+            .addQueryParameter("q", query.trim().take(100))
+            .addQueryParameter("limit", "8")
+            .build()
+        val payload = get<kotlinx.serialization.json.JsonElement>(url, what = "api/search/suggestions")
+        val items = (payload as? JsonObject)?.get("data") ?: payload
+        return json.decodeFromJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(DiscoverySuggestion.serializer()),
+            items
+        )
+    }
+
     private suspend fun list(path: String, vararg query: Pair<String, String>): List<VideoSummary> {
         val url = base.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
         return get<ListEnvelope>(url, what = path).data.map { it.toSummary() }

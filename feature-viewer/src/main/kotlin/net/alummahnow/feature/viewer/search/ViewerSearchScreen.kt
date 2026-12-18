@@ -1,0 +1,447 @@
+package net.alummahnow.feature.viewer.search
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.catalog.DiscoveryCategory
+import net.alummahnow.core.bridge.catalog.DiscoveryHit
+import net.alummahnow.core.bridge.catalog.DiscoveryQuery
+import net.alummahnow.core.bridge.catalog.DiscoverySuggestion
+import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.joinMeta
+import net.alummahnow.design.format.viewsLabel
+import net.alummahnow.feature.viewer.R
+import org.json.JSONArray
+
+@Composable
+fun ViewerSearchScreen(
+    repository: CatalogRepository,
+    onBack: () -> Unit,
+    onOpen: (type: String, id: String) -> Unit,
+    modifier: Modifier = Modifier,
+    initialCategory: String? = null,
+    voiceQuery: String? = null,
+    voiceAction: (@Composable () -> Unit)? = null,
+    isBlocked: (String?, String?) -> Boolean = { _, _ -> false }
+) {
+    val context = LocalContext.current
+    val history = remember(context) { SearchHistory(context) }
+    val locale = currentLocale()
+    val focus = LocalFocusManager.current
+    var recent by remember { mutableStateOf(history.read()) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var submitted by rememberSaveable { mutableStateOf("") }
+    var type by rememberSaveable { mutableStateOf(if (initialCategory == null) "" else "video") }
+    var filters by rememberSaveable { mutableStateOf(arrayListOf("", "", "", initialCategory.orEmpty(), "", "", "")) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var categories by remember(repository) { mutableStateOf(emptyList<DiscoveryCategory>()) }
+    LaunchedEffect(repository, filtersOpen) {
+        if (filtersOpen && categories.isEmpty()) {
+            try {
+                categories = repository.discoveryCategories()
+            } catch (_: net.alummahnow.core.bridge.CoreError) {
+                categories = emptyList()
+            }
+        }
+    }
+
+    fun submit(text: String) {
+        input = text.take(MAX_QUERY)
+        submitted = input.trim()
+        if (submitted.isNotBlank()) {
+            recent = (listOf(submitted) + recent.filterNot { it.equals(submitted, ignoreCase = true) }).take(12)
+            history.write(recent)
+        }
+        focus.clearFocus()
+    }
+
+    LaunchedEffect(voiceQuery) {
+        voiceQuery?.takeIf { it.isNotBlank() }?.let { submit(it) }
+    }
+
+    val query = DiscoveryQuery(
+        text = submitted,
+        type = if (type == "short") "video" else type.ifEmpty { null },
+        format = "short".takeIf { type == "short" },
+        duration = filters[0].ifEmpty { null }.takeIf { type.isEmpty() || type == "video" || type == "short" },
+        date = filters[1].ifEmpty { null },
+        language = filters[2].ifEmpty { null },
+        category = filters[3].ifEmpty { null },
+        verified = filters[4] == "true",
+        channelId = filters[5].ifEmpty { null },
+        sort = filters[6].ifEmpty { null }
+    )
+    val editing = input.trim() != submitted
+    var suggestions by remember(input, editing) { mutableStateOf(emptyList<DiscoverySuggestion>()) }
+    LaunchedEffect(repository, input, editing) {
+        if (editing && input.isNotBlank()) {
+            delay(250)
+            suggestions = try {
+                repository.discoverySuggestions(input)
+            } catch (_: java.io.IOException) {
+                emptyList()
+            } catch (_: net.alummahnow.core.bridge.CoreError) {
+                emptyList()
+            }
+        }
+    }
+
+    Surface(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.discovery_back))
+                }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = {
+                        input = it.take(MAX_QUERY)
+                        if (input.isBlank()) submitted = ""
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = { Text(stringResource(R.string.discovery_search)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submit(input) })
+                )
+                IconButton(onClick = { submit(input) }) {
+                    Icon(Icons.Filled.Search, stringResource(R.string.discovery_search))
+                }
+                voiceAction?.invoke()
+            }
+            SearchTypes(type, onType = { type = it }, onFilters = { filtersOpen = !filtersOpen })
+            if (filtersOpen) {
+                TextButton(onClick = {
+                    filters = ArrayList(List(7) { "" })
+                    type = ""
+                }) { Text(stringResource(R.string.discovery_reset_filters)) }
+            }
+            when {
+                filtersOpen -> LazyColumn(Modifier.weight(1f)) {
+                    item {
+                        SearchFilters(filters, categories) { index, value ->
+                            filters = ArrayList(filters).apply { set(index, value) }
+                            if (index == 0 && value.isNotEmpty() && type != "short") type = "video"
+                        }
+                    }
+                    item {
+                        Button(onClick = { filtersOpen = false }) { Text(stringResource(R.string.discovery_done)) }
+                    }
+                }
+                editing || !query.canSearch -> LazyColumn(Modifier.weight(1f)) {
+                    val matching = recent.filter { it.contains(input.trim(), ignoreCase = true) }
+                    if (matching.isNotEmpty()) {
+                        item {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.discovery_recent), Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    recent = emptyList()
+                                    history.write(recent)
+                                }) { Text(stringResource(R.string.discovery_clear_history)) }
+                            }
+                        }
+                        items(matching) { term -> TextButton(onClick = { submit(term) }) { Text(term) } }
+                    }
+                    items(suggestions.filter { !isBlocked(it.id.takeIf { _ -> it.type == "channel" }, it.subtitle) }) { suggestion ->
+                        val label = suggestion.titleLocalized[locale.language] ?: suggestion.text
+                        TextButton(onClick = {
+                            val id = suggestion.id
+                            if (id != null && suggestion.type in OPENABLE_TYPES) onOpen(suggestion.type, id) else submit(label)
+                        }) { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
+                else -> SearchResults(repository, query, onOpen, isBlocked)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchTypes(selected: String, onType: (String) -> Unit, onFilters: () -> Unit) {
+    BoxWithConstraints {
+        val primaryCount = when {
+            maxWidth >= 800.dp -> TYPE_OPTIONS.size
+            maxWidth >= 600.dp -> 4
+            maxWidth >= 360.dp -> 2
+            else -> 1
+        }
+        val overflow = TYPE_OPTIONS.drop(primaryCount)
+        var open by remember { mutableStateOf(false) }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                TextButton(onClick = onFilters) { Text(stringResource(R.string.discovery_filters)) }
+            }
+            items(TYPE_OPTIONS.take(primaryCount)) { (value, label) ->
+                FilterChip(selected = selected == value, onClick = { onType(value) }, label = { Text(stringResource(label)) })
+            }
+            if (overflow.isNotEmpty()) {
+                item {
+                    Box {
+                        FilterChip(
+                            selected = overflow.any { it.first == selected },
+                            onClick = { open = true },
+                            label = {
+                                val label = overflow.firstOrNull { it.first == selected }?.second ?: R.string.discovery_more_types
+                                Text(stringResource(label))
+                            }
+                        )
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            overflow.forEach { (value, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(label)) },
+                                    onClick = {
+                                        onType(value)
+                                        open = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchFilters(values: List<String>, categories: List<DiscoveryCategory>, onChange: (Int, String) -> Unit) {
+    val language = currentLocale().language
+    val activeCategories = categories.filter { !it.retired || it.value == values[3] }
+    var categoriesOpen by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchOption(R.string.discovery_duration, values[0], DURATION_OPTIONS) { onChange(0, it) }
+        SearchOption(R.string.discovery_date, values[1], DATE_OPTIONS) { onChange(1, it) }
+        SearchOption(R.string.discovery_language, values[2], LANGUAGE_OPTIONS) { onChange(2, it) }
+        if (activeCategories.isNotEmpty()) {
+            val selected = activeCategories.firstOrNull { it.value == values[3] }
+            Box {
+                FilterChip(
+                    selected = selected != null,
+                    onClick = { categoriesOpen = true },
+                    label = { Text(selected?.label?.get(language) ?: stringResource(R.string.discovery_category)) }
+                )
+                DropdownMenu(expanded = categoriesOpen, onDismissRequest = { categoriesOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.discovery_all)) },
+                        onClick = {
+                            onChange(3, "")
+                            categoriesOpen = false
+                        }
+                    )
+                    activeCategories.forEach { category ->
+                        DropdownMenuItem(
+                            text = { Text(category.label[language] ?: category.label["en"] ?: category.value) },
+                            onClick = {
+                                onChange(3, category.value)
+                                categoriesOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        FilterChip(
+            selected = values[4] == "true",
+            onClick = { onChange(4, if (values[4].isEmpty()) "true" else "") },
+            label = { Text(stringResource(R.string.discovery_verified)) }
+        )
+        OutlinedTextField(values[5], { onChange(5, it.take(100)) }, label = {
+            Text(stringResource(R.string.discovery_channel_id))
+        }, singleLine = true)
+        SearchOption(R.string.discovery_sort, values[6], SORT_OPTIONS) { onChange(6, it) }
+    }
+}
+
+@Composable
+private fun SearchOption(label: Int, selected: String, options: List<Pair<String, Int>>, choose: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val valueLabel = options.firstOrNull { it.first == selected }?.second ?: R.string.discovery_all
+    Box {
+        FilterChip(
+            selected = selected.isNotEmpty(),
+            onClick = { open = true },
+            label = { Text(joinMeta(stringResource(label), stringResource(valueLabel))) }
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            itemsForMenu(options, choose) { open = false }
+        }
+    }
+}
+
+@Composable
+private fun itemsForMenu(options: List<Pair<String, Int>>, choose: (String) -> Unit, dismiss: () -> Unit) {
+    (listOf("" to R.string.discovery_all) + options).forEach { (value, label) ->
+        DropdownMenuItem(
+            text = { Text(stringResource(label)) },
+            onClick = {
+                choose(value)
+                dismiss()
+            }
+        )
+    }
+}
+
+@Composable
+private fun SearchResults(
+    repository: CatalogRepository,
+    query: DiscoveryQuery,
+    onOpen: (String, String) -> Unit,
+    isBlocked: (String?, String?) -> Boolean
+) {
+    val locale = currentLocale()
+    var hits by remember(query) { mutableStateOf(emptyList<DiscoveryHit>()) }
+    var cursor by remember(query) { mutableStateOf<String?>(null) }
+    var requestedCursor by remember(query) { mutableStateOf<String?>(null) }
+    var attempt by remember(query) { mutableIntStateOf(0) }
+    var loading by remember(query) { mutableStateOf(true) }
+    var failed by remember(query) { mutableStateOf(false) }
+    LaunchedEffect(repository, query, requestedCursor, attempt) {
+        loading = true
+        failed = false
+        try {
+            val page = repository.discoverySearch(query, requestedCursor)
+            hits = (hits + page.results).distinctBy { it.type to it.id }
+            cursor = page.nextCursor?.takeUnless { it == requestedCursor }
+        } catch (_: net.alummahnow.core.bridge.CoreError) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+    val visible = hits.filter { hit ->
+        val entity = hit.entity
+        val channelId = if (hit.type == "channel") hit.id else entity?.channelId ?: hit.channel?.id
+        val channelName = if (hit.type == "channel") entity?.name else entity?.channelName ?: hit.channel?.name
+        entity != null && !isBlocked(channelId, channelName)
+    }
+    LazyColumn(Modifier.fillMaxWidth()) {
+        items(visible, key = { "${it.type}:${it.id}" }) { hit ->
+            val entity = requireNotNull(hit.entity)
+            val kind = if (entity.isShort) "short" else hit.type
+            val label = TYPE_OPTIONS.firstOrNull { it.first == kind }?.second ?: R.string.discovery_posts
+            val metadata = joinMeta(
+                stringResource(label),
+                entity.channelName,
+                entity.views?.let { viewsLabel(it) },
+                entity.videosCount?.let { compactCount(it) }
+            )
+            val image = entity.thumbnailUrl ?: entity.avatarUrl
+            Surface(onClick = { onOpen(hit.type, hit.id) }) {
+                ListItem(
+                    headlineContent = { Text(entity.label(locale.language), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(metadata, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingContent = image?.let { url ->
+                        { AsyncImage(url, contentDescription = null, modifier = Modifier.size(72.dp, 48.dp)) }
+                    }
+                )
+            }
+        }
+        item {
+            when {
+                loading -> CircularProgressIndicator(Modifier.padding(16.dp))
+                failed -> Button(onClick = { attempt++ }) { Text(stringResource(R.string.discovery_retry)) }
+                cursor != null -> Button(onClick = { requestedCursor = cursor }) { Text(stringResource(R.string.discovery_more)) }
+            }
+            if (!loading && !failed && visible.isEmpty()) {
+                Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
+            }
+            Spacer(Modifier.size(16.dp))
+        }
+    }
+}
+
+private class SearchHistory(context: android.content.Context) {
+    private val prefs = context.getSharedPreferences("viewer_search", android.content.Context.MODE_PRIVATE)
+
+    fun read(): List<String> = runCatching {
+        val values = JSONArray(prefs.getString("recent", "[]"))
+        List(values.length()) { values.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun write(terms: List<String>) {
+        prefs.edit().putString("recent", JSONArray(terms).toString()).apply()
+    }
+}
+
+private const val MAX_QUERY = 200
+private val OPENABLE_TYPES = setOf("video", "channel", "playlist")
+private val TYPE_OPTIONS = listOf(
+    "" to R.string.discovery_all,
+    "video" to R.string.discovery_videos,
+    "short" to R.string.discovery_shorts,
+    "channel" to R.string.discovery_channels,
+    "playlist" to R.string.discovery_playlists,
+    "post" to R.string.discovery_posts
+)
+private val DURATION_OPTIONS = listOf(
+    "short" to R.string.discovery_duration_short,
+    "medium" to R.string.discovery_duration_medium,
+    "long" to R.string.discovery_duration_long
+)
+private val DATE_OPTIONS = listOf(
+    "hour" to R.string.discovery_hour,
+    "today" to R.string.discovery_today,
+    "week" to R.string.discovery_week,
+    "month" to R.string.discovery_month,
+    "year" to R.string.discovery_year
+)
+private val LANGUAGE_OPTIONS = listOf(
+    "en" to R.string.discovery_english,
+    "ar" to R.string.discovery_arabic,
+    "ur" to R.string.discovery_urdu,
+    "fr" to R.string.discovery_french
+)
+private val SORT_OPTIONS = listOf(
+    "relevance" to R.string.discovery_relevance,
+    "date" to R.string.discovery_today_newest,
+    "popular" to R.string.discovery_popular
+)

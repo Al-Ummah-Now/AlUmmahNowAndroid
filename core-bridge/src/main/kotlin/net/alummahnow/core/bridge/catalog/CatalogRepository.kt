@@ -32,5 +32,12 @@ interface CatalogRepository {
     /** Videos to show next to [video] (same category first, then trending), excluding [video] itself. */
     suspend fun related(video: VideoDetail, limit: Int = 12): List<VideoSummary>
 
+    suspend fun discoverySearch(query: DiscoveryQuery, cursor: String? = null): DiscoveryPage =
+        DiscoveryPage(emptyList())
+
+    suspend fun discoveryCategories(): List<DiscoveryCategory> = emptyList()
+
+    suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> = emptyList()
+
     suspend fun search(query: String, limit: Int = 20): List<VideoSummary>
 }

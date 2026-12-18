@@ -372,7 +372,8 @@ internal fun LibraryRoute(
     onBack: () -> Unit,
     onVideo: (String) -> Unit,
     openPage: (String) -> Unit,
-    onSignIn: () -> Unit
+    onSignIn: () -> Unit,
+    onSearch: (() -> Unit)? = null
 ) {
     val vm: LibraryViewModel = viewModel(key = "you-${list.route}-$userId") { LibraryViewModel(repository, list) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -390,6 +391,7 @@ internal fun LibraryRoute(
         onLoadMore = vm::loadMore,
         onRemove = vm::remove,
         onClearHistory = vm::clearHistory,
+        onSearch = onSearch,
         onPauseHistory = vm::setHistoryPaused
     )
     askSignIn()

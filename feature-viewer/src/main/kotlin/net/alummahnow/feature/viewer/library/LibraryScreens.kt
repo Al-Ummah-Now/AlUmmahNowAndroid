@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.WatchLater
@@ -70,8 +71,14 @@ import net.alummahnow.feature.viewer.R
 
 /** The website's "You": one row per list, and the playlist duplicates tool when the account has it. */
 @Composable
-fun LibraryHubScreen(onBack: () -> Unit, onOpen: (LibraryList) -> Unit, modifier: Modifier = Modifier, onDuplicates: (() -> Unit)? = null) {
-    LibraryScaffold(stringResource(R.string.viewer_library), onBack, modifier.testTag("library-hub")) {
+fun LibraryHubScreen(
+    onBack: () -> Unit,
+    onOpen: (LibraryList) -> Unit,
+    modifier: Modifier = Modifier,
+    onDuplicates: (() -> Unit)? = null,
+    onSearch: (() -> Unit)? = null
+) {
+    LibraryScaffold(stringResource(R.string.viewer_library), onBack, modifier.testTag("library-hub"), onSearch = onSearch) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(LibraryList.entries) { list ->
                 HubRow(list.icon, stringResource(list.title), Modifier.testTag("library-" + list.route)) { onOpen(list) }
@@ -139,13 +146,15 @@ fun LibraryListScreen(
     onRemove: (LibraryVideo) -> Unit,
     onClearHistory: () -> Unit,
     onPauseHistory: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSearch: (() -> Unit)? = null
 ) {
     val history = state.list == LibraryList.HISTORY
     LibraryScaffold(
         stringResource(state.list.title),
         onBack,
         modifier.testTag("library-list-" + state.list.route),
+        onSearch = onSearch,
         actions = { if (history && !state.loading && !state.failed) HistoryMenu(state, onClearHistory, onPauseHistory) }
     ) {
         when {
@@ -398,6 +407,7 @@ internal fun LibraryScaffold(
     onBack: () -> Unit,
     modifier: Modifier,
     actions: @Composable () -> Unit = {},
+    onSearch: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Surface(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars), color = MaterialTheme.colorScheme.background) {
@@ -417,6 +427,11 @@ internal fun LibraryScaffold(
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f).padding(start = FanousTokens.Spacing.sm).semantics { heading() }
                     )
+                    if (onSearch != null) {
+                        IconButton(onClick = onSearch) {
+                            Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.discovery_search))
+                        }
+                    }
                     actions()
                 }
                 Box(Modifier.weight(1f)) { content() }

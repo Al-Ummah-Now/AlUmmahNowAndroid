@@ -1,0 +1,7 @@
+<resources>
+    <string name="tv_search">Search</string>
+    <string name="tv_voice_search">Voice search</string>
+    <string name="tv_voice_unavailable">Voice search is unavailable</string>
+    <string name="tv_no_browser">No browser is available</string>
+    <string name="tv_retry_video">Retry playback</string>
+</resources>

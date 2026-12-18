@@ -25,6 +25,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,8 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
@@ -73,6 +80,8 @@ import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.viewer.ViewerProfile
+import net.alummahnow.design.components.FanousHeaderBar
+import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
@@ -91,8 +100,10 @@ import net.alummahnow.feature.live.LiveWatchScreen
 import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
+import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryList
+import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.feature.watch.WatchSafetyActions
 import net.alummahnow.feature.watch.WatchScreen
@@ -266,6 +277,8 @@ internal fun Activity.setFullscreen(fullscreen: Boolean) {
 
 object Routes {
     const val HOME = "home"
+    const val SEARCH = "search?category={category}"
+    fun search(category: String? = null) = category?.let { "search?category=${Uri.encode(it)}" } ?: "search"
     const val WATCH = "watch/{id}?t={t}"
 
     /** [startSeconds] is a link's `?t=`: where playback starts. */
@@ -287,6 +300,18 @@ object Routes {
     const val PLAYLIST_DUPLICATES = "library/duplicates/{type}/{id}?title={title}"
     fun playlistDuplicates(type: DuplicatePlaylistCollectionType, id: String, title: String): String =
         "library/duplicates/${type.apiValue}/${Uri.encode(id)}?title=${Uri.encode(title)}"
+}
+
+@Composable
+internal fun BrowsingHeader(onBack: () -> Unit, onSearch: () -> Unit, title: String? = null) {
+    // Light: the page surface, as Home's header; Dark: the web header.
+    FanousHeaderBar(followMode = true) {
+        FanousHeaderButton(onBack, stringResource(ViewerR.string.discovery_back), icon = Icons.AutoMirrored.Filled.ArrowBack)
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+            title?.let { net.alummahnow.design.components.FanousHeaderTitle(it) }
+        }
+        FanousHeaderButton(onSearch, stringResource(ViewerR.string.discovery_search), icon = Icons.Filled.Search)
+    }
 }
 
 /** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
@@ -404,7 +429,36 @@ internal fun ViewerNavHost(
         }
     }
 
+    val openSearch: () -> Unit = { nav.navigate(Routes.search()) { launchSingleTop = true } }
     NavHost(navController = nav, startDestination = Routes.HOME) {
+        composable(
+            Routes.SEARCH,
+            arguments = listOf(
+                navArgument("category") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { entry ->
+            ViewerSearchScreen(
+                repository = container.catalog,
+                initialCategory = entry.arguments?.getString("category"),
+                onBack = { nav.popBackStack() },
+                onOpen = { type, id ->
+                    val encoded = Uri.encode(id)
+                    when (type) {
+                        "video" -> nav.navigate(Routes.watch(encoded))
+                        "post" -> nav.navigate(Routes.post(id))
+                        "channel" -> openPage("${BuildConfig.WEB_BASE_URL}/${locale.language}/channels/$encoded")
+                        "playlist" -> openPage("${BuildConfig.WEB_BASE_URL}/${locale.language}/playlist/$encoded")
+                    }
+                },
+                isBlocked = { channelId, name ->
+                    container.blockStore.isChannelBlocked(channelId, name)
+                }
+            )
+        }
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog))
             val state by vm.state.collectAsStateWithLifecycle()
@@ -426,6 +480,7 @@ internal fun ViewerNavHost(
                     liveVm.load()
                 },
                 onOpenSettings = { settingsOpen = true },
+                onOpenSearch = openSearch,
                 liveRail = { width ->
                     LiveRail(
                         filteredLive,
@@ -547,7 +602,10 @@ internal fun ViewerNavHost(
                     else -> s
                 }
             }
-            LiveListScreen(filteredState, onOpen = { nav.navigate(Routes.live(it)) }, onEvent = vm::choose, onRetry = vm::load)
+            Column(Modifier.fillMaxSize()) {
+                BrowsingHeader(onBack = { nav.popBackStack() }, onSearch = openSearch)
+                LiveListScreen(filteredState, onOpen = { nav.navigate(Routes.live(it)) }, onEvent = vm::choose, onRetry = vm::load)
+            }
         }
         composable(Routes.LIVE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             LiveWatchRoute(
@@ -589,6 +647,7 @@ internal fun ViewerNavHost(
                 LibraryHubScreen(
                     onBack = { nav.popBackStack() },
                     onOpen = { nav.navigate(Routes.youList(it)) { launchSingleTop = true } },
+                    onSearch = openSearch,
                     onDuplicates = if (duplicatesEnabled && container.duplicates != null) {
                         { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
                     } else {
@@ -610,7 +669,8 @@ internal fun ViewerNavHost(
                     onBack = { nav.popBackStack() },
                     onVideo = { nav.navigate(Routes.watch(it)) },
                     openPage = openPage,
-                    onSignIn = account::signIn
+                    onSignIn = account::signIn,
+                    onSearch = openSearch
                 )
             }
         }
