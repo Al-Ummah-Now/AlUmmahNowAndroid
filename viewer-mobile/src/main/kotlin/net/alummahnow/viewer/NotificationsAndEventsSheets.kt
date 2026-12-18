@@ -14,10 +14,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
@@ -429,7 +433,8 @@ private const val MINUTES_PER_HOUR = 60
 fun EventsCalendarSheet(
     repository: EventsRepository,
     onOpenEvent: (CalendarEvent) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSearch: (() -> Unit)? = null
 ) {
     var filter by remember { mutableStateOf(EventsFilter.ALL) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -450,11 +455,18 @@ fun EventsCalendarSheet(
                     Modifier.padding(horizontal = FanousTokens.Spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
                 ) {
-                    Text(
-                        stringResource(DesignR.string.aun_events),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.semantics { heading() }
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(DesignR.string.aun_events),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f).semantics { heading() }
+                        )
+                        if (onSearch != null) {
+                            IconButton(onClick = onSearch) {
+                                Icon(Icons.Filled.Search, stringResource(net.alummahnow.feature.viewer.R.string.discovery_search))
+                            }
+                        }
+                    }
                     Text(
                         stringResource(DesignR.string.aun_events_subtitle),
                         style = MaterialTheme.typography.bodyMedium,

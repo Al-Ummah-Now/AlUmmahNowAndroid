@@ -6,23 +6,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +37,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,11 +52,14 @@ import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.PublicChannel
 import net.alummahnow.core.bridge.catalog.PublicChannelSection
 import net.alummahnow.core.bridge.catalog.PublicChannelTab
+import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.design.components.VideoRail
+import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.joinMeta
 import net.alummahnow.feature.viewer.R
 
 @Composable
@@ -58,7 +69,9 @@ fun PublicChannelScreen(
     byHandle: Boolean,
     onOpen: (String, String) -> Unit,
     modifier: Modifier = Modifier,
-    isBlocked: (String?, String?) -> Boolean = { _, _ -> false }
+    isBlocked: (String?, String?) -> Boolean = { _, _ -> false },
+    viewer: ViewerRepository? = null,
+    onSignIn: (() -> Unit)? = null
 ) {
     var attempt by remember(id, byHandle) { mutableIntStateOf(0) }
     val state by produceState<Result<PublicChannel>?>(null, repository, id, byHandle, attempt) {
@@ -74,7 +87,7 @@ fun PublicChannelScreen(
                 stringResource(R.string.collection_channel_hidden),
                 Modifier.padding(16.dp)
             )
-            else -> ChannelBody(channel, repository, onOpen, isBlocked)
+            else -> ChannelBody(channel, repository, onOpen, isBlocked, viewer, onSignIn)
         }
     }
 }
@@ -84,13 +97,15 @@ private fun ChannelBody(
     channel: PublicChannel,
     repository: CatalogRepository,
     onOpen: (String, String) -> Unit,
-    isBlocked: (String?, String?) -> Boolean
+    isBlocked: (String?, String?) -> Boolean,
+    viewer: ViewerRepository?,
+    onSignIn: (() -> Unit)?
 ) {
     val language = currentLocale().language
     val header = channel.channel
     var selection by rememberSaveable(header.id) { mutableStateOf(channel.defaultTab) }
     val active = selection.takeIf { id -> channel.tabs.any { it.id == id } } ?: channel.tabs.firstOrNull()?.id ?: "home"
-    SectionHeader(header.label(language))
+    ChannelIdentity(header, viewer, onSignIn)
     ChannelTabs(channel.tabs, active, language, choose = { selection = it })
     val populated = channel.sections.filter { section -> section.populatedContent?.hasItems() == true }
     when {
@@ -111,6 +126,49 @@ private fun ChannelBody(
             }
         }
         else -> ChannelTabContent(repository, header.id, active, onOpen, isBlocked)
+    }
+}
+
+@Composable
+private fun ChannelIdentity(header: DiscoveryEntity, viewer: ViewerRepository?, onSignIn: (() -> Unit)?) {
+    val language = currentLocale().language
+    val name = header.label(language)
+    val contentColor = MaterialTheme.colorScheme.onBackground
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        header.coverUrl?.let { cover ->
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                AsyncImage(
+                    cover,
+                    null,
+                    Modifier.fillMaxWidth().height((maxWidth / 5).coerceAtMost(128.dp)).clip(MaterialTheme.shapes.medium),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DiscoveryAvatar(header.avatarUrl, name, Modifier.size(58.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val details = joinMeta(
+                    header.handle?.let { "@$it" },
+                    header.subscribersCount?.let {
+                        countLabel(R.plurals.collection_subscriber_count, it)
+                    }
+                )
+                if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = contentColor)
+            }
+        }
+        (header.descriptionLocalized[language] ?: header.description)?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = contentColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        ChannelSubscribeButton(header.id, viewer, onSignIn)
     }
 }
 
@@ -136,7 +194,7 @@ private fun ChannelTabs(tabs: List<PublicChannelTab>, active: String, language: 
                 item("more") {
                     Box {
                         val selected = overflow.firstOrNull { it.id == active }
-                        FilterChip(selected != null, { menuOpen = true }, label = {
+                        FilterChip(selected != null, { menuOpen = true }, modifier = Modifier.testTag("channel-more-tabs"), label = {
                             Text(selected?.label(language) ?: stringResource(R.string.discovery_more_types), maxLines = 1)
                         })
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -184,13 +242,21 @@ private fun ChannelTabContent(
     val type = when (tab) {
         "live" -> "live"
         "playlists" -> "playlist"
+        "shorts" -> "short"
         "community" -> "post"
         else -> "video"
     }
     val visible = entries.filterNot { isBlocked(it.channelId, it.channelName) }
-    LazyColumn {
-        entityRows(visible, type, onOpen)
-        item {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(240.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(visible, key = { it.id }) { entity ->
+            DiscoveryCard(entity, type) { onOpen(type, entity.id) }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
             when {
                 loading -> CircularProgressIndicator(Modifier.padding(16.dp))
                 failed -> CollectionRetry { attempt++ }
@@ -228,7 +294,18 @@ private fun LazyListScope.sectionItems(
                 VideoRail(
                     title,
                     videos.map { it.card(language) },
-                    onItemClick = { onOpen("video", it.id) },
+                    onItemClick = { item ->
+                        onOpen(
+                            if (videos.firstOrNull { it.id == item.id }?.isShort ==
+                                true
+                            ) {
+                                "short"
+                            } else {
+                                "video"
+                            },
+                            item.id
+                        )
+                    },
                     cardWidth = 256.dp
                 )
             }
@@ -243,7 +320,7 @@ private fun LazyListScope.sectionItems(
                                 it.id
                             },
                             key = { it.id }
-                        ) { item -> EntityRow(item, Modifier.size(224.dp, 100.dp)) { onOpen(type, item.id) } }
+                        ) { item -> DiscoveryCard(item, type, modifier = Modifier.width(224.dp)) { onOpen(type, item.id) } }
                     }
                 }
             }
@@ -265,48 +342,66 @@ fun PublicPlaylistScreen(
         value = null
         value = readPublic { repository.publicPlaylist(id) }
     }
-    LazyColumn(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(240.dp),
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         val data = result?.getOrNull()
         if (data == null) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 if (result == null) CircularProgressIndicator(Modifier.padding(16.dp)) else CollectionRetry { attempt++ }
             }
         } else {
-            item {
-                SectionHeader(data.playlist.label(language))
-                val description = data.playlist.descriptionLocalized[language] ?: data.playlist.description
-                description?.let { Text(it, Modifier.padding(horizontal = 16.dp)) }
+            val videos = data.videos.filterNot { isBlocked(it.channelId, it.channelName) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        data.playlist.label(language),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        countLabel(R.plurals.explore_video_count, data.playlist.videosCount ?: videos.size.toLong()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val description = data.playlist.descriptionLocalized[language] ?: data.playlist.description
+                    description?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
-            itemsIndexed(
-                data.videos.filterNot { isBlocked(it.channelId, it.channelName) },
-                key = { index, video -> "$index:${video.id}" }
-            ) { _, video ->
-                val entity = DiscoveryEntity(
-                    video.id,
-                    title = video.title.fallback,
-                    titleLocalized = video.title.translations,
-                    channelName = video.channelName,
-                    thumbnailUrl = video.thumbnailUrl
-                )
-                EntityRow(entity) { onVideo(video.id) }
+            items(videos.mapIndexed { index, video -> index to video }, key = { (index, video) -> "$index:${video.id}" }) { (_, video) ->
+                DiscoveryCard(video.toEntity(), "video", channelAvatar = false) { onVideo(video.id) }
+            }
+            if (videos.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp)) }
             }
         }
     }
 }
 
-private fun LazyListScope.entityRows(items: List<DiscoveryEntity>, type: String, onOpen: (String, String) -> Unit) {
-    items(items, key = { it.id }) { entity -> EntityRow(entity) { onOpen(type, entity.id) } }
-}
+private fun net.alummahnow.core.bridge.model.VideoSummary.toEntity() = DiscoveryEntity(
+    id,
+    title = title.fallback,
+    titleLocalized = title.translations,
+    duration = durationSeconds?.toDouble(),
+    thumbnailUrl = thumbnailUrl,
+    views = views,
+    dateCreated = publishedAt,
+    channelId = channelId,
+    channelName = channelName,
+    channelNameLocalized = localizedChannelName?.translations.orEmpty()
+)
 
-@Composable
-private fun EntityRow(item: DiscoveryEntity, modifier: Modifier = Modifier, onOpen: () -> Unit) {
-    val image = item.thumbnailUrl ?: item.avatarUrl
-    Surface(onClick = onOpen, modifier = modifier.fillMaxWidth()) {
-        ListItem(
-            headlineContent = { Text(item.label(currentLocale().language), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = item.channelName?.let { name -> { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-            leadingContent = image?.let { url -> { AsyncImage(url, null, Modifier.size(76.dp, 50.dp)) } }
-        )
+private fun LazyListScope.entityRows(items: List<DiscoveryEntity>, type: String, onOpen: (String, String) -> Unit) {
+    items(items, key = {
+        it.id
+    }) { entity ->
+        DiscoveryCard(entity, type, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { onOpen(type, entity.id) }
     }
 }
 

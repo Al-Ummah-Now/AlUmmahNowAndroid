@@ -81,7 +81,9 @@ internal data class ShortsEnvelope(val items: List<ShortsItem>, val next: String
 internal data class ShortsItem(
     val id: String,
     val title: String,
+    val channelId: String? = null,
     val channelName: String? = null,
+    val channelNameLocalized: Map<String, String> = emptyMap(),
     val durationSeconds: Double? = null,
     val poster: String? = null
 )

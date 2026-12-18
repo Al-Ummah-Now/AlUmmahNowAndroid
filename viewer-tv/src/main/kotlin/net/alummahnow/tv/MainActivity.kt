@@ -131,6 +131,7 @@ internal fun TvApp(
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var parentScreen by rememberSaveable { mutableStateOf(TvScreen.Search) }
     var searchParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
+    var signInOrigin by rememberSaveable { mutableStateOf(TvScreen.Settings) }
     var collectionParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var collections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var liveVideo by rememberSaveable { mutableStateOf(false) }
@@ -151,8 +152,18 @@ internal fun TvApp(
         onDispose { accountContent?.close?.invoke() }
     }
     LaunchedEffect(currentUser, screen) {
-        if (currentUser != null && screen == TvScreen.SignIn) screen = TvScreen.Home
+        if (currentUser != null && screen == TvScreen.SignIn) {
+            screen = if (signInOrigin == TvScreen.Settings) TvScreen.Home else signInOrigin
+        }
         if (accountContent == null && screen in ACCOUNT_SCREENS) screen = TvScreen.Home
+    }
+    val discoverySignIn: (() -> Unit)? = if (account == null) {
+        null
+    } else {
+        {
+            signInOrigin = screen
+            screen = TvScreen.SignIn
+        }
     }
     val openSite = rememberTvSiteOpener()
     fun openCollection(type: String, id: String) {
@@ -175,7 +186,7 @@ internal fun TvApp(
     }
     fun openItem(type: String, id: String) {
         when (type) {
-            "video" -> playVideo(id)
+            "video", "short" -> playVideo(id)
             "live" -> if (live != null) playVideo(id, isLive = true) else openSite("live", id)
             "channel", "playlist" -> openCollection(type, id)
             else -> openSite("post", id)
@@ -189,7 +200,7 @@ internal fun TvApp(
                 TvScreen.Support -> TvScreen.Settings
                 TvScreen.Video -> parentScreen
                 TvScreen.Search -> searchParent
-                TvScreen.SignIn -> TvScreen.Settings
+                TvScreen.SignIn -> signInOrigin
                 TvScreen.ManagePlaylistVideos -> TvScreen.ManagePlaylists
                 else -> TvScreen.Home
             }
@@ -250,7 +261,10 @@ internal fun TvApp(
                         if (account != null) {
                             val active = activeAccount
                             if (currentUser == null || active == null) {
-                                TvAction(stringResource(R.string.tv_sign_in)) { screen = TvScreen.SignIn }
+                                TvAction(stringResource(R.string.tv_sign_in)) {
+                                    signInOrigin = TvScreen.Settings
+                                    screen = TvScreen.SignIn
+                                }
                             } else {
                                 Text(active.label, style = MaterialTheme.typography.titleLarge)
                                 TvAction(stringResource(R.string.tv_sign_out)) {
@@ -271,7 +285,9 @@ internal fun TvApp(
                             repository = catalog,
                             category = category,
                             onBack = { screen = searchParent },
-                            onOpen = ::openItem
+                            onOpen = ::openItem,
+                            viewer = accountContent?.viewer,
+                            onSignIn = discoverySignIn
                         )
                     }
                     TvScreen.Explore -> if (catalog != null) {
@@ -310,7 +326,15 @@ internal fun TvApp(
                             val type = destination.substringBefore(':')
                             val id = destination.substringAfter(':')
                             if (type == "channel") {
-                                PublicChannelScreen(catalog, id, byHandle = false, onOpen = ::openItem, modifier = Modifier.weight(1f))
+                                PublicChannelScreen(
+                                    catalog,
+                                    id,
+                                    byHandle = false,
+                                    onOpen = ::openItem,
+                                    modifier = Modifier.weight(1f),
+                                    viewer = accountContent?.viewer,
+                                    onSignIn = discoverySignIn
+                                )
                             } else {
                                 PublicPlaylistScreen(catalog, id, onVideo = { playVideo(it) }, modifier = Modifier.weight(1f))
                             }
@@ -327,7 +351,7 @@ internal fun TvApp(
                         }
                     }
                     TvScreen.SignIn -> if (account != null) {
-                        TvDeviceSignIn(account) { screen = TvScreen.Settings }
+                        TvDeviceSignIn(account) { screen = signInOrigin }
                     }
                     TvScreen.ManagePlaylists -> if (accountContent != null && currentUser != null) {
                         TvManagePlaylists(

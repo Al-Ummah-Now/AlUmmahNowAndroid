@@ -169,10 +169,11 @@ class TemporaryCatalogRepository(
                     thumbnailUrl = it.poster,
                     durationSeconds = it.durationSeconds?.toLong(),
                     views = 0,
-                    channelId = null,
+                    channelId = it.channelId,
                     channelName = it.channelName,
                     publishedAt = null,
-                    category = null
+                    category = null,
+                    localizedChannelName = it.channelName?.let { name -> LocalizedText(name, it.channelNameLocalized) }
                 )
             },
             body.next
@@ -318,10 +319,15 @@ class TemporaryCatalogRepository(
         return get<DiscoveryCategoryEnvelope>(url, what = "api/categories").result.categories
     }
 
-    override suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> {
+    override suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> = suggestions(query, null)
+
+    override suspend fun discoveryChannelSuggestions(query: String): List<DiscoverySuggestion> = suggestions(query, "channel")
+
+    private suspend fun suggestions(query: String, type: String?): List<DiscoverySuggestion> {
         val url = base.newBuilder().addPathSegments("api/search/suggestions")
             .addQueryParameter("q", query.trim().take(100))
             .addQueryParameter("limit", "8")
+            .apply { type?.let { addQueryParameter("types", it) } }
             .build()
         val payload = get<kotlinx.serialization.json.JsonElement>(url, what = "api/search/suggestions")
         val items = (payload as? JsonObject)?.get("data") ?: payload

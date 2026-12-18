@@ -47,23 +47,35 @@ internal fun TvDeviceSignIn(account: TvViewerAccount, onBack: () -> Unit) {
             prompt = null
         }
     }
+    TvDeviceSignInContent(
+        prompt?.let { TvDeviceCode(it.code, it.verificationUri, it.qrUri) },
+        failed,
+        onRetry = { attempt++ },
+        onBack = onBack
+    )
+}
+
+/** What a device sign-in shows: the code and where to enter it, as a QR code and a link. */
+internal data class TvDeviceCode(val code: String, val verificationUri: String, val qrUri: String)
+
+@Composable
+internal fun TvDeviceSignInContent(code: TvDeviceCode?, failed: Boolean, onRetry: () -> Unit, onBack: () -> Unit) {
     Text(stringResource(R.string.tv_sign_in), style = MaterialTheme.typography.headlineLarge)
-    val available = prompt
     when {
-        available != null -> {
+        code != null -> {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 val description = stringResource(R.string.tv_sign_in_qr)
-                TvQrCode(available.qrUri, Modifier.size(180.dp).semantics { contentDescription = description })
+                TvQrCode(code.qrUri, Modifier.size(180.dp).semantics { contentDescription = description })
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.tv_device_instructions), style = MaterialTheme.typography.titleLarge)
-                    Text(available.verificationUri, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr))
-                    Text(available.code, style = MaterialTheme.typography.displaySmall.copy(textDirection = TextDirection.Ltr))
+                    Text(code.verificationUri, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr))
+                    Text(code.code, style = MaterialTheme.typography.displaySmall.copy(textDirection = TextDirection.Ltr))
                 }
             }
         }
         failed -> {
             Text(stringResource(R.string.tv_sign_in_failed), style = MaterialTheme.typography.titleMedium)
-            TvAction(stringResource(R.string.tv_retry), initialFocus = true) { attempt++ }
+            TvAction(stringResource(R.string.tv_retry), initialFocus = true, onClick = onRetry)
         }
         else -> CircularProgressIndicator(Modifier.padding(12.dp))
     }

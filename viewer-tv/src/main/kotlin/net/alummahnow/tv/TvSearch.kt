@@ -29,12 +29,20 @@ import androidx.media3.ui.PlayerView
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.live.LiveRepository
+import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.player.MediaItems
 
 @Composable
-internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onOpen: (String, String) -> Unit, category: String? = null) {
+internal fun TvSearch(
+    repository: CatalogRepository,
+    onBack: () -> Unit,
+    onOpen: (String, String) -> Unit,
+    category: String? = null,
+    viewer: ViewerRepository? = null,
+    onSignIn: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val locale = currentLocale()
     val recognizer = remember(context, locale) {
@@ -66,7 +74,9 @@ internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onOpen:
                 }) { Text(stringResource(R.string.tv_voice_search)) }
             }
         },
-        onOpen = onOpen
+        onOpen = onOpen,
+        viewer = viewer,
+        onSignIn = onSignIn
     )
 }
 
@@ -101,7 +111,9 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
         failed = false
         try {
             val item = if (live == null) {
-                MediaItems.playable(repository.video(id), locale)
+                val video = repository.video(id)
+                if (video.playUrl.isNullOrBlank()) throw CoreError.NotFound("playback")
+                MediaItems.playable(video, locale)
             } else {
                 val state = live.state(id)
                 val url = state.playbackUrl ?: state.vodUrl ?: throw CoreError.NotFound("live playback")

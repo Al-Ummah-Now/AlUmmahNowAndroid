@@ -16,12 +16,10 @@ import net.alummahnow.core.bridge.duplicates.DemoDuplicatesRepository
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.core.DeviceSignInPrompt
-import net.alummahnow.core.bridge.viewer.CoreViewerRepository
-import net.alummahnow.core.bridge.viewer.PlaylistVisibility
-import net.alummahnow.core.bridge.viewer.ViewerPlaylist
-import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.fixtures.FakeViewerRepository
+import net.alummahnow.viewer.WithFixtureImages
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,7 +46,7 @@ class TvManagePlaylistsFramesTest {
         val resources = RuntimeEnvironment.getApplication().resources
         val account = TvPlaylistAccountFixture(locale == StoreLocale.AR)
         compose.setContent {
-            TvApp(mode = mode, catalog = TemporaryCatalogRepository("https://example.test/"), account = account)
+            WithFixtureImages { TvApp(mode = mode, catalog = TemporaryCatalogRepository("https://example.test/"), account = account) }
         }
         compose.onNodeWithText(resources.getString(ViewerR.string.viewer_manage_playlists)).performClick()
         compose.onNodeWithText(resources.getString(ViewerR.string.discovery_back)).assertIsFocused().performKeyInput {
@@ -81,12 +79,9 @@ private class TvPlaylistAccountFixture(private val arabic: Boolean) : TvViewerAc
         active.value = null
     }
 
+    // The same account as the phone's Manage playlists frames: one source of the lists, their sizes and covers.
     override fun open(userId: String): TvAccountContent = TvAccountContent(
-        viewer = object : ViewerRepository by CoreViewerRepository(client = { error("unexpected request") }) {
-            override suspend fun playlists() = listOf(
-                ViewerPlaylist("personal", if (arabic) "تلاوات" else "Recitations", 4, PlaylistVisibility.PRIVATE, emptySet())
-            )
-        },
+        viewer = FakeViewerRepository(arabic),
         duplicates = DemoDuplicatesRepository(),
         features = { UserFeatures(setOf(UserFeatures.DUPLICATES)) }
     )

@@ -133,6 +133,18 @@ fun AunVideoPlayer(
     }
 }
 
+@OptIn(UnstableApi::class)
+@Composable
+fun ShortVideoSurface(player: Player, poster: String?, modifier: Modifier = Modifier) {
+    ContentFrame(
+        player = player,
+        modifier = modifier.background(Color.Black).pointerInput(player) {
+            detectTapGestures(onTap = { if (player.isPlaying) player.pause() else player.play() })
+        },
+        shutter = { Shutter(poster) }
+    )
+}
+
 @Composable
 private fun Shutter(poster: String?) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {

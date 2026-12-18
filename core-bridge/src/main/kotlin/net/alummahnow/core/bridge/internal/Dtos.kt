@@ -26,6 +26,7 @@ internal data class VideoDto(
     val chapters: ChaptersDto? = null,
     val subtitles: List<SubtitleDto> = emptyList(),
     val likesCount: Long = 0,
+    val sharesCount: Long? = null,
     val tags: List<String> = emptyList(),
     val isLive: Boolean = false,
     val isPublic: Boolean? = null,

@@ -1,0 +1,131 @@
+package net.alummahnow.feature.viewer.discovery
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import net.alummahnow.core.bridge.catalog.DiscoveryEntity
+import net.alummahnow.design.format.countLabel
+import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.durationLabel
+import net.alummahnow.design.format.joinMeta
+import net.alummahnow.design.format.publicationAgeLabel
+import net.alummahnow.design.format.viewsLabel
+import net.alummahnow.feature.viewer.R
+
+@Composable
+internal fun DiscoveryCard(
+    entity: DiscoveryEntity,
+    type: String,
+    channel: DiscoveryEntity? = null,
+    modifier: Modifier = Modifier,
+    /** Lists whose videos carry no channel picture (a playlist's videos) leave the avatar out, as the website does. */
+    channelAvatar: Boolean = true,
+    onOpen: () -> Unit
+) {
+    val locale = currentLocale()
+    val title = entity.label(locale.language)
+    val channelName = entity.channelNameLocalized[locale.language]
+        ?: channel?.label(locale.language) ?: entity.channelName
+    val playlist = type == "playlist"
+    Surface(onClick = onOpen, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (type) {
+                "channel" -> Box(
+                    Modifier.fillMaxWidth().aspectRatio(2.4f).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) { DiscoveryAvatar(entity.avatarUrl, title, Modifier.size(72.dp)) }
+                "video", "short", "playlist", "live" -> Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium)
+                ) {
+                    if (playlist) {
+                        Box(
+                            Modifier.fillMaxSize().padding(horizontal = 12.dp)
+                                .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
+                    AsyncImage(
+                        entity.thumbnailUrl ?: entity.cover?.thumbnailUrl,
+                        null,
+                        Modifier.matchParentSize().padding(top = if (playlist) 8.dp else 0.dp)
+                            .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentScale = ContentScale.Crop
+                    )
+                    val badge = when {
+                        playlist -> entity.videosCount?.let { countLabel(R.plurals.explore_video_count, it) }
+                        type == "short" -> stringResource(R.string.discovery_shorts)
+                        else -> entity.duration?.takeIf { it > 0 }?.let { durationLabel(it.toLong()) }
+                    }
+                    badge?.let {
+                        Text(
+                            it,
+                            Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                                .background(Color.Black.copy(alpha = .82f), MaterialTheme.shapes.extraSmall)
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (channelAvatar && type in listOf("video", "short", "post") && channelName != null) {
+                    DiscoveryAvatar(entity.channelAvatarUrl ?: channel?.avatarUrl, channelName, Modifier.size(34.dp))
+                }
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val details = if (type == "channel") {
+                        joinMeta(
+                            entity.handle?.let { "@$it" },
+                            entity.subscribersCount?.let {
+                                countLabel(R.plurals.collection_subscriber_count, it)
+                            }
+                        )
+                    } else {
+                        joinMeta(channelName, entity.views?.let { viewsLabel(it) }, publicationAgeLabel(entity.dateCreated))
+                    }
+                    if (details.isNotEmpty()) {
+                        Text(
+                            details,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DiscoveryAvatar(url: String?, name: String, modifier: Modifier) {
+    Box(modifier.clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+        if (url == null) {
+            Text(name.trim().take(1), color = MaterialTheme.colorScheme.onSecondaryContainer)
+        } else {
+            AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
