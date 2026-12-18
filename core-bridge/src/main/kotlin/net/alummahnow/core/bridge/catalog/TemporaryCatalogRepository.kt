@@ -163,6 +163,30 @@ class TemporaryCatalogRepository(
         return get(url, what = "api/search")
     }
 
+    override suspend fun discoveryExplore(language: String?): DiscoveryExplore {
+        val url = base.newBuilder().addPathSegments("api/explore").apply {
+            language?.let { addQueryParameter("language", it) }
+        }.build()
+        return get(url, what = "api/explore")
+    }
+
+    override suspend fun exploreTrending(language: String?): ExploreTrending {
+        val url = base.newBuilder().addPathSegments("api/trending")
+            .addQueryParameter("period", "week")
+            .addQueryParameter("limit", "12")
+            .apply { language?.let { addQueryParameter("language", it) } }
+            .build()
+        val trending = try {
+            get<ExploreTrendingEnvelope>(url, what = "api/trending")
+        } catch (_: CoreError) {
+            ExploreTrendingEnvelope()
+        }
+        if (trending.data.isNotEmpty()) return ExploreTrending(trending.data, trending.rail?.label)
+        val fallback = DiscoveryQuery("", type = "video", date = "month", language = language, sort = "popular")
+        val videos = discoverySearch(fallback, cursor = null).results.mapNotNull { it.video }.take(12)
+        return ExploreTrending(videos, "popular_this_month")
+    }
+
     override suspend fun discoveryCategories(): List<DiscoveryCategory> {
         val url = base.newBuilder().addPathSegments("api/categories").build()
         return get<DiscoveryCategoryEnvelope>(url, what = "api/categories").result.categories

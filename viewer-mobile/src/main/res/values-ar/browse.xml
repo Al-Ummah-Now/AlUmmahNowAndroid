@@ -1,0 +1,16 @@
+<resources>
+    <string name="browse_home">الرئيسية</string>
+    <string name="browse_explore">استكشف</string>
+    <string name="browse_more">المزيد</string>
+    <string name="browse_subscriptions">الاشتراكات</string>
+    <string name="browse_library">مرئياتك وقوائم تشغيلك</string>
+    <string name="browse_history">السجل</string>
+    <string name="browse_watch_later">المشاهدة لاحقًا</string>
+    <string name="browse_liked">المرئيات المعجب بها</string>
+    <string name="browse_privacy">الخصوصية</string>
+    <string name="browse_events">الفعاليات</string>
+    <string name="browse_settings">الإعدادات</string>
+    <string name="browse_about">عن المنصة</string>
+    <string name="browse_guidelines">إرشادات المجتمع</string>
+    <string name="browse_contact">اتصل بنا</string>
+</resources>

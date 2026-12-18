@@ -1,0 +1,20 @@
+<resources>
+    <string name="explore_title">استكشف</string>
+    <string name="explore_categories">التصنيفات</string>
+    <string name="explore_live_now">مباشر الآن</string>
+    <string name="explore_new_channels">قنوات جديدة</string>
+    <string name="explore_ends">حتى %1$s</string>
+    <string name="explore_retry">إعادة تحميل القسم</string>
+    <string name="explore_new_week">جديد هذا الأسبوع</string>
+    <string name="explore_trending_week">الرائج هذا الأسبوع</string>
+    <string name="explore_popular_month">الأكثر مشاهدة هذا الشهر</string>
+    <string name="explore_trending">الرائج</string>
+    <plurals name="explore_video_count">
+        <item quantity="zero">%d مرئي</item>
+        <item quantity="one">مرئي واحد</item>
+        <item quantity="two">مرئيان</item>
+        <item quantity="few">%d مرئيات</item>
+        <item quantity="many">%d مرئيًا</item>
+        <item quantity="other">%d مرئي</item>
+    </plurals>
+</resources>

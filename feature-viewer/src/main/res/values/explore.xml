@@ -1,0 +1,16 @@
+<resources>
+    <string name="explore_title">Explore</string>
+    <string name="explore_categories">Categories</string>
+    <string name="explore_live_now">Live now</string>
+    <string name="explore_new_channels">New channels</string>
+    <string name="explore_ends">Until %1$s</string>
+    <string name="explore_retry">Retry section</string>
+    <string name="explore_new_week">New this week</string>
+    <string name="explore_trending_week">Trending this week</string>
+    <string name="explore_popular_month">Popular this month</string>
+    <string name="explore_trending">Trending</string>
+    <plurals name="explore_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
+</resources>

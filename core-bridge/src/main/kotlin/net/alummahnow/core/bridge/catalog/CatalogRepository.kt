@@ -35,6 +35,10 @@ interface CatalogRepository {
     suspend fun discoverySearch(query: DiscoveryQuery, cursor: String? = null): DiscoveryPage =
         DiscoveryPage(emptyList())
 
+    suspend fun discoveryExplore(language: String?): DiscoveryExplore = DiscoveryExplore()
+
+    suspend fun exploreTrending(language: String?): ExploreTrending = ExploreTrending(emptyList(), null)
+
     suspend fun discoveryCategories(): List<DiscoveryCategory> = emptyList()
 
     suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> = emptyList()
