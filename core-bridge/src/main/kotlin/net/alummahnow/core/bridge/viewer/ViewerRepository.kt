@@ -14,6 +14,8 @@ interface ViewerRepository {
     suspend fun setSubscribed(channelId: String, subscribed: Boolean): SubscriptionState
     suspend fun bell(channelId: String): BellLevel?
     suspend fun setBell(channelId: String, level: BellLevel)
+    suspend fun creatorNavigation(): ViewerCreatorNavigation = ViewerCreatorNavigation()
+
     suspend fun subscriptionFeed(cursor: String?): VideoFeedPage = VideoFeedPage(emptyList())
 
     suspend fun subscriptions(page: Int): List<SubscribedChannel>

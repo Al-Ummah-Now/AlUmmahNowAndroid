@@ -42,6 +42,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -71,12 +73,17 @@ fun ViewerSearchScreen(
     initialCategory: String? = null,
     voiceQuery: String? = null,
     voiceAction: (@Composable () -> Unit)? = null,
+    focusInput: Boolean = false,
     isBlocked: (String?, String?) -> Boolean = { _, _ -> false }
 ) {
     val context = LocalContext.current
     val history = remember(context) { SearchHistory(context) }
     val locale = currentLocale()
     val focus = LocalFocusManager.current
+    val inputFocus = remember { FocusRequester() }
+    LaunchedEffect(focusInput) {
+        if (focusInput) inputFocus.requestFocus()
+    }
     var recent by remember { mutableStateOf(history.read()) }
     var input by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
@@ -147,7 +154,7 @@ fun ViewerSearchScreen(
                         input = it.take(MAX_QUERY)
                         if (input.isBlank()) submitted = ""
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).focusRequester(inputFocus),
                     label = { Text(stringResource(R.string.discovery_search)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

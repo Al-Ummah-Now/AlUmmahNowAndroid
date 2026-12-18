@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The Home top bar with every action a signed-in viewer sees (search, notifications, avatar): the app
+ * The Home top bar with every action a signed-in creator sees (search, upload, notifications, avatar): the app
  * name stays on one line beside the logo at 360dp and 411dp phones and on a fold, in both languages.
  */
 @RunWith(AndroidJUnit4::class)
@@ -48,6 +48,7 @@ class HomeHeaderScreenshotTest {
             onOpenSettings = null,
             onOpenNotifications = {},
             onOpenSearch = {},
+            onOpenUpload = {},
             accountControl = { Avatar() }
         )
     }

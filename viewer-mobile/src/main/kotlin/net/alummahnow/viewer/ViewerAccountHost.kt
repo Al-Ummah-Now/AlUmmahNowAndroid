@@ -153,7 +153,8 @@ internal fun ViewerAccountDialogs(
     account: ViewerAccountController,
     authState: AuthState,
     onEditProfile: (() -> Unit)? = null,
-    onPrivacy: (() -> Unit)? = null
+    onPrivacy: (() -> Unit)? = null,
+    destinations: List<ViewerAccountDestination> = emptyList()
 ) {
     val context = LocalContext.current
     val error = account.signInState as? SignInUiState.Error
@@ -182,6 +183,12 @@ internal fun ViewerAccountDialogs(
                     account.sheetOpen = false
                     open()
                 }
+            },
+            destinations = destinations.map { destination ->
+                destination.copy(onOpen = {
+                    account.sheetOpen = false
+                    destination.onOpen()
+                })
             },
             onPrivacy = onPrivacy?.let { open ->
                 {

@@ -37,6 +37,12 @@ import net.alummahnow.player.MediaItems
 internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onOpen: (String, String) -> Unit, category: String? = null) {
     val context = LocalContext.current
     val locale = currentLocale()
+    val recognizer = remember(context, locale) {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
+        }.takeIf { it.resolveActivity(context.packageManager) != null }
+    }
     var spoken by rememberSaveable { mutableStateOf<String?>(null) }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -46,19 +52,19 @@ internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onOpen:
         onBack = onBack,
         voiceQuery = spoken,
         initialCategory = category,
-        voiceAction = {
-            Button(onClick = {
-                try {
-                    speech.launch(
-                        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
-                        }
-                    )
-                } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(context, R.string.tv_voice_unavailable, Toast.LENGTH_SHORT).show()
-                }
-            }) { Text(stringResource(R.string.tv_voice_search)) }
+        focusInput = true,
+        voiceAction = if (recognizer == null) {
+            null
+        } else {
+            {
+                Button(onClick = {
+                    try {
+                        speech.launch(recognizer)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.tv_voice_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text(stringResource(R.string.tv_voice_search)) }
+            }
         },
         onOpen = onOpen
     )

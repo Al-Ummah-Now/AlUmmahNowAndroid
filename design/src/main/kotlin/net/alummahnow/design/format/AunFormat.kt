@@ -214,7 +214,7 @@ object AunFormat {
         val truncated = kotlin.math.floor(value * 10) / 10
         val whole = truncated == kotlin.math.floor(truncated)
         val form = when {
-            // Millions are always «{n} م» («١ م», «١٫٢ م»; owner 2026-11-21): no word forms to agree with.
+            // Arabic millions use the same form after the coefficient («١٫٢ مليون»).
             scale == Scale.MILLION -> ScaleForm.SINGULAR
             whole && truncated == ONE_SCALE -> ScaleForm.ONE
             whole && truncated == DUAL_SCALE -> ScaleForm.DUAL
