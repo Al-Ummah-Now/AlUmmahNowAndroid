@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,7 +39,11 @@ import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.home.rememberVideoFeed
+import net.alummahnow.feature.home.videoFeed
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
+import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
 
 class MainActivity : ComponentActivity() {
@@ -110,12 +115,46 @@ fun TvApp(
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var parentScreen by rememberSaveable { mutableStateOf(TvScreen.Search) }
     var searchParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
+    var collectionParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
+    var collections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var liveVideo by rememberSaveable { mutableStateOf(false) }
+    val openSite = rememberTvSiteOpener()
+    fun openCollection(type: String, id: String) {
+        if (screen != TvScreen.Collection) {
+            collectionParent = screen
+            collections = arrayListOf()
+        }
+        collections = ArrayList(collections + "$type:$id")
+        screen = TvScreen.Collection
+    }
+    fun backCollection() {
+        collections = ArrayList(collections.dropLast(1))
+        if (collections.isEmpty()) screen = collectionParent
+    }
+    fun playVideo(id: String, isLive: Boolean = false) {
+        videoId = id
+        liveVideo = isLive
+        parentScreen = screen
+        screen = TvScreen.Video
+    }
+    fun openItem(type: String, id: String) {
+        when (type) {
+            "video" -> playVideo(id)
+            "live" -> if (live != null) playVideo(id, isLive = true) else openSite("live", id)
+            "channel", "playlist" -> openCollection(type, id)
+            else -> openSite("post", id)
+        }
+    }
     BackHandler(screen != TvScreen.Home) {
-        screen = when (screen) {
-            TvScreen.Support -> TvScreen.Settings
-            TvScreen.Video -> parentScreen
-            TvScreen.Search -> searchParent
-            else -> TvScreen.Home
+        if (screen == TvScreen.Collection) {
+            backCollection()
+        } else {
+            screen = when (screen) {
+                TvScreen.Support -> TvScreen.Settings
+                TvScreen.Video -> parentScreen
+                TvScreen.Search -> searchParent
+                else -> TvScreen.Home
+            }
         }
     }
     AunTheme(mode = mode) {
@@ -135,14 +174,11 @@ fun TvApp(
                                     screen = TvScreen.Search
                                 }
                                 TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
+                                TvAction(stringResource(ViewerR.string.collection_shorts)) { screen = TvScreen.Shorts }
                                 TvAction(stringResource(R.string.settings)) { screen = TvScreen.Settings }
                             }
                             if (live != null) {
-                                TvHomeFeed(catalog, Modifier.weight(1f)) {
-                                    videoId = it
-                                    parentScreen = TvScreen.Home
-                                    screen = TvScreen.Video
-                                }
+                                TvHomeFeed(catalog, Modifier.weight(1f)) { playVideo(it) }
                             }
                         } else {
                             TvAction(stringResource(R.string.settings), initialFocus = true) { screen = TvScreen.Settings }
@@ -174,15 +210,10 @@ fun TvApp(
                             repository = catalog,
                             category = category,
                             onBack = { screen = searchParent },
-                            onVideo = { id ->
-                                videoId = id
-                                parentScreen = TvScreen.Search
-                                screen = TvScreen.Video
-                            }
+                            onOpen = ::openItem
                         )
                     }
                     TvScreen.Explore -> if (catalog != null) {
-                        val openSite = rememberTvSiteOpener()
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TvAction(stringResource(ViewerR.string.explore_title), initialFocus = true) { screen = TvScreen.Home }
                             TvAction(stringResource(R.string.tv_search)) {
@@ -199,18 +230,43 @@ fun TvApp(
                                 searchParent = TvScreen.Explore
                                 screen = TvScreen.Search
                             },
-                            onVideo = {
-                                videoId = it
-                                parentScreen = TvScreen.Explore
-                                screen = TvScreen.Video
-                            },
-                            onChannel = { openSite("channels", it) },
-                            onLive = { openSite("live", it) },
+                            onVideo = { openItem("video", it) },
+                            onChannel = { openItem("channel", it) },
+                            onLive = { openItem("live", it) },
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    TvScreen.Collection -> if (catalog != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true, onClick = ::backCollection)
+                            TvAction(stringResource(R.string.tv_search)) {
+                                category = null
+                                searchParent = TvScreen.Collection
+                                screen = TvScreen.Search
+                            }
+                        }
+                        collections.lastOrNull()?.let { destination ->
+                            val type = destination.substringBefore(':')
+                            val id = destination.substringAfter(':')
+                            if (type == "channel") {
+                                PublicChannelScreen(catalog, id, byHandle = false, onOpen = ::openItem, modifier = Modifier.weight(1f))
+                            } else {
+                                PublicPlaylistScreen(catalog, id, onVideo = { playVideo(it) }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    TvScreen.Shorts -> if (catalog != null) {
+                        val feed = rememberVideoFeed(catalog, catalog::publicShorts)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.Home }
+                            Text(stringResource(ViewerR.string.collection_shorts), style = MaterialTheme.typography.titleLarge)
+                        }
+                        LazyColumn(Modifier.weight(1f)) {
+                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
+                        }
+                    }
                     TvScreen.Video -> if (catalog != null) {
-                        videoId?.let { TvSearchPlayback(catalog, it) }
+                        videoId?.let { id -> TvSearchPlayback(catalog, id, live.takeIf { liveVideo }) }
                     }
                 }
             }
@@ -218,4 +274,4 @@ fun TvApp(
     }
 }
 
-private enum class TvScreen { Home, Settings, Support, Search, Explore, Video }
+private enum class TvScreen { Home, Settings, Support, Search, Explore, Collection, Shorts, Video }

@@ -1,0 +1,11 @@
+<resources>
+    <string name="collection_channel_hidden">Channel blocked</string>
+    <string name="collection_featured">Featured</string>
+    <string name="collection_uploads">Recent uploads</string>
+    <string name="collection_popular">Popular uploads</string>
+    <string name="collection_popular_shorts">Popular Shorts</string>
+    <string name="collection_shorts">Shorts</string>
+    <string name="collection_past_live">Past live streams</string>
+    <string name="collection_live">Live streams</string>
+    <string name="collection_liked">Liked videos</string>
+</resources>

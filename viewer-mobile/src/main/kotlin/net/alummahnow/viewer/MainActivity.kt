@@ -27,6 +27,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -87,6 +88,7 @@ import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
 import net.alummahnow.feature.home.rememberVideoFeed
+import net.alummahnow.feature.home.videoFeed
 import net.alummahnow.feature.live.LiveListScreen
 import net.alummahnow.feature.live.LiveListUiState
 import net.alummahnow.feature.live.LiveListViewModel
@@ -97,6 +99,8 @@ import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
+import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryList
@@ -276,6 +280,11 @@ object Routes {
     const val HOME = "home"
     const val EXPLORE = "explore"
     const val SUBSCRIPTIONS = "subscriptions"
+    const val SHORTS = "shorts"
+    const val CHANNEL = "channel/{id}?handle={handle}"
+    fun channel(id: String, byHandle: Boolean = false) = "channel/${Uri.encode(id)}?handle=$byHandle"
+    const val PLAYLIST = "playlist/{id}"
+    fun playlist(id: String) = "playlist/${Uri.encode(id)}"
     const val SEARCH = "search?category={category}"
     fun search(category: String? = null) = category?.let { "search?category=${Uri.encode(it)}" } ?: "search"
     const val WATCH = "watch/{id}?t={t}"
@@ -315,7 +324,9 @@ internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = whe
     is AppLink.Short -> Routes.watch(link.id)
     is AppLink.Live -> Routes.live(link.id)
     is AppLink.Post -> Routes.post(link.id)
-    is AppLink.Playlist, is AppLink.Channel, is AppLink.ChannelId,
+    is AppLink.Playlist -> Routes.playlist(link.id)
+    is AppLink.Channel -> Routes.channel(link.handle, byHandle = true)
+    is AppLink.ChannelId -> Routes.channel(link.id)
     is AppLink.AuthCallback, is AppLink.Studio -> null
 }
 
@@ -430,6 +441,17 @@ internal fun ViewerNavHost(
     var moreOpen by remember { mutableStateOf(false) }
     val openMore: () -> Unit = { moreOpen = true }
     val siteRoot = "${BuildConfig.WEB_BASE_URL}/${locale.language}"
+    val openDiscoveryItem: (String, String) -> Unit = { type, id ->
+        val route = when (type) {
+            "video" -> Routes.watch(Uri.encode(id))
+            "post" -> Routes.post(id)
+            "channel" -> Routes.channel(id)
+            "playlist" -> Routes.playlist(id)
+            "live" -> Routes.live(Uri.encode(id))
+            else -> null
+        }
+        route?.let { nav.navigate(it) { launchSingleTop = true } }
+    }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(
             Routes.SEARCH,
@@ -445,15 +467,7 @@ internal fun ViewerNavHost(
                 repository = container.catalog,
                 initialCategory = entry.arguments?.getString("category"),
                 onBack = { nav.popBackStack() },
-                onOpen = { type, id ->
-                    val encoded = Uri.encode(id)
-                    when (type) {
-                        "video" -> nav.navigate(Routes.watch(encoded))
-                        "post" -> nav.navigate(Routes.post(id))
-                        "channel" -> openPage("${BuildConfig.WEB_BASE_URL}/${locale.language}/channels/$encoded")
-                        "playlist" -> openPage("${BuildConfig.WEB_BASE_URL}/${locale.language}/playlist/$encoded")
-                    }
-                },
+                onOpen = openDiscoveryItem,
                 isBlocked = { channelId, name ->
                     container.blockStore.isChannelBlocked(channelId, name)
                 }
@@ -468,10 +482,56 @@ internal fun ViewerNavHost(
                         live = container.live,
                         onCategory = { nav.navigate(Routes.search(it)) },
                         onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
-                        onChannel = { openPage("$siteRoot/channels/${Uri.encode(it)}") },
+                        onChannel = { openDiscoveryItem("channel", it) },
                         onLive = { nav.navigate(Routes.live(Uri.encode(it))) },
                         isBlocked = container.blockStore::isChannelBlocked
                     )
+                }
+            }
+        }
+        composable(
+            Routes.CHANNEL,
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("handle") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
+            )
+        ) { entry ->
+            Column(Modifier.fillMaxSize()) {
+                BrowsingHeader(onBack = { nav.popBackStack() }, onSearch = openSearch)
+                PublicChannelScreen(
+                    repository = container.catalog,
+                    id = entry.arguments?.getString("id").orEmpty(),
+                    byHandle = entry.arguments?.getBoolean("handle") ?: false,
+                    onOpen = openDiscoveryItem,
+                    isBlocked = container.blockStore::isChannelBlocked
+                )
+            }
+        }
+        composable(Routes.PLAYLIST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            Column(Modifier.fillMaxSize()) {
+                BrowsingHeader(onBack = { nav.popBackStack() }, onSearch = openSearch)
+                PublicPlaylistScreen(
+                    repository = container.catalog,
+                    id = entry.arguments?.getString("id").orEmpty(),
+                    onVideo = { openDiscoveryItem("video", it) },
+                    isBlocked = container.blockStore::isChannelBlocked
+                )
+            }
+        }
+        composable(Routes.SHORTS) {
+            val shorts = rememberVideoFeed(container.catalog, container.catalog::publicShorts)
+            val visible = remember(shorts.videos, blockedEntries) { container.blockStore.filterVideos(shorts.videos) }
+            Column(Modifier.fillMaxSize()) {
+                BrowsingHeader(
+                    onBack = { nav.popBackStack() },
+                    onSearch = openSearch,
+                    title = stringResource(ViewerR.string.collection_shorts)
+                )
+                LazyColumn {
+                    videoFeed(shorts, visible, title = null, onVideo = { openDiscoveryItem("video", it) })
                 }
             }
         }
@@ -701,6 +761,7 @@ internal fun ViewerNavHost(
                     onSignIn = account::signIn,
                     onSearch = openSearch,
                     onWatchLater = { nav.navigate(Routes.youList(LibraryList.WATCH_LATER)) },
+                    onChannel = { openDiscoveryItem("channel", it) },
                     duplicates = container.duplicates.takeIf { duplicatesEnabled && list == LibraryList.PLAYLISTS },
                     onDuplicatesOff = {
                         duplicatesEnabled = false
@@ -756,6 +817,7 @@ internal fun ViewerNavHost(
             if (eventCalendarEnabled && container.events != null) {
                 add(R.string.browse_events to { eventsOpen = true })
             }
+            add(ViewerR.string.collection_shorts to { nav.navigate(Routes.SHORTS) })
             add(R.string.browse_settings to { settingsOpen = true })
             add(R.string.browse_about to { openPage("$siteRoot/about") })
             add(R.string.browse_guidelines to { openPage("$siteRoot/community-guidelines") })
