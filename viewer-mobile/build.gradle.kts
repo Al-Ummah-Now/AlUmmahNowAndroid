@@ -10,6 +10,7 @@ val firebaseConfigured = listOf("google-services.json", "src/qa/google-services.
 if (firebaseConfigured) apply(plugin = "com.google.gms.google-services")
 
 android {
+    sourceSets.getByName("test").kotlin.directories.add("../viewer-mobile/src/test/fixtures")
     namespace = "net.alummahnow.viewer"
     defaultConfig {
         applicationId = "net.alummahnow.app"

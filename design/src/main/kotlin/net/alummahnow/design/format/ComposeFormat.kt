@@ -3,14 +3,17 @@
 package net.alummahnow.design.format
 
 import android.content.res.Resources
+import android.icu.text.RelativeDateTimeFormatter
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import net.alummahnow.design.R
 
@@ -54,6 +57,29 @@ fun percentLabel(fraction: Double): String = AunFormat.percent(fraction, current
 
 @Composable
 fun dateLabel(date: LocalDate, style: FormatStyle = FormatStyle.MEDIUM): String = AunFormat.date(date, currentLocale(), style)
+
+@Composable
+fun publicationAgeLabel(date: String?): String? {
+    val published = date?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+    val days = ChronoUnit.DAYS.between(published, Instant.now()).coerceAtLeast(0)
+    val formatter = RelativeDateTimeFormatter.getInstance(AunFormat.numberingLocale(currentLocale()))
+    val direction = RelativeDateTimeFormatter.Direction.LAST
+    val unit = when {
+        days >= 365 -> RelativeDateTimeFormatter.RelativeUnit.YEARS
+        days >= 30 -> RelativeDateTimeFormatter.RelativeUnit.MONTHS
+        else -> RelativeDateTimeFormatter.RelativeUnit.DAYS
+    }
+    val quantity = when (unit) {
+        RelativeDateTimeFormatter.RelativeUnit.YEARS -> days / 365
+        RelativeDateTimeFormatter.RelativeUnit.MONTHS -> days / 30
+        else -> days
+    }
+    return if (quantity == 0L) {
+        formatter.format(RelativeDateTimeFormatter.Direction.THIS, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
+    } else {
+        formatter.format(quantity.toDouble(), direction, unit)
+    }
+}
 
 @Composable
 fun dateTimeLabel(dateTime: ZonedDateTime): String = AunFormat.dateTime(dateTime, currentLocale())

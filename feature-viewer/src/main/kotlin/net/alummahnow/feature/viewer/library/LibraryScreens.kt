@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -23,12 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Subscriptions
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.DropdownMenu
@@ -45,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -71,52 +65,12 @@ import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
 
-/** The website's "You": one row per list. */
-@Composable
-fun LibraryHubScreen(
-    onBack: () -> Unit,
-    onOpen: (LibraryList) -> Unit,
-    modifier: Modifier = Modifier,
-    onSearch: (() -> Unit)? = null
-) {
-    LibraryScaffold(stringResource(R.string.viewer_library), onBack, modifier.testTag("library-hub"), onSearch = onSearch) {
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(LibraryList.entries) { list ->
-                HubRow(list.icon, stringResource(list.title), Modifier.testTag("library-" + list.route)) { onOpen(list) }
-            }
-        }
-    }
-}
-
-private val LibraryList.icon: ImageVector get() = when (this) {
-    LibraryList.HISTORY -> Icons.Filled.History
-    LibraryList.WATCH_LATER -> Icons.Filled.WatchLater
-    LibraryList.LIKED -> Icons.Filled.ThumbUp
-    LibraryList.PLAYLISTS -> Icons.AutoMirrored.Filled.PlaylistPlay
-    LibraryList.SUBSCRIPTIONS -> Icons.Filled.Subscriptions
-}
-
 val LibraryList.title: Int get() = when (this) {
     LibraryList.HISTORY -> R.string.viewer_history
     LibraryList.WATCH_LATER -> R.string.viewer_watch_later
     LibraryList.LIKED -> R.string.viewer_liked
     LibraryList.PLAYLISTS -> R.string.viewer_manage_playlists
     LibraryList.SUBSCRIPTIONS -> R.string.viewer_subscriptions
-}
-
-@Composable
-private fun HubRow(icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-    }
 }
 
 /** What a list row opens: a video in the app, a playlist or a channel on the site. */
@@ -293,23 +247,7 @@ private fun VideoRow(video: LibraryVideo, list: LibraryList, onClick: () -> Unit
     ) {
         Column(Modifier.width(THUMB_WIDTH.dp)) {
             Thumbnail(video.thumbnailUrl, video.durationSeconds)
-            video.progress?.takeIf { it > 0f }?.let { p ->
-                // The web's watched bar: one plain track with the watched part filled, no gap or end dot.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
-                        .height(PROGRESS_HEIGHT.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(p.coerceIn(0f, 1f))
-                            .height(PROGRESS_HEIGHT.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    )
-                }
-            }
+            video.progress?.takeIf { it > 0f }?.let { WatchedBar(it) }
         }
         Column(Modifier.weight(1f)) {
             Text(

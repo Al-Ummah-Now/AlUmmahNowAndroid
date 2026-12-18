@@ -226,7 +226,8 @@ internal fun VideoComments(
     userId: String?,
     thread: CommentThread,
     community: CommunityHooks,
-    onSignIn: () -> Unit
+    onSignIn: () -> Unit,
+    entry: (@Composable (Int?, () -> Unit) -> Unit)? = null
 ) {
     val key = when (thread) {
         is CommentThread.Video -> thread.videoId
@@ -242,11 +243,15 @@ internal fun VideoComments(
     val isBlocked: (CommentAuthor) -> Boolean = remember(blocked) {
         { author -> community.blocks.isChatUserBlocked(author.userId, author.displayName) }
     }
-    CommentsEntry(
-        count = state.total,
-        first = state.comments.firstOrNull { !isBlocked(it.author) },
-        onOpen = { open = true }
-    )
+    if (entry == null) {
+        CommentsEntry(
+            count = state.total,
+            first = state.comments.firstOrNull { !isBlocked(it.author) },
+            onOpen = { open = true }
+        )
+    } else {
+        entry(state.total) { open = true }
+    }
     if (open) {
         CommentsSheet(
             state = state,

@@ -5,17 +5,18 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.alummahnow.core.bridge.catalog.CatalogRepository
-import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.DiscoveryHit
 import net.alummahnow.core.bridge.catalog.DiscoveryPage
 import net.alummahnow.core.bridge.catalog.DiscoveryQuery
+import net.alummahnow.core.bridge.catalog.DiscoverySuggestion
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,66 +28,67 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
-class ViewerSearchFramesTest(private val look: ViewerEngagementFramesTest.Look, private val tablet: Boolean) {
+class ViewerSearchFramesTest(private val look: ViewerEngagementFramesTest.Look, private val device: DiscoveryFrameDevice) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun results() {
-        val device = if (tablet) "w1024dp-h640dp-land-xhdpi" else "w360dp-h800dp-port-xhdpi"
-        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-$device")
+        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
         compose.setContent {
             AunTheme(mode = look.mode) {
-                ViewerSearchScreen(SearchFixture, onBack = {}, onOpen = { _, _ -> })
+                DiscoveryFrameShell(SearchFixture, Routes.search(), look.ar)
             }
         }
-        val input = compose.onNodeWithText(if (look.ar) "بحث" else "Search")
+        val input = compose.onNode(hasText(if (look.ar) "بحث" else "Search") and androidx.compose.ui.test.hasSetTextAction())
         input.performTextInput(if (look.ar) "القرآن" else "Quran")
         input.performImeAction()
         compose.waitUntil(10_000) {
-            compose.onAllNodes(hasText(if (look.ar) "تلاوة القرآن" else "Quran recitation")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText(if (look.ar) "تلاوة سورة الكهف" else "Surat Al-Kahf recitation")).fetchSemanticsNodes().isNotEmpty()
         }
-        val size = if (tablet) "tablet" else "phone"
+        val size = device.name.lowercase()
         compose.onRoot().captureRoboImage("src/test/screenshots/viewer_search_${look.file}_$size.png")
+    }
+
+    @Test
+    fun channelFilter() {
+        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
+        compose.setContent {
+            AunTheme(mode = look.mode) {
+                DiscoveryFrameShell(SearchFixture, Routes.search(), look.ar)
+            }
+        }
+        compose.onNodeWithText(if (look.ar) "الفلاتر" else "Filters").performClick()
+        compose.onNodeWithText(if (look.ar) "القناة" else "Channel").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText(if (look.ar) "قناة القرآن" else "Quran channel")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(if (look.ar) "قناة القرآن" else "Quran channel").performScrollTo().performClick()
+        val size = device.name.lowercase()
+        compose.onRoot().captureRoboImage("src/test/screenshots/viewer_search_filters_${look.file}_$size.png")
     }
 
     companion object {
         @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}_tablet={1}")
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}_{1}")
         fun params(): List<Array<Any>> =
-            ViewerEngagementFramesTest.Look.entries.flatMap { look -> listOf(false, true).map { arrayOf<Any>(look, it) } }
+            ViewerEngagementFramesTest.Look.entries.flatMap { look -> DiscoveryFrameDevice.entries.map { arrayOf<Any>(look, it) } }
     }
 }
 
 private object SearchFixture : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
-    override suspend fun discoverySuggestions(query: String) = emptyList<net.alummahnow.core.bridge.catalog.DiscoverySuggestion>()
+    override suspend fun discoverySuggestions(query: String) = emptyList<DiscoverySuggestion>()
+
+    override suspend fun discoveryChannelSuggestions(query: String) = listOf(
+        DiscoverySuggestion("channel", "Quran channel", id = "channel", titleLocalized = mapOf("ar" to "قناة القرآن"))
+    )
 
     override suspend fun discoverySearch(query: DiscoveryQuery, cursor: String?): DiscoveryPage = DiscoveryPage(
-        listOf(
-            DiscoveryHit(
-                type = "video",
-                id = "recitation",
-                video = DiscoveryEntity(
-                    id = "recitation",
-                    title = "Quran recitation",
-                    titleLocalized = mapOf("ar" to "تلاوة القرآن"),
-                    views = 1200
-                )
-            ),
-            DiscoveryHit(
-                type = "channel",
-                id = "channel",
-                channel = DiscoveryEntity("channel", name = "Quran channel", nameLocalized = mapOf("ar" to "قناة القرآن"))
-            ),
-            DiscoveryHit(
-                type = "playlist",
-                id = "playlist",
-                playlist = DiscoveryEntity("playlist", name = "Quran recitations", nameLocalized = mapOf("ar" to "تلاوات القرآن"))
-            ),
-            DiscoveryHit(
-                type = "video",
-                id = "short",
-                video = DiscoveryEntity("short", title = "A reflection", titleLocalized = mapOf("ar" to "تأمل"), isShort = true)
+        DiscoveryFixture.videos.flatMapIndexed { index, video ->
+            listOfNotNull(
+                DiscoveryHit(type = "video", id = video.id, video = video),
+                DiscoveryFixture.channels.getOrNull(index)?.let { DiscoveryHit("channel", it.id, channel = it) },
+                DiscoveryFixture.playlists.getOrNull(index)?.let { DiscoveryHit("playlist", it.id, playlist = it) }
             )
-        )
+        }
     )
 }

@@ -1,6 +1,9 @@
 package net.alummahnow.core.bridge.catalog
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 data class DiscoveryQuery(
     val text: String,
@@ -72,11 +75,18 @@ data class DiscoveryEntity(
     val avatarUrl: String? = null,
     val isShort: Boolean = false,
     val views: Long? = null,
-    val videosCount: Long? = null
+    val videosCount: Long? = null,
+    val subscribersCount: Long? = null,
+    val dateCreated: String? = null,
+    val channelAvatarUrl: String? = null,
+    val cover: DiscoveryCover? = null
 ) {
     fun label(language: String): String =
         titleLocalized[language] ?: nameLocalized[language] ?: title ?: name ?: content.orEmpty()
 }
+
+@Serializable
+data class DiscoveryCover(val thumbnailUrl: String? = null)
 
 @Serializable
 data class DiscoverySuggestion(
@@ -84,8 +94,11 @@ data class DiscoverySuggestion(
     val text: String,
     val id: String? = null,
     val subtitle: String? = null,
-    val titleLocalized: Map<String, String> = emptyMap()
-)
+    val titleLocalized: Map<String, String> = emptyMap(),
+    val metadata: JsonObject? = null
+) {
+    val category: String? get() = (metadata?.get("category") as? JsonPrimitive)?.contentOrNull
+}
 
 @Serializable
 data class DiscoveryCategory(val value: String, val label: Map<String, String>, val retired: Boolean = false, val count: Long = 0)

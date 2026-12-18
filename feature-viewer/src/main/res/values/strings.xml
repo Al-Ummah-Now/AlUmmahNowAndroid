@@ -282,4 +282,13 @@
         <item quantity="other">Analytics and event logs: %1$s months</item>
     </plurals>
     <string name="viewer_privacy_open_site">Privacy &amp; data on the website</string>
+    <!-- You: the website's library hub (packages/shared-types i18n-library). -->
+    <string name="viewer_see_all">See all</string>
+    <string name="viewer_hub_playlists">Playlists</string>
+    <string name="viewer_hub_count">(%1$s)</string>
+    <string name="viewer_hub_failed">Could not load this section</string>
+    <string name="viewer_hub_empty_history">Videos you watch will appear here</string>
+    <string name="viewer_hub_empty_watch_later">Save videos to watch later and they will appear here</string>
+    <string name="viewer_hub_empty_liked">Videos you like will appear here</string>
+    <string name="viewer_hub_empty_playlists">Playlists you create will appear here</string>
 </resources>

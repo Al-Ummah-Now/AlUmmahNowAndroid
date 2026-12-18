@@ -8,13 +8,13 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.alummahnow.core.bridge.catalog.CatalogRepository
-import net.alummahnow.core.bridge.catalog.DiscoveryCategory
-import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.DiscoveryExplore
 import net.alummahnow.core.bridge.catalog.ExploreTrending
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.viewer.DiscoveryFixture
+import net.alummahnow.viewer.WithFixtureImages
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +39,7 @@ class TvExploreFramesTest {
     private fun shoot(locale: StoreLocale, mode: ThemeMode) {
         RuntimeEnvironment.setQualifiers("${locale.qualifier}-${StoreDevice.TV.qualifiers}")
         val app = RuntimeEnvironment.getApplication()
-        compose.setContent { TvApp(mode = mode, catalog = ExploreFixture) }
+        compose.setContent { WithFixtureImages { TvApp(mode = mode, catalog = ExploreFixture) } }
         compose.onNodeWithText(app.getString(ViewerR.string.explore_title)).performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText(app.getString(ViewerR.string.explore_new_week))).fetchSemanticsNodes().isNotEmpty()
@@ -50,16 +50,12 @@ class TvExploreFramesTest {
 
 private object ExploreFixture : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
     override suspend fun exploreTrending(language: String?) = ExploreTrending(
-        listOf(
-            DiscoveryEntity("recitation", title = "Quran recitation", titleLocalized = mapOf("ar" to "تلاوة القرآن"), views = 1200),
-            DiscoveryEntity("history", title = "Islamic history", titleLocalized = mapOf("ar" to "التاريخ الإسلامي"), views = 15000)
-        ),
+        DiscoveryFixture.videos,
         "new_this_week"
     )
 
     override suspend fun discoveryExplore(language: String?) = DiscoveryExplore(
-        categories = listOf(
-            DiscoveryCategory("recitation", mapOf("en" to "Quran recitation", "ar" to "تلاوة القرآن"), count = 2100)
-        )
+        categories = DiscoveryFixture.categories,
+        newChannels = DiscoveryFixture.channels
     )
 }

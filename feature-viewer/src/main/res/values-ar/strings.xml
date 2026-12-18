@@ -25,7 +25,7 @@
     <string name="viewer_bell_all">الكل</string>
     <string name="viewer_bell_all_description">كل مرئي جديد وكل بث مباشر</string>
     <string name="viewer_bell_highlights">الأبرز</string>
-    <string name="viewer_bell_highlights_description">المرئيات الطويلة والبث المباشر دون اللمحات</string>
+    <string name="viewer_bell_highlights_description">المرئيات الطويلة والبث المباشر دون المقاطع القصيرة</string>
     <string name="viewer_bell_none">بدون</string>
     <string name="viewer_bell_none_description">لا إشعارات من هذه القناة</string>
     <string name="viewer_like">إعجاب</string>
@@ -298,4 +298,13 @@
         <item quantity="other">الإحصاءات وسجلات الأحداث: %1$s شهر</item>
     </plurals>
     <string name="viewer_privacy_open_site">الخصوصية والبيانات في الموقع</string>
+    <!-- أنت: صفحة المكتبة على الموقع (packages/shared-types i18n-library). -->
+    <string name="viewer_see_all">عرض الكل</string>
+    <string name="viewer_hub_playlists">قوائم التشغيل</string>
+    <string name="viewer_hub_count">(%1$s)</string>
+    <string name="viewer_hub_failed">تعذّر تحميل هذا القسم</string>
+    <string name="viewer_hub_empty_history">ستظهر هنا المرئيات التي تشاهدها</string>
+    <string name="viewer_hub_empty_watch_later">احفظ المرئيات لمشاهدتها لاحقًا وستظهر هنا</string>
+    <string name="viewer_hub_empty_liked">ستظهر هنا المرئيات التي تعجبك</string>
+    <string name="viewer_hub_empty_playlists">ستظهر هنا قوائم التشغيل التي تنشئها</string>
 </resources>

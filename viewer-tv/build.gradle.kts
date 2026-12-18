@@ -6,6 +6,9 @@ plugins {
 }
 
 android {
+    sourceSets.getByName("test").kotlin.directories.add("../viewer-mobile/src/test/fixtures")
+    sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
+    sourceSets.getByName("test").resources.directories.add("../feature-home/src/test/resources")
     namespace = "net.alummahnow.tv"
     defaultConfig {
         applicationId = "net.alummahnow.tv"
@@ -56,6 +59,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.tv.material)
     implementation(libs.zxing.core)
+    implementation(libs.coil.compose)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)

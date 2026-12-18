@@ -31,6 +31,7 @@ internal fun VideoDto.toDetail() = VideoDetail(
         .filter { it.status == null || it.status == "ready" }
         .map { SubtitleTrack(it.language, it.label.ifBlank { it.language }, it.url, it.isDefault) },
     likes = likesCount,
+    sharesCount = sharesCount,
     tags = tags,
     isLive = isLive,
     isPrivate = isPublic == false && isUnlisted != true,

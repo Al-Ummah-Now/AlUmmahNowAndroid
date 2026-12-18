@@ -3,6 +3,7 @@ package net.alummahnow.fixtures
 import java.time.LocalDate
 import java.time.ZoneOffset
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.viewer.AvatarImage
 import net.alummahnow.core.bridge.viewer.BellLevel
 import net.alummahnow.core.bridge.viewer.ChatModeration
@@ -39,7 +40,7 @@ import net.alummahnow.core.bridge.viewer.ViewerRepository
  * call is recorded in [calls]; [failNext] makes the next write throw it.
  */
 @Suppress("TooManyFunctions")
-internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository {
+internal class FakeViewerRepository(private val arabic: Boolean = false) : ViewerRepository {
     val calls = mutableListOf<String>()
     var failNext: Throwable? = null
     var subscribed = false
@@ -49,6 +50,7 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
     var historyPaused = false
 
     // Each playlist's size and cover come from its members, as the API's counter and derived cover do.
+    private val playlistMembers = mutableMapOf<String, List<BrandChannel.ChannelVideo>>()
     val playlistsList = mutableListOf(
         playlist(
             "p1",
@@ -60,8 +62,27 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         playlist("p2", if (arabic) "تلاوات" else "Recitations", PlaylistVisibility.PRIVATE, BrandChannel.kahf)
     )
 
-    private fun playlist(id: String, title: String, visibility: PlaylistVisibility, vararg members: BrandChannel.ChannelVideo) =
-        ViewerPlaylist(id, title, members.size, visibility, members.map { it.id }.toSet(), thumbnailUrl = members.first().thumbnailUrl)
+    private fun playlist(
+        id: String,
+        title: String,
+        visibility: PlaylistVisibility,
+        vararg members: BrandChannel.ChannelVideo
+    ): ViewerPlaylist {
+        playlistMembers[id] = members.toList()
+        return ViewerPlaylist(
+            id,
+            title,
+            members.size,
+            visibility,
+            members.map {
+                it.id
+            }.toSet(),
+            thumbnailUrl = members.first().thumbnailUrl
+        )
+    }
+
+    override suspend fun personalPlaylistVideos(id: String) =
+        VideoFeedPage(playlistMembers[id].orEmpty().map { BrandChannel.summary(it, arabic) })
     private val videos = BrandChannel.published.map { v ->
         LibraryVideo(v.id, if (arabic) v.ar else v.en, v.thumbnailUrl, v.seconds, BrandChannel.name(arabic))
     }
@@ -182,8 +203,8 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         write("history_paused:$paused")
         historyPaused = paused
     }
-    override suspend fun liked(cursor: String?) = LibraryPage(videos.filter { it.id in likedIds }, null)
-    override suspend fun watchLater(cursor: String?) = LibraryPage(videos.filter { it.id in watchLaterIds }, null)
+    override suspend fun liked(cursor: String?) = videos.filter { it.id in likedIds }.let { LibraryPage(it, null, it.size) }
+    override suspend fun watchLater(cursor: String?) = videos.filter { it.id in watchLaterIds }.let { LibraryPage(it, null, it.size) }
 
     override suspend fun comments(videoId: String, sort: CommentSort, cursor: String?): CommentsPage {
         val top = commentsList.filter { it.parentId == null }

@@ -21,7 +21,7 @@ internal const val FIXTURE_THUMBS = "fixture:thumbs/"
 /** The resource for [data] in [language]: the English card unless the frame is Arabic. */
 private fun fixtureResource(data: Any?, language: String): String? {
     val path = (data as? String)?.removePrefix("fixture:") ?: return null
-    return if (language == "ar") path else path.removeSuffix(".jpg") + ".en.jpg"
+    return if (language == "ar" || !path.endsWith(".jpg")) path else path.removeSuffix(".jpg") + ".en.jpg"
 }
 
 @OptIn(ExperimentalCoilApi::class)

@@ -8,7 +8,7 @@
     <string name="discovery_done">تم</string>
     <string name="discovery_all">الكل</string>
     <string name="discovery_videos">مرئيات</string>
-    <string name="discovery_shorts">لمحات</string>
+    <string name="discovery_shorts">المقاطع القصيرة</string>
     <string name="discovery_channels">القنوات</string>
     <string name="discovery_playlists">قوائم التشغيل</string>
     <string name="discovery_posts">المنشورات</string>
@@ -28,7 +28,6 @@
     <string name="discovery_urdu">الأردية</string>
     <string name="discovery_french">الفرنسية</string>
     <string name="discovery_category">التصنيف</string>
-    <string name="discovery_channel_id">معرّف القناة</string>
     <string name="discovery_verified">القنوات الموثّقة فقط</string>
     <string name="discovery_sort">الترتيب حسب</string>
     <string name="discovery_relevance">الصلة</string>
@@ -38,4 +37,16 @@
     <string name="discovery_more">مزيد من النتائج</string>
     <string name="discovery_empty">لم تُعثر على نتائج</string>
     <string name="discovery_more_types">المزيد</string>
+    <string name="discovery_channel_filter">القناة</string>
+    <string name="discovery_pick_channel">البحث عن قناة</string>
+    <string name="collection_subscribe">اشتراك</string>
+    <string name="collection_subscribed">مشترك</string>
+    <plurals name="collection_subscriber_count">
+        <item quantity="zero">%1$s مشترك</item>
+        <item quantity="one">مشترك واحد</item>
+        <item quantity="two">مشتركان</item>
+        <item quantity="few">%1$s مشتركين</item>
+        <item quantity="many">%1$s مشتركًا</item>
+        <item quantity="other">%1$s مشترك</item>
+    </plurals>
 </resources>

@@ -56,6 +56,8 @@ interface CatalogRepository {
 
     suspend fun discoveryCategories(): List<DiscoveryCategory> = emptyList()
 
+    suspend fun discoveryChannelSuggestions(query: String): List<DiscoverySuggestion> = emptyList()
+
     suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> = emptyList()
 
     suspend fun search(query: String, limit: Int = 20): List<VideoSummary>

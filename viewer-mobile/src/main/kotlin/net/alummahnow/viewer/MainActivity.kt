@@ -27,9 +27,9 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -84,6 +84,7 @@ import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerProfile
+import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.format.aunString
@@ -93,7 +94,6 @@ import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
 import net.alummahnow.feature.home.rememberVideoFeed
-import net.alummahnow.feature.home.videoFeed
 import net.alummahnow.feature.live.LiveListScreen
 import net.alummahnow.feature.live.LiveListUiState
 import net.alummahnow.feature.live.LiveListViewModel
@@ -108,6 +108,7 @@ import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
+import net.alummahnow.feature.viewer.library.LibraryHubViewModel
 import net.alummahnow.feature.viewer.library.LibraryList
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
@@ -285,7 +286,8 @@ object Routes {
     const val HOME = "home"
     const val EXPLORE = "explore"
     const val SUBSCRIPTIONS = "subscriptions"
-    const val SHORTS = "shorts"
+    const val SHORTS = "shorts?start={start}"
+    fun shorts(id: String? = null) = id?.let { "shorts?start=${Uri.encode(it)}" } ?: "shorts"
     const val CHANNEL = "channel/{id}?handle={handle}"
     fun channel(id: String, byHandle: Boolean = false) = "channel/${Uri.encode(id)}?handle=$byHandle"
     const val PLAYLIST = "playlist/{id}"
@@ -312,7 +314,13 @@ object Routes {
 }
 
 @Composable
-internal fun BrowsingHeader(onBack: () -> Unit, onSearch: () -> Unit, title: String? = null) {
+internal fun BrowsingHeader(
+    onBack: () -> Unit,
+    onSearch: () -> Unit,
+    title: String? = null,
+    onNotifications: (() -> Unit)? = null,
+    accountControl: @Composable () -> Unit = {}
+) {
     // Light: the page surface, as Home's header; Dark: the web header.
     FanousHeaderBar(followMode = true) {
         FanousHeaderButton(onBack, stringResource(ViewerR.string.discovery_back), icon = Icons.AutoMirrored.Filled.ArrowBack)
@@ -320,13 +328,17 @@ internal fun BrowsingHeader(onBack: () -> Unit, onSearch: () -> Unit, title: Str
             title?.let { net.alummahnow.design.components.FanousHeaderTitle(it) }
         }
         FanousHeaderButton(onSearch, stringResource(ViewerR.string.discovery_search), icon = Icons.Filled.Search)
+        if (onNotifications != null) {
+            FanousHeaderButton(onNotifications, stringResource(DesignR.string.aun_notifications), icon = Icons.Filled.Notifications)
+        }
+        accountControl()
     }
 }
 
 /** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
 internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = when (link) {
     is AppLink.Video -> Routes.watch(link.id, startSeconds)
-    is AppLink.Short -> Routes.watch(link.id)
+    is AppLink.Short -> Routes.shorts(link.id)
     is AppLink.Live -> Routes.live(link.id)
     is AppLink.Post -> Routes.post(link.id)
     is AppLink.Playlist -> Routes.playlist(link.id)
@@ -462,6 +474,7 @@ internal fun ViewerNavHost(
     val openDiscoveryItem: (String, String) -> Unit = { type, id ->
         val route = when (type) {
             "video" -> Routes.watch(Uri.encode(id))
+            "short" -> Routes.shorts(id)
             "post" -> Routes.post(id)
             "channel" -> Routes.channel(id)
             "playlist" -> Routes.playlist(id)
@@ -469,6 +482,27 @@ internal fun ViewerNavHost(
             else -> null
         }
         route?.let { nav.navigate(it) { launchSingleTop = true } }
+    }
+    val openSubscriptions: (() -> Unit)? = if (signedIn && viewerRepo != null) {
+        { nav.navigate(Routes.SUBSCRIPTIONS) { launchSingleTop = true } }
+    } else {
+        null
+    }
+    val openLibrary: (() -> Unit)? = if (signedIn && viewerRepo != null) {
+        { nav.navigate(Routes.YOU) { launchSingleTop = true } }
+    } else {
+        null
+    }
+    val browsingHeader: @Composable (String?) -> Unit = { title ->
+        BrowsingHeader(
+            onBack = { nav.popBackStack() },
+            onSearch = openSearch,
+            title = title,
+            onNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
+            accountControl = {
+                ViewerAccountControl(authState, account.available, account.signingIn, account::signIn, account::openSheet)
+            }
+        )
     }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(
@@ -481,20 +515,27 @@ internal fun ViewerNavHost(
                 }
             )
         ) { entry ->
-            ViewerSearchScreen(
-                repository = container.catalog,
-                initialCategory = entry.arguments?.getString("category"),
-                onBack = { nav.popBackStack() },
-                onOpen = openDiscoveryItem,
-                isBlocked = { channelId, name ->
-                    container.blockStore.isChannelBlocked(channelId, name)
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(null)
+                    ViewerSearchScreen(
+                        repository = container.catalog,
+                        initialCategory = entry.arguments?.getString("category"),
+                        onBack = null,
+                        onOpen = openDiscoveryItem,
+                        isBlocked = { channelId, name ->
+                            container.blockStore.isChannelBlocked(channelId, name)
+                        },
+                        viewer = viewerRepo.takeIf { signedIn },
+                        onSignIn = account::signIn
+                    )
                 }
-            )
+            }
         }
         composable(Routes.EXPLORE) {
-            BrowsingNavigation(true, openHome, openExplore, openMore) { modifier ->
+            BrowsingNavigation(true, openHome, openExplore, openMore, openSubscriptions, openLibrary) { modifier ->
                 Column(modifier) {
-                    BrowsingHeader(onBack = openHome, onSearch = openSearch, title = stringResource(R.string.browse_explore))
+                    browsingHeader(stringResource(R.string.browse_explore))
                     ExploreScreen(
                         catalog = container.catalog,
                         live = container.live,
@@ -517,41 +558,57 @@ internal fun ViewerNavHost(
                 }
             )
         ) { entry ->
-            Column(Modifier.fillMaxSize()) {
-                BrowsingHeader(onBack = { nav.popBackStack() }, onSearch = openSearch)
-                PublicChannelScreen(
-                    repository = container.catalog,
-                    id = entry.arguments?.getString("id").orEmpty(),
-                    byHandle = entry.arguments?.getBoolean("handle") ?: false,
-                    onOpen = openDiscoveryItem,
-                    isBlocked = container.blockStore::isChannelBlocked
-                )
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(null)
+                    PublicChannelScreen(
+                        repository = container.catalog,
+                        id = entry.arguments?.getString("id").orEmpty(),
+                        byHandle = entry.arguments?.getBoolean("handle") ?: false,
+                        onOpen = openDiscoveryItem,
+                        isBlocked = container.blockStore::isChannelBlocked,
+                        viewer = viewerRepo.takeIf { signedIn },
+                        onSignIn = account::signIn
+                    )
+                }
             }
         }
         composable(Routes.PLAYLIST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-            Column(Modifier.fillMaxSize()) {
-                BrowsingHeader(onBack = { nav.popBackStack() }, onSearch = openSearch)
-                PublicPlaylistScreen(
-                    repository = container.catalog,
-                    id = entry.arguments?.getString("id").orEmpty(),
-                    onVideo = { openDiscoveryItem("video", it) },
-                    isBlocked = container.blockStore::isChannelBlocked
-                )
-            }
-        }
-        composable(Routes.SHORTS) {
-            val shorts = rememberVideoFeed(container.catalog, container.catalog::publicShorts)
-            val visible = remember(shorts.videos, blockedEntries) { container.blockStore.filterVideos(shorts.videos) }
-            Column(Modifier.fillMaxSize()) {
-                BrowsingHeader(
-                    onBack = { nav.popBackStack() },
-                    onSearch = openSearch,
-                    title = stringResource(ViewerR.string.collection_shorts)
-                )
-                LazyColumn {
-                    videoFeed(shorts, visible, title = null, onVideo = { openDiscoveryItem("video", it) })
+            // The bottom navigation stays, as on Channel and Subscriptions.
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(null)
+                    PublicPlaylistScreen(
+                        repository = container.catalog,
+                        id = entry.arguments?.getString("id").orEmpty(),
+                        onVideo = { openDiscoveryItem("video", it) },
+                        isBlocked = container.blockStore::isChannelBlocked
+                    )
                 }
             }
+        }
+        composable(
+            Routes.SHORTS,
+            arguments = listOf(
+                navArgument("start") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { entry ->
+            ShortsReel(
+                repository = container.catalog,
+                startId = entry.arguments?.getString("start"),
+                player = rememberPlayer(),
+                onBack = { nav.popBackStack() },
+                onSearch = openSearch,
+                blocked = container.blockStore::isChannelBlocked,
+                viewer = viewerRepo,
+                userId = userId,
+                community = community,
+                onSignIn = account::signIn
+            )
         }
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog, locale.language))
@@ -568,7 +625,7 @@ internal fun ViewerNavHost(
             }
             val allLive = (live as? LiveListUiState.Content)?.list?.all.orEmpty()
             val filteredLive = remember(live, blockedEntries) { container.blockStore.filterLiveStreams(allLive) }
-            BrowsingNavigation(false, openHome, openExplore, openMore) { modifier ->
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary) { modifier ->
                 HomeScreen(
                     filteredState,
                     modifier = modifier,
@@ -744,26 +801,58 @@ internal fun ViewerNavHost(
             if (viewerRepo == null || userId == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                SubscriptionFeed(
-                    repository = viewerRepo,
-                    userId = userId,
-                    onBack = { nav.popBackStack() },
-                    onSearch = openSearch,
-                    onChannels = { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) },
-                    onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
-                    filter = { videos -> container.blockStore.filterVideos(videos) }
-                )
+                BrowsingNavigation(
+                    false,
+                    openHome,
+                    openExplore,
+                    openMore,
+                    openSubscriptions,
+                    openLibrary,
+                    subscriptionsSelected = true
+                ) { modifier ->
+                    Column(modifier) {
+                        SubscriptionFeed(
+                            repository = viewerRepo,
+                            userId = userId,
+                            onBack = { nav.popBackStack() },
+                            onSearch = openSearch,
+                            onChannels = { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) },
+                            onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
+                            filter = { videos -> container.blockStore.filterVideos(videos) },
+                            onChannel = { openDiscoveryItem("channel", it) },
+                            channelBlocked = container.blockStore::isChannelBlocked,
+                            header = { browsingHeader(stringResource(R.string.browse_subscriptions)) }
+                        )
+                    }
+                }
             }
         }
         composable(Routes.YOU) {
             if (!signedIn || viewerRepo == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                LibraryHubScreen(
-                    onBack = { nav.popBackStack() },
-                    onOpen = { nav.navigate(Routes.youList(it)) { launchSingleTop = true } },
-                    onSearch = openSearch
-                )
+                val hub: LibraryHubViewModel = viewModel(key = "you-hub-$userId") { LibraryHubViewModel(viewerRepo) }
+                val hubState by hub.state.collectAsStateWithLifecycle()
+                BrowsingNavigation(
+                    false,
+                    openHome,
+                    openExplore,
+                    openMore,
+                    openSubscriptions,
+                    openLibrary,
+                    librarySelected = true
+                ) { modifier ->
+                    Column(modifier) {
+                        browsingHeader(stringResource(ViewerR.string.viewer_library))
+                        LibraryHubScreen(
+                            state = hubState,
+                            onOpen = { nav.navigate(Routes.youList(it)) { launchSingleTop = true } },
+                            onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
+                            onPlaylist = { openPage("${BuildConfig.WEB_BASE_URL}/${locale.language}/playlist/${Uri.encode(it.id)}") },
+                            onRetry = hub::load
+                        )
+                    }
+                }
             }
         }
         composable(Routes.YOU_LIST, arguments = listOf(navArgument("list") { type = NavType.StringType })) { entry ->
@@ -838,7 +927,7 @@ internal fun ViewerNavHost(
             if (eventCalendarEnabled && container.events != null) {
                 add(R.string.browse_events to { eventsOpen = true })
             }
-            add(ViewerR.string.collection_shorts to { nav.navigate(Routes.SHORTS) })
+            add(ViewerR.string.collection_shorts to { nav.navigate(Routes.shorts()) })
             add(R.string.browse_settings to { settingsOpen = true })
             add(R.string.browse_about to { openPage("$siteRoot/about") })
             add(R.string.browse_guidelines to { openPage("$siteRoot/community-guidelines") })
@@ -863,6 +952,10 @@ internal fun ViewerNavHost(
     if (eventsOpen && eventCalendarEnabled && events != null) {
         EventsCalendarSheet(
             repository = events,
+            onSearch = {
+                eventsOpen = false
+                openSearch()
+            },
             onOpenEvent = { event ->
                 eventsOpen = false
                 openSitePath(event.watchPath)

@@ -44,7 +44,8 @@ data class VideoDetail(
     val isLive: Boolean,
     val isReady: Boolean,
     val isPrivate: Boolean = false,
-    val isShort: Boolean = false
+    val isShort: Boolean = false,
+    val sharesCount: Long? = null
 ) {
     val id: String get() = summary.id
 }

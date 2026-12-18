@@ -28,7 +28,6 @@
     <string name="discovery_urdu">Urdu</string>
     <string name="discovery_french">French</string>
     <string name="discovery_category">Category</string>
-    <string name="discovery_channel_id">Channel ID</string>
     <string name="discovery_verified">Verified channels only</string>
     <string name="discovery_sort">Sort by</string>
     <string name="discovery_relevance">Relevance</string>
@@ -38,4 +37,12 @@
     <string name="discovery_more">More results</string>
     <string name="discovery_empty">No results found</string>
     <string name="discovery_more_types">More</string>
+    <string name="discovery_channel_filter">Channel</string>
+    <string name="discovery_pick_channel">Find a channel</string>
+    <string name="collection_subscribe">Subscribe</string>
+    <string name="collection_subscribed">Subscribed</string>
+    <plurals name="collection_subscriber_count">
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscribers</item>
+    </plurals>
 </resources>

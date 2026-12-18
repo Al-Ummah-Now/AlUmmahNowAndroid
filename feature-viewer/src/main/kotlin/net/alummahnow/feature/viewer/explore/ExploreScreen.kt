@@ -2,18 +2,32 @@ package net.alummahnow.feature.viewer.explore
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -24,7 +38,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +49,7 @@ import java.time.ZoneId
 import java.time.format.FormatStyle
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.catalog.DiscoveryCategory
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveStatus
@@ -100,16 +117,17 @@ fun ExploreScreen(
         val categories = data?.categories.orEmpty().filter { it.count > 0 }
         if (categories.isNotEmpty()) {
             section(R.string.explore_categories) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(categories, key = { it.value }) { category ->
-                        ExploreTile(
-                            category.label.localized(locale.language),
-                            countLabel(R.plurals.explore_video_count, category.count),
-                            onClick = { onCategory(category.value) }
-                        )
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    val columns = (maxWidth / 154.dp).toInt().coerceIn(2, 5)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        categories.chunked(columns).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { category ->
+                                    CategoryTile(category, locale.language, Modifier.weight(1f)) { onCategory(category.value) }
+                                }
+                                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+                            }
+                        }
                     }
                 }
             }
@@ -202,6 +220,40 @@ private fun ExploreVideos(title: String, videos: List<DiscoveryEntity>, language
         onItemClick = { onVideo(it.id) },
         cardWidth = 280.dp
     )
+}
+
+@Composable
+private fun CategoryTile(category: DiscoveryCategory, language: String, modifier: Modifier, onClick: () -> Unit) {
+    val icon = when (category.value) {
+        "islamic_history" -> Icons.Filled.AccountBalance
+        "khutbah" -> Icons.Filled.Mic
+        "islamic_nasheed" -> Icons.Filled.MusicNote
+        "hajj_umrah" -> Icons.Filled.LocationOn
+        "ramadan" -> Icons.Filled.NightsStay
+        "islamic_lifestyle" -> Icons.Filled.Favorite
+        else -> Icons.AutoMirrored.Filled.MenuBook
+    }
+    OutlinedCard(onClick = onClick, modifier = modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp)) }
+            Column {
+                Text(
+                    category.label.localized(language),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(countLabel(R.plurals.explore_video_count, category.count), maxLines = 1, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
 }
 
 @Composable

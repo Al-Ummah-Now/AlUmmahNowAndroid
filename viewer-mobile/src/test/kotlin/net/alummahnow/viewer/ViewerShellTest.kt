@@ -129,7 +129,7 @@ class ViewerShellTest {
     @Test
     fun linksRouteToNativeScreensOrTheSite() {
         assertEquals("watch/v-1?t=90", linkRoute(net.alummahnow.core.bridge.links.AppLink.Video("v-1"), 90))
-        assertEquals("watch/v-1", linkRoute(net.alummahnow.core.bridge.links.AppLink.Short("v-1"), 90))
+        assertEquals(Routes.shorts("v-1"), linkRoute(net.alummahnow.core.bridge.links.AppLink.Short("v-1"), 90))
         assertEquals("live/s-1", linkRoute(net.alummahnow.core.bridge.links.AppLink.Live("s-1")))
         assertEquals(Routes.playlist("p-1"), linkRoute(net.alummahnow.core.bridge.links.AppLink.Playlist("p-1")))
     }

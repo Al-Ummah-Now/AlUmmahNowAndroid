@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,8 +30,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,31 +52,33 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.DiscoveryCategory
 import net.alummahnow.core.bridge.catalog.DiscoveryHit
 import net.alummahnow.core.bridge.catalog.DiscoveryQuery
 import net.alummahnow.core.bridge.catalog.DiscoverySuggestion
-import net.alummahnow.design.format.compactCount
+import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.joinMeta
-import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.discovery.ChannelSubscribeButton
+import net.alummahnow.feature.viewer.discovery.DiscoveryCard
 import org.json.JSONArray
 
 @Composable
 fun ViewerSearchScreen(
     repository: CatalogRepository,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpen: (type: String, id: String) -> Unit,
     modifier: Modifier = Modifier,
     initialCategory: String? = null,
     voiceQuery: String? = null,
     voiceAction: (@Composable () -> Unit)? = null,
     focusInput: Boolean = false,
-    isBlocked: (String?, String?) -> Boolean = { _, _ -> false }
+    isBlocked: (String?, String?) -> Boolean = { _, _ -> false },
+    viewer: ViewerRepository? = null,
+    onSignIn: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val history = remember(context) { SearchHistory(context) }
@@ -90,6 +94,7 @@ fun ViewerSearchScreen(
     var type by rememberSaveable { mutableStateOf(if (initialCategory == null) "" else "video") }
     var filters by rememberSaveable { mutableStateOf(arrayListOf("", "", "", initialCategory.orEmpty(), "", "", "")) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var channelLabel by rememberSaveable { mutableStateOf("") }
     var categories by remember(repository) { mutableStateOf(emptyList<DiscoveryCategory>()) }
     LaunchedEffect(repository, filtersOpen) {
         if (filtersOpen && categories.isEmpty()) {
@@ -145,8 +150,10 @@ fun ViewerSearchScreen(
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.discovery_back))
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.discovery_back))
+                    }
                 }
                 OutlinedTextField(
                     value = input,
@@ -165,17 +172,36 @@ fun ViewerSearchScreen(
                 }
                 voiceAction?.invoke()
             }
-            SearchTypes(type, onType = { type = it }, onFilters = { filtersOpen = !filtersOpen })
+            SearchTypes(
+                type,
+                onType = {
+                    type = it
+                    if (it.isNotEmpty() && it != "video" && it != "short") {
+                        filters = ArrayList(filters).apply { set(0, "") }
+                    }
+                },
+                onFilters = { filtersOpen = !filtersOpen }
+            )
             if (filtersOpen) {
                 TextButton(onClick = {
                     filters = ArrayList(List(7) { "" })
                     type = ""
+                    channelLabel = ""
                 }) { Text(stringResource(R.string.discovery_reset_filters)) }
             }
             when {
                 filtersOpen -> LazyColumn(Modifier.weight(1f)) {
                     item {
-                        SearchFilters(filters, categories) { index, value ->
+                        SearchFilters(
+                            filters,
+                            categories,
+                            channelFilter = {
+                                ChannelFilter(repository, channelLabel, isBlocked) { id, label ->
+                                    filters = ArrayList(filters).apply { set(5, id) }
+                                    channelLabel = label
+                                }
+                            }
+                        ) { index, value ->
                             filters = ArrayList(filters).apply { set(index, value) }
                             if (index == 0 && value.isNotEmpty() && type != "short") type = "video"
                         }
@@ -202,11 +228,20 @@ fun ViewerSearchScreen(
                         val label = suggestion.titleLocalized[locale.language] ?: suggestion.text
                         TextButton(onClick = {
                             val id = suggestion.id
-                            if (id != null && suggestion.type in OPENABLE_TYPES) onOpen(suggestion.type, id) else submit(label)
+                            val category = suggestion.category
+                            when {
+                                id != null && suggestion.type in OPENABLE_TYPES -> onOpen(suggestion.type, id)
+                                suggestion.type == "category" && category != null -> {
+                                    filters = ArrayList(filters).apply { set(3, category) }
+                                    type = "video"
+                                    submit("")
+                                }
+                                else -> submit(label)
+                            }
                         }) { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     }
                 }
-                else -> SearchResults(repository, query, onOpen, isBlocked)
+                else -> SearchResults(repository, query, onOpen, isBlocked, viewer, onSignIn)
             }
         }
     }
@@ -218,7 +253,7 @@ private fun SearchTypes(selected: String, onType: (String) -> Unit, onFilters: (
         val primaryCount = when {
             maxWidth >= 800.dp -> TYPE_OPTIONS.size
             maxWidth >= 600.dp -> 4
-            maxWidth >= 360.dp -> 2
+            maxWidth >= 320.dp -> 2
             else -> 1
         }
         val overflow = TYPE_OPTIONS.drop(primaryCount)
@@ -260,7 +295,12 @@ private fun SearchTypes(selected: String, onType: (String) -> Unit, onFilters: (
 }
 
 @Composable
-private fun SearchFilters(values: List<String>, categories: List<DiscoveryCategory>, onChange: (Int, String) -> Unit) {
+private fun SearchFilters(
+    values: List<String>,
+    categories: List<DiscoveryCategory>,
+    channelFilter: @Composable () -> Unit,
+    onChange: (Int, String) -> Unit
+) {
     val language = currentLocale().language
     val activeCategories = categories.filter { !it.retired || it.value == values[3] }
     var categoriesOpen by remember { mutableStateOf(false) }
@@ -301,17 +341,73 @@ private fun SearchFilters(values: List<String>, categories: List<DiscoveryCatego
             onClick = { onChange(4, if (values[4].isEmpty()) "true" else "") },
             label = { Text(stringResource(R.string.discovery_verified)) }
         )
-        OutlinedTextField(values[5], { onChange(5, it.take(100)) }, label = {
-            Text(stringResource(R.string.discovery_channel_id))
-        }, singleLine = true)
-        SearchOption(R.string.discovery_sort, values[6], SORT_OPTIONS) { onChange(6, it) }
+        channelFilter()
+        SearchOption(R.string.discovery_sort, values[6], SORT_OPTIONS, R.string.discovery_relevance) { onChange(6, it) }
     }
 }
 
 @Composable
-private fun SearchOption(label: Int, selected: String, options: List<Pair<String, Int>>, choose: (String) -> Unit) {
+private fun ChannelFilter(
+    repository: CatalogRepository,
+    selected: String,
+    isBlocked: (String?, String?) -> Boolean,
+    onSelect: (String, String) -> Unit
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var matches by remember(text, open) { mutableStateOf(emptyList<DiscoverySuggestion>()) }
+    val language = currentLocale().language
+    LaunchedEffect(repository, text, open) {
+        if (open) {
+            delay(250)
+            matches = try {
+                repository.discoveryChannelSuggestions(text)
+            } catch (_: net.alummahnow.core.bridge.CoreError) {
+                emptyList()
+            }
+        }
+    }
+    FilterChip(
+        selected = selected.isNotEmpty(),
+        onClick = { open = !open },
+        label = { Text(selected.ifEmpty { stringResource(R.string.discovery_channel_filter) }) }
+    )
+    if (open) {
+        OutlinedTextField(
+            text,
+            { text = it.take(100) },
+            label = { Text(stringResource(R.string.discovery_pick_channel)) },
+            singleLine = true
+        )
+        if (selected.isNotEmpty()) {
+            TextButton(onClick = {
+                onSelect("", "")
+                open = false
+            }) { Text(stringResource(R.string.discovery_all)) }
+        }
+        matches.forEach { match ->
+            val id = match.id
+            val label = match.titleLocalized[language] ?: match.text
+            if (id != null && !isBlocked(id, label)) {
+                TextButton(onClick = {
+                    onSelect(id, label)
+                    open = false
+                }) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchOption(
+    label: Int,
+    selected: String,
+    options: List<Pair<String, Int>>,
+    defaultLabel: Int = R.string.discovery_all,
+    choose: (String) -> Unit
+) {
     var open by remember { mutableStateOf(false) }
-    val valueLabel = options.firstOrNull { it.first == selected }?.second ?: R.string.discovery_all
+    val valueLabel = options.firstOrNull { it.first == selected }?.second ?: defaultLabel
     Box {
         FilterChip(
             selected = selected.isNotEmpty(),
@@ -319,14 +415,14 @@ private fun SearchOption(label: Int, selected: String, options: List<Pair<String
             label = { Text(joinMeta(stringResource(label), stringResource(valueLabel))) }
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            itemsForMenu(options, choose) { open = false }
+            itemsForMenu(listOf("" to defaultLabel) + options, choose) { open = false }
         }
     }
 }
 
 @Composable
 private fun itemsForMenu(options: List<Pair<String, Int>>, choose: (String) -> Unit, dismiss: () -> Unit) {
-    (listOf("" to R.string.discovery_all) + options).forEach { (value, label) ->
+    options.forEach { (value, label) ->
         DropdownMenuItem(
             text = { Text(stringResource(label)) },
             onClick = {
@@ -342,9 +438,10 @@ private fun SearchResults(
     repository: CatalogRepository,
     query: DiscoveryQuery,
     onOpen: (String, String) -> Unit,
-    isBlocked: (String?, String?) -> Boolean
+    isBlocked: (String?, String?) -> Boolean,
+    viewer: ViewerRepository?,
+    onSignIn: (() -> Unit)?
 ) {
-    val locale = currentLocale()
     var hits by remember(query) { mutableStateOf(emptyList<DiscoveryHit>()) }
     var cursor by remember(query) { mutableStateOf<String?>(null) }
     var requestedCursor by remember(query) { mutableStateOf<String?>(null) }
@@ -370,29 +467,22 @@ private fun SearchResults(
         val channelName = if (hit.type == "channel") entity?.name else entity?.channelName ?: hit.channel?.name
         entity != null && !isBlocked(channelId, channelName)
     }
-    LazyColumn(Modifier.fillMaxWidth()) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(280.dp),
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         items(visible, key = { "${it.type}:${it.id}" }) { hit ->
             val entity = requireNotNull(hit.entity)
             val kind = if (entity.isShort) "short" else hit.type
-            val label = TYPE_OPTIONS.firstOrNull { it.first == kind }?.second ?: R.string.discovery_posts
-            val metadata = joinMeta(
-                stringResource(label),
-                entity.channelName,
-                entity.views?.let { viewsLabel(it) },
-                entity.videosCount?.let { compactCount(it) }
-            )
-            val image = entity.thumbnailUrl ?: entity.avatarUrl
-            Surface(onClick = { onOpen(hit.type, hit.id) }) {
-                ListItem(
-                    headlineContent = { Text(entity.label(locale.language), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(metadata, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    leadingContent = image?.let { url ->
-                        { AsyncImage(url, contentDescription = null, modifier = Modifier.size(72.dp, 48.dp)) }
-                    }
-                )
+            Column {
+                DiscoveryCard(entity, kind, hit.channel) { onOpen(kind, hit.id) }
+                if (kind == "channel") ChannelSubscribeButton(hit.id, viewer, onSignIn)
             }
         }
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             when {
                 loading -> CircularProgressIndicator(Modifier.padding(16.dp))
                 failed -> Button(onClick = { attempt++ }) { Text(stringResource(R.string.discovery_retry)) }
@@ -448,7 +538,6 @@ private val LANGUAGE_OPTIONS = listOf(
     "fr" to R.string.discovery_french
 )
 private val SORT_OPTIONS = listOf(
-    "relevance" to R.string.discovery_relevance,
     "date" to R.string.discovery_today_newest,
     "popular" to R.string.discovery_popular
 )
