@@ -110,7 +110,7 @@ class PasskeyViewModelTest {
             vm.add(FakeAuthenticator())
             val state = vm.state.value
             if (expected == null) {
-                assertEquals(PasskeyDiagnostic.from(error), (state as PasskeyUiState.NeedsSignInAgain).diagnostic)
+                assertEquals(PasskeyUiState.StartStepUp, state)
             } else {
                 assertEquals(PasskeyUiState.Problem(expected, PasskeyDiagnostic.from(error)), state)
             }
@@ -119,10 +119,12 @@ class PasskeyViewModelTest {
 
     @Test fun `step-up required, sign in again as the same person, then the add is retried`() {
         val session = FakeSession(signedIn = true).apply { serverErrors += PasskeyError.StepUpRequired() }
-        val vm = PasskeyViewModel(session)
+        val telemetry = RecordingTelemetry().apply { setConsent(TelemetryConsent.FULL) }
+        val vm = PasskeyViewModel(session, telemetry)
         val auth = FakeAuthenticator()
         vm.add(auth)
-        assertEquals(PasskeyUiState.NeedsSignInAgain(PasskeyDiagnostic("StepUpRequired")), vm.state.value)
+        assertEquals(PasskeyUiState.StartStepUp, vm.state.value)
+        assertEquals(emptyList<String>(), telemetry.codes)
         assertEquals(0, auth.creates)
         vm.signInAgainStarted()
         assertEquals(PasskeyUiState.AwaitingSignIn("u1"), vm.state.value)
@@ -158,7 +160,7 @@ class PasskeyViewModelTest {
         assertEquals(listOf("passkey.add.Http"), telemetry.codes)
     }
 
-    @Test fun `a cancel stays silent on screen but is reported with the provider's details`() {
+    @Test fun `a cancel stays silent on screen and in telemetry`() {
         val telemetry = RecordingTelemetry().apply { setConsent(TelemetryConsent.FULL) }
         val vm = PasskeyViewModel(FakeSession(signedIn = true), telemetry)
         val cancel = PasskeyError.Cancelled(
@@ -166,15 +168,9 @@ class PasskeyViewModelTest {
         ).apply { platform = PasskeyPlatformDetails("example.com", "63:C1:67:17…BA:60", "closed") }
         vm.add(FakeAuthenticator().apply { onCreate = { throw cancel } })
         assertEquals(PasskeyUiState.Idle, vm.state.value)
-        assertEquals(listOf("passkey.add.CreateCredentialCancellationException"), telemetry.codes)
-        assertEquals(
-            listOf("CreateCredentialCancellationException / provider: closed / rp example.com / app 63:C1:67:17…BA:60"),
-            telemetry.reports
-        )
-
         vm.signIn(FakeAuthenticator().apply { onSignIn = { throw PasskeyError.Cancelled() } })
         assertEquals(PasskeyUiState.Idle, vm.state.value)
-        assertEquals("passkey.sign-in.Cancelled", telemetry.codes.last())
+        assertEquals(emptyList<String>(), telemetry.codes)
     }
 
     @Test fun `an unknown server error string does not enter the diagnostic`() {
