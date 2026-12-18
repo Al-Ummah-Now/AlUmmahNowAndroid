@@ -14,7 +14,8 @@ import net.alummahnow.design.theme.color
 /**
  * The colours of the phone tab bar, as the web draws it (`.tabbar` in apps/web/src/theme/system.css): it sits on the
  * page, so it takes the drawer's colours, never the night header's `nav*` ones, in every theme and mode. [activeText]
- * is the selected tab's label and icon; [activeBg] is the pill behind the selected icon (the drawer's active row).
+ * is the selected tab's label and icon; [activeBg] is the pill behind the selected icon (the drawer's active row);
+ * [rule] is the bar's top line (`box-shadow: 0 -1px 0` primary at 30%).
  *
  * Material's own defaults put the selected label in `secondary`, a brown or dim colour on the dark bars.
  */
@@ -24,7 +25,8 @@ data class FanousTabBarInk(
     val text: Color,
     val icon: Color,
     val activeText: Color,
-    val activeBg: Color
+    val activeBg: Color,
+    val rule: Color
 )
 
 /** The tab bar colours of [theme]. */
@@ -34,7 +36,8 @@ fun fanousTabBarInk(theme: FanousTheme): FanousTabBarInk = theme.parts.let {
         text = it.drawerText.color,
         icon = it.drawerIcon.color,
         activeText = it.drawerActiveText.color,
-        activeBg = it.drawerActiveBg.color
+        activeBg = it.drawerActiveBg.color,
+        rule = theme.colors.primary.color.copy(alpha = 0.3f)
     )
 }
 

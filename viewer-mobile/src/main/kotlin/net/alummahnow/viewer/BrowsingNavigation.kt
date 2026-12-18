@@ -1,11 +1,14 @@
 package net.alummahnow.viewer
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -91,6 +94,8 @@ internal fun BrowsingNavigation(
         } else {
             Column(Modifier.fillMaxSize()) {
                 content(Modifier.weight(1f))
+                // The web tab bar's top rule: `box-shadow: 0 -1px 0` primary at 30%.
+                Box(Modifier.fillMaxWidth().height(1.dp).background(tabInk.rule))
                 NavigationBar(containerColor = tabInk.bar, tonalElevation = 0.dp) {
                     destinations.forEach { item ->
                         NavigationBarItem(
