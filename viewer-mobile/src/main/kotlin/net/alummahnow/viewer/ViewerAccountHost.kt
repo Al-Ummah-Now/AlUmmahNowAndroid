@@ -152,9 +152,11 @@ internal fun rememberViewerAccount(
 internal fun ViewerAccountDialogs(
     account: ViewerAccountController,
     authState: AuthState,
+    sheetIdentity: AuthState.SignedIn? = null,
     onEditProfile: (() -> Unit)? = null,
     onPrivacy: (() -> Unit)? = null,
-    destinations: List<ViewerAccountDestination> = emptyList()
+    destinations: List<ViewerAccountDestination> = emptyList(),
+    identities: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val error = account.signInState as? SignInUiState.Error
@@ -169,8 +171,9 @@ internal fun ViewerAccountDialogs(
 
     if (account.sheetOpen && signedIn != null) {
         ViewerAccountSheet(
-            account = signedIn,
+            account = sheetIdentity ?: signedIn,
             deletionStarted = deletionStarted,
+            identities = identities,
             onSignInAgain = account::signInAgain,
             onSignOut = {
                 account.sheetOpen = false

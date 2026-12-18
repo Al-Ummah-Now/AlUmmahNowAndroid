@@ -90,6 +90,8 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
 
     var commentSettings = CommentSettings.ON
     private val me = CommentAuthor("u-salma", null, if (arabic) "سلمى حداد" else "Salma Haddad", null, null)
+    var commentAuthor: CommentAuthor = me
+    override val actingChannelId get() = commentAuthor.channelId
     private val yusuf = CommentAuthor("u-yusuf", null, if (arabic) "يوسف" else "Yusuf", null, null)
     private val maryam = CommentAuthor("u-maryam", null, if (arabic) "مريم" else "Maryam", null, null)
     private val channel = CommentAuthor("u-brand", BrandChannel.CHANNEL_ID, BrandChannel.name(arabic), null, null)
@@ -218,7 +220,7 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
         val comment = ViewerComment(
             id = "c${commentsList.size + 1}",
             text = text,
-            author = me,
+            author = commentAuthor,
             createdAtMs = day(14),
             likesCount = 0,
             repliesCount = 0,
@@ -308,6 +310,18 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
     )
 
     override suspend fun posts(channelId: String, page: Int) = PostsPage(postsById.values.toList(), page, false)
+    override suspend fun createTextPost(content: String): String {
+        val id = java.util.UUID.randomUUID().toString()
+        postsById[id] = postsById.values.first().copy(id = id, channelId = requireNotNull(actingChannelId), text = content)
+        return id
+    }
+    override suspend fun updatePostContent(postId: String, content: String) {
+        postsById[postId] = postsById.getValue(postId).copy(text = content)
+    }
+    override suspend fun deletePost(postId: String) {
+        postsById.remove(postId)
+    }
+
     override suspend fun post(postId: String): CommunityPost = postsById[postId] ?: throw CoreError.NotFound(postId)
     override suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long {
         write("post_like:$postId:$liked")

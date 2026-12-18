@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.auth.AuthState
+import net.alummahnow.core.bridge.viewer.LocalText
 import net.alummahnow.core.bridge.viewer.ProfileImage
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.core.bridge.viewer.ViewerRepository
@@ -41,10 +42,15 @@ internal fun accountSettingsUrl(issuer: String = BuildConfig.AUTH_ISSUER): Strin
     "https://profile." + (Uri.parse(issuer).host ?: "auth.alummahnow.net") + "/"
 
 /** [state] with the name and photo of the profile saved in the app, until the session's own catch up. */
-internal fun withProfileFace(state: AuthState, face: ViewerProfile?): AuthState {
+internal fun withProfileFace(state: AuthState, face: ViewerProfile?, language: String): AuthState {
     val signedIn = state as? AuthState.SignedIn ?: return state
-    if (face == null) return state
-    return signedIn.copy(displayName = face.displayName.ifBlank { signedIn.displayName }, avatarUrl = face.avatarUrl ?: signedIn.avatarUrl)
+    fun local(text: LocalText?, fallback: String?): String? =
+        (if (language == "ar") text?.ar else text?.en)?.takeIf { it.isNotBlank() } ?: fallback
+    val first = local(face?.firstNameText, face?.firstName)
+    val last = local(face?.lastNameText, face?.lastName)
+    val name = listOf(local(face?.displayNameText, face?.displayName), listOfNotNull(first, last).joinToString(" "), signedIn.displayName)
+        .firstOrNull { !it.isNullOrBlank() && '@' !in it && it != face?.handle }.orEmpty()
+    return signedIn.copy(displayName = name, avatarUrl = if (face == null) signedIn.avatarUrl else face.avatarUrl)
 }
 
 /** The website's Privacy & data page. */

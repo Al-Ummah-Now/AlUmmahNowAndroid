@@ -20,7 +20,11 @@ internal const val FIXTURE_THUMBS = "fixture:thumbs/"
 
 /** The resource for [data] in [language]: the English card unless the frame is Arabic. */
 private fun fixtureResource(data: Any?, language: String): String? {
-    val path = (data as? String)?.removePrefix("fixture:") ?: return null
+    // Local square fixtures: the US Navy Grace Hopper portrait from Matplotlib, and two channel logos drawn for the tests.
+    if (data == "https://fixture.invalid/profile.png") return "profile.png"
+    if (data == "https://fixture.invalid/channel.png") return "channel.png"
+    if (data == "https://fixture.invalid/channel2.png") return "channel2.png"
+    val path = (data as? String)?.removePrefix("https://fixture.invalid/")?.removePrefix("fixture:") ?: return null
     return if (language == "ar" || !path.endsWith(".jpg")) path else path.removeSuffix(".jpg") + ".en.jpg"
 }
 

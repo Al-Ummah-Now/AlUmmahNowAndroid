@@ -1,5 +1,6 @@
 package net.alummahnow.feature.viewer.comments
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
@@ -43,13 +47,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.FormatStyle
@@ -130,10 +138,29 @@ fun CommentsSheet(
     userId: String?,
     isBlocked: (CommentAuthor) -> Boolean,
     actions: CommentsActions,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    personalPhoto: Pair<String, String>? = null,
+    identity: ComposerIdentity? = null
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        CommentsContent(state, userId, isBlocked, actions, Modifier.fillMaxHeight(SHEET_HEIGHT))
+        fun withPhoto(comment: ViewerComment): ViewerComment {
+            val author = comment.author
+            if (personalPhoto == null || author.avatarUrl != null) return comment
+            val personal = author.channelId == null || author.channelId == author.userId
+            if (!personal || author.userId != personalPhoto.first) return comment
+            return comment.copy(author = author.copy(avatarUrl = personalPhoto.second))
+        }
+        val displayed = remember(state, personalPhoto) {
+            if (personalPhoto == null) {
+                state
+            } else {
+                state.copy(
+                    comments = state.comments.map(::withPhoto),
+                    replies = state.replies.mapValues { (_, replies) -> replies.copy(items = replies.items.map(::withPhoto)) }
+                )
+            }
+        }
+        CommentsContent(displayed, userId, isBlocked, actions, Modifier.fillMaxHeight(SHEET_HEIGHT), identity)
     }
 }
 
@@ -143,7 +170,8 @@ fun CommentsContent(
     userId: String?,
     isBlocked: (CommentAuthor) -> Boolean,
     actions: CommentsActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    identity: ComposerIdentity? = null
 ) {
     var replyTo by remember { mutableStateOf<ViewerComment?>(null) }
     var reportFor by remember { mutableStateOf<ViewerComment?>(null) }
@@ -195,7 +223,7 @@ fun CommentsContent(
             }
         }
         HorizontalDivider()
-        Composer(state, replyTo, onCancelReply = { replyTo = null }, actions) { replyTo = null }
+        Composer(state, replyTo, identity, onCancelReply = { replyTo = null }, actions) { replyTo = null }
     }
 }
 
@@ -230,7 +258,7 @@ private fun CommentList(
         }
         visible.forEach { comment ->
             item(key = comment.id) {
-                CommentRow(comment, userId, actions, onReply = {
+                CommentRow(comment, comment.isMine(userId, state.actingChannelId), actions, onReply = {
                     onReply(comment)
                 }, onReport = { onReport(comment) }, canReply = state.canWrite)
             }
@@ -255,7 +283,7 @@ private fun CommentList(
             }
             state.replies[comment.id]?.let { replies ->
                 items(replies.items.filterNot { isBlocked(it.author) }, key = { "r-" + it.id }) { reply ->
-                    CommentRow(reply, userId, actions, onReply = {
+                    CommentRow(reply, reply.isMine(userId, state.actingChannelId), actions, onReply = {
                         onReply(comment)
                     }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true)
                 }
@@ -303,7 +331,7 @@ private fun Note(text: String) {
 @Composable
 private fun CommentRow(
     comment: ViewerComment,
-    userId: String?,
+    mine: Boolean,
     actions: CommentsActions,
     onReply: () -> Unit,
     onReport: () -> Unit,
@@ -314,8 +342,7 @@ private fun CommentRow(
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
-    val mine = comment.isMine(userId)
-    val name = comment.author.displayName.ifBlank { comment.author.handle.orEmpty() }
+    val name = comment.author.displayName
     Row(
         Modifier
             .fillMaxWidth()
@@ -332,7 +359,19 @@ private fun CommentRow(
             Modifier.size((if (indent) AVATAR_SMALL else AVATAR).dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(avatarInitial(name), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            comment.author.avatarUrl?.let { photo ->
+                AsyncImage(
+                    model = photo,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().clip(CircleShape)
+                )
+            }
+                ?: Text(
+                    avatarInitial(name),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
@@ -397,16 +436,27 @@ private fun CommentRow(
             IconButton(onClick = { menu = true }, modifier = Modifier.testTag("comment-menu-" + comment.id)) {
                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.viewer_more_actions))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                shape = RoundedCornerShape(FanousTokens.Radius.md),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shadowElevation = 6.dp
+            ) {
                 if (mine) {
                     DropdownMenuItem(text = {
                         Text(stringResource(R.string.viewer_comment_edit))
+                    }, leadingIcon = {
+                        Icon(Icons.Filled.Edit, contentDescription = null)
                     }, modifier = Modifier.testTag("comment-edit"), onClick = {
                         menu = false
                         editing = true
                     })
                     DropdownMenuItem(text = {
-                        Text(stringResource(R.string.viewer_comment_delete))
+                        Text(stringResource(R.string.viewer_comment_delete), color = MaterialTheme.colorScheme.error)
+                    }, leadingIcon = {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     }, modifier = Modifier.testTag("comment-delete"), onClick = {
                         menu = false
                         confirmDelete = true
@@ -482,6 +532,7 @@ private fun InlineEdit(text: String, onSave: (String) -> Unit, onDone: () -> Uni
 private fun Composer(
     state: CommentsState,
     replyTo: ViewerComment?,
+    identity: ComposerIdentity?,
     onCancelReply: () -> Unit,
     actions: CommentsActions,
     onSent: () -> Unit
@@ -510,7 +561,8 @@ private fun Composer(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+                    identity?.let { ComposerAvatar(it) }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it.take(CommentsViewModel.MAX_LENGTH) },
@@ -544,6 +596,37 @@ private fun Composer(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Who a comment, reply or post goes under: the identity chosen in the account menu's "Acting as" (your profile or a
+ * channel you manage). Composers show only its avatar, never a picker of their own.
+ */
+data class ComposerIdentity(val name: String, val avatarUrl: String?)
+
+/** The acting identity's picture (or initial) beside a composer; screen readers read the identity's name. */
+@Composable
+fun ComposerAvatar(identity: ComposerIdentity, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(AVATAR.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .semantics { contentDescription = identity.name }
+            .testTag("comment-identity"),
+        contentAlignment = Alignment.Center
+    ) {
+        val photo = identity.avatarUrl?.takeIf { it.isNotBlank() }
+        if (photo != null) {
+            AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        } else {
+            Text(
+                avatarInitial(identity.name),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
         }
     }
 }

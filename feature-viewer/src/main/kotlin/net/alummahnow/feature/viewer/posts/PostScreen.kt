@@ -80,6 +80,8 @@ class PostActions(
     val onRetry: () -> Unit,
     val onOpenVideo: (String) -> Unit,
     val onOpenOnSite: () -> Unit,
+    val onEdit: (() -> Unit)? = null,
+    val onDelete: (() -> Unit)? = null,
     val comments: @Composable (CommunityPost) -> Unit
 )
 
@@ -87,7 +89,7 @@ class PostActions(
 @Composable
 fun PostScreen(state: PostState, actions: PostActions, nowMs: Long, modifier: Modifier = Modifier) {
     LibraryScaffold(stringResource(R.string.viewer_post), actions.onBack, modifier.testTag("post-screen"), actions = {
-        state.post?.let { PostMenu(actions.onReport) }
+        state.post?.let { PostMenu(actions) }
     }) {
         val post = state.post
         when {
@@ -148,7 +150,7 @@ fun PostScreen(state: PostState, actions: PostActions, nowMs: Long, modifier: Mo
 }
 
 @Composable
-private fun PostMenu(onReport: (ReportReason, String?) -> Unit) {
+private fun PostMenu(actions: PostActions) {
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     Box {
@@ -156,6 +158,18 @@ private fun PostMenu(onReport: (ReportReason, String?) -> Unit) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.viewer_more_actions))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            actions.onEdit?.let { edit ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.viewer_comment_edit)) }, onClick = {
+                    menu = false
+                    edit()
+                })
+            }
+            actions.onDelete?.let { delete ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.viewer_comment_delete)) }, onClick = {
+                    menu = false
+                    delete()
+                })
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.viewer_post_report)) },
                 modifier = Modifier.testTag("post-report"),
@@ -169,7 +183,7 @@ private fun PostMenu(onReport: (ReportReason, String?) -> Unit) {
     if (reporting) {
         ReportSheet(onSend = { reason, details ->
             reporting = false
-            onReport(reason, details)
+            actions.onReport(reason, details)
         }, onDismiss = { reporting = false })
     }
 }
@@ -185,13 +199,19 @@ private fun Author(post: CommunityPost) {
             Modifier.size(AVATAR.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                avatarInitial(post.channelName),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            post.channelAvatar?.let {
-                AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (post.channelAvatar.isNullOrBlank()) {
+                Text(
+                    avatarInitial(post.channelName),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            } else {
+                AsyncImage(
+                    model = post.channelAvatar,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
         Column(Modifier.weight(1f)) {

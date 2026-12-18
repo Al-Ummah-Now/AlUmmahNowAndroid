@@ -13,12 +13,31 @@ import org.junit.Test
 class CoreViewerRepositoryTest {
     private val calls = mutableListOf<PathCall>()
 
-    private fun repository(answer: (PathCall) -> String) = CoreViewerRepository(client = {
+    private fun repository(channelId: String? = null, answer: (PathCall) -> String) = CoreViewerRepository(client = {
         error("no client in tests")
-    }, executePath = { call ->
+    }, actingChannelId = channelId, executePath = { call ->
         calls += call
         answer(call)
     })
+
+    @Test
+    fun `channel requests keep the actor separate from the target`() = runTest {
+        val repo = repository("actor") { """{"post":{"id":"created"}}""" }
+        repo.setSubscribed("target", true)
+        repo.setLiked("video", true)
+        assertEquals("created", repo.createTextPost("Salaam"))
+        repo.updatePostContent("created", "Edited")
+        repo.deletePost("created")
+        assertEquals("target", calls.first().pathParams["id"])
+        assertTrue(calls.all { it.headers["channelId"] == "actor" })
+        assertEquals(listOf("POST", "PUT", "DELETE"), calls.takeLast(3).map { it.method })
+        assertTrue(calls.takeLast(3).all { it.pathParams["cid"] == "actor" })
+        repo.playlists()
+        assertEquals("actor", calls.last().query["channelId"])
+        assertFalse(calls.last().query.containsKey("mine"))
+        repository { "{}" }.setLiked("video", false)
+        assertFalse(calls.last().headers.containsKey("channelId"))
+    }
 
     @Test
     fun `subscribes and reads the bell as the web does`() = runTest {

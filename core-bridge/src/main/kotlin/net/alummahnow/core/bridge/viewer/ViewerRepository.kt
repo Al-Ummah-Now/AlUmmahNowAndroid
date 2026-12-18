@@ -9,6 +9,8 @@ import net.alummahnow.core.bridge.model.VideoFeedPage
  */
 @Suppress("TooManyFunctions") // One facade per signed-in surface, as the web's lib/api.
 interface ViewerRepository {
+    val actingChannelId: String? get() = null
+
     // Subscriptions
     suspend fun subscription(channelId: String): SubscriptionState
     suspend fun setSubscribed(channelId: String, subscribed: Boolean): SubscriptionState
@@ -56,6 +58,10 @@ interface ViewerRepository {
 
     // Community posts
     suspend fun posts(channelId: String, page: Int): PostsPage
+    suspend fun createTextPost(content: String): String
+    suspend fun updatePostContent(postId: String, content: String)
+    suspend fun deletePost(postId: String)
+
     suspend fun post(postId: String): CommunityPost
     suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long
     suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll?

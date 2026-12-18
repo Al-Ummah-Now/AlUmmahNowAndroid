@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -102,7 +103,7 @@ class ViewerSignInTest {
         waitForTag("account-button")
         compose.onNodeWithTag("account-button").performClick()
         waitForTag("account-sheet")
-        waitForText("salma@example.com")
+        compose.onNodeWithText("salma@example.com").assertDoesNotExist()
         compose.onNodeWithTag("account-sign-out").performClick()
         waitForTag("confirm-ok")
         compose.onNodeWithTag("confirm-ok").performClick()

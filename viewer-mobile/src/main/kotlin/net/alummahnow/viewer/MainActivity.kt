@@ -81,6 +81,7 @@ import net.alummahnow.core.bridge.links.ShortLinks
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
+import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerProfile
@@ -105,6 +106,7 @@ import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.comments.ComposerIdentity
 import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
@@ -308,6 +310,7 @@ object Routes {
     fun live(id: String) = "live/$id"
 
     /** The website's "You": history, Watch later, liked videos, playlists, subscriptions. */
+    const val STUDIO_POSTS = "studio/posts"
     const val YOU = "you"
     const val POST = "post/{id}"
     fun post(id: String) = "post/${Uri.encode(id)}"
@@ -401,13 +404,45 @@ internal fun ViewerNavHost(
     val userId = (accountState as? AuthState.SignedIn)?.accountId
     // The profile saved in the app this session: the header shows its name and photo at once.
     var savedFace by remember(userId) { mutableStateOf<ViewerProfile?>(null) }
-    val authState = withProfileFace(accountState, savedFace)
-    val viewerRepo = container.viewer
+    val identities = remember(container) { container.session?.let(::ViewerIdentitySession) }
+    val personal = withProfileFace(accountState, savedFace, locale.language)
+    val active = container.session?.active?.collectAsStateWithLifecycle()?.value
+    var channels by remember(userId) { mutableStateOf(emptyList<StudioChannel>()) }
+    val acting = channels.firstOrNull { it.id == active?.activeChannelId && active.userId == userId }
+    val restoringChannel = active?.userId == userId && active?.activeChannelId != null && acting == null
+    val authState = if (personal is AuthState.SignedIn && acting != null) {
+        personal.copy(displayName = acting.viewerName(locale.language), avatarUrl = acting.avatarUrl)
+    } else {
+        personal
+    }
+    val personalRepo = remember(container, userId) { container.viewerFor(userId, null) }
+    val viewerRepo = remember(personalRepo, acting?.id, restoringChannel) {
+        when {
+            restoringChannel -> null
+            acting == null -> personalRepo
+            else -> container.viewerFor(userId, acting.id)
+        }
+    }
     val openPageRef = rememberUpdatedState(openPage)
-    val community = remember(container) {
-        CommunityHooks(container.viewerTerms ?: ViewerTermsStore(), container.blockStore) { url -> openPageRef.value(url) }
+    val community = remember(container, personal, authState) {
+        val photo = (personal as? AuthState.SignedIn)?.let { user -> user.avatarUrl?.let { user.accountId to it } }
+        val identity = (authState as? AuthState.SignedIn)?.let { ComposerIdentity(it.displayName, it.avatarUrl) }
+        CommunityHooks(container.viewerTerms ?: ViewerTermsStore(), container.blockStore, photo, identity) { url -> openPageRef.value(url) }
     }
     val account = rememberViewerAccount(container, redirects, openSignIn)
+    LaunchedEffect(userId, personalRepo) {
+        if (userId != null) runCatching { personalRepo?.profile() }.onSuccess { if (savedFace == null) savedFace = it }
+    }
+    LaunchedEffect(userId, account.sheetOpen) {
+        if (userId != null) {
+            runCatching { container.accessibleChannels() }.onSuccess { available ->
+                if (container.session?.active?.value?.userId == userId) {
+                    channels = available
+                    identities?.reconcile(userId, available)
+                }
+            }
+        }
+    }
     var notificationsOpen by remember { mutableStateOf(false) }
     var eventsOpen by remember { mutableStateOf(false) }
     var badgeCount by remember { mutableIntStateOf(0) }
@@ -508,6 +543,7 @@ internal fun ViewerNavHost(
             }
         )
     }
+    var composingPost by remember(userId, acting?.id) { mutableStateOf(false) }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(
             Routes.SEARCH,
@@ -793,6 +829,7 @@ internal fun ViewerNavHost(
                     repository = viewerRepo,
                     userId = userId,
                     postId = id,
+                    canManage = acting?.can("post.manage") == true,
                     community = community,
                     onSignIn = account::signIn,
                     onBack = { nav.popBackStack() },
@@ -829,6 +866,19 @@ internal fun ViewerNavHost(
                         )
                     }
                 }
+            }
+        }
+        composable(Routes.STUDIO_POSTS) {
+            if (acting == null || !acting.can("post.manage") || viewerRepo == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                StudioPostsScreen(
+                    repository = viewerRepo,
+                    channelId = acting.id,
+                    onBack = { nav.popBackStack() },
+                    onCreate = { composingPost = true },
+                    onPost = { nav.navigate(Routes.post(it)) }
+                )
             }
         }
         composable(Routes.YOU) {
@@ -885,11 +935,11 @@ internal fun ViewerNavHost(
             }
         }
         composable(Routes.PROFILE) {
-            if (viewerRepo == null || userId == null) {
+            if (personalRepo == null || userId == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
                 ProfileRoute(
-                    repository = viewerRepo,
+                    repository = personalRepo,
                     userId = userId,
                     locale = locale,
                     onBack = { nav.popBackStack() },
@@ -900,11 +950,11 @@ internal fun ViewerNavHost(
             }
         }
         composable(Routes.PRIVACY) {
-            if (viewerRepo == null || userId == null) {
+            if (personalRepo == null || userId == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
                 PrivacyRoute(
-                    repository = viewerRepo,
+                    repository = personalRepo,
                     userId = userId,
                     locale = locale,
                     usageData = telemetryEnabled,
@@ -990,10 +1040,11 @@ internal fun ViewerNavHost(
             settingsOpen = true
         }
     )
-    if (creatorNavigation.studio) {
+    if (creatorNavigation.studio || channels.isNotEmpty()) {
         accountDestinations.add(
             ViewerAccountDestination(stringResource(R.string.browse_studio), Icons.Filled.VideoCameraFront, "account-studio") {
-                openPage("$siteRoot/studio")
+                // A channel you act as with post access opens its native Posts list; otherwise the web Studio
+                if (acting?.can("post.manage") == true) nav.navigate(Routes.STUDIO_POSTS) else openPage("$siteRoot/studio")
             }
         )
     }
@@ -1005,9 +1056,34 @@ internal fun ViewerNavHost(
             }
         )
     }
+    if (composingPost && viewerRepo != null && userId != null) {
+        var agreed by remember { mutableStateOf(community.terms.isAccepted(userId)) }
+        if (agreed) {
+            var postedId by remember { mutableStateOf("") }
+            ViewerPostDialog(R.string.post_create, "", { composingPost = false }, { text ->
+                postedId = viewerRepo.createTextPost(text)
+            }, {
+                composingPost = false
+                nav.navigate(Routes.post(postedId))
+            }, community.identity)
+        } else {
+            CommunityTerms(community, {
+                community.terms.accept(userId)
+                agreed = true
+            }, { composingPost = false })
+        }
+    }
     ViewerAccountDialogs(
         account,
-        authState,
+        personal,
+        sheetIdentity = authState as? AuthState.SignedIn,
+        identities = {
+            if (personal is AuthState.SignedIn && (channels.isNotEmpty() || restoringChannel)) {
+                IdentityRows(personal, channels, active?.activeChannelId, locale.language) {
+                    identities?.select(personal.accountId, it, channels)
+                }
+            }
+        },
         onEditProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
         onPrivacy = { nav.navigate(Routes.PRIVACY) { launchSingleTop = true } },
         destinations = accountDestinations

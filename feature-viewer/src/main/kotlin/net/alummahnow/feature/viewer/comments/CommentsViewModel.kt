@@ -47,7 +47,8 @@ data class CommentsState(
     val replies: Map<String, Replies> = emptyMap(),
     val posting: Boolean = false,
     /** Set while the Terms dialog is open for this post. */
-    val pendingTerms: PendingPost? = null
+    val pendingTerms: PendingPost? = null,
+    val actingChannelId: String? = null
 ) {
     val canWrite: Boolean get() = settings != CommentSettings.OFF
 }
@@ -64,7 +65,8 @@ class CommentsViewModel(
     val userId: String?,
     private val terms: ViewerTermsStore
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(CommentsState(signedIn = repository != null && userId != null))
+    private val mutableState =
+        MutableStateFlow(CommentsState(signedIn = repository != null && userId != null, actingChannelId = repository?.actingChannelId))
     val state: StateFlow<CommentsState> = mutableState.asStateFlow()
     private val noticeChannel = Channel<ViewerNotice>(Channel.BUFFERED)
     val notices: Flow<ViewerNotice> = noticeChannel.receiveAsFlow()
@@ -203,7 +205,7 @@ class CommentsViewModel(
 
     fun edit(comment: ViewerComment, text: String) = signedIn { repo, user ->
         val clean = text.trim().take(MAX_LENGTH)
-        if (clean.isEmpty() || !comment.isMine(user)) return@signedIn
+        if (clean.isEmpty() || !comment.isMine(user, repo.actingChannelId)) return@signedIn
         replace(comment.id) { it.copy(text = clean, isEdited = true) }
         viewModelScope.launch {
             runCatching {
@@ -219,7 +221,7 @@ class CommentsViewModel(
     }
 
     fun delete(comment: ViewerComment) = signedIn { repo, user ->
-        if (!comment.isMine(user)) return@signedIn
+        if (!comment.isMine(user, repo.actingChannelId)) return@signedIn
         val before = mutableState.value
         mutableState.update { s ->
             s.copy(

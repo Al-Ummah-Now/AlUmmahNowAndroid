@@ -26,6 +26,8 @@ import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
+import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.core.bridge.viewer.CommentAuthor
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.fixtures.BrandChannel
 import net.alummahnow.fixtures.FakeViewerRepository
@@ -58,7 +60,9 @@ internal class FakeAccountSession : AccountSession {
         active.value = accounts.value.first { it.userId == userId }
     }
 
-    override fun setActiveChannel(channelId: String?) = Unit
+    override fun setActiveChannel(channelId: String?) {
+        active.value?.let { sign(it.copy(activeChannelId = channelId)) }
+    }
 
     override suspend fun signOut(userId: String): String {
         signedOut += userId
@@ -176,8 +180,22 @@ internal class SignInContainer(
     override val session: FakeAccountSession,
     arabic: Boolean = false,
     override val viewer: FakeViewerRepository? = FakeViewerRepository(arabic),
+    private val channels: List<StudioChannel> = emptyList(),
     override val live: LiveRepository = NoLive()
 ) : ViewerContainer {
+    override fun viewerFor(userId: String?, channelId: String?): FakeViewerRepository? {
+        val channel = channels.firstOrNull { it.id == channelId }
+        viewer?.commentAuthor = CommentAuthor(
+            userId,
+            channelId,
+            channel?.name ?: viewer.profileState.displayName,
+            if (channel == null) viewer.profileState.avatarUrl else channel.avatarUrl,
+            null
+        )
+        return viewer
+    }
+
+    override suspend fun accessibleChannels() = channels
     private val bridge = SessionAuthBridge(session, CoroutineScope(Dispatchers.Unconfined))
     override val catalog: CatalogRepository = BrandCatalog(arabic)
     override val displayPrefs = DisplayPrefsStore(context)

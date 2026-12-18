@@ -35,7 +35,7 @@ There are no public APKs for the viewer, the TV app or Admin. The viewer and TV 
 
 ## Features
 
-**Viewer (phone, tablet, foldable)**. The viewer runs as a guest: there is no sign-in, like, subscribe, save or search in it yet.
+**Viewer (phone, tablet, foldable)**. Browse as a guest or sign in to like, subscribe, save and comment.
 
 - Home with rails of videos and a live rail, in English and Arabic with right-to-left layout, light and dark themes, and adaptive layouts for tablets and unfolded foldables.
 - Watch page: Media3 HLS playback with quality selection, playback speed, subtitles, skip controls, picture in picture, playback that continues in the background with notification and lock-screen controls (`AunPlaybackService`), and Chromecast.

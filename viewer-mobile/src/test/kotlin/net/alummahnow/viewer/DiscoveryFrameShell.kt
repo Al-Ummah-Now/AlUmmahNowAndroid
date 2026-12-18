@@ -36,6 +36,9 @@ private fun discoveryContainer(context: Context, catalog: CatalogRepository, ara
     return object : ViewerContainer by local {
         override val catalog = catalog
         override val viewer = viewer ?: local.viewer
+
+        // The app asks for the repository of the identity it acts as: answer with this frame's viewer
+        override fun viewerFor(userId: String?, channelId: String?) = this.viewer
         override val notifications = object : NotificationsRepository {
             override suspend fun badge() = NotificationBadge()
             override suspend fun list(limit: Int, cursor: String?) = NotificationsPage(emptyList(), NotificationBadge())
