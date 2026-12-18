@@ -83,6 +83,7 @@ fun ChannelSubscribeButton(state: EngagementState, channelName: String?, actions
                 stringResource(R.string.viewer_subscribed),
                 onClick = { confirmUnsubscribe = true },
                 kind = FanousButtonKind.Secondary,
+                small = true,
                 modifier = Modifier.testTag("engage-subscribed")
             )
             BellMenu(state.bell, actions.onBell)
@@ -91,6 +92,7 @@ fun ChannelSubscribeButton(state: EngagementState, channelName: String?, actions
                 stringResource(R.string.viewer_subscribe),
                 onClick = actions.onSubscribe,
                 kind = FanousButtonKind.Primary,
+                small = true,
                 modifier = Modifier.testTag("engage-subscribe")
             )
         }
@@ -111,21 +113,25 @@ fun ChannelSubscribeButton(state: EngagementState, channelName: String?, actions
 }
 
 /**
- * The watch page's action pills in the website's order (Like with its count, Watch later, Save). They go in a row that
- * stays on one line (the watch page scrolls it sideways when it is wider than the screen).
+ * The watch page's action pills in the website's order: Like with its count, then Watch later and Save when signed
+ * in. They go in a row that stays on one line (the watch page scrolls it sideways when it is wider than the screen).
  */
 @Composable
 fun EngagementActionPills(state: EngagementState, actions: EngagementActions) {
     val likeLabel = stringResource(if (state.liked) R.string.viewer_unlike else R.string.viewer_like)
     WatchActionPill(
         if (state.liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-        if (state.likes > 0) compactCount(state.likes) else stringResource(R.string.viewer_like),
+        // The count, zero included, as on the website ("0" / «٠»); the button's name says what it does.
+        compactCount(state.likes),
         onClick = actions.onLike,
         active = state.liked,
+        contentDescription = stringResource(R.string.viewer_like),
         modifier = Modifier
             .testTag("engage-like")
             .semantics { stateDescription = likeLabel }
     )
+    // Watch later and Save are the account's lists: the website shows them only to a signed-in viewer.
+    if (!state.signedIn) return
     WatchActionPill(
         if (state.inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
         stringResource(if (state.inWatchLater) R.string.viewer_in_watch_later else R.string.viewer_watch_later),

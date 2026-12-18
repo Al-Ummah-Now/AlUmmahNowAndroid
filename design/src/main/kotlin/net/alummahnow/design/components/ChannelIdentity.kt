@@ -89,7 +89,7 @@ fun VerifiedBadge(modifier: Modifier = Modifier, size: Dp = 16.dp) {
 }
 
 /**
- * One of the watch page's action buttons (`.watch-actions` on the website): a 40dp pill filled with a faint tint of the
+ * One of the watch page's action buttons (`.watch-actions` on the website): a 36dp pill filled with a faint tint of the
  * text colour, icon then label. [active] (liked, saved) draws the content in the primary colour, as `aria-pressed` does
  * on the web. Without a [label] it is a round icon button, read by [contentDescription].
  */
@@ -137,7 +137,7 @@ fun WatchActionPill(
     }
 }
 
-private val PILL_HEIGHT = 40.dp
+private val PILL_HEIGHT = 36.dp
 private const val PILL_ALPHA = 0.09f
 private const val PILL_PRESSED_ALPHA = 0.16f
 private const val AVATAR_RING_ALPHA = 0.7f
