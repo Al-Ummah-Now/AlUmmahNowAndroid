@@ -97,7 +97,7 @@ class ViewsLabelTest {
     @Test fun countLabelBelowAThousandFollowsTheCount() {
         val small = listOf<Long>(0, 1, 2, 3, 11, 100)
         assertEquals(
-            listOf("لا مشاهدات", "مشاهدة واحدة", "مشاهدتان", "٣ مشاهدات", "١١ مشاهدة", "١٠٠ مشاهدة"),
+            listOf("لا توجد مشاهدات", "مشاهدة واحدة", "مشاهدتان", "٣ مشاهدات", "١١ مشاهدة", "١٠٠ مشاهدة"),
             render("ar-ldrtl", small) { countLabel(R.plurals.aun_views, it) }
         )
         assertEquals(

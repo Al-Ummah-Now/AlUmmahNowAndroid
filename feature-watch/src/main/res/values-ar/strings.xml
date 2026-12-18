@@ -14,4 +14,9 @@
     <string name="watch_channel_blocked_unnamed">مرئيات هذه القناة مخفية على هذا الجهاز.</string>
     <string name="watch_block_channel_title_unnamed">حظر هذه القناة؟</string>
     <string name="watch_copy_link">نسخ الرابط</string>
+    <string name="watch_live_now">يُبث مباشرة الآن</string>
+    <string name="watch_published_on">نُشر في %1$s</string>
+    <string name="watch_open_channel">فتح القناة</string>
+    <string name="watch_show_more">عرض المزيد</string>
+    <string name="watch_show_less">عرض أقل</string>
 </resources>

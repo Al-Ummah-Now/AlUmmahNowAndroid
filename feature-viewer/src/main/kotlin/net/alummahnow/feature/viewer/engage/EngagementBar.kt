@@ -1,11 +1,8 @@
 package net.alummahnow.feature.viewer.engage
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -56,6 +53,7 @@ import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.LanternLoader
+import net.alummahnow.design.components.WatchActionPill
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.isolate
@@ -72,60 +70,30 @@ data class EngagementActions(
 )
 
 /**
- * The watch page's actions, as on the website: Subscribe (with the bell once subscribed), Like with its count, Save
- * to a playlist and Watch later. A button that does not fit goes to the next line whole: none is ever cut.
+ * Subscribe at the end of the watch page's channel row, as on the website: "Subscribe" in the primary gold, or
+ * "Subscribed" with the bell menu once subscribed (unsubscribing asks first). Nothing on the viewer's own channel.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EngagementBar(state: EngagementState, channelName: String?, actions: EngagementActions, modifier: Modifier = Modifier) {
+fun ChannelSubscribeButton(state: EngagementState, channelName: String?, actions: EngagementActions, modifier: Modifier = Modifier) {
+    if (!state.canSubscribe) return
     var confirmUnsubscribe by remember { mutableStateOf(false) }
-    FlowRow(
-        modifier
-            .fillMaxWidth()
-            .testTag("engagement-bar"),
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
-        itemVerticalAlignment = Alignment.CenterVertically
-    ) {
-        if (state.canSubscribe) {
-            if (state.subscribed) {
-                FanousButton(
-                    stringResource(R.string.viewer_subscribed),
-                    onClick = { confirmUnsubscribe = true },
-                    kind = FanousButtonKind.Secondary,
-                    modifier = Modifier.testTag("engage-subscribed")
-                )
-                BellMenu(state.bell, actions.onBell)
-            } else {
-                FanousButton(
-                    stringResource(R.string.viewer_subscribe),
-                    onClick = actions.onSubscribe,
-                    kind = FanousButtonKind.Primary,
-                    modifier = Modifier.testTag("engage-subscribe")
-                )
-            }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (state.subscribed) {
+            FanousButton(
+                stringResource(R.string.viewer_subscribed),
+                onClick = { confirmUnsubscribe = true },
+                kind = FanousButtonKind.Secondary,
+                modifier = Modifier.testTag("engage-subscribed")
+            )
+            BellMenu(state.bell, actions.onBell)
+        } else {
+            FanousButton(
+                stringResource(R.string.viewer_subscribe),
+                onClick = actions.onSubscribe,
+                kind = FanousButtonKind.Primary,
+                modifier = Modifier.testTag("engage-subscribe")
+            )
         }
-        val likeLabel = stringResource(if (state.liked) R.string.viewer_unlike else R.string.viewer_like)
-        FanousButton(
-            if (state.likes > 0) compactCount(state.likes) else stringResource(R.string.viewer_like),
-            onClick = actions.onLike,
-            icon = if (state.liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-            modifier = Modifier
-                .testTag("engage-like")
-                .semantics { stateDescription = likeLabel }
-        )
-        FanousButton(
-            stringResource(R.string.viewer_save),
-            onClick = actions.onSave,
-            icon = Icons.Outlined.PlaylistAdd,
-            modifier = Modifier.testTag("engage-save")
-        )
-        FanousButton(
-            stringResource(if (state.inWatchLater) R.string.viewer_in_watch_later else R.string.viewer_watch_later),
-            onClick = actions.onWatchLater,
-            icon = if (state.inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
-            modifier = Modifier.testTag("engage-watch-later")
-        )
     }
     if (confirmUnsubscribe) {
         ConfirmDialog(
@@ -140,6 +108,37 @@ fun EngagementBar(state: EngagementState, channelName: String?, actions: Engagem
             onDismiss = { confirmUnsubscribe = false }
         )
     }
+}
+
+/**
+ * The watch page's action pills in the website's order (Like with its count, Watch later, Save). They go in a row that
+ * stays on one line (the watch page scrolls it sideways when it is wider than the screen).
+ */
+@Composable
+fun EngagementActionPills(state: EngagementState, actions: EngagementActions) {
+    val likeLabel = stringResource(if (state.liked) R.string.viewer_unlike else R.string.viewer_like)
+    WatchActionPill(
+        if (state.liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+        if (state.likes > 0) compactCount(state.likes) else stringResource(R.string.viewer_like),
+        onClick = actions.onLike,
+        active = state.liked,
+        modifier = Modifier
+            .testTag("engage-like")
+            .semantics { stateDescription = likeLabel }
+    )
+    WatchActionPill(
+        if (state.inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+        stringResource(if (state.inWatchLater) R.string.viewer_in_watch_later else R.string.viewer_watch_later),
+        onClick = actions.onWatchLater,
+        active = state.inWatchLater,
+        modifier = Modifier.testTag("engage-watch-later")
+    )
+    WatchActionPill(
+        Icons.Outlined.PlaylistAdd,
+        stringResource(R.string.viewer_save),
+        onClick = actions.onSave,
+        modifier = Modifier.testTag("engage-save")
+    )
 }
 
 @Composable

@@ -14,9 +14,13 @@ internal fun VideoDto.toSummary() = VideoSummary(
     views = views,
     channelId = channelId,
     channelName = channelName,
-    publishedAt = dateCreated,
-    localizedChannelName = channelName?.let { LocalizedText(it, channelNameLocalized) },
-    category = category
+    // The website's publishedDateOf: the publish date once recorded, else the upload date.
+    publishedAt = publishedAt?.takeIf { it.isNotBlank() } ?: dateCreated,
+    localizedChannelName = channelName?.let { LocalizedText(it, channelNameLocalized) }
+        ?: channelNameLocalized.takeIf { it.isNotEmpty() }?.let { LocalizedText("", it) },
+    category = category,
+    channelAvatarUrl = channelAvatarUrl?.takeIf { it.isNotBlank() },
+    channelVerified = channelIsVerified == true
 )
 
 internal fun VideoDto.toDetail() = VideoDetail(
@@ -32,6 +36,8 @@ internal fun VideoDto.toDetail() = VideoDetail(
         .map { SubtitleTrack(it.language, it.label.ifBlank { it.language }, it.url, it.isDefault) },
     likes = likesCount,
     sharesCount = sharesCount,
+    ownerUserId = userId?.takeIf { it.isNotBlank() },
+    commentsCount = commentsCount,
     tags = tags,
     isLive = isLive,
     isPrivate = isPublic == false && isUnlisted != true,

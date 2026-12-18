@@ -174,8 +174,9 @@ private fun ShortOverlay(
     val locale = currentLocale()
     val context = LocalContext.current
     val channelId = clip.summary.channelId
-    val channel = clip.summary.localizedChannelName?.resolve(locale) ?: clip.summary.channelName
-    val avatar by produceState<String?>(null, catalog, channelId) {
+    val channel = clip.summary.channelLabel(locale.language)
+    val avatar by produceState(clip.summary.channelAvatarUrl, catalog, channelId) {
+        if (value != null) return@produceState
         value = try {
             channelId?.let { catalog.publicChannel(it, false).channel.avatarUrl }
         } catch (_: CoreError) {
@@ -183,7 +184,7 @@ private fun ShortOverlay(
         }
     }
     val vm: EngagementViewModel = viewModel(key = "shorts-${clip.id}-${userId.orEmpty()}") {
-        EngagementViewModel(viewer.takeIf { userId != null }, userId, clip.id, channelId, clip.likes)
+        EngagementViewModel(viewer.takeIf { userId != null }, userId, clip.id, channelId, clip.likes, clip.ownerUserId)
     }
     val engagement by vm.state.collectAsStateWithLifecycle()
     val notices = rememberNotices(vm.notices, onSignIn)
