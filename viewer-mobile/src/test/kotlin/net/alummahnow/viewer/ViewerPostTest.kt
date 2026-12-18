@@ -118,7 +118,7 @@ class ViewerPostTest {
         compose.waitUntil(TIMEOUT_MS) { "report:post:post-image" in repo.calls }
         compose.onNodeWithTag("post-body").performScrollToNode(hasTestTag("post-video"))
         compose.onNodeWithTag("post-video").performClick()
-        waitForTag("engagement-bar")
+        waitForTag("watch-actions")
         assertTrue(opened.isEmpty())
     }
 
