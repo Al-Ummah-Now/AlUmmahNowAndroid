@@ -20,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.io.File
 import net.alummahnow.core.bridge.AunClient
+import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.R as DesignR
@@ -59,6 +62,7 @@ class MainActivity : ComponentActivity() {
             }
             TvApp(
                 telemetryEnabled = telemetryEnabled,
+                catalog = remember { TemporaryCatalogRepository(BuildConfig.API_BASE_URL) },
                 onToggleTelemetry = {
                     val next = !telemetryEnabled
                     if (next) {
@@ -91,11 +95,17 @@ class MainActivity : ComponentActivity() {
 fun TvApp(
     mode: ThemeMode? = null,
     telemetryEnabled: Boolean = false,
-    onToggleTelemetry: (() -> Unit)? = null
+    onToggleTelemetry: (() -> Unit)? = null,
+    catalog: CatalogRepository? = null
 ) {
     var screen by rememberSaveable { mutableStateOf(TvScreen.Home) }
+    var videoId by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(screen != TvScreen.Home) {
-        screen = if (screen == TvScreen.Support) TvScreen.Settings else TvScreen.Home
+        screen = when (screen) {
+            TvScreen.Support -> TvScreen.Settings
+            TvScreen.Video -> TvScreen.Search
+            else -> TvScreen.Home
+        }
     }
     AunTheme(mode = mode) {
         Surface(Modifier.fillMaxSize()) {
@@ -106,7 +116,10 @@ fun TvApp(
                 when (screen) {
                     TvScreen.Home -> {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
-                        TvAction(stringResource(R.string.settings), initialFocus = true) { screen = TvScreen.Settings }
+                        if (catalog != null) {
+                            TvAction(stringResource(R.string.tv_search), initialFocus = true) { screen = TvScreen.Search }
+                        }
+                        TvAction(stringResource(R.string.settings), initialFocus = catalog == null) { screen = TvScreen.Settings }
                     }
                     TvScreen.Settings -> {
                         Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)
@@ -129,10 +142,23 @@ fun TvApp(
                         }
                     }
                     TvScreen.Support -> TvSupportLinks()
+                    TvScreen.Search -> if (catalog != null) {
+                        TvSearch(
+                            repository = catalog,
+                            onBack = { screen = TvScreen.Home },
+                            onVideo = { id ->
+                                videoId = id
+                                screen = TvScreen.Video
+                            }
+                        )
+                    }
+                    TvScreen.Video -> if (catalog != null) {
+                        videoId?.let { TvSearchPlayback(catalog, it) }
+                    }
                 }
             }
         }
     }
 }
 
-private enum class TvScreen { Home, Settings, Support }
+private enum class TvScreen { Home, Settings, Support, Search, Video }

@@ -38,6 +38,8 @@ dependencies {
     implementation(project(":design"))
     implementation(project(":player"))
     implementation(project(":feature-tv"))
+    implementation(project(":feature-viewer"))
+    implementation(libs.media3.ui)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)

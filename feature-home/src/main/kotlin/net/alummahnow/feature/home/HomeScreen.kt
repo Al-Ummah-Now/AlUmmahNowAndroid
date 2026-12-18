@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Warning
@@ -86,12 +87,22 @@ fun HomeScreen(
     onOpenEvents: (() -> Unit)? = null,
     onOpenLibrary: (() -> Unit)? = null,
     /** The header's account control (the web's: "Sign in", or the signed-in avatar), last in the row. */
-    accountControl: @Composable () -> Unit = {}
+    accountControl: @Composable () -> Unit = {},
+    onOpenSearch: (() -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
-            HomeUiState.Loading -> FullScreenLoading()
-            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), onRetry, onOpenSettings, accountControl)
+            HomeUiState.Loading -> {
+                if (onOpenSearch == null) {
+                    FullScreenLoading()
+                } else {
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+                        HomeHeader(onOpenSettings, accountControl = accountControl, onOpenSearch = onOpenSearch)
+                        FullScreenLoading()
+                    }
+                }
+            }
+            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), onRetry, onOpenSettings, accountControl, onOpenSearch)
             is HomeUiState.Content -> PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = onRetry) {
                 val locale = currentLocale()
                 val cardWidth = railCardWidth()
@@ -105,7 +116,8 @@ fun HomeScreen(
                                 onOpenNotifications = onOpenNotifications,
                                 onOpenEvents = onOpenEvents,
                                 onOpenLibrary = onOpenLibrary,
-                                accountControl = accountControl
+                                accountControl = accountControl,
+                                onOpenSearch = onOpenSearch
                             )
                         }
                         item(key = "live") { liveRail(cardWidth) }
@@ -158,9 +170,15 @@ private fun LazyListScope.tabletRail(rail: Rail, locale: Locale, columns: Int, o
 }
 
 @Composable
-private fun HomeError(message: String, onRetry: () -> Unit, onOpenSettings: () -> Unit, accountControl: @Composable () -> Unit) {
+private fun HomeError(
+    message: String,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+    accountControl: @Composable () -> Unit,
+    onOpenSearch: (() -> Unit)?
+) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
-        HomeHeader(onOpenSettings, accountControl = accountControl)
+        HomeHeader(onOpenSettings, accountControl = accountControl, onOpenSearch = onOpenSearch)
         Box(
             Modifier.weight(1f).fillMaxWidth().padding(FanousTokens.Spacing.lg),
             contentAlignment = Alignment.Center
@@ -188,9 +206,15 @@ private fun HomeHeader(
     onOpenNotifications: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
     onOpenLibrary: (() -> Unit)? = null,
-    accountControl: @Composable () -> Unit = {}
+    accountControl: @Composable () -> Unit = {},
+    onOpenSearch: (() -> Unit)? = null
 ) {
     HomeBrandRow(Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md)) {
+        if (onOpenSearch != null) {
+            IconButton(onClick = onOpenSearch) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.home_search))
+            }
+        }
         if (onOpenLibrary != null) {
             IconButton(onClick = onOpenLibrary) {
                 Icon(
