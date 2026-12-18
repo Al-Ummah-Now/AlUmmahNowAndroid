@@ -17,6 +17,14 @@ android {
     // One TV app, two store builds: Google Play (Android TV / Google TV) and Amazon Appstore (Fire TV).
     flavorDimensions += "store"
     productFlavors {
+        getByName("qa") {
+            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.qa.alummahnow.net\"")
+            buildConfigField("String", "AUTH_CLIENT_ID", "\"9c3a81c8-3f9c-4873-abb1-a51e4f1d9543\"")
+        }
+        getByName("prod") {
+            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.alummahnow.net\"")
+            buildConfigField("String", "AUTH_CLIENT_ID", "\"111648c6-24e6-4c35-8bcf-f50ab5c0d96d\"")
+        }
         create("google") {
             dimension = "store"
             buildConfigField("String", "STORE", "\"google\"")
@@ -38,6 +46,7 @@ dependencies {
     implementation(project(":design"))
     implementation(project(":player"))
     implementation(project(":feature-tv"))
+    implementation(project(":feature-duplicates"))
     implementation(project(":feature-home"))
     implementation(project(":feature-viewer"))
     implementation(libs.media3.ui)

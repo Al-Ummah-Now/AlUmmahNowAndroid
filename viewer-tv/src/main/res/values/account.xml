@@ -1,0 +1,10 @@
+<resources>
+    <string name="tv_sign_in">Sign in</string>
+    <string name="tv_sign_out">Sign out</string>
+    <string name="tv_sign_in_qr">QR code for signing in</string>
+    <string name="tv_device_instructions">Open the address on your phone and enter this code.</string>
+    <string name="tv_sign_in_failed">Could not sign in. Try again.</string>
+    <string name="tv_retry">Try again</string>
+    <string name="tv_cancel">Cancel</string>
+    <string name="tv_subscriptions">Subscriptions</string>
+</resources>

@@ -23,17 +23,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunClient
+import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.live.HttpLiveRepository
 import net.alummahnow.core.bridge.live.LiveRepository
+import net.alummahnow.core.bridge.model.LocalizedText
+import net.alummahnow.core.bridge.model.VideoFeedPage
+import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.R as DesignR
@@ -62,6 +72,10 @@ class MainActivity : ComponentActivity() {
             initialEnabled = initialEnabled
         )
         CoreTelemetryService.installUncaughtExceptionHandler(telemetry)
+        val catalog = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
+        val account = runCatching { CoreTvViewerAccount(applicationContext, catalog) }
+            .onFailure { AunLog.w("tv-account", "account storage unavailable", "error" to it.javaClass.simpleName) }
+            .getOrNull()
         setContent {
             var telemetryEnabled by rememberSaveable { mutableStateOf(initialEnabled) }
             LaunchedEffect(telemetryEnabled) {
@@ -72,7 +86,8 @@ class MainActivity : ComponentActivity() {
             }
             TvApp(
                 telemetryEnabled = telemetryEnabled,
-                catalog = remember { TemporaryCatalogRepository(BuildConfig.API_BASE_URL) },
+                catalog = catalog,
+                account = account,
                 live = remember { HttpLiveRepository(BuildConfig.API_BASE_URL) },
                 onToggleTelemetry = {
                     val next = !telemetryEnabled
@@ -103,12 +118,13 @@ class MainActivity : ComponentActivity() {
 
 /** The TV app's root screen, also used by the store screenshot tests. */
 @Composable
-fun TvApp(
+internal fun TvApp(
     mode: ThemeMode? = null,
     telemetryEnabled: Boolean = false,
     onToggleTelemetry: (() -> Unit)? = null,
     catalog: CatalogRepository? = null,
-    live: LiveRepository? = null
+    live: LiveRepository? = null,
+    account: TvViewerAccount? = null
 ) {
     var screen by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -118,6 +134,26 @@ fun TvApp(
     var collectionParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var collections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var liveVideo by rememberSaveable { mutableStateOf(false) }
+    var personalPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeAccount by (account?.active ?: remember { MutableStateFlow<StudioAccount?>(null) }).collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val currentUser = activeAccount?.takeUnless { it.needsReauth }?.userId
+    val accountContent = remember(account, currentUser) {
+        if (account == null || currentUser == null) {
+            null
+        } else {
+            runCatching { account.open(currentUser) }
+                .onFailure { AunLog.w("tv-account", "account client unavailable", "error" to it.javaClass.simpleName) }
+                .getOrNull()
+        }
+    }
+    DisposableEffect(accountContent) {
+        onDispose { accountContent?.close?.invoke() }
+    }
+    LaunchedEffect(currentUser, screen) {
+        if (currentUser != null && screen == TvScreen.SignIn) screen = TvScreen.Home
+        if (accountContent == null && screen in ACCOUNT_SCREENS) screen = TvScreen.Home
+    }
     val openSite = rememberTvSiteOpener()
     fun openCollection(type: String, id: String) {
         if (screen != TvScreen.Collection) {
@@ -153,6 +189,8 @@ fun TvApp(
                 TvScreen.Support -> TvScreen.Settings
                 TvScreen.Video -> parentScreen
                 TvScreen.Search -> searchParent
+                TvScreen.SignIn -> TvScreen.Settings
+                TvScreen.ManagePlaylistVideos -> TvScreen.ManagePlaylists
                 else -> TvScreen.Home
             }
         }
@@ -176,6 +214,12 @@ fun TvApp(
                                 TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
                                 TvAction(stringResource(ViewerR.string.collection_shorts)) { screen = TvScreen.Shorts }
                                 TvAction(stringResource(R.string.settings)) { screen = TvScreen.Settings }
+                            }
+                            if (accountContent != null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    TvAction(stringResource(ViewerR.string.viewer_manage_playlists)) { screen = TvScreen.ManagePlaylists }
+                                    TvAction(stringResource(R.string.tv_subscriptions)) { screen = TvScreen.Subscriptions }
+                                }
                             }
                             if (live != null) {
                                 TvHomeFeed(catalog, Modifier.weight(1f)) { playVideo(it) }
@@ -201,6 +245,23 @@ fun TvApp(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodyLarge
                                 )
+                            }
+                        }
+                        if (account != null) {
+                            val active = activeAccount
+                            if (currentUser == null || active == null) {
+                                TvAction(stringResource(R.string.tv_sign_in)) { screen = TvScreen.SignIn }
+                            } else {
+                                Text(active.label, style = MaterialTheme.typography.titleLarge)
+                                TvAction(stringResource(R.string.tv_sign_out)) {
+                                    scope.launch {
+                                        try {
+                                            account.signOut(currentUser)
+                                        } catch (error: CoreError) {
+                                            AunLog.w("tv-account", "sign out failed", "error" to error.javaClass.simpleName)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -265,6 +326,56 @@ fun TvApp(
                             videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
                         }
                     }
+                    TvScreen.SignIn -> if (account != null) {
+                        TvDeviceSignIn(account) { screen = TvScreen.Settings }
+                    }
+                    TvScreen.ManagePlaylists -> if (accountContent != null && currentUser != null) {
+                        TvManagePlaylists(
+                            accountContent,
+                            currentUser,
+                            onBack = { screen = TvScreen.Home },
+                            onPlaylist = {
+                                personalPlaylistId = it
+                                screen = TvScreen.ManagePlaylistVideos
+                            },
+                            onWatchLater = {
+                                personalPlaylistId = null
+                                screen = TvScreen.ManagePlaylistVideos
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    TvScreen.ManagePlaylistVideos -> if (accountContent != null) {
+                        val id = personalPlaylistId
+                        val feed = rememberVideoFeed(accountContent to id) { cursor ->
+                            if (id == null) {
+                                val page = accountContent.viewer.watchLater(cursor)
+                                VideoFeedPage(
+                                    page.items.map {
+                                        VideoSummary(
+                                            it.id, LocalizedText.of(it.title), it.thumbnailUrl, it.durationSeconds,
+                                            0, null, it.channelName, null, null
+                                        )
+                                    },
+                                    page.nextCursor
+                                )
+                            } else {
+                                accountContent.viewer.personalPlaylistVideos(id)
+                            }
+                        }
+                        TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.ManagePlaylists }
+                        LazyColumn(Modifier.weight(1f)) {
+                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
+                        }
+                    }
+                    TvScreen.Subscriptions -> if (accountContent != null) {
+                        val feed = rememberVideoFeed(accountContent, accountContent.viewer::subscriptionFeed)
+                        TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.Home }
+                        Text(stringResource(R.string.tv_subscriptions), style = MaterialTheme.typography.headlineLarge)
+                        LazyColumn(Modifier.weight(1f)) {
+                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
+                        }
+                    }
                     TvScreen.Video -> if (catalog != null) {
                         videoId?.let { id -> TvSearchPlayback(catalog, id, live.takeIf { liveVideo }) }
                     }
@@ -274,4 +385,19 @@ fun TvApp(
     }
 }
 
-private enum class TvScreen { Home, Settings, Support, Search, Explore, Collection, Shorts, Video }
+private enum class TvScreen {
+    Home,
+    Settings,
+    Support,
+    Search,
+    Explore,
+    Collection,
+    Shorts,
+    SignIn,
+    ManagePlaylists,
+    ManagePlaylistVideos,
+    Subscriptions,
+    Video
+}
+
+private val ACCOUNT_SCREENS = setOf(TvScreen.ManagePlaylists, TvScreen.ManagePlaylistVideos, TvScreen.Subscriptions)
