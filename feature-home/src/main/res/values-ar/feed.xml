@@ -1,0 +1,11 @@
+<resources>
+    <string name="feed_more">مزيد من المرئيات</string>
+    <string name="feed_latest">أحدث المرئيات</string>
+    <string name="feed_trending_today">الرائج اليوم</string>
+    <string name="feed_trending_week">الرائج هذا الأسبوع</string>
+    <string name="feed_trending_month">الرائج هذا الشهر</string>
+    <string name="feed_new_today">جديد اليوم</string>
+    <string name="feed_new_week">جديد هذا الأسبوع</string>
+    <string name="feed_new_month">جديد هذا الشهر</string>
+    <string name="feed_featured">مختارات</string>
+</resources>

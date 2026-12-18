@@ -13,4 +13,7 @@
     <string name="browse_about">عن المنصة</string>
     <string name="browse_guidelines">إرشادات المجتمع</string>
     <string name="browse_contact">اتصل بنا</string>
+    <string name="browse_subscription_channels">القنوات التي تتابعها</string>
+    <string name="browse_subscription_empty">لا توجد مرئيات من اشتراكاتك بعد</string>
+    <string name="browse_continue">متابعة المشاهدة</string>
 </resources>

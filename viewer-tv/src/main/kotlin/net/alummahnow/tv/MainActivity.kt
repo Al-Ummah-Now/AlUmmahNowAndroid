@@ -128,14 +128,25 @@ fun TvApp(
                     TvScreen.Home -> {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                         if (catalog != null) {
-                            TvAction(stringResource(R.string.tv_search), initialFocus = true) {
-                                category = null
-                                searchParent = TvScreen.Home
-                                screen = TvScreen.Search
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                TvAction(stringResource(R.string.tv_search), initialFocus = true) {
+                                    category = null
+                                    searchParent = TvScreen.Home
+                                    screen = TvScreen.Search
+                                }
+                                TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
+                                TvAction(stringResource(R.string.settings)) { screen = TvScreen.Settings }
                             }
-                            TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
+                            if (live != null) {
+                                TvHomeFeed(catalog, Modifier.weight(1f)) {
+                                    videoId = it
+                                    parentScreen = TvScreen.Home
+                                    screen = TvScreen.Video
+                                }
+                            }
+                        } else {
+                            TvAction(stringResource(R.string.settings), initialFocus = true) { screen = TvScreen.Settings }
                         }
-                        TvAction(stringResource(R.string.settings), initialFocus = catalog == null) { screen = TvScreen.Settings }
                     }
                     TvScreen.Settings -> {
                         Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)

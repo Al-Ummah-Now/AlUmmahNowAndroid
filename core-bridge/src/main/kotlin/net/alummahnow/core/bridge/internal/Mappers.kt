@@ -15,6 +15,7 @@ internal fun VideoDto.toSummary() = VideoSummary(
     channelId = channelId,
     channelName = channelName,
     publishedAt = dateCreated,
+    localizedChannelName = channelName?.let { LocalizedText(it, channelNameLocalized) },
     category = category
 )
 
