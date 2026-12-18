@@ -89,6 +89,96 @@ class TemporaryCatalogRepository(
         }.filter { it.videos.isNotEmpty() }
     }
 
+    override suspend fun publicChannel(id: String, byHandle: Boolean): PublicChannel = coroutineScope {
+        val key = SafeInput.requirePathSegment(id, "channel")
+        val url = base.newBuilder().addPathSegments(if (byHandle) "api/channels/by-handle" else "api/channels")
+            .addPathSegment(key)
+            .build()
+        val channel = get<DiscoveryEntity>(url, what = "channel")
+        val channelId = SafeInput.requirePathSegment(channel.id, "channelId")
+        val channelUrl = base.newBuilder().addPathSegments("api/channels").addPathSegment(channelId).build()
+        val config = async {
+            val tabsUrl = channelUrl.newBuilder().addPathSegment("tabs").build()
+            get<ChannelTabEnvelope>(tabsUrl, what = "channel tabs")
+        }
+        val sections = async {
+            val sectionsUrl = channelUrl.newBuilder().addPathSegments("sections/populated").build()
+            get<ChannelSectionEnvelope>(sectionsUrl, what = "channel sections").result.sections
+        }
+        val tabs = config.await()
+        val populated = sections.await()
+        val visible = tabs.tabs.filter { tab ->
+            tab.visible &&
+                when (tab.id) {
+                    "home", "videos", "about" -> true
+                    "channels" -> populated.any { it.populatedContent?.channels.orEmpty().isNotEmpty() }
+                    "shorts", "live", "playlists", "community" -> (tabs.counts[tab.id] ?: 0) > 0
+                    else -> false
+                }
+        }.sortedBy { it.position }
+        PublicChannel(channel, visible, tabs.defaultTab, populated)
+    }
+
+    override suspend fun publicChannelContent(channelId: String, tab: String, cursor: String?): PublicChannelPage {
+        if (tab == "community") {
+            val page = discoverySearch(DiscoveryQuery("", type = "post", channelId = channelId, sort = "date"), cursor)
+            return PublicChannelPage(page.results.mapNotNull { it.post }, page.nextCursor)
+        }
+        val segment = when (tab) {
+            "home", "videos" -> "videos"
+            "shorts", "live", "playlists" -> tab
+            else -> return PublicChannelPage(emptyList())
+        }
+        val url = base.newBuilder().addPathSegments("api/channels")
+            .addPathSegment(SafeInput.requirePathSegment(channelId, "channelId"))
+            .addPathSegment(segment)
+            .addQueryParameter("limit", "24")
+            .apply { cursor?.let { addQueryParameter("cursor", it) } }
+            .build()
+        val page = get<ChannelContentEnvelope>(url, what = "channel content")
+        return PublicChannelPage(page.data, page.cursor)
+    }
+
+    override suspend fun publicPlaylist(id: String): PublicPlaylist {
+        val url = base.newBuilder().addPathSegments("api/playlists")
+            .addPathSegment(SafeInput.requirePathSegment(id, "playlistId"))
+            .addQueryParameter("includeVideos", "true")
+            .build()
+        val body = get<PlaylistDetails>(url, what = "playlist")
+        val summary = DiscoveryEntity(
+            id = body.id,
+            title = body.title ?: body.name,
+            description = body.description,
+            titleLocalized = body.titleLocalized,
+            descriptionLocalized = body.descriptionLocalized
+        )
+        return PublicPlaylist(summary, body.videoItems.map { it.toSummary() })
+    }
+
+    override suspend fun publicShorts(after: String?): VideoFeedPage {
+        val url = base.newBuilder().addPathSegments("api/v1/shorts")
+            .addQueryParameter("limit", "12")
+            .apply { after?.let { addQueryParameter("after", it) } }
+            .build()
+        val body = get<ShortsEnvelope>(url, what = "shorts")
+        return VideoFeedPage(
+            body.items.map {
+                VideoSummary(
+                    id = it.id,
+                    title = LocalizedText.of(it.title),
+                    thumbnailUrl = it.poster,
+                    durationSeconds = it.durationSeconds?.toLong(),
+                    views = 0,
+                    channelId = null,
+                    channelName = it.channelName,
+                    publishedAt = null,
+                    category = null
+                )
+            },
+            body.next
+        )
+    }
+
     override suspend fun newestVideos(cursor: String?): VideoFeedPage {
         val url = base.newBuilder().addPathSegments("api/videos")
             .addQueryParameter("limit", "15")

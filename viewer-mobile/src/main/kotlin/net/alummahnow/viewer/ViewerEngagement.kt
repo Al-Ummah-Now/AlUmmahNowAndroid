@@ -375,6 +375,7 @@ internal fun LibraryRoute(
     onSignIn: () -> Unit,
     onSearch: (() -> Unit)? = null,
     onWatchLater: (() -> Unit)? = null,
+    onChannel: ((String) -> Unit)? = null,
     duplicates: net.alummahnow.core.bridge.duplicates.DuplicatesRepository? = null,
     onDuplicatesOff: () -> Unit = {}
 ) {
@@ -389,7 +390,7 @@ internal fun LibraryRoute(
         navigation = LibraryNavigation(
             onVideo = onVideo,
             onPlaylist = { openPage("${BuildConfig.WEB_BASE_URL}/$language/playlist/${Uri.encode(it.id)}") },
-            onChannel = { openPage("${BuildConfig.WEB_BASE_URL}/$language/channel/${Uri.encode(it.id)}") }
+            onChannel = { channel -> onChannel?.invoke(channel.id) }
         ),
         onRetry = vm::load,
         onLoadMore = vm::loadMore,

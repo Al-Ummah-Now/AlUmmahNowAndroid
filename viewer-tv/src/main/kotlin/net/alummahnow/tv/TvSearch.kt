@@ -23,17 +23,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.player.MediaItems
 
 @Composable
-internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onVideo: (String) -> Unit, category: String? = null) {
-    val openSite = rememberTvSiteOpener()
+internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onOpen: (String, String) -> Unit, category: String? = null) {
     val context = LocalContext.current
     val locale = currentLocale()
     var spoken by rememberSaveable { mutableStateOf<String?>(null) }
@@ -59,18 +60,7 @@ internal fun TvSearch(repository: CatalogRepository, onBack: () -> Unit, onVideo
                 }
             }) { Text(stringResource(R.string.tv_voice_search)) }
         },
-        onOpen = { type, id ->
-            if (type == "video") {
-                onVideo(id)
-            } else {
-                val path = when (type) {
-                    "channel" -> "channels"
-                    "playlist" -> "playlist"
-                    else -> "post"
-                }
-                openSite(path, id)
-            }
-        }
+        onOpen = onOpen
     )
 }
 
@@ -92,7 +82,7 @@ internal fun rememberTvSiteOpener(): (String, String) -> Unit {
 
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal fun TvSearchPlayback(repository: CatalogRepository, id: String) {
+internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: LiveRepository? = null) {
     val context = LocalContext.current
     val locale = currentLocale()
     val player = remember(id) { ExoPlayer.Builder(context).build() }
@@ -104,7 +94,14 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String) {
     LaunchedEffect(player, attempt) {
         failed = false
         try {
-            player.setMediaItem(MediaItems.playable(repository.video(id), locale))
+            val item = if (live == null) {
+                MediaItems.playable(repository.video(id), locale)
+            } else {
+                val state = live.state(id)
+                val url = state.playbackUrl ?: state.vodUrl ?: throw CoreError.NotFound("live playback")
+                MediaItem.fromUri(url)
+            }
+            player.setMediaItem(item)
             player.prepare()
         } catch (_: CoreError) {
             failed = true

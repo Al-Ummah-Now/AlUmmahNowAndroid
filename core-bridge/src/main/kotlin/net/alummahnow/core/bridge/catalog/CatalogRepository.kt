@@ -16,6 +16,16 @@ interface CatalogRepository {
 
     suspend fun rankedHomeRails(language: String): List<Rail> = homeRails()
 
+    suspend fun publicChannel(id: String, byHandle: Boolean = false): PublicChannel = throw
+        net.alummahnow.core.bridge.CoreError.NotFound("channel")
+
+    suspend fun publicChannelContent(channelId: String, tab: String, cursor: String?): PublicChannelPage =
+        PublicChannelPage(emptyList())
+
+    suspend fun publicPlaylist(id: String): PublicPlaylist = throw net.alummahnow.core.bridge.CoreError.NotFound("playlist")
+
+    suspend fun publicShorts(after: String?): VideoFeedPage = VideoFeedPage(emptyList())
+
     suspend fun newestVideos(cursor: String?): VideoFeedPage = VideoFeedPage(emptyList())
 
     suspend fun video(id: String): VideoDetail
