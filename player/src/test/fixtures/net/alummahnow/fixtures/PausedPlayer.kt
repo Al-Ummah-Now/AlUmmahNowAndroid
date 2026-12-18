@@ -3,8 +3,11 @@ package net.alummahnow.fixtures
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
@@ -22,7 +25,15 @@ internal class PausedPlayer(
     mediaId: String,
     durationMs: Long,
     private val positionMs: Long = 0,
-    private val bufferedMs: Long = positionMs
+    private val bufferedMs: Long = positionMs,
+    /** The video has played to its end: the watch page shows its end screen. */
+    private var ended: Boolean = false,
+    /** Playback failed: the player shows its error screen. */
+    private val failed: Boolean = false,
+    /** The renditions, audio and caption tracks the stream offers (the settings sheet lists them). */
+    tracks: Tracks = Tracks.EMPTY,
+    /** The rendition playing now (Quality shows "Auto (720p)" for a 720-line one); unknown by default. */
+    private val videoSize: VideoSize = VideoSize.UNKNOWN
 ) :
     SimpleBasePlayer(Looper.getMainLooper()) {
     var lastSeekMs: Long? = null
@@ -32,6 +43,12 @@ internal class PausedPlayer(
         private set
 
     private var cueGroup = CueGroup.EMPTY_TIME_ZERO
+
+    /** Plays to the end now: what the end screen sees when a video finishes. */
+    fun end() {
+        ended = true
+        invalidateState()
+    }
 
     fun showCaption(text: String?) {
         val cues = if (text == null) emptyList() else listOf(Cue.Builder().setText(text).build())
@@ -43,6 +60,7 @@ internal class PausedPlayer(
         .setMediaItem(MediaItem.Builder().setMediaId(mediaId).build())
         .setDurationUs(durationMs * US_PER_MS)
         .setIsSeekable(true)
+        .setTracks(tracks)
         .build()
 
     override fun getState(): State = State.Builder()
@@ -60,14 +78,26 @@ internal class PausedPlayer(
                     COMMAND_SEEK_FORWARD,
                     COMMAND_GET_TRACKS,
                     COMMAND_GET_TEXT,
+                    COMMAND_SET_TRACK_SELECTION_PARAMETERS,
+                    COMMAND_SET_SPEED_AND_PITCH,
                     COMMAND_RELEASE
                 )
                 .build()
         )
         .setCurrentCues(cueGroup)
+        .setVideoSize(videoSize)
         .setPlaylist(listOf(item))
         .setCurrentMediaItemIndex(0)
-        .setPlaybackState(STATE_READY)
+        .setPlaybackState(
+            if (ended) {
+                STATE_ENDED
+            } else if (failed) {
+                STATE_IDLE
+            } else {
+                STATE_READY
+            }
+        )
+        .setPlayerError(if (failed) PlaybackException("fixture", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED) else null)
         .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         .setContentPositionMs(positionMs)
         .setContentBufferedPositionMs { bufferedMs }
@@ -89,6 +119,10 @@ internal class PausedPlayer(
     }
 
     override fun handleRelease(): ListenableFuture<*> = done()
+
+    override fun handleSetTrackSelectionParameters(
+        trackSelectionParameters: androidx.media3.common.TrackSelectionParameters
+    ): ListenableFuture<*> = done()
 
     private fun done(): ListenableFuture<*> = Futures.immediateVoidFuture()
 

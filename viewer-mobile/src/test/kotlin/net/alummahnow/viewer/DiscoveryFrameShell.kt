@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.Player
 import kotlinx.coroutines.flow.flowOf
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.notifications.NotificationBadge
@@ -18,17 +19,25 @@ internal fun DiscoveryFrameShell(
     catalog: CatalogRepository,
     route: String,
     arabic: Boolean,
-    viewer: ViewerRepository? = null
+    viewer: ViewerRepository? = null,
+    player: Player? = null,
+    autoplay: AutoplayPreference? = null
 ) {
     val context = LocalContext.current
-    val container = remember(context, catalog, arabic, viewer) { discoveryContainer(context, catalog, arabic, viewer) }
+    val container = remember(context, catalog, arabic, viewer, autoplay) { discoveryContainer(context, catalog, arabic, viewer, autoplay) }
     val links = remember(route) { flowOf(route) }
     WithFixtureImages {
-        ViewerNavHost(container, false, links, {}, {}, { false }, rememberPlayer = { null })
+        ViewerNavHost(container, false, links, {}, {}, { false }, rememberPlayer = { player })
     }
 }
 
-private fun discoveryContainer(context: Context, catalog: CatalogRepository, arabic: Boolean, viewer: ViewerRepository?): ViewerContainer {
+private fun discoveryContainer(
+    context: Context,
+    catalog: CatalogRepository,
+    arabic: Boolean,
+    viewer: ViewerRepository?,
+    autoplay: AutoplayPreference?
+): ViewerContainer {
     val session = FakeAccountSession().apply {
         sign(FakeAccountSession.SALMA.let { if (arabic) it.copy(displayName = "سلمى حداد") else it })
     }
@@ -36,6 +45,7 @@ private fun discoveryContainer(context: Context, catalog: CatalogRepository, ara
     return object : ViewerContainer by local {
         override val catalog = catalog
         override val viewer = viewer ?: local.viewer
+        override val autoplay = autoplay
 
         // The app asks for the repository of the identity it acts as: answer with this frame's viewer
         override fun viewerFor(userId: String?, channelId: String?) = this.viewer

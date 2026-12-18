@@ -35,6 +35,14 @@ interface ViewerRepository {
 
     // History and library
     suspend fun recordProgress(videoId: String, positionSeconds: Long, durationSeconds: Long)
+
+    /** Where the account stopped in [videoId] (`GET /api/watch-history/{id}/progress`), or null when never watched. */
+    suspend fun savedProgress(videoId: String): SavedProgress? = null
+
+    /** The account's Autoplay next switch (`GET /api/profile/playback`), or null when it can't be read. */
+    suspend fun autoplayNext(): Boolean? = null
+
+    suspend fun setAutoplayNext(on: Boolean) = Unit
     suspend fun history(cursor: String?): LibraryPage
     suspend fun removeFromHistory(videoId: String)
     suspend fun clearHistory()

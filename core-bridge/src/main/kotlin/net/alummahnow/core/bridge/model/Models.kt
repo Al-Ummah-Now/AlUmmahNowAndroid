@@ -29,7 +29,11 @@ data class VideoSummary(
     /** The channel's logo; null when it has none (the UI then shows the name's first letter). */
     val channelAvatarUrl: String? = null,
     /** The channel carries the scholar / institution badge (API `channelIsVerified`). */
-    val channelVerified: Boolean = false
+    val channelVerified: Boolean = false,
+    /** A Short (the shared `isShortOrFlag` rule): Up next keeps a long video with long videos and a Short with Shorts. */
+    val isShortFormat: Boolean = false,
+    /** Recommendations only: the next video of the seed's numbered series, which plays next (API `seriesNext`). */
+    val seriesNext: Boolean = false
 ) {
     /**
      * The channel name to show in [language], as the website's `channelLabel` picks it: the name in that language,
@@ -46,7 +50,36 @@ data class VideoSummary(
 
 data class Chapter(val id: String, val startSeconds: Double, val endSeconds: Double?, val title: LocalizedText)
 
-data class SubtitleTrack(val language: String, val label: String, val url: String, val isDefault: Boolean)
+/**
+ * A served caption track. [note] marks a machine track (shared-types `subtitleTrackNote`); [labelLocalized] is the
+ * server's en/ar name for a language the apps don't know; [hasQuranText] carries Quran text credited to its source.
+ */
+data class SubtitleTrack(
+    val language: String,
+    val label: String,
+    val url: String,
+    val isDefault: Boolean,
+    val note: CaptionNote? = null,
+    val labelLocalized: Map<String, String> = emptyMap(),
+    val hasQuranText: Boolean = false
+)
+
+/** What a viewer reads after a machine track's language: "(auto-translated)" or "(auto-generated)". */
+enum class CaptionNote { AUTO_TRANSLATED, AUTO_GENERATED }
+
+/** One of a video's audio tracks (API `audioTracks`, wiki AUN-MULTI-AUDIO), in the creator's order. */
+data class AudioTrackInfo(val id: String, val language: String, val label: String, val kind: AudioTrackKind, val isDefault: Boolean)
+
+enum class AudioTrackKind(val wire: String) {
+    ORIGINAL("original"),
+    DUB("dub"),
+    COMMENTARY("commentary"),
+    DESCRIPTION("description");
+
+    companion object {
+        fun fromWire(value: String?): AudioTrackKind? = entries.firstOrNull { it.wire == value }
+    }
+}
 
 data class VideoDetail(
     val summary: VideoSummary,
@@ -64,7 +97,9 @@ data class VideoDetail(
     val sharesCount: Long? = null,
     /** The account that owns the video's channel: the owner sees no Subscribe on their own videos. */
     val ownerUserId: String? = null,
-    val commentsCount: Long = 0
+    val commentsCount: Long = 0,
+    /** Two or more audio tracks (one language each), else empty: the player then offers no picker. */
+    val audioTracks: List<AudioTrackInfo> = emptyList()
 ) {
     val id: String get() = summary.id
 }

@@ -18,15 +18,27 @@ import net.alummahnow.player.offline.OfflineDownloadRecord
 object MediaItems {
     const val EXTRA_CHANNEL_ID = "aun.channelId"
     const val EXTRA_AUDIO_ONLY = "aun.audioOnly"
+    private const val QURAN_TRACK_PREFIX = "quran:"
+
+    /** A caption track's id: its index in the video's list, marked when the track carries credited Quran text. */
+    fun captionTrackId(index: Int, hasQuranText: Boolean): String = if (hasQuranText) "$QURAN_TRACK_PREFIX$index" else "caption:$index"
+
+    /** The video's caption track a player format came from, by the id [captionTrackId] gave it. */
+    fun captionIndex(formatId: String?): Int? = formatId?.substringAfterLast(':')?.toIntOrNull()
+
+    fun hasQuranText(formatId: String?): Boolean = formatId?.contains(QURAN_TRACK_PREFIX) == true
 
     fun playable(video: VideoDetail, locale: Locale = Locale.getDefault()): MediaItem {
         val playUrl = requireNotNull(video.playUrl) { "video ${video.id} has no play URL" }
-        val subtitles = video.subtitles.map { track ->
+        // Only the API's default track starts on: the first one marked, never one picked by the app's language.
+        val defaultIndex = video.subtitles.indexOfFirst { it.isDefault }
+        val subtitles = video.subtitles.mapIndexed { index, track ->
             MediaItem.SubtitleConfiguration.Builder(track.url.toUri())
+                .setId(captionTrackId(index, track.hasQuranText))
                 .setMimeType(MimeTypes.TEXT_VTT)
                 .setLanguage(track.language)
-                .setLabel(track.label)
-                .setSelectionFlags(if (track.isDefault) C.SELECTION_FLAG_DEFAULT else 0)
+                .setLabel(CaptionLabels.label(track, locale.language))
+                .setSelectionFlags(if (index == defaultIndex) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
         }
         return MediaItem.Builder()

@@ -105,6 +105,27 @@ class CoreViewerRepositoryTest {
     }
 
     @Test
+    fun `reads the saved position and the autoplay switch as the web does`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/watch-history/{id}/progress" -> """{"videoId":"v1","progress":312.5,"duration":2700,"completed":false}"""
+                else -> """{"autoplayNext":false}"""
+            }
+        }
+        assertEquals(SavedProgress(312.5, 2700.0, false), repo.savedProgress("v1"))
+        assertEquals(false, repo.autoplayNext())
+        repo.setAutoplayNext(true)
+        assertEquals(listOf("GET", "GET", "PUT"), calls.map { it.method })
+        assertEquals("/api/profile/playback", calls.last().pathTemplate)
+        assertEquals("""{"autoplayNext":true}""", calls.last().bodyJson)
+    }
+
+    @Test
+    fun `a video never watched has no saved position`() = runTest {
+        assertNull(repository { """{"videoId":"v1","progress":null,"duration":0}""" }.savedProgress("v1"))
+    }
+
+    @Test
     fun `a paused history records nothing more`() = runTest {
         val repo = repository { """{"success":true,"recorded":false,"paused":true}""" }
         repo.recordProgress("v1", 30, 600)

@@ -15,14 +15,28 @@ import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.design.components.ErrorKind
+import net.alummahnow.player.ResumeRules
 
 sealed interface WatchUiState {
     data object Loading : WatchUiState
-    data class Content(val video: VideoDetail, val related: List<VideoSummary>) : WatchUiState
+
+    /** [resumeAtMs] is where the viewer stopped last time, when the website's resume rules offer it. */
+    data class Content(val video: VideoDetail, val related: List<VideoSummary>, val resumeAtMs: Long? = null) : WatchUiState
     data class Error(val kind: ErrorKind) : WatchUiState
 }
 
-class WatchViewModel(private val catalog: CatalogRepository, private val videoId: String) : ViewModel() {
+/** Where the viewer stopped in a video: the account's saved position when signed in, the device's otherwise. */
+fun interface SavedPositions {
+    suspend fun of(videoId: String): SavedPosition?
+}
+
+data class SavedPosition(val positionSeconds: Double, val durationSeconds: Double, val completed: Boolean = false)
+
+class WatchViewModel(
+    private val catalog: CatalogRepository,
+    private val videoId: String,
+    private val savedPositions: SavedPositions? = null
+) : ViewModel() {
     private val mutableState = MutableStateFlow<WatchUiState>(WatchUiState.Loading)
     val state: StateFlow<WatchUiState> = mutableState.asStateFlow()
 
@@ -37,9 +51,11 @@ class WatchViewModel(private val catalog: CatalogRepository, private val videoId
                 val video = catalog.video(videoId)
                 // Related is best-effort: the watch page still works if it fails.
                 val related = async { runCatching { catalog.related(video) }.getOrDefault(emptyList()) }
+                // Resume is best-effort too: without it the video starts from the beginning.
+                val saved = async { savedPositions?.let { source -> runCatching { source.of(videoId) }.getOrNull() } }
                 when {
                     !video.isReady -> WatchUiState.Error(ErrorKind.NOT_FOUND)
-                    else -> WatchUiState.Content(video, related.await())
+                    else -> WatchUiState.Content(video, related.await(), resumeAt(video, saved.await()))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -56,8 +72,25 @@ class WatchViewModel(private val catalog: CatalogRepository, private val videoId
         }
     }
 
-    class Factory(private val catalog: CatalogRepository, private val videoId: String) : ViewModelProvider.Factory {
+    private fun resumeAt(video: VideoDetail, saved: SavedPosition?): Long? =
+        ResumeRules.resumePosition(
+            positionSeconds = saved?.positionSeconds,
+            durationSeconds = saved?.durationSeconds?.takeIf { it > 0 } ?: video.summary.durationSeconds?.toDouble(),
+            completed = saved?.completed == true,
+            isLive = video.isLive,
+            isShort = video.isShort
+        )?.let { (it * MS_PER_SECOND).toLong() }
+
+    class Factory(
+        private val catalog: CatalogRepository,
+        private val videoId: String,
+        private val savedPositions: SavedPositions? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = WatchViewModel(catalog, videoId) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = WatchViewModel(catalog, videoId, savedPositions) as T
+    }
+
+    private companion object {
+        const val MS_PER_SECOND = 1000.0
     }
 }

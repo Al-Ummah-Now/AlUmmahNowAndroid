@@ -117,6 +117,7 @@ import net.alummahnow.feature.viewer.notifications.EventsCalendarSheet
 import net.alummahnow.feature.viewer.notifications.NotificationsSheet
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
+import net.alummahnow.feature.watch.WatchPlayback
 import net.alummahnow.feature.watch.WatchSafetyActions
 import net.alummahnow.feature.watch.WatchScreen
 import net.alummahnow.feature.watch.WatchUiState
@@ -458,6 +459,8 @@ internal fun ViewerNavHost(
             }
         }
     }
+    var playerCredits by remember { mutableStateOf(true) }
+    var captionDownload by remember(userId) { mutableStateOf(false) }
     var quietHoursEnabled by remember { mutableStateOf(false) }
     var duplicatesEnabled by remember(userId) { mutableStateOf(false) }
     val push = container.pushRegistration
@@ -472,6 +475,8 @@ internal fun ViewerNavHost(
                     uploadEnabled = signedIn && it.upload
                     quietHoursEnabled = it.quietHours
                     duplicatesEnabled = signedIn && it.duplicates
+                    playerCredits = it.playerCredits
+                    captionDownload = it.viewerCaptionDownload
                 }
             }
         }
@@ -483,6 +488,8 @@ internal fun ViewerNavHost(
                 uploadEnabled = signedIn && it.upload
                 quietHoursEnabled = it.quietHours
                 duplicatesEnabled = signedIn && it.duplicates
+                playerCredits = it.playerCredits
+                captionDownload = it.viewerCaptionDownload
             }
         }
         if (!signedIn) {
@@ -726,7 +733,9 @@ internal fun ViewerNavHost(
         ) { entry ->
             val id = entry.arguments?.getString("id").orEmpty()
             val startSeconds = entry.arguments?.getLong("t") ?: 0L
-            val vm: WatchViewModel = viewModel(key = id, factory = WatchViewModel.Factory(container.catalog, id))
+            val device = container.watchProgress
+            val positions = remember(viewerRepo, signedIn, device) { savedPositions(viewerRepo, signedIn, device) }
+            val vm: WatchViewModel = viewModel(key = id, factory = WatchViewModel.Factory(container.catalog, id, positions))
             val state by vm.state.collectAsStateWithLifecycle()
             val filteredState = remember(state, blockedEntries) {
                 when (val s = state) {
@@ -743,8 +752,19 @@ internal fun ViewerNavHost(
             var fullscreen by rememberFullscreen(inPip, onFullscreen)
             PipEligibility(player, onPipEligible)
             if (currentVideo != null && !isChannelBlocked) {
-                RecordWatchProgress(viewerRepo, signedIn, player, currentVideo.id, container.appScope)
+                RecordWatchProgress(
+                    viewerRepo,
+                    signedIn,
+                    device,
+                    player,
+                    currentVideo.id,
+                    resumable = !currentVideo.isShort && !currentVideo.isLive,
+                    appScope = container.appScope
+                )
             }
+            val autoplayPref = container.autoplay
+            LaunchedEffect(autoplayPref, viewerRepo, signedIn) { autoplayPref?.attach(viewerRepo.takeIf { signedIn }) }
+            val autoplayOn = autoplayPref?.on?.collectAsStateWithLifecycle()?.value ?: true
 
             val safety = remember(locale.language, player, context) {
                 WatchSafetyActions(
@@ -781,7 +801,15 @@ internal fun ViewerNavHost(
                 engagement = remember(viewerRepo, userId, community) {
                     viewerRepo?.let { watchEngagementSlots(it, userId, onSignIn = account::signIn, community = community) }
                 },
-                onChannelClick = { nav.navigate(Routes.channel(it)) }
+                onChannelClick = { nav.navigate(Routes.channel(it)) },
+                playback = WatchPlayback(
+                    autoplay = autoplayOn,
+                    onAutoplayChange = autoplayPref?.let { pref -> pref::set },
+                    credits = playerCredits,
+                    captionDownload = captionDownload,
+                    onReportProblem = safety.onReportVideo,
+                    onOpenUrl = openPage
+                )
             )
         }
         composable(Routes.LIVE_LIST) {

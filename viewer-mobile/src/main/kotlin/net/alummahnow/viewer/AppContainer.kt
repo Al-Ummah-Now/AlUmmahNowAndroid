@@ -89,6 +89,12 @@ interface ViewerContainer {
     /** Work that outlives a screen (the last watch-progress record as the page closes). */
     val appScope: CoroutineScope? get() = null
 
+    /** A guest's watch positions, kept on the device. Null in tests: nothing is resumed or kept. */
+    val watchProgress: DeviceWatchProgress? get() = null
+
+    /** The Autoplay next switch. Null in tests: Autoplay is on and has no switch. */
+    val autoplay: AutoplayPreference? get() = null
+
     /** The account state; the bell, inbox and push registration exist only while signed in. */
     val authState: StateFlow<AuthState> get() = GuestState
 
@@ -123,6 +129,8 @@ class AppContainer(context: Context) : ViewerContainer {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     override val appScope: CoroutineScope get() = scope
+    override val watchProgress: DeviceWatchProgress by lazy { DeviceWatchProgress(appContext) }
+    override val autoplay: AutoplayPreference by lazy { AutoplayPreference(appContext, scope) }
 
     override val catalog: CatalogRepository = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
     override val live: LiveRepository = HttpLiveRepository(BuildConfig.API_BASE_URL)

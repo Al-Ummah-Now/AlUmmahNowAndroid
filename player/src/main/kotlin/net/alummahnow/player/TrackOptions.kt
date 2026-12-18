@@ -13,8 +13,11 @@ data class QualityOption(val height: Int?, val groupIndex: Int = -1, val trackIn
 /** A subtitle choice. [language] null means Off; [label] tells a language's own and automatic captions apart. */
 data class SubtitleOption(val language: String?, val label: String?)
 
-/** Playback speeds offered in the UI (spec 13.2: 0.5–2×, pitch-corrected by ExoPlayer). */
-val PlaybackSpeeds: List<Float> = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+/** An audio track the stream offers: one per audio group, in the stream's order. */
+data class AudioOption(val groupIndex: Int, val language: String?, val label: String?)
+
+/** Playback speeds offered in the UI, as the website's player: 0.25× to 2× in 0.25 steps, pitch-corrected by ExoPlayer. */
+val PlaybackSpeeds: List<Float> = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 object TrackOptions {
     /** Auto first, then distinct heights, highest first. */
@@ -47,6 +50,36 @@ object TrackOptions {
             builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
         }
         return builder.build()
+    }
+
+    /** The stream's audio tracks, or none when there is only one. */
+    fun audios(tracks: Tracks): List<AudioOption> {
+        val options = tracks.groups.mapIndexedNotNull { g, group ->
+            if (group.type != C.TRACK_TYPE_AUDIO || group.length == 0) return@mapIndexedNotNull null
+            val format = group.getTrackFormat(0)
+            AudioOption(g, format.language, format.label)
+        }
+        return if (options.size > 1) options else emptyList()
+    }
+
+    fun selectedAudio(tracks: Tracks): Int? = tracks.groups.indexOfFirst {
+        it.type == C.TRACK_TYPE_AUDIO && it.isSelected
+    }.takeIf { it >= 0 }
+
+    fun applyAudio(params: TrackSelectionParameters, tracks: Tracks, option: AudioOption): TrackSelectionParameters {
+        val group = tracks.groups.getOrNull(option.groupIndex) ?: return params
+        return params.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+            .build()
+    }
+
+    /** The video's caption track (by its index in [net.alummahnow.core.bridge.model.VideoDetail.subtitles]) now shown. */
+    fun selectedCaptionIndex(params: TrackSelectionParameters, tracks: Tracks): Int? {
+        if (C.TRACK_TYPE_TEXT in params.disabledTrackTypes) return null
+        val selected = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected } ?: return null
+        val format = (0 until selected.length).firstOrNull { selected.isTrackSelected(it) }?.let { selected.getTrackFormat(it) }
+        return MediaItems.captionIndex(format?.id)
     }
 
     /** Off first, then the tracks in the server's order: a language can have the creator's captions and the automatic ones. */

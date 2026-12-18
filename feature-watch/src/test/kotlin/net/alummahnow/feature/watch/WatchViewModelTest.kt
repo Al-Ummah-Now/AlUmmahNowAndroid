@@ -35,6 +35,27 @@ class WatchViewModelTest {
         }
     }
 
+    @Test fun `opens where the viewer stopped, by the website's resume rules`() = runTest(dispatcher) {
+        val long = { _: String -> sampleDetail().let { it.copy(summary = it.summary.copy(durationSeconds = 2_700)) } }
+        WatchViewModel(FakeCatalog(videoResult = long), "v1", { SavedPosition(312.5, 2_700.0) }).state.test {
+            skipItems(1)
+            assertEquals(312_500L, (awaitItem() as WatchUiState.Content).resumeAtMs)
+        }
+        WatchViewModel(FakeCatalog(videoResult = long), "v1", { SavedPosition(2_650.0, 2_700.0) }).state.test {
+            skipItems(1)
+            assertEquals("essentially watched: from the start", null, (awaitItem() as WatchUiState.Content).resumeAtMs)
+        }
+        WatchViewModel(FakeCatalog(videoResult = long), "v1", { throw CoreError.Http(500) }).state.test {
+            skipItems(1)
+            assertEquals("a failed read never blocks the page", null, (awaitItem() as WatchUiState.Content).resumeAtMs)
+        }
+        val short = { id: String -> long(id).copy(isShort = true) }
+        WatchViewModel(FakeCatalog(videoResult = short), "v1", { SavedPosition(30.0, 60.0) }).state.test {
+            skipItems(1)
+            assertEquals("Shorts start from the beginning", null, (awaitItem() as WatchUiState.Content).resumeAtMs)
+        }
+    }
+
     @Test fun `related failure does not break the page`() = runTest(dispatcher) {
         WatchViewModel(FakeCatalog(relatedResult = { networkError() }), "v1").state.test {
             skipItems(1)
