@@ -163,12 +163,16 @@ internal fun shadowCoverage(z: Float): Float = (0.5 * erfc(z / sqrt(2.0))).toFlo
 private fun erfc(x: Double): Double {
     val z = abs(x)
     val t = 1.0 / (1.0 + 0.5 * z)
-    val r = t * exp(
-        -z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
-            t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))
-    )
+    var poly = 0.0
+    for (c in ERFC_COEFFICIENTS.asReversed()) poly = poly * t + c
+    val r = t * exp(-z * z + poly)
     return if (x >= 0) r else 2.0 - r
 }
+
+private val ERFC_COEFFICIENTS = listOf(
+    -1.26551223, 1.00002368, 0.37409196, 0.09678418, -0.18628806,
+    0.27886807, -1.13520398, 1.48851587, -0.82215223, 0.17087277
+)
 
 /** A screen title on the header, in `navText`. */
 @Composable
