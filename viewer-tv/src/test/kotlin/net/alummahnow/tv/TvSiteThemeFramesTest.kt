@@ -2,7 +2,9 @@ package net.alummahnow.tv
 
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.DiscoveryExplore
@@ -29,12 +31,13 @@ class TvSiteThemeFramesTest(private val site: FanousThemeId, private val mode: T
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun home() {
+    fun explore() {
         RuntimeEnvironment.setQualifiers("${StoreLocale.EN.qualifier}-${StoreDevice.TV.qualifiers}")
         val app = RuntimeEnvironment.getApplication()
         compose.setContent { WithFixtureImages { TvApp(mode = mode, site = site, catalog = SiteThemeFixture) } }
+        compose.onNodeWithText(app.getString(ViewerR.string.explore_title)).performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodes(hasText(app.getString(ViewerR.string.explore_title))).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText(app.getString(ViewerR.string.explore_new_week))).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onRoot().captureRoboImage("src/test/screenshots/tv_site_${site.wire}_${mode.name.lowercase()}.png")
     }
