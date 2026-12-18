@@ -25,6 +25,8 @@ interface ViewerRepository {
     suspend fun setLiked(videoId: String, liked: Boolean)
     suspend fun inWatchLater(videoId: String): Boolean
     suspend fun setWatchLater(videoId: String, saved: Boolean)
+    suspend fun personalPlaylistVideos(id: String): VideoFeedPage = VideoFeedPage(emptyList())
+
     suspend fun playlists(): List<ViewerPlaylist>
     suspend fun setInPlaylist(playlistId: String, videoId: String, inPlaylist: Boolean)
     suspend fun createPlaylist(title: String, visibility: PlaylistVisibility, videoId: String?): ViewerPlaylist

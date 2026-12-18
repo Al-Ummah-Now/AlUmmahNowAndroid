@@ -11,6 +11,7 @@ import net.alummahnow.core.AuthConfig
 import net.alummahnow.core.AuthEvent
 import net.alummahnow.core.AuthListener
 import net.alummahnow.core.AuthManager
+import net.alummahnow.core.DeviceLogin
 import net.alummahnow.core.LoginPrompt
 import net.alummahnow.core.SecureStorage
 import net.alummahnow.core.bridge.AunLog
@@ -28,7 +29,8 @@ data class OAuthClientSettings(
     val issuer: String,
     val clientId: String,
     val redirectUri: String,
-    val scopes: List<String> = listOf("openid", "profile", "email", "offline_access")
+    val scopes: List<String> = listOf("openid", "profile", "email", "offline_access"),
+    val deviceAuthorizationEndpoint: String? = null
 ) {
     internal val logoutUrl: String
         get() = issuer.trimEnd('/').toHttpUrl().newBuilder()
@@ -52,7 +54,7 @@ class CoreAccountSession(
             scopes = settings.scopes,
             authorizationEndpoint = null,
             tokenEndpoint = null,
-            deviceAuthorizationEndpoint = null
+            deviceAuthorizationEndpoint = settings.deviceAuthorizationEndpoint
         ),
         storage
     )
@@ -99,6 +101,16 @@ class CoreAccountSession(
         val info = coreCall { manager.completeLogin(redirectUrl) }
         refresh()
         AunLog.i("auth", "signed in", "accounts" to mutableAccounts.value.size)
+        info.toModel()
+    }
+
+    suspend fun beginDeviceSignIn(): DeviceSignInPrompt = withContext(Dispatchers.IO) {
+        DeviceSignInPrompt(coreCall { manager.beginDeviceLogin() })
+    }
+
+    suspend fun completeDeviceSignIn(prompt: DeviceSignInPrompt): StudioAccount = withContext(Dispatchers.IO) {
+        val info = coreCall { manager.completeDeviceLogin(prompt.login) }
+        refresh()
         info.toModel()
     }
 
@@ -153,3 +165,11 @@ private fun AccountInfo.toModel() = StudioAccount(
     activeChannelId = activeChannelId,
     needsReauth = needsReauth
 )
+
+class DeviceSignInPrompt internal constructor(internal val login: DeviceLogin) {
+    val code: String get() = login.userCode()
+    val verificationUri: String get() = login.verificationUri()
+    val qrUri: String get() = login.verificationUriComplete() ?: verificationUri
+
+    fun cancel() = login.cancel()
+}

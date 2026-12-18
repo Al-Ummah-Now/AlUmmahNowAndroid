@@ -107,9 +107,12 @@ internal fun TvAction(
 }
 
 @Composable
-private fun SupportQrCode(url: String) {
+private fun SupportQrCode(url: String) = TvQrCode(url, Modifier.size(216.dp).testTag("support-qr"))
+
+@Composable
+internal fun TvQrCode(url: String, modifier: Modifier = Modifier) {
     val matrix = remember(url) { QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 0, 0) }
-    Canvas(Modifier.size(216.dp).testTag("support-qr")) {
+    Canvas(modifier) {
         // Keep whole-pixel modules and the encoder's four-module white quiet zone.
         val moduleSize = (size.minDimension / matrix.width).toInt().toFloat()
         val origin = ((size.minDimension - matrix.width * moduleSize) / 2).toInt()

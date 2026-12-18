@@ -31,6 +31,7 @@ import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
 import net.alummahnow.core.bridge.attestation.NativeProofProvider
 import net.alummahnow.core.bridge.attestation.NoNativeProof
 import net.alummahnow.core.bridge.attestation.withNativeProof
+import net.alummahnow.core.bridge.catalog.PlaylistDetails
 import net.alummahnow.core.bridge.internal.ListEnvelope
 import net.alummahnow.core.bridge.internal.toSummary
 import net.alummahnow.core.bridge.model.VideoFeedPage
@@ -187,6 +188,17 @@ class CoreViewerRepository(
         } else {
             call("DELETE", "/api/library/watch-later/{id}", mapOf("id" to videoId))
         }
+    }
+
+    override suspend fun personalPlaylistVideos(id: String): VideoFeedPage {
+        val result = call(
+            "GET",
+            "/api/playlists/{id}",
+            params = mapOf("id" to id),
+            query = mapOf("includeVideos" to "true")
+        )
+        val playlist = json.decodeFromJsonElement(PlaylistDetails.serializer(), result)
+        return VideoFeedPage(playlist.videoItems.map { it.toSummary() })
     }
 
     override suspend fun playlists(): List<ViewerPlaylist> {
