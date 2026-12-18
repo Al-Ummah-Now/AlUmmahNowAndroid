@@ -55,7 +55,7 @@ import net.alummahnow.core.bridge.media.splitQuranCredit
 import net.alummahnow.design.components.VideoPoster
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.durationLabel
-import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.siteLantern
 import net.alummahnow.player.R
 import net.alummahnow.player.SeekGestures
 
@@ -236,7 +236,7 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
                 Icon(
                     if (ui.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = stringResource(if (ui.isPlaying) R.string.aun_player_pause else R.string.aun_player_play),
-                    tint = FanousTokens.Lantern,
+                    tint = siteLantern,
                     modifier = Modifier.size(if (compact) 32.dp else 56.dp)
                 )
             }

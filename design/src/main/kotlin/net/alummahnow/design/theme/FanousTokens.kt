@@ -1,5 +1,7 @@
 package net.alummahnow.design.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import net.alummahnow.fanous.FanousThemeId
@@ -48,6 +50,16 @@ object FanousTokens {
         val xl = 22.dp
     }
 }
+
+/** The site theme's lantern (its dark-mode primary), for the loader and the player in either mode. */
+val siteLantern: Color
+    @Composable @ReadOnlyComposable
+    get() = LocalSiteTheme.current.tokens.dark.colors.primary.color
+
+/** The site theme's lantern glow (its dark-mode primary hover). */
+val siteGlow: Color
+    @Composable @ReadOnlyComposable
+    get() = LocalSiteTheme.current.tokens.dark.colors.primaryHover.color
 
 /** A registry colour as a Compose colour. */
 val net.alummahnow.fanous.FanousRgba.color: Color get() = Color(argb)

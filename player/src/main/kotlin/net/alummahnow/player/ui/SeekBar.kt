@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.siteLantern
 
 /**
  * The player timeline: one continuous track, played (lantern) then buffered (light grey) then remaining (grey), with
@@ -42,6 +42,7 @@ fun SeekBar(
 ) {
     val played = fraction(positionMs, durationMs)
     val buffered = fraction(bufferedMs, durationMs).coerceAtLeast(played)
+    val lantern = siteLantern
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Slider(
             value = played,
@@ -51,7 +52,7 @@ fun SeekBar(
                 .testTag("aun-seek-bar")
                 .semantics { this.contentDescription = contentDescription },
             thumb = {
-                Box(Modifier.size(ThumbSize).background(FanousTokens.Lantern, CircleShape))
+                Box(Modifier.size(ThumbSize).background(lantern, CircleShape))
             },
             track = { state ->
                 // The slider places the track between the thumb's centre at 0 and at 1, so x = fraction × width.
@@ -62,7 +63,7 @@ fun SeekBar(
                         drawRoundRect(color, Offset.Zero, Size(size.width * to, size.height), radius)
                     bar(1f, InactiveSeekTrack)
                     bar(buffered.coerceAtLeast(playedNow), BufferedSeekTrack)
-                    bar(playedNow, FanousTokens.Lantern)
+                    bar(playedNow, lantern)
                 }
             }
         )

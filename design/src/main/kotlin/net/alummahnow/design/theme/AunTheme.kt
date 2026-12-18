@@ -29,7 +29,7 @@ import net.alummahnow.fanous.FanousThemeTokens
  */
 enum class ThemeMode { DARK, LIGHT }
 
-/** The window theme: the site theme (Fawanees) from the generated registry, in the light or dark mode. */
+/** The window theme: the site theme an admin picks (see [SiteThemeStore]) from the generated registry, light or dark. */
 @Immutable
 data class FanousTheme(val tokens: FanousThemeTokens, val dark: Boolean) {
     val mode: FanousModeTokens get() = tokens.mode(dark)
@@ -46,6 +46,12 @@ data class FanousTheme(val tokens: FanousThemeTokens, val dark: Boolean) {
 val LocalFanous = staticCompositionLocalOf<FanousTheme> {
     error("LocalFanous read outside AunTheme: wrap the content in AunTheme so every surface follows the active mode")
 }
+
+/**
+ * The site theme the window draws, for parts that look the same in both modes (the loader lantern, the player's
+ * controls). Outside [AunTheme] it is the site default, so those parts never fail in a preview.
+ */
+val LocalSiteTheme = staticCompositionLocalOf { FanousThemeId.FALLBACK }
 
 /** Material 3 roles from the registry, so stock components can never show a baseline (purple) colour. */
 internal fun colorScheme(theme: FanousTheme): ColorScheme {
@@ -117,10 +123,14 @@ internal val AunShapes = Shapes(
     large = RoundedCornerShape(FanousTokens.Radius.lg)
 )
 
-/** Applies the Fanous theme. `mode == null` follows the device until the person picks Light or Dark. */
+/**
+ * Applies the Fanous theme. `mode == null` follows the device until the person picks Light or Dark. [site] is the
+ * theme the websites show (`SiteThemeStore.id`); it defaults to the site default, Fawanees.
+ */
 @Composable
 fun AunTheme(
     mode: ThemeMode? = null,
+    site: FanousThemeId = FanousThemeId.FALLBACK,
     content: @Composable () -> Unit
 ) {
     val dark = when (mode) {
@@ -128,8 +138,8 @@ fun AunTheme(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    val theme = FanousTheme(FanousThemeId.FALLBACK.tokens, dark)
-    CompositionLocalProvider(LocalFanous provides theme) {
+    val theme = FanousTheme(site.tokens, dark)
+    CompositionLocalProvider(LocalFanous provides theme, LocalSiteTheme provides site) {
         MaterialTheme(
             colorScheme = colorScheme(theme),
             typography = AunTypography,
