@@ -373,12 +373,16 @@ internal fun LibraryRoute(
     onVideo: (String) -> Unit,
     openPage: (String) -> Unit,
     onSignIn: () -> Unit,
-    onSearch: (() -> Unit)? = null
+    onSearch: (() -> Unit)? = null,
+    onWatchLater: (() -> Unit)? = null,
+    duplicates: net.alummahnow.core.bridge.duplicates.DuplicatesRepository? = null,
+    onDuplicatesOff: () -> Unit = {}
 ) {
     val vm: LibraryViewModel = viewModel(key = "you-${list.route}-$userId") { LibraryViewModel(repository, list) }
     val state by vm.state.collectAsStateWithLifecycle()
     val language = currentLocale().language
     val askSignIn = rememberNotices(vm.notices, onSignIn)
+    val cleanup = rememberPlaylistCleanup(duplicates, userId, onDuplicatesOff)
     LibraryListScreen(
         state = state,
         onBack = onBack,
@@ -392,6 +396,8 @@ internal fun LibraryRoute(
         onRemove = vm::remove,
         onClearHistory = vm::clearHistory,
         onSearch = onSearch,
+        onWatchLater = onWatchLater,
+        onRemoveDuplicates = cleanup,
         onPauseHistory = vm::setHistoryPaused
     )
     askSignIn()

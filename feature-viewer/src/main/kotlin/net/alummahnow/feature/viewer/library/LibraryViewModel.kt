@@ -32,6 +32,9 @@ enum class LibraryList(val route: String) {
     }
 }
 
+/** A list's cover and size, for its row in Manage playlists: the first video's picture and how many it holds. */
+data class LibraryPreview(val thumbnailUrl: String?, val count: Int?)
+
 data class LibraryState(
     val list: LibraryList,
     val loading: Boolean = true,
@@ -42,7 +45,8 @@ data class LibraryState(
     val nextCursor: String? = null,
     val nextPage: Int? = null,
     val loadingMore: Boolean = false,
-    val historyPaused: Boolean = false
+    val historyPaused: Boolean = false,
+    val watchLater: LibraryPreview? = null
 ) {
     val isEmpty: Boolean get() = !loading && !failed && videos.isEmpty() && playlists.isEmpty() && channels.isEmpty()
     val hasMore: Boolean get() = nextCursor != null || nextPage != null
@@ -64,7 +68,17 @@ class LibraryViewModel(private val repository: ViewerRepository, val list: Libra
         viewModelScope.launch {
             runCatching {
                 when (list) {
-                    LibraryList.PLAYLISTS -> mutableState.update { it.copy(playlists = repository.playlists()) }
+                    LibraryList.PLAYLISTS -> {
+                        val playlists = repository.playlists()
+                        // Watch later's row shows its cover and size too; a failure here leaves the row plain.
+                        val watchLater = runCatching { repository.watchLater(null) }.getOrNull()?.let { page ->
+                            LibraryPreview(
+                                page.items.firstOrNull { v -> !v.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                                page.total ?: page.items.size.takeIf { page.nextCursor == null }
+                            )
+                        }
+                        mutableState.update { it.copy(playlists = playlists, watchLater = watchLater) }
+                    }
                     LibraryList.SUBSCRIPTIONS -> {
                         val page = repository.subscriptions(1)
                         mutableState.update { it.copy(channels = page, nextPage = if (page.size >= PAGE) 2 else null) }

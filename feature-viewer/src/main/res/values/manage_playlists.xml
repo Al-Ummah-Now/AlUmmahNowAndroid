@@ -1,0 +1,5 @@
+<resources>
+    <string name="viewer_manage_playlists">Manage playlists</string>
+    <string name="viewer_playlist_actions">Playlist actions for %1$s</string>
+    <string name="viewer_remove_duplicates">Remove duplicates</string>
+</resources>

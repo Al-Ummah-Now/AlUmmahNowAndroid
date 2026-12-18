@@ -1,0 +1,5 @@
+<resources>
+    <string name="viewer_manage_playlists">إدارة قوائم التشغيل</string>
+    <string name="viewer_playlist_actions">إجراءات قائمة %1$s</string>
+    <string name="viewer_remove_duplicates">إزالة التكرارات</string>
+</resources>

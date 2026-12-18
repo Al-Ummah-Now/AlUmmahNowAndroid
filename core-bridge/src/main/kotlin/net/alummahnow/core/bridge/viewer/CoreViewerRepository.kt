@@ -180,7 +180,9 @@ class CoreViewerRepository(
             videosCount = (o.long("videosCount") ?: ids.size.toLong()).toInt(),
             visibility = PlaylistVisibility.from(o.str("visibility"), o.bool("isPublic")),
             videoIds = ids,
-            channelId = o.str("channelId")?.takeIf { it.isNotBlank() }
+            channelId = o.str("channelId")?.takeIf { it.isNotBlank() },
+            // The website's getPlaylistCoverUrl: the custom thumbnail, then the API-derived cover.
+            thumbnailUrl = o.str("thumbnailUrl")?.takeIf { it.isNotBlank() } ?: o.obj("cover")?.str("thumbnailUrl")
         )
     }
 
