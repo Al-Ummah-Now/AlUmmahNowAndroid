@@ -100,6 +100,9 @@ class ViewerWatchDetailsFramesTest(private val look: ViewerEngagementFramesTest.
         val container = object : ViewerContainer by base {
             override val catalog: CatalogRepository = catalog
             override val viewer: ViewerRepository = viewer
+
+            // The app asks for the repository of the identity it acts as: answer with this frame's viewer
+            override fun viewerFor(userId: String?, channelId: String?) = this.viewer
             override val events = object : EventsRepository {
                 // The account's `offlineDownloads` switch is on: the Download pill shows.
                 override suspend fun viewerFeatures() = UserFeatures(setOf(UserFeatures.OFFLINE_DOWNLOADS))
