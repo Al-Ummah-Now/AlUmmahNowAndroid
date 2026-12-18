@@ -45,10 +45,13 @@ import net.alummahnow.core.bridge.studio.deletion.SecureDeletionRecords
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
+import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
 import net.alummahnow.core.bridge.viewer.GuestTokens
 import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
 import net.alummahnow.core.bridge.viewer.ViewerRepository
+import net.alummahnow.design.theme.PrefsSiteThemeCache
+import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.player.offline.DownloadAvailabilitySyncWorker
@@ -215,6 +218,9 @@ class AppContainer(context: Context) : ViewerContainer {
         available = pushTokens::available
     ).takeIf { BuildConfig.FIREBASE_CONFIGURED }
     override val displayPrefs = DisplayPrefsStore(appContext)
+
+    /** The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`). */
+    val siteTheme = SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme, PrefsSiteThemeCache(appContext))
     override val viewerTerms = ViewerTermsStore(appContext.getSharedPreferences("aun_viewer_terms", Context.MODE_PRIVATE))
     override val blockStore = ViewerBlockStore(
         appContext.getSharedPreferences("aun_viewer_blocks", Context.MODE_PRIVATE)

@@ -18,6 +18,9 @@ import net.alummahnow.core.bridge.studio.core.OAuthClientSettings
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
+import net.alummahnow.core.bridge.theme.HttpSiteThemeService
+import net.alummahnow.design.theme.PrefsSiteThemeCache
+import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 
 /** What the Admin UI needs. Tests pass fixtures (no network, no pushes, no AI). */
@@ -29,6 +32,9 @@ interface AdminServices {
     val lock: AppLock
     val stepUp: StepUp
     val telemetry: TelemetryService get() = NullTelemetryService
+
+    /** The site theme an admin picks, the one the websites show; none draws the site default. */
+    val siteTheme: SiteThemeStore? get() = null
 }
 
 /** Manual DI. Sign-in and tokens go through aun-core (the Studio sign-in); admin-api through the private client. */
@@ -55,6 +61,8 @@ class AdminContainer(context: Context) : AdminServices {
     override val review: ReviewService = http
     override val push: PushRegistrar = http
     override val prefs = AdminPrefs(context)
+    override val siteTheme =
+        SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL, PrivateHttp.client)::siteTheme, PrefsSiteThemeCache(context))
     override val lock = AppLock()
     override val stepUp = StepUp()
     override val telemetry: TelemetryService = CoreTelemetryService.createOrNull(

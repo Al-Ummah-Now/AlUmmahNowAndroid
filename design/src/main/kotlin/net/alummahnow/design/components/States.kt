@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.alummahnow.design.R
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.siteGlow
+import net.alummahnow.design.theme.siteLantern
 
 /** True when the user turned animations off (Settings → Accessibility → Remove animations). */
 @Composable
@@ -56,21 +58,23 @@ fun LanternLoader(modifier: Modifier = Modifier, size: Dp = 56.dp) {
         ).value
     }
     val cd = stringResource(R.string.aun_loading)
+    val lantern = siteLantern
+    val lanternGlow = siteGlow
     Canvas(modifier.size(size).semantics { contentDescription = cd }) {
         val r = this.size.minDimension / 2
         drawCircle(
             brush = Brush.radialGradient(
                 listOf(
-                    FanousTokens.Glow.copy(alpha = glow),
-                    FanousTokens.Lantern.copy(alpha = glow * 0.5f),
-                    FanousTokens.Lantern.copy(alpha = 0f)
+                    lanternGlow.copy(alpha = glow),
+                    lantern.copy(alpha = glow * 0.5f),
+                    lantern.copy(alpha = 0f)
                 ),
                 center = Offset(r, r),
                 radius = r
             ),
             radius = r
         )
-        drawCircle(color = FanousTokens.Glow, radius = r * 0.18f)
+        drawCircle(color = lanternGlow, radius = r * 0.18f)
     }
 }
 

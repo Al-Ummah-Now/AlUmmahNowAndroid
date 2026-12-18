@@ -90,6 +90,7 @@ import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
@@ -143,7 +144,8 @@ class MainActivity : ComponentActivity() {
             val theme by container.displayPrefs.theme.collectAsState(initial = null)
             val deviceDark = isSystemInDarkTheme()
             LaunchedEffect(Unit) { container.displayPrefs.adoptDeviceMode(deviceDark) }
-            AunTheme(mode = theme) {
+            val site = rememberSiteTheme(container.siteTheme)
+            AunTheme(mode = theme, site = site) {
                 ViewerNavHost(
                     container,
                     inPip.value,

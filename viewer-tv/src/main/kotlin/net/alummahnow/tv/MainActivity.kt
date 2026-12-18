@@ -46,9 +46,14 @@ import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
+import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.PrefsSiteThemeCache
+import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.design.theme.rememberSiteTheme
+import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.home.rememberVideoFeed
 import net.alummahnow.feature.home.videoFeed
 import net.alummahnow.feature.viewer.R as ViewerR
@@ -73,6 +78,9 @@ class MainActivity : ComponentActivity() {
         )
         CoreTelemetryService.installUncaughtExceptionHandler(telemetry)
         val catalog = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
+        // The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`)
+        val siteTheme =
+            SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme, PrefsSiteThemeCache(applicationContext))
         val account = runCatching { CoreTvViewerAccount(applicationContext, catalog) }
             .onFailure { AunLog.w("tv-account", "account storage unavailable", "error" to it.javaClass.simpleName) }
             .getOrNull()
@@ -85,6 +93,7 @@ class MainActivity : ComponentActivity() {
                 onDispose { telemetry.persist() }
             }
             TvApp(
+                site = rememberSiteTheme(siteTheme),
                 telemetryEnabled = telemetryEnabled,
                 catalog = catalog,
                 account = account,
@@ -120,6 +129,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 internal fun TvApp(
     mode: ThemeMode? = null,
+    site: FanousThemeId = FanousThemeId.FALLBACK,
     telemetryEnabled: Boolean = false,
     onToggleTelemetry: (() -> Unit)? = null,
     catalog: CatalogRepository? = null,
@@ -206,7 +216,7 @@ internal fun TvApp(
             }
         }
     }
-    AunTheme(mode = mode) {
+    AunTheme(mode = mode, site = site) {
         Surface(Modifier.fillMaxSize()) {
             Column(
                 Modifier.safeDrawingPadding().padding(horizontal = 48.dp, vertical = 32.dp),

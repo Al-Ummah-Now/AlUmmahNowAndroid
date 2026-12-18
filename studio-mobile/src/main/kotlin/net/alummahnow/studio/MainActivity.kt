@@ -21,6 +21,7 @@ import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.push.AppPushNotifications
 
@@ -37,8 +38,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         val container = (application as StudioApplication).container
         setContent {
-            // Fanous brand colours only: no Material You dynamic colour.
-            AunTheme {
+            // Fanous brand colours only: no Material You dynamic colour. The site theme is the one the websites show.
+            AunTheme(site = rememberSiteTheme(container.siteTheme)) {
                 StudioApp(
                     container = container,
                     redirects = redirects.receiveAsFlow(),
