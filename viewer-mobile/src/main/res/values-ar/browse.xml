@@ -16,4 +16,6 @@
     <string name="browse_subscription_channels">القنوات التي تتابعها</string>
     <string name="browse_subscription_empty">لا توجد مرئيات من اشتراكاتك بعد</string>
     <string name="browse_continue">متابعة المشاهدة</string>
+    <string name="browse_studio">الاستوديو</string>
+    <string name="browse_channel_invites">دعوات القنوات (%1$s)</string>
 </resources>

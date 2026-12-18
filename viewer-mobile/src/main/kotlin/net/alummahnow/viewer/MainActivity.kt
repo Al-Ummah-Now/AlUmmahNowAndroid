@@ -30,7 +30,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VideoCameraFront
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,9 +82,11 @@ import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
+import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
+import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.home.HomeScreen
@@ -390,7 +395,18 @@ internal fun ViewerNavHost(
     var notificationsOpen by remember { mutableStateOf(false) }
     var eventsOpen by remember { mutableStateOf(false) }
     var badgeCount by remember { mutableIntStateOf(0) }
-    var eventCalendarEnabled by remember { mutableStateOf(false) }
+    var eventCalendarEnabled by remember(userId) { mutableStateOf(false) }
+    var uploadEnabled by remember(userId) { mutableStateOf(false) }
+    var creatorNavigation by remember(userId) { mutableStateOf(ViewerCreatorNavigation()) }
+    LaunchedEffect(viewerRepo, userId, account.sheetOpen) {
+        if (viewerRepo != null && userId != null) {
+            try {
+                creatorNavigation = viewerRepo.creatorNavigation()
+            } catch (_: net.alummahnow.core.bridge.CoreError) {
+                creatorNavigation = ViewerCreatorNavigation()
+            }
+        }
+    }
     var quietHoursEnabled by remember { mutableStateOf(false) }
     var duplicatesEnabled by remember(userId) { mutableStateOf(false) }
     val push = container.pushRegistration
@@ -402,6 +418,7 @@ internal fun ViewerNavHost(
             container.events?.let { events ->
                 runCatching { events.viewerFeatures() }.onSuccess {
                     eventCalendarEnabled = it.eventCalendar
+                    uploadEnabled = signedIn && it.upload
                     quietHoursEnabled = it.quietHours
                     duplicatesEnabled = signedIn && it.duplicates
                 }
@@ -412,6 +429,7 @@ internal fun ViewerNavHost(
         container.events?.let { events ->
             runCatching { events.viewerFeatures() }.onSuccess {
                 eventCalendarEnabled = it.eventCalendar
+                uploadEnabled = signedIn && it.upload
                 quietHoursEnabled = it.quietHours
                 duplicatesEnabled = signedIn && it.duplicates
             }
@@ -563,6 +581,7 @@ internal fun ViewerNavHost(
                     // and the account, so the app name stays one line beside them on a phone.
                     onOpenSettings = null,
                     onOpenSearch = openSearch,
+                    onOpenUpload = if (uploadEnabled) ({ openPage("$siteRoot/upload") }) else null,
                     timeline = timeline,
                     timelineVideos = timelineVideos,
                     yourLibrary = if (signedIn && viewerRepo != null) {
@@ -581,7 +600,9 @@ internal fun ViewerNavHost(
                         )
                     },
                     hasLive = filteredLive.isNotEmpty(),
-                    allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true,
+                    allBlocked = allLive.isNotEmpty() ||
+                        (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true ||
+                        (timeline.videos.isNotEmpty() && timelineVideos.isEmpty()),
                     notificationBadgeCount = badgeCount,
                     onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
                     accountControl = {
@@ -867,11 +888,32 @@ internal fun ViewerNavHost(
             }
         )
     }
+    val accountDestinations = mutableListOf(
+        ViewerAccountDestination(stringResource(R.string.browse_settings), Icons.Filled.Settings, "account-settings") {
+            settingsOpen = true
+        }
+    )
+    if (creatorNavigation.studio) {
+        accountDestinations.add(
+            ViewerAccountDestination(stringResource(R.string.browse_studio), Icons.Filled.VideoCameraFront, "account-studio") {
+                openPage("$siteRoot/studio")
+            }
+        )
+    }
+    if (creatorNavigation.pendingInvites > 0) {
+        val label = aunString(R.string.browse_channel_invites, creatorNavigation.pendingInvites)
+        accountDestinations.add(
+            ViewerAccountDestination(label, Icons.Filled.PersonAdd, "account-invites") {
+                openPage("$siteRoot/settings/channel-invites")
+            }
+        )
+    }
     ViewerAccountDialogs(
         account,
         authState,
         onEditProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
-        onPrivacy = { nav.navigate(Routes.PRIVACY) { launchSingleTop = true } }
+        onPrivacy = { nav.navigate(Routes.PRIVACY) { launchSingleTop = true } },
+        destinations = accountDestinations
     )
     if (blockedListOpen) {
         BlockedListDialog(

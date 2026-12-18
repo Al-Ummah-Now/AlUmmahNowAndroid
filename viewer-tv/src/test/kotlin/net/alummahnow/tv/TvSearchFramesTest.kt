@@ -1,5 +1,9 @@
 package net.alummahnow.tv
 
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
+import android.speech.RecognizerIntent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -35,6 +40,15 @@ class TvSearchFramesTest {
     private fun shoot(locale: StoreLocale, mode: ThemeMode) {
         RuntimeEnvironment.setQualifiers("${locale.qualifier}-${StoreDevice.TV.qualifiers}")
         val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).addResolveInfoForIntent(
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH),
+            ResolveInfo().apply {
+                activityInfo = ActivityInfo().apply {
+                    packageName = "net.alummahnow.tv.fixture"
+                    name = "RecognizerActivity"
+                }
+            }
+        )
         compose.setContent { TvApp(mode = mode, catalog = TemporaryCatalogRepository("https://example.test/")) }
         compose.onNodeWithText(app.getString(R.string.tv_search)).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionCenter)

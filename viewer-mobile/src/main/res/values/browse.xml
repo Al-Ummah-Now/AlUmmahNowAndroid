@@ -16,4 +16,6 @@
     <string name="browse_subscription_channels">Following</string>
     <string name="browse_subscription_empty">No videos from your subscriptions yet</string>
     <string name="browse_continue">Continue watching</string>
+    <string name="browse_studio">Studio</string>
+    <string name="browse_channel_invites">Channel invitations (%1$s)</string>
 </resources>

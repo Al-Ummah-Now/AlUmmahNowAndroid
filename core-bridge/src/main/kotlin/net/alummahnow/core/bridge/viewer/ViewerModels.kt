@@ -294,3 +294,6 @@ class AvatarImage(val bytes: ByteArray, val mimeType: String) {
 
 /** One erase pass of `DELETE /api/privacy/data`: repeat with [resumeToken] while not [complete]. */
 data class ErasePass(val complete: Boolean, val resumeToken: String?)
+
+/** Creator destinations exposed by the current account. */
+data class ViewerCreatorNavigation(val studio: Boolean = false, val pendingInvites: Int = 0)

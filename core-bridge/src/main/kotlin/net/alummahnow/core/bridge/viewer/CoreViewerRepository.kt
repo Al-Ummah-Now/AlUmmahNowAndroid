@@ -4,6 +4,8 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -117,6 +119,24 @@ class CoreViewerRepository(
                 put("bell", level.apiValue)
             }
         )
+    }
+
+    override suspend fun creatorNavigation(): ViewerCreatorNavigation = coroutineScope {
+        val channels = async {
+            try {
+                call("GET", "/api/channels/access").array("data").isNotEmpty()
+            } catch (_: CoreError) {
+                false
+            }
+        }
+        val invites = async {
+            try {
+                call("GET", "/api/channel-invites").result().array("invites").size
+            } catch (_: CoreError) {
+                0
+            }
+        }
+        ViewerCreatorNavigation(channels.await(), invites.await())
     }
 
     override suspend fun subscriptionFeed(cursor: String?): VideoFeedPage {

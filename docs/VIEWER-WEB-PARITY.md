@@ -21,3 +21,5 @@ Baseline: Android `77a3bd24`. References: web `destinations.ts`, Search and Expl
 Keep phone navigation on one line. Put secondary destinations in More and use adaptive navigation on wider screens. Hide gated destinations using the public and account feature responses. Use the shared formatting helpers for Arabic-Indic digits and compact counts.
 
 Android TV uses the same destination and content contracts, with D-pad focus, a 10-foot layout, and remote keyboard and voice for Search.
+
+The account feature response gates native navigation. The admin API’s public feature response currently covers newsletter availability, a public website surface.

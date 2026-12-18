@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +108,13 @@ internal fun ViewerAccountControl(
     }
 }
 
+internal data class ViewerAccountDestination(
+    val title: String,
+    val icon: ImageVector,
+    val tag: String,
+    val onOpen: () -> Unit
+)
+
 /** The account sheet: who is signed in, Edit profile, Privacy & data, Sign out, Delete account (Studio's deletion flow). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,14 +126,25 @@ internal fun ViewerAccountSheet(
     onDeleteAccount: () -> Unit,
     onDismiss: () -> Unit,
     onEditProfile: (() -> Unit)? = null,
-    onPrivacy: (() -> Unit)? = null
+    onPrivacy: (() -> Unit)? = null,
+    destinations: List<ViewerAccountDestination> = emptyList()
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("account-sheet"),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        ViewerAccountSheetContent(account, deletionStarted, onSignInAgain, onSignOut, onDeleteAccount, onEditProfile, onPrivacy)
+        ViewerAccountSheetContent(
+            account,
+            deletionStarted,
+            onSignInAgain,
+            onSignOut,
+            onDeleteAccount,
+            onEditProfile,
+            onPrivacy,
+            destinations
+        )
     }
 }
 
@@ -137,7 +156,8 @@ internal fun ViewerAccountSheetContent(
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
     onEditProfile: (() -> Unit)? = null,
-    onPrivacy: (() -> Unit)? = null
+    onPrivacy: (() -> Unit)? = null,
+    destinations: List<ViewerAccountDestination> = emptyList()
 ) {
     Column(
         Modifier
@@ -184,6 +204,9 @@ internal fun ViewerAccountSheetContent(
             SheetAction(Icons.Filled.Edit, stringResource(R.string.account_edit_profile), "account-edit-profile", onClick = it)
         }
         onPrivacy?.let { SheetAction(Icons.Filled.PrivacyTip, stringResource(R.string.account_privacy), "account-privacy", onClick = it) }
+        destinations.forEach { destination ->
+            SheetAction(destination.icon, destination.title, destination.tag, onClick = destination.onOpen)
+        }
         SheetAction(Icons.AutoMirrored.Filled.Logout, stringResource(R.string.account_sign_out), "account-sign-out", onClick = onSignOut)
         HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.xs))
         SheetAction(

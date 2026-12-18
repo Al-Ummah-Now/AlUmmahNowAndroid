@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -91,7 +92,8 @@ fun HomeScreen(
     onOpenSearch: (() -> Unit)? = null,
     timeline: VideoFeedState? = null,
     timelineVideos: List<VideoSummary> = emptyList(),
-    yourLibrary: (@Composable () -> Unit)? = null
+    yourLibrary: (@Composable () -> Unit)? = null,
+    onOpenUpload: (() -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -120,7 +122,8 @@ fun HomeScreen(
                                 onOpenEvents = onOpenEvents,
                                 onOpenLibrary = onOpenLibrary,
                                 accountControl = accountControl,
-                                onOpenSearch = onOpenSearch
+                                onOpenSearch = onOpenSearch,
+                                onOpenUpload = onOpenUpload
                             )
                         }
                         timelineVideos.firstOrNull()?.let { featured ->
@@ -235,12 +238,18 @@ private fun HomeHeader(
     onOpenEvents: (() -> Unit)? = null,
     onOpenLibrary: (() -> Unit)? = null,
     accountControl: @Composable () -> Unit = {},
-    onOpenSearch: (() -> Unit)? = null
+    onOpenSearch: (() -> Unit)? = null,
+    onOpenUpload: (() -> Unit)? = null
 ) {
     HomeBrandRow(Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md)) {
         if (onOpenSearch != null) {
             IconButton(onClick = onOpenSearch) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.home_search))
+            }
+        }
+        if (onOpenUpload != null) {
+            IconButton(onClick = onOpenUpload) {
+                Icon(Icons.Filled.FileUpload, contentDescription = stringResource(R.string.home_upload))
             }
         }
         if (onOpenLibrary != null) {
