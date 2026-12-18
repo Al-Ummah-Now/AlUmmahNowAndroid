@@ -159,7 +159,8 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         DURATION_MS,
         RESUME_MS,
         bufferedMs = RESUME_MS + 90_000,
-        tracks = streamTracks()
+        tracks = streamTracks(),
+        videoSize = androidx.media3.common.VideoSize(1280, 720)
     )
 
     @Test

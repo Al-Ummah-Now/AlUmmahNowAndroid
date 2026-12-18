@@ -117,7 +117,13 @@ private fun AudioSection(player: Player, ui: PlayerUiState, meta: List<AudioTrac
     ordered.forEach { (option, info) ->
         val name = info?.label ?: option.label ?: option.language ?: ""
         val kind = info?.kind?.let { stringResource(it.labelRes()) }
-        val label = if (kind == null || name.contains(kind, ignoreCase = true)) name else AunFormat.joinMeta(listOf(name, kind), currentLocale())
+        val label = if (kind == null ||
+            name.contains(kind, ignoreCase = true)
+        ) {
+            name
+        } else {
+            AunFormat.joinMeta(listOf(name, kind), currentLocale())
+        }
         Choice(label, selected = selected == option.groupIndex) {
             player.trackSelectionParameters = TrackOptions.applyAudio(player.trackSelectionParameters, ui.tracks, option)
         }

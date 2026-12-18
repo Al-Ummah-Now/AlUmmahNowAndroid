@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
@@ -30,7 +31,9 @@ internal class PausedPlayer(
     /** Playback failed: the player shows its error screen. */
     private val failed: Boolean = false,
     /** The renditions, audio and caption tracks the stream offers (the settings sheet lists them). */
-    tracks: Tracks = Tracks.EMPTY
+    tracks: Tracks = Tracks.EMPTY,
+    /** The rendition playing now (Quality shows "Auto (720p)" for a 720-line one); unknown by default. */
+    private val videoSize: VideoSize = VideoSize.UNKNOWN
 ) :
     SimpleBasePlayer(Looper.getMainLooper()) {
     var lastSeekMs: Long? = null
@@ -82,6 +85,7 @@ internal class PausedPlayer(
                 .build()
         )
         .setCurrentCues(cueGroup)
+        .setVideoSize(videoSize)
         .setPlaylist(listOf(item))
         .setCurrentMediaItemIndex(0)
         .setPlaybackState(

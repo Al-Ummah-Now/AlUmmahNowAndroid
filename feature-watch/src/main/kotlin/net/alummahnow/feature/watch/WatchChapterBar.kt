@@ -1,9 +1,11 @@
 package net.alummahnow.feature.watch
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -25,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -48,7 +51,12 @@ internal fun ChapterBar(chapters: List<Chapter>, player: Player?, locale: Locale
     val index = currentChapterIndex(chapters, positionMs)
     val current = index?.let { chapters[it] }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.sm).testTag("watch-chapter-bar"),
+        Modifier
+            .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = BORDER_ALPHA), RoundedCornerShape(FanousTokens.Radius.lg))
+            .padding(horizontal = FanousTokens.Spacing.xs)
+            .testTag("watch-chapter-bar"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
     ) {
@@ -89,3 +97,6 @@ internal fun currentChapterIndex(chapters: List<Chapter>, positionMs: Long): Int
 
 private const val MS_PER_SECOND = 1000.0
 private const val POSITION_POLL_MS = 500L
+
+/** The website's lantern-tinted outline around the chapter bar. */
+private const val BORDER_ALPHA = 0.45f

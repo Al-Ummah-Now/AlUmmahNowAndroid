@@ -134,7 +134,7 @@ internal fun EndScreen(model: EndScreenModel, modifier: Modifier = Modifier) {
                         model.onReplay()
                     }
                     if (counting) {
-                        EndButton(stringResource(R.string.aun_player_cancel), Icons.Filled.Close, "player-cancel-next") { stopped = true }
+                        CancelNextButton { stopped = true }
                     }
                 }
                 if (counting) {
@@ -204,6 +204,22 @@ private fun CountdownRing(progress: Float, remaining: Int) {
             strokeWidth = 2.dp
         )
         Text(numberLabel(remaining.coerceAtLeast(0).toLong()), color = Color.Black, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** The web's round icon-only cancel: the label is read out but not shown. */
+@Composable
+private fun CancelNextButton(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("player-cancel-next"),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Filled.Close, stringResource(R.string.aun_player_cancel), Modifier.size(18.dp), tint = Color.White)
     }
 }
 
