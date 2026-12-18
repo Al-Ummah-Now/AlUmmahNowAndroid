@@ -48,6 +48,8 @@ class ViewerCreatorNavigationFramesTest(private val look: ViewerEngagementFrames
             override val viewer: ViewerRepository = object : ViewerRepository by requireNotNull(base.viewer) {
                 override suspend fun creatorNavigation() = ViewerCreatorNavigation(eligible, if (eligible) 2 else 0)
             }
+
+            override fun viewerFor(userId: String?, channelId: String?) = viewer
             override val events = object : EventsRepository {
                 override suspend fun viewerFeatures() = if (eligible) UserFeatures(setOf(UserFeatures.UPLOAD)) else UserFeatures.NONE
                 override suspend fun upcomingEvents(filter: EventsFilter, limit: Int) = emptyList<CalendarEvent>()

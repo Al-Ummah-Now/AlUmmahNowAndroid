@@ -128,7 +128,10 @@ data class ViewerComment(
     val parentId: String? = null
 ) {
     /** True when the signed-in account (or its acting channel) wrote it: edit and delete are offered. */
-    fun isMine(userId: String?): Boolean = userId != null && author.userId == userId
+    fun isMine(userId: String?, channelId: String? = null): Boolean =
+        userId != null &&
+            author.userId == userId &&
+            (channelId == null || author.channelId == channelId)
 }
 
 data class CommentsPage(

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -48,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.auth.AuthState
+import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.isolate
@@ -127,7 +131,8 @@ internal fun ViewerAccountSheet(
     onDismiss: () -> Unit,
     onEditProfile: (() -> Unit)? = null,
     onPrivacy: (() -> Unit)? = null,
-    destinations: List<ViewerAccountDestination> = emptyList()
+    destinations: List<ViewerAccountDestination> = emptyList(),
+    identities: @Composable () -> Unit = {}
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -143,7 +148,8 @@ internal fun ViewerAccountSheet(
             onDeleteAccount,
             onEditProfile,
             onPrivacy,
-            destinations
+            destinations,
+            identities
         )
     }
 }
@@ -157,7 +163,8 @@ internal fun ViewerAccountSheetContent(
     onDeleteAccount: () -> Unit,
     onEditProfile: (() -> Unit)? = null,
     onPrivacy: (() -> Unit)? = null,
-    destinations: List<ViewerAccountDestination> = emptyList()
+    destinations: List<ViewerAccountDestination> = emptyList(),
+    identities: @Composable () -> Unit = {}
 ) {
     Column(
         Modifier
@@ -183,7 +190,7 @@ internal fun ViewerAccountSheetContent(
                 val subtitle = when {
                     deletionStarted -> stringResource(AccountR.string.studio_delete_open_account)
                     account.needsReauth -> stringResource(R.string.account_reauth)
-                    else -> account.email?.takeIf { it != account.displayName }
+                    else -> null
                 }
                 if (!subtitle.isNullOrBlank()) {
                     Text(
@@ -197,6 +204,7 @@ internal fun ViewerAccountSheetContent(
             }
         }
         HorizontalDivider()
+        identities()
         if (account.needsReauth) {
             SheetAction(Icons.AutoMirrored.Filled.Login, stringResource(R.string.account_reauth), "account-reauth", onClick = onSignInAgain)
         }
@@ -216,6 +224,59 @@ internal fun ViewerAccountSheetContent(
             color = MaterialTheme.colorScheme.error,
             onClick = onDeleteAccount
         )
+    }
+}
+
+/**
+ * The "Acting as" layer (as the web's account menu): you first, with your picture, name and a "Personal" tag, then each
+ * managed channel with its logo, name and a "Channel" tag. This is the only place an identity is chosen; comment boxes,
+ * the post composer, subscribe and playlists only show the acting identity's avatar.
+ */
+@Composable
+internal fun IdentityRows(
+    personal: AuthState.SignedIn,
+    channels: List<StudioChannel>,
+    selected: String?,
+    language: String,
+    choose: (String?) -> Unit
+) {
+    val label = stringResource(R.string.account_act_as)
+    Column(Modifier.fillMaxWidth().selectableGroup().testTag("account-acting-as")) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(horizontal = FanousTokens.Spacing.lg)
+                .padding(top = FanousTokens.Spacing.sm)
+                .semantics { heading() }
+        )
+        val personalTag = stringResource(R.string.account_identity_personal)
+        IdentityRow(personal.displayName, personal.avatarUrl, personalTag, selected == null, "identity-personal") { choose(null) }
+        val channelTag = stringResource(R.string.account_identity_channel)
+        channels.forEach { channel ->
+            IdentityRow(channel.viewerName(language), channel.avatarUrl, channelTag, selected == channel.id, "identity-${channel.id}") {
+                choose(channel.id)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdentityRow(name: String, photo: String?, tag: String, selected: Boolean, testTag: String, choose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected, role = Role.RadioButton, onClick = choose)
+            .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AccountAvatar(name, photo, 36.dp)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        RadioButton(selected = selected, onClick = null)
     }
 }
 
@@ -248,10 +309,11 @@ internal fun AccountAvatar(name: String, avatarUrl: String?, size: Dp) {
         Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary),
         contentAlignment = Alignment.Center
     ) {
-        Text(avatarInitial(name).ifEmpty { "?" }, color = MaterialTheme.colorScheme.onTertiary)
         val url = avatarUrl?.takeIf { it.startsWith("https://") }
         if (url != null) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+        } else {
+            Text(avatarInitial(name).ifEmpty { "?" }, color = MaterialTheme.colorScheme.onTertiary)
         }
     }
 }

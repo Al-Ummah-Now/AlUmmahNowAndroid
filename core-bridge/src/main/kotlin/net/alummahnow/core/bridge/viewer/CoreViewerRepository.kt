@@ -53,6 +53,7 @@ class CoreViewerRepository(
     private val upload: AvatarUploader? = null,
     /** False for a guest: the public reads ([PUBLIC_READS]) then go out without a token, on the guest client. */
     private val signedIn: () -> Boolean = { true },
+    override val actingChannelId: String? = null,
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
 ) : ViewerRepository {
     private val json = Json { ignoreUnknownKeys = true }
@@ -73,7 +74,7 @@ class CoreViewerRepository(
                         pathTemplate = path,
                         pathParams = params,
                         query = query.filterValues { !it.isNullOrEmpty() }.mapValues { it.value!! },
-                        headers = headers,
+                        headers = actingChannelId?.let { headers + ("channelId" to it) } ?: headers,
                         bodyJson = body?.toString(),
                         idempotencyKey = idempotencyKey,
                         authRequired = !(method == "GET" && path in PUBLIC_READS) || signedIn()
@@ -167,8 +168,12 @@ class CoreViewerRepository(
         val v = call("GET", "/api/videos/{id}", mapOf("id" to videoId)).let { it.obj("result") ?: it }
         val liked = v.array("likes").any { like ->
             (like as? JsonObject)?.let {
-                it.str("channelId") == userId ||
-                    (it.str("channelId") == null && it.str("userId") == userId)
+                if (actingChannelId != null) {
+                    it.str("channelId") == actingChannelId
+                } else {
+                    it.str("channelId") in setOf(userId, "user:$userId") ||
+                        (it.str("channelId") == null && it.str("userId") == userId)
+                }
             } ==
                 true
         }
@@ -205,7 +210,8 @@ class CoreViewerRepository(
         val out = mutableListOf<ViewerPlaylist>()
         var cursor: String? = null
         repeat(MAX_PICKER_PAGES) {
-            val answer = call("GET", "/api/playlists", query = mapOf("mine" to "true", "limit" to "$PAGE", "cursor" to cursor))
+            val owner = actingChannelId?.let { "channelId" to it } ?: ("mine" to "true")
+            val answer = call("GET", "/api/playlists", query = mapOf(owner, "limit" to "$PAGE", "cursor" to cursor))
             out += answer.array("data").mapNotNull { (it as? JsonObject)?.let(::playlistOf) }
             cursor = answer.str("cursor")?.takeIf { c -> c.isNotBlank() } ?: return out
         }
@@ -459,6 +465,33 @@ class CoreViewerRepository(
         )
         val pagination = answer.obj("pagination") ?: JsonObject(emptyMap())
         return PostsPage(answer.array("posts").mapNotNull(::postOf), page, pagination.bool("hasNext") ?: false)
+    }
+
+    override suspend fun createTextPost(content: String): String {
+        val channel = requireNotNull(actingChannelId)
+        val answer = call(
+            "POST",
+            "/api/community/channels/{cid}/posts",
+            mapOf("cid" to channel),
+            body = buildJsonObject {
+                put("type", "text")
+                put("content", content)
+            }
+        )
+        return answer.obj("post")?.str("id") ?: throw CoreError.Decode(IOException("no post"))
+    }
+
+    override suspend fun updatePostContent(postId: String, content: String) {
+        call(
+            "PUT",
+            "/api/community/channels/{cid}/posts/{pid}",
+            mapOf("cid" to requireNotNull(actingChannelId), "pid" to postId),
+            body = buildJsonObject { put("content", content) }
+        )
+    }
+
+    override suspend fun deletePost(postId: String) {
+        call("DELETE", "/api/community/channels/{cid}/posts/{pid}", mapOf("cid" to requireNotNull(actingChannelId), "pid" to postId))
     }
 
     override suspend fun post(postId: String): CommunityPost {

@@ -46,6 +46,7 @@ import net.alummahnow.feature.viewer.comments.CommentsActions
 import net.alummahnow.feature.viewer.comments.CommentsEntry
 import net.alummahnow.feature.viewer.comments.CommentsSheet
 import net.alummahnow.feature.viewer.comments.CommentsViewModel
+import net.alummahnow.feature.viewer.comments.ComposerIdentity
 import net.alummahnow.feature.viewer.comments.ReportSheet
 import net.alummahnow.feature.viewer.engage.EngagementActions
 import net.alummahnow.feature.viewer.engage.EngagementBar
@@ -73,7 +74,7 @@ internal fun WatchEngagement(
     onSignIn: () -> Unit,
     community: CommunityHooks? = null
 ) {
-    val vm: EngagementViewModel = viewModel(key = "engage-${video.id}-${userId.orEmpty()}") {
+    val vm: EngagementViewModel = viewModel(key = "engage-${video.id}-${viewerIdentityKey(userId, repository?.actingChannelId)}") {
         EngagementViewModel(
             repository = repository.takeIf { userId != null },
             userId = userId,
@@ -129,11 +130,37 @@ internal fun PostRoute(
     onSignIn: () -> Unit,
     onBack: () -> Unit,
     onOpenVideo: (String) -> Unit,
-    onOpenOnSite: () -> Unit
+    onOpenOnSite: () -> Unit,
+    canManage: Boolean = false
 ) {
-    val vm: PostViewModel = viewModel(key = "post-$postId-${userId.orEmpty()}") { PostViewModel(repository, postId, userId) }
+    val vm: PostViewModel =
+        viewModel(key = "post-$postId-${viewerIdentityKey(userId, repository.actingChannelId)}") {
+            PostViewModel(repository, postId, userId)
+        }
     val state by vm.state.collectAsStateWithLifecycle()
     val askSignIn = rememberNotices(vm.notices, onSignIn)
+    var editing by remember(repository, postId) { mutableStateOf(false) }
+    var deleting by remember(repository, postId) { mutableStateOf(false) }
+    val ownPost = canManage && repository.actingChannelId != null && repository.actingChannelId == state.post?.channelId
+    if (ownPost && (editing || deleting)) {
+        ViewerPostDialog(
+            title = if (deleting) R.string.post_delete else R.string.post_edit,
+            initial = if (deleting) null else state.post?.text.orEmpty(),
+            dismiss = {
+                editing = false
+                deleting = false
+            },
+            submit = { content ->
+                if (deleting) repository.deletePost(postId) else repository.updatePostContent(postId, content)
+            },
+            complete = {
+                if (deleting) onBack() else vm.load()
+                editing = false
+                deleting = false
+            },
+            identity = community.identity
+        )
+    }
     PostScreen(
         state = state,
         nowMs = System.currentTimeMillis(),
@@ -146,6 +173,8 @@ internal fun PostRoute(
             onRetry = vm::load,
             onOpenVideo = onOpenVideo,
             onOpenOnSite = onOpenOnSite,
+            onEdit = if (ownPost) ({ editing = true }) else null,
+            onDelete = if (ownPost) ({ deleting = true }) else null,
             comments = { post -> VideoComments(repository, userId, CommentThread.Post(post.channelId, post.id), community, onSignIn) }
         )
     )
@@ -167,7 +196,7 @@ internal fun LiveChatControlsFor(
     reportMessage: LiveChatMessage?,
     onReportClosed: () -> Unit
 ): LiveChatControls {
-    val vm: ChatViewModel = viewModel(key = "chat-$streamId-${hooks.userId.orEmpty()}") {
+    val vm: ChatViewModel = viewModel(key = "chat-$streamId-${viewerIdentityKey(hooks.userId, hooks.repository.actingChannelId)}") {
         ChatViewModel(hooks.repository, streamId, hooks.userId, hooks.community.terms)
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -214,7 +243,14 @@ internal fun CommunityTerms(community: CommunityHooks, onAccept: () -> Unit, onD
 }
 
 /** What comments, chat and posts share from the app: the terms store, the device's blocks and a page opener. */
-internal class CommunityHooks(val terms: ViewerTermsStore, val blocks: ViewerBlockStore, val openUrl: (String) -> Unit)
+internal class CommunityHooks(
+    val terms: ViewerTermsStore,
+    val blocks: ViewerBlockStore,
+    val personalPhoto: Pair<String, String>? = null,
+    /** The identity chosen in the account menu's "Acting as": composers show its avatar. */
+    val identity: ComposerIdentity? = null,
+    val openUrl: (String) -> Unit
+)
 
 /**
  * The comments entry and sheet for [thread]. A guest reads them; writing asks for sign-in, and the first comment of an
@@ -233,7 +269,7 @@ internal fun VideoComments(
         is CommentThread.Video -> thread.videoId
         is CommentThread.Post -> thread.postId
     }
-    val vm: CommentsViewModel = viewModel(key = "comments-$key-${userId.orEmpty()}") {
+    val vm: CommentsViewModel = viewModel(key = "comments-$key-${viewerIdentityKey(userId, repository.actingChannelId)}") {
         CommentsViewModel(repository, thread, userId, community.terms)
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -255,6 +291,8 @@ internal fun VideoComments(
     if (open) {
         CommentsSheet(
             state = state,
+            personalPhoto = community.personalPhoto,
+            identity = community.identity,
             userId = userId,
             isBlocked = isBlocked,
             actions = commentsActions(vm, community, onSignIn),
@@ -384,7 +422,8 @@ internal fun LibraryRoute(
     duplicates: net.alummahnow.core.bridge.duplicates.DuplicatesRepository? = null,
     onDuplicatesOff: () -> Unit = {}
 ) {
-    val vm: LibraryViewModel = viewModel(key = "you-${list.route}-$userId") { LibraryViewModel(repository, list) }
+    val vm: LibraryViewModel =
+        viewModel(key = "you-${list.route}-${viewerIdentityKey(userId, repository.actingChannelId)}") { LibraryViewModel(repository, list) }
     val state by vm.state.collectAsStateWithLifecycle()
     val language = currentLocale().language
     val askSignIn = rememberNotices(vm.notices, onSignIn)

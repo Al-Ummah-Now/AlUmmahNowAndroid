@@ -34,7 +34,9 @@ import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
+import net.alummahnow.core.bridge.studio.core.CoreStudioRepository
 import net.alummahnow.core.bridge.studio.core.KeystoreSecureStorage
 import net.alummahnow.core.bridge.studio.core.OAuthClientSettings
 import net.alummahnow.core.bridge.studio.deletion.AccountDeletion
@@ -79,6 +81,7 @@ interface ViewerContainer {
 
     /** What a signed-in viewer does on the site: like, subscribe, save, history, comments, chat, posts, profile. */
     val viewer: ViewerRepository? get() = null
+    fun viewerFor(userId: String?, channelId: String?): ViewerRepository? = viewer
 
     /** Terms accepted before the first comment, chat message or post, per account. Null in builds without [viewer]. */
     val viewerTerms: ViewerTermsStore? get() = null
@@ -93,6 +96,8 @@ interface ViewerContainer {
     val pushRegistration: PushRegistration? get() = null
 
     /** Browser sign-in (PKCE in a Custom Tab, the session Studio uses). Null keeps the app guest-only (tests). */
+    suspend fun accessibleChannels(): List<StudioChannel> = emptyList()
+
     val session: AccountSession? get() = null
 
     /** Account deletion, the same flow Studio runs. Null with [session]. */
@@ -161,9 +166,6 @@ class AppContainer(context: Context) : ViewerContainer {
     /** A visitor's client: public reads (comments, posts, live chat state) without a token, as on the website. */
     private val guestClient: ApiClient by lazy { ApiClient(apiConfig(), GuestTokens) }
 
-    /** The signed-in account's client, or the guest one. */
-    private fun viewerClient(): ApiClient = coreSession.active.value?.userId?.let(::clientFor) ?: guestClient
-
     /** Play Integrity proofs for videos API writes; off until the videos admin turns Android attestation on. */
     private val proofs = PlayIntegrityProofProvider(
         HttpAttestationApi(BuildConfig.API_BASE_URL, USER_AGENT),
@@ -171,9 +173,13 @@ class AppContainer(context: Context) : ViewerContainer {
         context.packageName
     )
 
-    override val viewer: ViewerRepository = CoreViewerRepository(
-        client = ::viewerClient,
-        signedIn = { coreSession.active.value != null },
+    private val studio = CoreStudioRepository(::activeClient)
+    override suspend fun accessibleChannels() = studio.channels().filterNot { it.isSuspended }
+
+    override fun viewerFor(userId: String?, channelId: String?): ViewerRepository = CoreViewerRepository(
+        client = { userId?.let(::clientFor) ?: guestClient },
+        actingChannelId = channelId,
+        signedIn = { userId != null },
         proofs = proofs,
         upload = HttpAvatarUploader(
             apiBaseUrl = BuildConfig.API_BASE_URL,
