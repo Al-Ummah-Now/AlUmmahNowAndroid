@@ -1,5 +1,6 @@
 package net.alummahnow.feature.viewer.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -33,7 +33,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,36 +62,27 @@ import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.Thumbnail
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.avatarInitial
+import net.alummahnow.design.format.countLabel
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
 
-/** The website's "You": one row per list, and the playlist duplicates tool when the account has it. */
+/** The website's "You": one row per list. */
 @Composable
 fun LibraryHubScreen(
     onBack: () -> Unit,
     onOpen: (LibraryList) -> Unit,
     modifier: Modifier = Modifier,
-    onDuplicates: (() -> Unit)? = null,
     onSearch: (() -> Unit)? = null
 ) {
     LibraryScaffold(stringResource(R.string.viewer_library), onBack, modifier.testTag("library-hub"), onSearch = onSearch) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(LibraryList.entries) { list ->
                 HubRow(list.icon, stringResource(list.title), Modifier.testTag("library-" + list.route)) { onOpen(list) }
-            }
-            if (onDuplicates != null) {
-                item {
-                    HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.sm))
-                    HubRow(
-                        Icons.Filled.ContentCopy,
-                        stringResource(R.string.viewer_duplicates),
-                        Modifier.testTag("library-duplicates"),
-                        onDuplicates
-                    )
-                }
             }
         }
     }
@@ -110,7 +100,7 @@ val LibraryList.title: Int get() = when (this) {
     LibraryList.HISTORY -> R.string.viewer_history
     LibraryList.WATCH_LATER -> R.string.viewer_watch_later
     LibraryList.LIKED -> R.string.viewer_liked
-    LibraryList.PLAYLISTS -> R.string.viewer_playlists
+    LibraryList.PLAYLISTS -> R.string.viewer_manage_playlists
     LibraryList.SUBSCRIPTIONS -> R.string.viewer_subscriptions
 }
 
@@ -147,7 +137,9 @@ fun LibraryListScreen(
     onClearHistory: () -> Unit,
     onPauseHistory: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onSearch: (() -> Unit)? = null
+    onSearch: (() -> Unit)? = null,
+    onWatchLater: (() -> Unit)? = null,
+    onRemoveDuplicates: ((ViewerPlaylist?) -> Unit)? = null
 ) {
     val history = state.list == LibraryList.HISTORY
     LibraryScaffold(
@@ -176,6 +168,18 @@ fun LibraryListScreen(
                         )
                     }
                 }
+                if (state.list == LibraryList.PLAYLISTS && onWatchLater != null) {
+                    item(key = "manage-watch-later") {
+                        ManagedPlaylistRow(
+                            title = stringResource(R.string.viewer_watch_later),
+                            thumbnailUrl = state.watchLater?.thumbnailUrl,
+                            count = state.watchLater?.count,
+                            onClick = onWatchLater,
+                            onRemoveDuplicates = onRemoveDuplicates?.let { { it(null) } },
+                            id = "me"
+                        )
+                    }
+                }
                 if (state.isEmpty) {
                     item(key = "empty") {
                         Text(
@@ -190,7 +194,15 @@ fun LibraryListScreen(
                     VideoRow(video, state.list, onClick = { navigation.onVideo(video.id) }, onRemove = { onRemove(video) })
                 }
                 items(state.playlists, key = { "p-" + it.id }) { playlist ->
-                    PlaylistRow(playlist) { navigation.onPlaylist(playlist) }
+                    ManagedPlaylistRow(
+                        title = playlist.title,
+                        thumbnailUrl = playlist.thumbnailUrl,
+                        count = playlist.videosCount,
+                        visibility = playlist.visibility,
+                        onClick = { navigation.onPlaylist(playlist) },
+                        onRemoveDuplicates = onRemoveDuplicates?.takeIf { playlist.channelId == null }?.let { { it(playlist) } },
+                        id = playlist.id
+                    )
                 }
                 items(state.channels, key = { "c-" + it.id }) { channel ->
                     ChannelRow(channel) { navigation.onChannel(channel) }
@@ -340,32 +352,107 @@ private fun VideoRow(video: LibraryVideo, list: LibraryList, onClick: () -> Unit
     }
 }
 
+/**
+ * A list in Manage playlists, as the website's playlist manager draws it: the cover, the title, then the size and
+ * (for a playlist) whether it is public or private, with the site's lock before "Private". Watch later has no
+ * [visibility]. The ⋮ menu holds the duplicate cleanup, anchored to its button.
+ */
 @Composable
-private fun PlaylistRow(playlist: ViewerPlaylist, onClick: () -> Unit) {
+private fun ManagedPlaylistRow(
+    title: String,
+    thumbnailUrl: String?,
+    count: Int?,
+    onClick: () -> Unit,
+    onRemoveDuplicates: (() -> Unit)?,
+    id: String,
+    visibility: PlaylistVisibility? = null
+) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md)
-            .testTag("library-playlist"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+        Modifier.fillMaxWidth().padding(end = FanousTokens.Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Text(
-            playlist.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (playlist.visibility == PlaylistVisibility.PRIVATE) {
-            Icon(
-                Icons.Outlined.Lock,
-                contentDescription = stringResource(R.string.viewer_private),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            Modifier.weight(1f).clickable(onClick = onClick)
+                .padding(
+                    start = FanousTokens.Spacing.lg,
+                    end = FanousTokens.Spacing.sm,
+                    top = FanousTokens.Spacing.sm,
+                    bottom = FanousTokens.Spacing.sm
+                )
+                .testTag(if (id == "me") "manage-watch-later-row" else "library-playlist"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+        ) {
+            Box(Modifier.width(COVER_WIDTH.dp), contentAlignment = Alignment.Center) {
+                Thumbnail(thumbnailUrl, null)
+                if (thumbnailUrl == null) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.PlaylistPlay,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                PlaylistDetails(count, visibility)
+            }
+        }
+        if (onRemoveDuplicates != null) {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { open = true }, modifier = Modifier.testTag("manage-actions-$id")) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = aunString(R.string.viewer_playlist_actions, title))
+                }
+                // Drops from its ⋮ button with its own edge, so it reads as this row's menu over the rows below.
+                DropdownMenu(
+                    expanded = open,
+                    onDismissRequest = { open = false },
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.viewer_remove_duplicates)) },
+                        modifier = Modifier.testTag("viewer-remove-dup-$id"),
+                        onClick = {
+                            open = false
+                            onRemoveDuplicates()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** "6 videos · 🔒 Private": the size, then the visibility in words, as on the website. */
+@Composable
+private fun PlaylistDetails(count: Int?, visibility: PlaylistVisibility?) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodySmall
+    val size = count?.let { countLabel(R.plurals.explore_video_count, it.toLong()) }
+    val shown = visibility?.let { if (it == PlaylistVisibility.PRIVATE) R.string.viewer_private else R.string.viewer_public }
+    if (size == null && shown == null) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("playlist-details")) {
+        size?.let { Text(it, style = style, color = muted, maxLines = 1) }
+        if (shown != null) {
+            if (size != null) Text(AunFormat.separator(currentLocale()), style = style, color = muted)
+            if (visibility == PlaylistVisibility.PRIVATE) {
+                Icon(
+                    Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = muted,
+                    modifier = Modifier.padding(end = FanousTokens.Spacing.xs).size(LOCK.dp)
+                )
+            }
+            Text(stringResource(shown), style = style, color = muted, maxLines = 1)
         }
     }
 }
@@ -445,3 +532,5 @@ private const val AVATAR = 40
 private const val DONE = 0.95f
 private const val PROGRESS_HEIGHT = 4
 private const val MAX_WIDTH = 720
+private const val COVER_WIDTH = 120
+private const val LOCK = 14

@@ -47,16 +47,21 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
     val likedIds = mutableSetOf<String>()
     val watchLaterIds = mutableSetOf(BrandChannel.fiqh.id, BrandChannel.khutbah.id)
     var historyPaused = false
+
+    // Each playlist's size and cover come from its members, as the API's counter and derived cover do.
     val playlistsList = mutableListOf(
-        ViewerPlaylist(
+        playlist(
             "p1",
             if (arabic) "للمشاهدة في الجمعة" else "For Friday",
-            2,
             PlaylistVisibility.PUBLIC,
-            setOf(BrandChannel.khutbah.id, BrandChannel.kahf.id)
+            BrandChannel.khutbah,
+            BrandChannel.kahf
         ),
-        ViewerPlaylist("p2", if (arabic) "تلاوات" else "Recitations", 1, PlaylistVisibility.PRIVATE, setOf(BrandChannel.kahf.id))
+        playlist("p2", if (arabic) "تلاوات" else "Recitations", PlaylistVisibility.PRIVATE, BrandChannel.kahf)
     )
+
+    private fun playlist(id: String, title: String, visibility: PlaylistVisibility, vararg members: BrandChannel.ChannelVideo) =
+        ViewerPlaylist(id, title, members.size, visibility, members.map { it.id }.toSet(), thumbnailUrl = members.first().thumbnailUrl)
     private val videos = BrandChannel.published.map { v ->
         LibraryVideo(v.id, if (arabic) v.ar else v.en, v.thumbnailUrl, v.seconds, BrandChannel.name(arabic))
     }

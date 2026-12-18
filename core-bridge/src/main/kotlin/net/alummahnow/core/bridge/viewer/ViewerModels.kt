@@ -55,14 +55,18 @@ data class VideoReaction(
     val commentSettings: CommentSettings = CommentSettings.ON
 )
 
-/** A playlist in the save picker: personal (no channel) or one of a channel the account manages. */
+/**
+ * A playlist in the save picker and Manage playlists: personal (no channel) or one of a channel the account manages.
+ * [thumbnailUrl] is its cover, as the website picks it: the custom thumbnail, else the API's derived cover.
+ */
 data class ViewerPlaylist(
     val id: String,
     val title: String,
     val videosCount: Int,
     val visibility: PlaylistVisibility,
     val videoIds: Set<String>,
-    val channelId: String? = null
+    val channelId: String? = null,
+    val thumbnailUrl: String? = null
 )
 
 enum class PlaylistVisibility(val apiValue: String) {

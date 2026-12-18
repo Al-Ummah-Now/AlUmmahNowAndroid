@@ -43,6 +43,7 @@
     <string name="viewer_new_playlist">New playlist</string>
     <string name="viewer_playlist_name">Playlist name</string>
     <string name="viewer_private">Private</string>
+    <string name="viewer_public">Public</string>
     <string name="viewer_create_and_add">Create and add</string>
     <string name="viewer_retry">Try again</string>
 
@@ -53,7 +54,6 @@
     <string name="viewer_liked">Liked videos</string>
     <string name="viewer_playlists">Playlists</string>
     <string name="viewer_subscriptions">Subscriptions</string>
-    <string name="viewer_duplicates">Duplicates in playlists</string>
     <string name="viewer_load_more">Load more</string>
     <string name="viewer_load_failed">Couldn\'t load this list. Try again.</string>
     <string name="viewer_history_pause">Pause watch history</string>

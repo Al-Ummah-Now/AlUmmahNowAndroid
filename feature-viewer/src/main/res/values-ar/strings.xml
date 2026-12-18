@@ -40,6 +40,7 @@
     <string name="viewer_new_playlist">قائمة تشغيل جديدة</string>
     <string name="viewer_playlist_name">اسم قائمة التشغيل</string>
     <string name="viewer_private">خاصة</string>
+    <string name="viewer_public">عامة</string>
     <string name="viewer_create_and_add">إنشاء وإضافة</string>
     <string name="viewer_retry">حاول مرة أخرى</string>
 
@@ -49,7 +50,6 @@
     <string name="viewer_liked">المرئيات المعجب بها</string>
     <string name="viewer_playlists">قوائم التشغيل</string>
     <string name="viewer_subscriptions">الاشتراكات</string>
-    <string name="viewer_duplicates">المكرر في قوائم التشغيل</string>
     <string name="viewer_load_more">تحميل المزيد</string>
     <string name="viewer_load_failed">تعذّر تحميل هذه القائمة. حاول مرة أخرى.</string>
     <string name="viewer_history_pause">إيقاف سجل المشاهدة مؤقتًا</string>

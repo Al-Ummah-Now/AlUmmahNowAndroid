@@ -71,7 +71,6 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.auth.AuthState
-import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.links.ShortLinks
@@ -84,10 +83,6 @@ import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
-import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
-import net.alummahnow.feature.duplicates.ViewerLibraryScreen
-import net.alummahnow.feature.duplicates.ViewerLibraryViewModel
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
@@ -289,7 +284,6 @@ object Routes {
     const val LIVE_LIST = "live"
     const val LIVE = "live/{id}"
     fun live(id: String) = "live/$id"
-    const val LIBRARY = "library"
 
     /** The website's "You": history, Watch later, liked videos, playlists, subscriptions. */
     const val YOU = "you"
@@ -299,9 +293,6 @@ object Routes {
     fun youList(list: LibraryList) = "you/${list.route}"
     const val PROFILE = "profile/edit"
     const val PRIVACY = "settings/privacy"
-    const val PLAYLIST_DUPLICATES = "library/duplicates/{type}/{id}?title={title}"
-    fun playlistDuplicates(type: DuplicatePlaylistCollectionType, id: String, title: String): String =
-        "library/duplicates/${type.apiValue}/${Uri.encode(id)}?title=${Uri.encode(title)}"
 }
 
 @Composable
@@ -388,7 +379,7 @@ internal fun ViewerNavHost(
     var badgeCount by remember { mutableIntStateOf(0) }
     var eventCalendarEnabled by remember { mutableStateOf(false) }
     var quietHoursEnabled by remember { mutableStateOf(false) }
-    var duplicatesEnabled by remember { mutableStateOf(false) }
+    var duplicatesEnabled by remember(userId) { mutableStateOf(false) }
     val push = container.pushRegistration
     val pushPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && push != null) scope.launch { push.register(container.pushLocale()) }
@@ -404,7 +395,7 @@ internal fun ViewerNavHost(
             }
         }
     }
-    LaunchedEffect(container, signedIn) {
+    LaunchedEffect(container, userId) {
         container.events?.let { events ->
             runCatching { events.viewerFeatures() }.onSuccess {
                 eventCalendarEnabled = it.eventCalendar
@@ -520,12 +511,6 @@ internal fun ViewerNavHost(
                     allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true,
                     notificationBadgeCount = badgeCount,
                     onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
-                    // Without the viewer library, duplicate cleanup has no place in More: keep its header entry.
-                    onOpenLibrary = if (viewerRepo == null && duplicatesEnabled && container.duplicates != null) {
-                        { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
-                    } else {
-                        null
-                    },
                     accountControl = {
                         ViewerAccountControl(
                             state = authState,
@@ -668,12 +653,7 @@ internal fun ViewerNavHost(
                 LibraryHubScreen(
                     onBack = { nav.popBackStack() },
                     onOpen = { nav.navigate(Routes.youList(it)) { launchSingleTop = true } },
-                    onSearch = openSearch,
-                    onDuplicates = if (duplicatesEnabled && container.duplicates != null) {
-                        { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
-                    } else {
-                        null
-                    }
+                    onSearch = openSearch
                 )
             }
         }
@@ -691,7 +671,13 @@ internal fun ViewerNavHost(
                     onVideo = { nav.navigate(Routes.watch(it)) },
                     openPage = openPage,
                     onSignIn = account::signIn,
-                    onSearch = openSearch
+                    onSearch = openSearch,
+                    onWatchLater = { nav.navigate(Routes.youList(LibraryList.WATCH_LATER)) },
+                    duplicates = container.duplicates.takeIf { duplicatesEnabled && list == LibraryList.PLAYLISTS },
+                    onDuplicatesOff = {
+                        duplicatesEnabled = false
+                        refreshViewerFeatures()
+                    }
                 )
             }
         }
@@ -727,82 +713,13 @@ internal fun ViewerNavHost(
                 )
             }
         }
-        composable(Routes.LIBRARY) {
-            val dupRepo = container.duplicates
-            if (!signedIn || !duplicatesEnabled || dupRepo == null) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            } else {
-                val vm: ViewerLibraryViewModel = viewModel(key = "viewer-library") {
-                    ViewerLibraryViewModel(
-                        repository = dupRepo,
-                        featureEnabled = true,
-                        onFeatureOff = {
-                            duplicatesEnabled = false
-                            refreshViewerFeatures()
-                            nav.popBackStack()
-                        }
-                    )
-                }
-                val state by vm.state.collectAsStateWithLifecycle()
-                ViewerLibraryScreen(
-                    state = state,
-                    onBack = { nav.popBackStack() },
-                    onRetry = vm::load,
-                    onRemoveDuplicates = { col ->
-                        val title = col.displayTitle(locale.language)
-                        nav.navigate(Routes.playlistDuplicates(col.type, col.id, title)) { launchSingleTop = true }
-                    },
-                    applySystemBarPadding = true
-                )
-            }
-        }
-        composable(
-            Routes.PLAYLIST_DUPLICATES,
-            arguments = listOf(
-                navArgument("type") { type = NavType.StringType },
-                navArgument("id") { type = NavType.StringType },
-                navArgument("title") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
-            )
-        ) { entry ->
-            val dupRepo = container.duplicates
-            val type = DuplicatePlaylistCollectionType.from(entry.arguments?.getString("type"))
-            val id = entry.arguments?.getString("id").orEmpty()
-            val title = entry.arguments?.getString("title").orEmpty()
-            val eligible = type == DuplicatePlaylistCollectionType.PERSONAL || type == DuplicatePlaylistCollectionType.WATCH_LATER
-            val canOpen = signedIn && duplicatesEnabled && dupRepo != null
-            if (!canOpen || !eligible || id.isBlank()) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            } else {
-                val vm: PlaylistDuplicatesViewModel = viewModel(key = "pl-dup-${type.apiValue}-$id") {
-                    PlaylistDuplicatesViewModel(
-                        repository = dupRepo,
-                        collectionType = type,
-                        collectionId = id,
-                        collectionTitle = title,
-                        featureEnabled = true,
-                        onFeatureOff = {
-                            duplicatesEnabled = false
-                            refreshViewerFeatures()
-                            nav.popBackStack(Routes.HOME, inclusive = false)
-                        }
-                    )
-                }
-                PlaylistDuplicatesRoute(
-                    viewModel = vm,
-                    onBack = { nav.popBackStack() },
-                    applySystemBarPadding = true
-                )
-            }
-        }
     }
     if (moreOpen) {
         val actions = buildList<Pair<Int, () -> Unit>> {
             if (signedIn && viewerRepo != null) {
                 add(R.string.browse_subscriptions to { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) })
                 add(R.string.browse_library to { nav.navigate(Routes.YOU) })
+                add(ViewerR.string.viewer_manage_playlists to { nav.navigate(Routes.youList(LibraryList.PLAYLISTS)) })
                 add(R.string.browse_history to { nav.navigate(Routes.youList(LibraryList.HISTORY)) })
                 add(R.string.browse_watch_later to { nav.navigate(Routes.youList(LibraryList.WATCH_LATER)) })
                 add(R.string.browse_liked to { nav.navigate(Routes.youList(LibraryList.LIKED)) })
