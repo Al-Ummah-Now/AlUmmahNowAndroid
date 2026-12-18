@@ -80,11 +80,11 @@ class StudioNotificationShots {
             )
             count = NotificationBadge(unreadCount = 2, unseenCount = 2)
         }
+        var count by mutableStateOf(0)
         compose.setContent {
             AunTheme(mode = mode) {
                 WithFixtureImages {
                     var open by remember { mutableStateOf(false) }
-                    var count by remember { mutableStateOf(repo.count.visibleCount) }
                     Shell(badge = count, onNotifications = { open = true })
                     if (open) {
                         NotificationsSheet(
@@ -99,6 +99,10 @@ class StudioNotificationShots {
             }
         }
         compose.onNodeWithTag("studio-notifications").assertIsDisplayed()
+        compose.onNodeWithTag("studio-notifications-badge", useUnmergedTree = true).assertDoesNotExist()
+        captureScreenRoboImage("src/test/screenshots/${name}_no_badge.png")
+        compose.runOnIdle { count = repo.count.visibleCount }
+        compose.onNodeWithTag("studio-notifications-badge", useUnmergedTree = true).assertIsDisplayed()
         captureScreenRoboImage("src/test/screenshots/$name.png")
         compose.onNodeWithTag("studio-notifications").performClick()
         compose.onNodeWithTag("notification-ready").assertIsDisplayed()
