@@ -3,6 +3,7 @@ package net.alummahnow.viewer
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -15,8 +16,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
 import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.fixtures.BrandChannel
 import org.junit.Before
@@ -61,16 +64,19 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
         container.viewerTerms.accept(FakeAccountSession.SALMA.userId)
         compose.setContent {
             AunTheme(mode = look.mode) {
-                WithFixtureImages {
-                    ViewerNavHost(
-                        container,
-                        inPip = false,
-                        links = links,
-                        onPipEligible = {},
-                        onFullscreen = {},
-                        openInBrowser = { true },
-                        rememberPlayer = { null }
-                    )
+                // A fixed clock: the posted comment is dated 14 December, so "4 days ago" must not age with the calendar
+                CompositionLocalProvider(LocalNowMs provides { NOW }) {
+                    WithFixtureImages {
+                        ViewerNavHost(
+                            container,
+                            inPip = false,
+                            links = links,
+                            onPipEligible = {},
+                            onFullscreen = {},
+                            openInBrowser = { true },
+                            rememberPlayer = { null }
+                        )
+                    }
                 }
             }
         }
@@ -133,6 +139,9 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
 
     companion object {
         private const val TIMEOUT_MS = 10_000L
+
+        /** The day the goldens were recorded, as in the other frame tests. */
+        private val NOW = Instant.parse("2026-12-18T12:00:00Z").toEpochMilli()
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
