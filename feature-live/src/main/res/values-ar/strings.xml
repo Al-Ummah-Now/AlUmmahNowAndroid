@@ -60,6 +60,9 @@
     <string name="live_channel_blocked_unnamed">بثوث هذه القناة مخفية على هذا الجهاز.</string>
     <string name="live_block_channel_title_unnamed">حظر هذه القناة؟</string>
     <string name="live_mod_remove">حذف الرسالة</string>
+    <string name="live_remove_own">إزالة</string>
+    <string name="live_remove_own_title">إزالة رسالتك؟</string>
+    <string name="live_remove_own_body">لا يمكن لأحد استعادتها.</string>
     <string name="live_mod_pin">تثبيت الرسالة</string>
     <string name="live_mod_unpin">إلغاء تثبيت الرسالة</string>
     <string name="live_mod_block_author">حظر من هذه الدردشة</string>

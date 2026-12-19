@@ -110,7 +110,7 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
     @Test
     fun saveSheet() {
         show()
-        open(Routes.watch(BrandChannel.kahf.id), "engagement-bar")
+        open(Routes.watch(BrandChannel.kahf.id), "watch-actions")
         compose.onNodeWithTag("engage-save").performScrollTo().performClick()
         waitForTag("save-playlist-p2")
         capture("viewer_save_sheet")
@@ -165,6 +165,40 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
         compose.onNodeWithTag("comment-report").performClick()
         waitForTag("report-dialog")
         capture("viewer_report")
+    }
+
+    /** Salma's own comment: Edit and Delete, never Report or Block. The channel she manages replies with no menu. */
+    @Test
+    fun ownCommentMenu() {
+        show { it.ownChannels = setOf(BrandChannel.CHANNEL_ID) }
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comment-replies-c2")
+        compose.onNodeWithTag("comment-replies-c2").performClick()
+        // The channel Salma manages wrote r3: no menu at all
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-r3"))
+        compose.onNodeWithTag("comment-menu-r3").assertDoesNotExist()
+        // Replies closed again, so Salma's menu opens under her own comment
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-replies-c2"))
+        compose.onNodeWithTag("comment-replies-c2").performClick()
+        // The list's end, so her comment sits high enough for the menu to open beneath it
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-c4"))
+        compose.onNodeWithTag("comment-menu-c3").performClick()
+        waitForTag("comment-edit")
+        capture("viewer_comment_menu_own")
+    }
+
+    /** Someone else's comment: Report and Block. */
+    @Test
+    fun otherCommentMenu() {
+        show()
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comments-list")
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-menu-c4"))
+        compose.onNodeWithTag("comment-menu-c4").performClick()
+        waitForTag("comment-report")
+        capture("viewer_comment_menu_other")
     }
 
     companion object {

@@ -45,11 +45,12 @@ internal fun CueOverlay(
     modifier: Modifier,
     bottomPadding: Dp,
     creditBottomPadding: Dp,
-    onOpenCredit: (Context, String) -> Unit
+    onOpenCredit: (Context, String) -> Unit,
+    style: CaptionStyle = CaptionStyle()
 ) {
     if (!linkCredits) {
         val text = cues.joinToString("\n") { it.text }
-        if (text.isNotBlank()) CaptionText(text, modifier.padding(bottom = bottomPadding, start = 24.dp, end = 24.dp))
+        if (text.isNotBlank()) CaptionText(text, style, modifier.padding(bottom = bottomPadding, start = 24.dp, end = 24.dp))
         return
     }
 
@@ -59,29 +60,34 @@ internal fun CueOverlay(
     ) {
         for (cue in cues) {
             if (cue.credited) {
-                CreditedCue(cue, onOpenCredit)
+                CreditedCue(cue, style, onOpenCredit)
             } else if (cue.text.isNotBlank()) {
-                CaptionText(cue.text)
+                CaptionText(cue.text, style)
             }
         }
     }
 }
 
 @Composable
-private fun CaptionText(text: String, modifier: Modifier = Modifier) {
+private fun CaptionText(text: String, style: CaptionStyle, modifier: Modifier = Modifier) {
+    val base = MaterialTheme.typography.bodyLarge
     Text(
         text = text,
-        color = Color.White,
-        style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+        color = style.color.color,
+        style = base.copy(
+            textDirection = TextDirection.Content,
+            fontSize = base.fontSize * style.scale,
+            lineHeight = base.lineHeight * style.scale
+        ),
         textAlign = TextAlign.Center,
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
+            .background(Color.Black.copy(alpha = style.background.alpha), MaterialTheme.shapes.small)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     )
 }
 
 @Composable
-private fun CreditedCue(cue: QuranCaptionCredit, onOpenCredit: (Context, String) -> Unit) {
+private fun CreditedCue(cue: QuranCaptionCredit, style: CaptionStyle, onOpenCredit: (Context, String) -> Unit) {
     val language = checkNotNull(cue.language)
     val url = checkNotNull(cue.url)
     val context = LocalContext.current
@@ -92,7 +98,7 @@ private fun CreditedCue(cue: QuranCaptionCredit, onOpenCredit: (Context, String)
     }
     val arabic = language == "ar"
     Column(horizontalAlignment = if (arabic) AbsoluteAlignment.Left else AbsoluteAlignment.Right) {
-        if (cue.text.isNotBlank()) CaptionText(cue.text)
+        if (cue.text.isNotBlank()) CaptionText(cue.text, style)
         Box(
             Modifier
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)

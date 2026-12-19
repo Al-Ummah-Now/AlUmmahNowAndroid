@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English sets the app name in the smaller title style so it stays one line beside the Home actions. -->
+    <bool name="home_brand_small">true</bool>
+</resources>

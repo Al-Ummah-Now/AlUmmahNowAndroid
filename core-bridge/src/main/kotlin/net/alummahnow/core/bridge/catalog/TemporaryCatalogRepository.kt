@@ -15,13 +15,16 @@ import kotlinx.serialization.json.contentOrNull
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.internal.HomeDiscoveryEnvelope
 import net.alummahnow.core.bridge.internal.ListEnvelope
 import net.alummahnow.core.bridge.internal.VideoDto
 import net.alummahnow.core.bridge.internal.toDetail
 import net.alummahnow.core.bridge.internal.toSummary
+import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.studio.UserFeatures
 import okhttp3.HttpUrl
@@ -60,6 +63,130 @@ class TemporaryCatalogRepository(
             result.onFailure { AunLog.w("catalog", "rail failed", "kind" to kind, "error" to it.message) }
             result.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Rail(kind, it) }
         }
+    }
+
+    override suspend fun rankedHomeRails(language: String): List<Rail> {
+        val url = base.newBuilder().addPathSegments("api/discovery/home")
+            .addQueryParameter("limit", "12")
+            .apply { if (language == "ar" || language == "en") addQueryParameter("language", language) }
+            .build()
+        return get<HomeDiscoveryEnvelope>(url, what = "api/discovery/home").data.rails.mapNotNull { rail ->
+            val kind = when (rail.key) {
+                "trending" -> RailKind.TRENDING
+                "new" -> RailKind.RECENT
+                "featured", "popular" -> RailKind.POPULAR
+                "categories" -> RailKind.CATEGORY
+                else -> return@mapNotNull null
+            }
+            Rail(
+                kind = kind,
+                videos = rail.data.map { it.toSummary() },
+                key = "${rail.rail}:${rail.category.orEmpty()}",
+                rankingLabel = rail.info.label,
+                categoryLabel = rail.categoryLabel.takeIf { it.isNotEmpty() }
+                    ?.let { LocalizedText(it["en"].orEmpty(), it) }
+            )
+        }.filter { it.videos.isNotEmpty() }
+    }
+
+    override suspend fun publicChannel(id: String, byHandle: Boolean): PublicChannel = coroutineScope {
+        val key = SafeInput.requirePathSegment(id, "channel")
+        val url = base.newBuilder().addPathSegments(if (byHandle) "api/channels/by-handle" else "api/channels")
+            .addPathSegment(key)
+            .build()
+        val channel = get<DiscoveryEntity>(url, what = "channel")
+        val channelId = SafeInput.requirePathSegment(channel.id, "channelId")
+        val channelUrl = base.newBuilder().addPathSegments("api/channels").addPathSegment(channelId).build()
+        val config = async {
+            val tabsUrl = channelUrl.newBuilder().addPathSegment("tabs").build()
+            get<ChannelTabEnvelope>(tabsUrl, what = "channel tabs")
+        }
+        val sections = async {
+            val sectionsUrl = channelUrl.newBuilder().addPathSegments("sections/populated").build()
+            get<ChannelSectionEnvelope>(sectionsUrl, what = "channel sections").result.sections
+        }
+        val tabs = config.await()
+        val populated = sections.await()
+        val visible = tabs.tabs.filter { tab ->
+            tab.visible &&
+                when (tab.id) {
+                    "home", "videos", "about" -> true
+                    "channels" -> populated.any { it.populatedContent?.channels.orEmpty().isNotEmpty() }
+                    "shorts", "live", "playlists", "community" -> (tabs.counts[tab.id] ?: 0) > 0
+                    else -> false
+                }
+        }.sortedBy { it.position }
+        PublicChannel(channel, visible, tabs.defaultTab, populated)
+    }
+
+    override suspend fun publicChannelContent(channelId: String, tab: String, cursor: String?): PublicChannelPage {
+        if (tab == "community") {
+            val page = discoverySearch(DiscoveryQuery("", type = "post", channelId = channelId, sort = "date"), cursor)
+            return PublicChannelPage(page.results.mapNotNull { it.post }, page.nextCursor)
+        }
+        val segment = when (tab) {
+            "home", "videos" -> "videos"
+            "shorts", "live", "playlists" -> tab
+            else -> return PublicChannelPage(emptyList())
+        }
+        val url = base.newBuilder().addPathSegments("api/channels")
+            .addPathSegment(SafeInput.requirePathSegment(channelId, "channelId"))
+            .addPathSegment(segment)
+            .addQueryParameter("limit", "24")
+            .apply { cursor?.let { addQueryParameter("cursor", it) } }
+            .build()
+        val page = get<ChannelContentEnvelope>(url, what = "channel content")
+        return PublicChannelPage(page.data, page.cursor)
+    }
+
+    override suspend fun publicPlaylist(id: String): PublicPlaylist {
+        val url = base.newBuilder().addPathSegments("api/playlists")
+            .addPathSegment(SafeInput.requirePathSegment(id, "playlistId"))
+            .addQueryParameter("includeVideos", "true")
+            .build()
+        val body = get<PlaylistDetails>(url, what = "playlist")
+        val summary = DiscoveryEntity(
+            id = body.id,
+            title = body.title ?: body.name,
+            description = body.description,
+            titleLocalized = body.titleLocalized,
+            descriptionLocalized = body.descriptionLocalized
+        )
+        return PublicPlaylist(summary, body.videoItems.map { it.toSummary() })
+    }
+
+    override suspend fun publicShorts(after: String?): VideoFeedPage {
+        val url = base.newBuilder().addPathSegments("api/v1/shorts")
+            .addQueryParameter("limit", "12")
+            .apply { after?.let { addQueryParameter("after", it) } }
+            .build()
+        val body = get<ShortsEnvelope>(url, what = "shorts")
+        return VideoFeedPage(
+            body.items.map {
+                VideoSummary(
+                    id = it.id,
+                    title = LocalizedText.of(it.title),
+                    thumbnailUrl = it.poster,
+                    durationSeconds = it.durationSeconds?.toLong(),
+                    views = 0,
+                    channelId = it.channelId,
+                    channelName = it.channelName,
+                    publishedAt = null,
+                    category = null,
+                    localizedChannelName = it.channelName?.let { name -> LocalizedText(name, it.channelNameLocalized) }
+                )
+            },
+            body.next
+        )
+    }
+
+    override suspend fun newestVideos(cursor: String?): VideoFeedPage {
+        val url = base.newBuilder().addPathSegments("api/videos")
+            .addQueryParameter("limit", "15")
+            .apply { cursor?.let { addQueryParameter("cursor", it) } }
+            .build()
+        val page = get<ListEnvelope>(url, what = "api/videos")
+        return VideoFeedPage(page.data.map { it.toSummary() }, page.cursor)
     }
 
     override suspend fun video(id: String): VideoDetail {
@@ -128,7 +255,19 @@ class TemporaryCatalogRepository(
         return UserFeatures(on)
     }
 
+    /**
+     * The website's related shelf: `GET /api/recommendations` for the video (a numbered series' next video first,
+     * flagged `seriesNext`), then same-category and trending videos to fill it when that is short or fails.
+     */
     override suspend fun related(video: VideoDetail, limit: Int): List<VideoSummary> {
+        val recommended = runCatching {
+            list("api/recommendations", "videoId" to video.id, "limit" to "$limit")
+        }.getOrDefault(emptyList()).filterNot { it.id == video.id }
+        if (recommended.size >= limit) return recommended.take(limit)
+        return (recommended + similar(video, limit)).distinctBy { it.id }.take(limit)
+    }
+
+    private suspend fun similar(video: VideoDetail, limit: Int): List<VideoSummary> {
         val category = video.summary.category
         val sameCategory = if (category != null) {
             runCatching {
@@ -153,6 +292,62 @@ class TemporaryCatalogRepository(
 
     override suspend fun search(query: String, limit: Int): List<VideoSummary> =
         list("api/videos/search", "q" to query, "limit" to "$limit")
+
+    override suspend fun discoverySearch(query: DiscoveryQuery, cursor: String?): DiscoveryPage {
+        val url = base.newBuilder().addPathSegments("api/search").apply {
+            query.parameters.forEach { (key, value) -> addQueryParameter(key, value) }
+            addQueryParameter("limit", "20")
+            cursor?.let { addQueryParameter("cursor", it) }
+        }.build()
+        return get(url, what = "api/search")
+    }
+
+    override suspend fun discoveryExplore(language: String?): DiscoveryExplore {
+        val url = base.newBuilder().addPathSegments("api/explore").apply {
+            language?.let { addQueryParameter("language", it) }
+        }.build()
+        return get(url, what = "api/explore")
+    }
+
+    override suspend fun exploreTrending(language: String?): ExploreTrending {
+        val url = base.newBuilder().addPathSegments("api/trending")
+            .addQueryParameter("period", "week")
+            .addQueryParameter("limit", "12")
+            .apply { language?.let { addQueryParameter("language", it) } }
+            .build()
+        val trending = try {
+            get<ExploreTrendingEnvelope>(url, what = "api/trending")
+        } catch (_: CoreError) {
+            ExploreTrendingEnvelope()
+        }
+        if (trending.data.isNotEmpty()) return ExploreTrending(trending.data, trending.rail?.label)
+        val fallback = DiscoveryQuery("", type = "video", date = "month", language = language, sort = "popular")
+        val videos = discoverySearch(fallback, cursor = null).results.mapNotNull { it.video }.take(12)
+        return ExploreTrending(videos, "popular_this_month")
+    }
+
+    override suspend fun discoveryCategories(): List<DiscoveryCategory> {
+        val url = base.newBuilder().addPathSegments("api/categories").build()
+        return get<DiscoveryCategoryEnvelope>(url, what = "api/categories").result.categories
+    }
+
+    override suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> = suggestions(query, null)
+
+    override suspend fun discoveryChannelSuggestions(query: String): List<DiscoverySuggestion> = suggestions(query, "channel")
+
+    private suspend fun suggestions(query: String, type: String?): List<DiscoverySuggestion> {
+        val url = base.newBuilder().addPathSegments("api/search/suggestions")
+            .addQueryParameter("q", query.trim().take(100))
+            .addQueryParameter("limit", "8")
+            .apply { type?.let { addQueryParameter("types", it) } }
+            .build()
+        val payload = get<kotlinx.serialization.json.JsonElement>(url, what = "api/search/suggestions")
+        val items = (payload as? JsonObject)?.get("data") ?: payload
+        return json.decodeFromJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(DiscoverySuggestion.serializer()),
+            items
+        )
+    }
 
     private suspend fun list(path: String, vararg query: Pair<String, String>): List<VideoSummary> {
         val url = base.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()

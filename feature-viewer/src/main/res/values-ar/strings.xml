@@ -25,7 +25,7 @@
     <string name="viewer_bell_all">الكل</string>
     <string name="viewer_bell_all_description">كل مرئي جديد وكل بث مباشر</string>
     <string name="viewer_bell_highlights">الأبرز</string>
-    <string name="viewer_bell_highlights_description">المرئيات الطويلة والبث المباشر دون اللمحات</string>
+    <string name="viewer_bell_highlights_description">المرئيات الطويلة والبث المباشر دون المقاطع القصيرة</string>
     <string name="viewer_bell_none">بدون</string>
     <string name="viewer_bell_none_description">لا إشعارات من هذه القناة</string>
     <string name="viewer_like">إعجاب</string>
@@ -40,6 +40,7 @@
     <string name="viewer_new_playlist">قائمة تشغيل جديدة</string>
     <string name="viewer_playlist_name">اسم قائمة التشغيل</string>
     <string name="viewer_private">خاصة</string>
+    <string name="viewer_public">عامة</string>
     <string name="viewer_create_and_add">إنشاء وإضافة</string>
     <string name="viewer_retry">حاول مرة أخرى</string>
 
@@ -49,7 +50,6 @@
     <string name="viewer_liked">المرئيات المعجب بها</string>
     <string name="viewer_playlists">قوائم التشغيل</string>
     <string name="viewer_subscriptions">الاشتراكات</string>
-    <string name="viewer_duplicates">المكرر في قوائم التشغيل</string>
     <string name="viewer_load_more">تحميل المزيد</string>
     <string name="viewer_load_failed">تعذّر تحميل هذه القائمة. حاول مرة أخرى.</string>
     <string name="viewer_history_pause">إيقاف سجل المشاهدة مؤقتًا</string>
@@ -93,6 +93,8 @@
     <string name="viewer_comment_delete">حذف</string>
     <string name="viewer_comment_delete_title">أتحذف هذا التعليق؟</string>
     <string name="viewer_comment_delete_body">سيُحذف عند الجميع مع ردوده.</string>
+    <string name="viewer_comment_approve">موافقة</string>
+    <string name="viewer_comment_approved">تمت الموافقة على التعليق</string>
     <string name="viewer_comment_deleted">حُذف التعليق</string>
     <string name="viewer_comment_edited">معدَّل</string>
     <string name="viewer_comment_pinned">مثبَّت</string>
@@ -153,6 +155,7 @@
     <string name="viewer_chat_blocked_word">في الرسالة كلمة لا تسمح بها هذه الدردشة.</string>
     <string name="viewer_chat_cannot_block">لا يمكن حظر هذا الشخص من الدردشة.</string>
     <string name="viewer_chat_blocked_author">حُظر من هذه الدردشة.</string>
+    <string name="viewer_chat_removed_own">أُزيلت الرسالة.</string>
     <!-- Community posts -->
     <string name="viewer_post">منشور</string>
     <string name="viewer_post_missing">لم يعد هذا المنشور متاحًا.</string>
@@ -298,4 +301,13 @@
         <item quantity="other">الإحصاءات وسجلات الأحداث: %1$s شهر</item>
     </plurals>
     <string name="viewer_privacy_open_site">الخصوصية والبيانات في الموقع</string>
+    <!-- أنت: صفحة المكتبة على الموقع (packages/shared-types i18n-library). -->
+    <string name="viewer_see_all">عرض الكل</string>
+    <string name="viewer_hub_playlists">قوائم التشغيل</string>
+    <string name="viewer_hub_count">(%1$s)</string>
+    <string name="viewer_hub_failed">تعذّر تحميل هذا القسم</string>
+    <string name="viewer_hub_empty_history">ستظهر هنا المرئيات التي تشاهدها</string>
+    <string name="viewer_hub_empty_watch_later">احفظ المرئيات لمشاهدتها لاحقًا وستظهر هنا</string>
+    <string name="viewer_hub_empty_liked">ستظهر هنا المرئيات التي تعجبك</string>
+    <string name="viewer_hub_empty_playlists">ستظهر هنا قوائم التشغيل التي تنشئها</string>
 </resources>

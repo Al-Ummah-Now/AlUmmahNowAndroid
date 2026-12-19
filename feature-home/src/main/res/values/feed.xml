@@ -1,0 +1,11 @@
+<resources>
+    <string name="feed_more">More videos</string>
+    <string name="feed_latest">Latest videos</string>
+    <string name="feed_trending_today">Trending today</string>
+    <string name="feed_trending_week">Trending this week</string>
+    <string name="feed_trending_month">Trending this month</string>
+    <string name="feed_new_today">New today</string>
+    <string name="feed_new_week">New this week</string>
+    <string name="feed_new_month">New this month</string>
+    <string name="feed_featured">Featured</string>
+</resources>

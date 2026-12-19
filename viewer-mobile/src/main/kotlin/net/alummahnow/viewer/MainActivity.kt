@@ -1,12 +1,10 @@
 package net.alummahnow.viewer
 
 import android.Manifest
+import android.app.Activity
 import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -24,9 +22,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VideoCameraFront
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,13 +44,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,7 +64,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import java.util.Locale
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -60,24 +72,27 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.auth.AuthState
-import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
-import net.alummahnow.core.bridge.links.ShortLinks
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
+import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
+import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
+import net.alummahnow.core.bridge.viewer.ViewerOwnership
 import net.alummahnow.core.bridge.viewer.ViewerProfile
+import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.FanousHeaderBar
+import net.alummahnow.design.components.FanousHeaderButton
+import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
-import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
-import net.alummahnow.feature.duplicates.ViewerLibraryScreen
-import net.alummahnow.feature.duplicates.ViewerLibraryViewModel
+import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
+import net.alummahnow.feature.home.rememberVideoFeed
 import net.alummahnow.feature.live.LiveListScreen
 import net.alummahnow.feature.live.LiveListUiState
 import net.alummahnow.feature.live.LiveListViewModel
@@ -87,9 +102,20 @@ import net.alummahnow.feature.live.LiveWatchScreen
 import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
+import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.comments.ComposerIdentity
+import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
+import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
+import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
+import net.alummahnow.feature.viewer.library.LibraryHubViewModel
 import net.alummahnow.feature.viewer.library.LibraryList
+import net.alummahnow.feature.viewer.notifications.EventsCalendarSheet
+import net.alummahnow.feature.viewer.notifications.NotificationsSheet
+import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
+import net.alummahnow.feature.watch.WatchPlayback
+import net.alummahnow.feature.watch.WatchPlaylist
 import net.alummahnow.feature.watch.WatchSafetyActions
 import net.alummahnow.feature.watch.WatchScreen
 import net.alummahnow.feature.watch.WatchUiState
@@ -112,6 +138,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        setFullscreen(false)
         val pipListener = Consumer<PictureInPictureModeChangedInfo> { inPip.value = it.isInPictureInPictureMode }
         addOnPictureInPictureModeChangedListener(pipListener)
         val container = (application as AunViewerApp).container
@@ -120,7 +147,8 @@ class MainActivity : ComponentActivity() {
             val theme by container.displayPrefs.theme.collectAsState(initial = null)
             val deviceDark = isSystemInDarkTheme()
             LaunchedEffect(Unit) { container.displayPrefs.adoptDeviceMode(deviceDark) }
-            AunTheme(mode = theme) {
+            val site = rememberSiteTheme(container.siteTheme)
+            AunTheme(mode = theme, site = site) {
                 ViewerNavHost(
                     container,
                     inPip.value,
@@ -215,7 +243,9 @@ class MainActivity : ComponentActivity() {
             return false
         }
         return try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse(url))
+            val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+            tab.intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$packageName"))
+            tab.launchUrl(this, Uri.parse(url))
             true
         } catch (e: ActivityNotFoundException) {
             AunLog.w("auth", "no browser", "type" to e.javaClass.simpleName)
@@ -239,33 +269,52 @@ class MainActivity : ComponentActivity() {
             enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
         }
     }
+}
 
-    fun setFullscreen(fullscreen: Boolean) {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        if (fullscreen) {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+internal fun Activity.setFullscreen(fullscreen: Boolean) {
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    if (fullscreen) {
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        requestedOrientation = if (resources.configuration.smallestScreenWidthDp in 1 until LARGE_WINDOW_DP) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+    } else {
+        controller.show(WindowInsetsCompat.Type.systemBars())
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 }
 
 object Routes {
     const val HOME = "home"
-    const val WATCH = "watch/{id}?t={t}"
+    const val EXPLORE = "explore"
+    const val SUBSCRIPTIONS = "subscriptions"
+    const val SHORTS = "shorts?start={start}"
+    fun shorts(id: String? = null) = id?.let { "shorts?start=${Uri.encode(it)}" } ?: "shorts"
+    const val CHANNEL = "channel/{id}?handle={handle}"
+    fun channel(id: String, byHandle: Boolean = false) = "channel/${Uri.encode(id)}?handle=$byHandle"
+    const val PLAYLIST = "playlist/{id}"
+    fun playlist(id: String) = "playlist/${Uri.encode(id)}"
+    const val SEARCH = "search?category={category}"
+    fun search(category: String? = null) = category?.let { "search?category=${Uri.encode(it)}" } ?: "search"
+    const val WATCH = "watch/{id}?t={t}&list={list}"
 
-    /** [startSeconds] is a link's `?t=`: where playback starts. */
-    fun watch(id: String, startSeconds: Long? = null) =
-        if (startSeconds != null && startSeconds > 0) "watch/$id?t=$startSeconds" else "watch/$id"
+    /** [startSeconds] is a link's `?t=`: where playback starts. [list] is the public playlist it plays from. */
+    fun watch(id: String, startSeconds: Long? = null, list: String? = null): String {
+        val query = listOfNotNull(
+            startSeconds?.takeIf { it > 0 }?.let { "t=$it" },
+            list?.takeIf { it.isNotBlank() }?.let { "list=${Uri.encode(it)}" }
+        )
+        return "watch/$id" + if (query.isEmpty()) "" else "?" + query.joinToString("&")
+    }
     const val LIVE_LIST = "live"
     const val LIVE = "live/{id}"
     fun live(id: String) = "live/$id"
-    const val LIBRARY = "library"
 
     /** The website's "You": history, Watch later, liked videos, playlists, subscriptions. */
+    const val STUDIO_POSTS = "studio/posts"
     const val YOU = "you"
     const val POST = "post/{id}"
     fun post(id: String) = "post/${Uri.encode(id)}"
@@ -273,18 +322,39 @@ object Routes {
     fun youList(list: LibraryList) = "you/${list.route}"
     const val PROFILE = "profile/edit"
     const val PRIVACY = "settings/privacy"
-    const val PLAYLIST_DUPLICATES = "library/duplicates/{type}/{id}?title={title}"
-    fun playlistDuplicates(type: DuplicatePlaylistCollectionType, id: String, title: String): String =
-        "library/duplicates/${type.apiValue}/${Uri.encode(id)}?title=${Uri.encode(title)}"
+}
+
+@Composable
+internal fun BrowsingHeader(
+    onBack: () -> Unit,
+    onSearch: () -> Unit,
+    title: String? = null,
+    onNotifications: (() -> Unit)? = null,
+    accountControl: @Composable () -> Unit = {}
+) {
+    // Light: the page surface, as Home's header; Dark: the web header.
+    FanousHeaderBar(followMode = true) {
+        FanousHeaderButton(onBack, stringResource(ViewerR.string.discovery_back), icon = Icons.AutoMirrored.Filled.ArrowBack)
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+            title?.let { net.alummahnow.design.components.FanousHeaderTitle(it) }
+        }
+        FanousHeaderButton(onSearch, stringResource(ViewerR.string.discovery_search), icon = Icons.Filled.Search)
+        if (onNotifications != null) {
+            FanousHeaderButton(onNotifications, stringResource(DesignR.string.aun_notifications), icon = Icons.Filled.Notifications)
+        }
+        accountControl()
+    }
 }
 
 /** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
 internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = when (link) {
     is AppLink.Video -> Routes.watch(link.id, startSeconds)
-    is AppLink.Short -> Routes.watch(link.id)
+    is AppLink.Short -> Routes.shorts(link.id)
     is AppLink.Live -> Routes.live(link.id)
     is AppLink.Post -> Routes.post(link.id)
-    is AppLink.Playlist, is AppLink.Channel, is AppLink.ChannelId,
+    is AppLink.Playlist -> Routes.playlist(link.id)
+    is AppLink.Channel -> Routes.channel(link.handle, byHandle = true)
+    is AppLink.ChannelId -> Routes.channel(link.id)
     is AppLink.AuthCallback, is AppLink.Studio -> null
 }
 
@@ -338,19 +408,69 @@ internal fun ViewerNavHost(
     val userId = (accountState as? AuthState.SignedIn)?.accountId
     // The profile saved in the app this session: the header shows its name and photo at once.
     var savedFace by remember(userId) { mutableStateOf<ViewerProfile?>(null) }
-    val authState = withProfileFace(accountState, savedFace)
-    val viewerRepo = container.viewer
+    val identities = remember(container) { container.session?.let(::ViewerIdentitySession) }
+    val personal = withProfileFace(accountState, savedFace, locale.language)
+    val active = container.session?.active?.collectAsStateWithLifecycle()?.value
+    var channels by remember(userId) { mutableStateOf(emptyList<StudioChannel>()) }
+    val acting = channels.firstOrNull { it.id == active?.activeChannelId && active.userId == userId }
+    val restoringChannel = active?.userId == userId && active?.activeChannelId != null && acting == null
+    val authState = if (personal is AuthState.SignedIn && acting != null) {
+        personal.copy(displayName = acting.viewerName(locale.language), avatarUrl = acting.avatarUrl)
+    } else {
+        personal
+    }
+    val personalRepo = remember(container, userId) { container.viewerFor(userId, null) }
+    val viewerRepo = remember(personalRepo, acting?.id, restoringChannel) {
+        when {
+            restoringChannel -> null
+            acting == null -> personalRepo
+            else -> container.viewerFor(userId, acting.id)
+        }
+    }
     val openPageRef = rememberUpdatedState(openPage)
-    val community = remember(container) {
-        CommunityHooks(container.viewerTerms ?: ViewerTermsStore(), container.blockStore) { url -> openPageRef.value(url) }
+    val community = remember(container, personal, authState) {
+        val photo = (personal as? AuthState.SignedIn)?.let { user -> user.avatarUrl?.let { user.accountId to it } }
+        val identity = (authState as? AuthState.SignedIn)?.let { ComposerIdentity(it.displayName, it.avatarUrl) }
+        CommunityHooks(container.viewerTerms ?: ViewerTermsStore(), container.blockStore, photo, identity) { url -> openPageRef.value(url) }
     }
     val account = rememberViewerAccount(container, redirects, openSignIn)
+    LaunchedEffect(userId, personalRepo) {
+        if (userId != null) runCatching { personalRepo?.profile() }.onSuccess { if (savedFace == null) savedFace = it }
+    }
+    LaunchedEffect(userId, account.sheetOpen) {
+        if (userId != null) {
+            runCatching { container.accessibleChannels() }.onSuccess { available ->
+                if (container.session?.active?.value?.userId == userId) {
+                    channels = available
+                    identities?.reconcile(userId, available)
+                }
+            }
+        }
+    }
     var notificationsOpen by remember { mutableStateOf(false) }
     var eventsOpen by remember { mutableStateOf(false) }
     var badgeCount by remember { mutableIntStateOf(0) }
-    var eventCalendarEnabled by remember { mutableStateOf(false) }
+    var eventCalendarEnabled by remember(userId) { mutableStateOf(false) }
+    var uploadEnabled by remember(userId) { mutableStateOf(false) }
+    var creatorNavigation by remember(userId) { mutableStateOf(ViewerCreatorNavigation()) }
+    LaunchedEffect(viewerRepo, userId, account.sheetOpen) {
+        if (viewerRepo != null && userId != null) {
+            try {
+                creatorNavigation = viewerRepo.creatorNavigation()
+            } catch (_: net.alummahnow.core.bridge.CoreError) {
+                creatorNavigation = ViewerCreatorNavigation()
+            }
+        }
+    }
+    // What the account's channels (the "Acting as" ones and any other it manages) wrote is its own: no Report or Block
+    SideEffect {
+        community.ownChannels = if (userId != null) creatorNavigation.channelIds + channels.map { it.id } else emptySet()
+    }
+    var playerCredits by remember { mutableStateOf(true) }
+    var captionDownload by remember(userId) { mutableStateOf(false) }
+    var offlineDownloads by remember(userId) { mutableStateOf(false) }
     var quietHoursEnabled by remember { mutableStateOf(false) }
-    var duplicatesEnabled by remember { mutableStateOf(false) }
+    var duplicatesEnabled by remember(userId) { mutableStateOf(false) }
     val push = container.pushRegistration
     val pushPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && push != null) scope.launch { push.register(container.pushLocale()) }
@@ -360,18 +480,26 @@ internal fun ViewerNavHost(
             container.events?.let { events ->
                 runCatching { events.viewerFeatures() }.onSuccess {
                     eventCalendarEnabled = it.eventCalendar
+                    uploadEnabled = signedIn && it.upload
                     quietHoursEnabled = it.quietHours
                     duplicatesEnabled = signedIn && it.duplicates
+                    playerCredits = it.playerCredits
+                    captionDownload = it.viewerCaptionDownload
+                    offlineDownloads = signedIn && it.offlineDownloads
                 }
             }
         }
     }
-    LaunchedEffect(container, signedIn) {
+    LaunchedEffect(container, userId) {
         container.events?.let { events ->
             runCatching { events.viewerFeatures() }.onSuccess {
                 eventCalendarEnabled = it.eventCalendar
+                uploadEnabled = signedIn && it.upload
                 quietHoursEnabled = it.quietHours
                 duplicatesEnabled = signedIn && it.duplicates
+                playerCredits = it.playerCredits
+                captionDownload = it.viewerCaptionDownload
+                offlineDownloads = signedIn && it.offlineDownloads
             }
         }
         if (!signedIn) {
@@ -393,9 +521,158 @@ internal fun ViewerNavHost(
         }
     }
 
+    val openSearch: () -> Unit = { nav.navigate(Routes.search()) { launchSingleTop = true } }
+    val openExplore: () -> Unit = { nav.navigate(Routes.EXPLORE) { launchSingleTop = true } }
+    val openHome: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    val openMore: () -> Unit = { moreOpen = true }
+    val siteRoot = "${BuildConfig.WEB_BASE_URL}/${locale.language}"
+    val openDiscoveryItem: (String, String) -> Unit = { type, id ->
+        val route = when (type) {
+            "video" -> Routes.watch(Uri.encode(id))
+            "short" -> Routes.shorts(id)
+            "post" -> Routes.post(id)
+            "channel" -> Routes.channel(id)
+            "playlist" -> Routes.playlist(id)
+            "live" -> Routes.live(Uri.encode(id))
+            else -> null
+        }
+        route?.let { nav.navigate(it) { launchSingleTop = true } }
+    }
+    val openSubscriptions: (() -> Unit)? = if (signedIn && viewerRepo != null) {
+        { nav.navigate(Routes.SUBSCRIPTIONS) { launchSingleTop = true } }
+    } else {
+        null
+    }
+    val openLibrary: (() -> Unit)? = if (signedIn && viewerRepo != null) {
+        { nav.navigate(Routes.YOU) { launchSingleTop = true } }
+    } else {
+        null
+    }
+    val browsingHeader: @Composable (String?) -> Unit = { title ->
+        BrowsingHeader(
+            onBack = { nav.popBackStack() },
+            onSearch = openSearch,
+            title = title,
+            onNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
+            accountControl = {
+                ViewerAccountControl(authState, account.available, account.signingIn, account::signIn, account::openSheet)
+            }
+        )
+    }
+    var composingPost by remember(userId, acting?.id) { mutableStateOf(false) }
     NavHost(navController = nav, startDestination = Routes.HOME) {
+        composable(
+            Routes.SEARCH,
+            arguments = listOf(
+                navArgument("category") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { entry ->
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(null)
+                    ViewerSearchScreen(
+                        repository = container.catalog,
+                        initialCategory = entry.arguments?.getString("category"),
+                        onBack = null,
+                        onOpen = openDiscoveryItem,
+                        isBlocked = { channelId, name ->
+                            container.blockStore.isChannelBlocked(channelId, name)
+                        },
+                        viewer = viewerRepo.takeIf { signedIn },
+                        onSignIn = account::signIn
+                    )
+                }
+            }
+        }
+        composable(Routes.EXPLORE) {
+            BrowsingNavigation(true, openHome, openExplore, openMore, openSubscriptions, openLibrary) { modifier ->
+                Column(modifier) {
+                    browsingHeader(stringResource(R.string.browse_explore))
+                    ExploreScreen(
+                        catalog = container.catalog,
+                        live = container.live,
+                        onCategory = { nav.navigate(Routes.search(it)) },
+                        onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
+                        onChannel = { openDiscoveryItem("channel", it) },
+                        onLive = { nav.navigate(Routes.live(Uri.encode(it))) },
+                        isBlocked = container.blockStore::isChannelBlocked
+                    )
+                }
+            }
+        }
+        composable(
+            Routes.CHANNEL,
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("handle") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
+            )
+        ) { entry ->
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(null)
+                    PublicChannelScreen(
+                        repository = container.catalog,
+                        id = entry.arguments?.getString("id").orEmpty(),
+                        byHandle = entry.arguments?.getBoolean("handle") ?: false,
+                        onOpen = openDiscoveryItem,
+                        isBlocked = container.blockStore::isChannelBlocked,
+                        viewer = viewerRepo.takeIf { signedIn },
+                        onSignIn = account::signIn
+                    )
+                }
+            }
+        }
+        composable(Routes.PLAYLIST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            // The bottom navigation stays, as on Channel and Subscriptions.
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(null)
+                    val listId = entry.arguments?.getString("id").orEmpty()
+                    PublicPlaylistScreen(
+                        repository = container.catalog,
+                        id = listId,
+                        // A video opened from the list plays with the list's pane, and the list plays on (as on the web).
+                        onVideo = { nav.navigate(Routes.watch(it, list = listId)) },
+                        isBlocked = container.blockStore::isChannelBlocked
+                    )
+                }
+            }
+        }
+        composable(
+            Routes.SHORTS,
+            arguments = listOf(
+                navArgument("start") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { entry ->
+            ShortsReel(
+                repository = container.catalog,
+                startId = entry.arguments?.getString("start"),
+                player = rememberPlayer(),
+                onBack = { nav.popBackStack() },
+                onSearch = openSearch,
+                blocked = container.blockStore::isChannelBlocked,
+                viewer = viewerRepo,
+                userId = userId,
+                community = community,
+                onSignIn = account::signIn
+            )
+        }
         composable(Routes.HOME) {
-            val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog))
+            val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog, locale.language))
+            val timeline = rememberVideoFeed(container.catalog, container.catalog::newestVideos)
+            val timelineVideos = remember(timeline.videos, blockedEntries) { container.blockStore.filterVideos(timeline.videos) }
             val state by vm.state.collectAsStateWithLifecycle()
             val liveVm: LiveListViewModel = viewModel(factory = LiveListViewModel.Factory(container.live))
             val live by liveVm.state.collectAsStateWithLifecycle()
@@ -407,49 +684,54 @@ internal fun ViewerNavHost(
             }
             val allLive = (live as? LiveListUiState.Content)?.list?.all.orEmpty()
             val filteredLive = remember(live, blockedEntries) { container.blockStore.filterLiveStreams(allLive) }
-            HomeScreen(
-                filteredState,
-                onVideoClick = { nav.navigate(Routes.watch(it)) },
-                onRetry = {
-                    vm.load()
-                    liveVm.load()
-                },
-                onOpenSettings = { settingsOpen = true },
-                liveRail = { width ->
-                    LiveRail(
-                        filteredLive,
-                        onOpen = { nav.navigate(Routes.live(it)) },
-                        onSeeAll = { nav.navigate(Routes.LIVE_LIST) },
-                        cardWidth = width
-                    )
-                },
-                hasLive = filteredLive.isNotEmpty(),
-                allBlocked = allLive.isNotEmpty() || (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true,
-                notificationBadgeCount = badgeCount,
-                onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
-                onOpenEvents = if (eventCalendarEnabled && container.events != null) ({ eventsOpen = true }) else null,
-                onOpenLibrary = when {
-                    signedIn && viewerRepo != null -> ({ nav.navigate(Routes.YOU) { launchSingleTop = true } })
-                    signedIn && duplicatesEnabled && container.duplicates != null -> (
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary) { modifier ->
+                HomeScreen(
+                    filteredState,
+                    modifier = modifier,
+                    onVideoClick = { nav.navigate(Routes.watch(it)) },
+                    onRetry = {
+                        vm.load()
+                        liveVm.load()
+                    },
+                    // Settings, events and You are in More, as on the website: the header keeps search, notifications
+                    // and the account, so the app name stays one line beside them on a phone.
+                    onOpenSettings = null,
+                    onOpenSearch = openSearch,
+                    onOpenUpload = if (uploadEnabled) ({ openPage("$siteRoot/upload") }) else null,
+                    timeline = timeline,
+                    timelineVideos = timelineVideos,
+                    yourLibrary = if (signedIn && viewerRepo != null) {
                         {
-                            nav.navigate(Routes.LIBRARY) {
-                                launchSingleTop =
-                                    true
-                            }
+                            HomeLibraryLinks { nav.navigate(Routes.youList(it)) }
                         }
+                    } else {
+                        null
+                    },
+                    liveRail = { width ->
+                        LiveRail(
+                            filteredLive,
+                            onOpen = { nav.navigate(Routes.live(it)) },
+                            onSeeAll = { nav.navigate(Routes.LIVE_LIST) },
+                            cardWidth = width
                         )
-                    else -> null
-                },
-                accountControl = {
-                    ViewerAccountControl(
-                        state = authState,
-                        signInAvailable = account.available,
-                        signingIn = account.signingIn,
-                        onSignIn = account::signIn,
-                        onOpenAccount = account::openSheet
-                    )
-                }
-            )
+                    },
+                    hasLive = filteredLive.isNotEmpty(),
+                    allBlocked = allLive.isNotEmpty() ||
+                        (state as? HomeUiState.Content)?.rails?.any { it.videos.isNotEmpty() } == true ||
+                        (timeline.videos.isNotEmpty() && timelineVideos.isEmpty()),
+                    notificationBadgeCount = badgeCount,
+                    onOpenNotifications = if (signedIn && container.notifications != null) ({ notificationsOpen = true }) else null,
+                    accountControl = {
+                        ViewerAccountControl(
+                            state = authState,
+                            signInAvailable = account.available,
+                            signingIn = account.signingIn,
+                            onSignIn = account::signIn,
+                            onOpenAccount = account::openSheet
+                        )
+                    }
+                )
+            }
         }
         composable(
             Routes.WATCH,
@@ -458,12 +740,23 @@ internal fun ViewerNavHost(
                 navArgument("t") {
                     type = NavType.LongType
                     defaultValue = 0L
+                },
+                navArgument("list") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 }
             )
         ) { entry ->
             val id = entry.arguments?.getString("id").orEmpty()
             val startSeconds = entry.arguments?.getLong("t") ?: 0L
-            val vm: WatchViewModel = viewModel(key = id, factory = WatchViewModel.Factory(container.catalog, id))
+            val listId = entry.arguments?.getString("list")?.takeIf { it.isNotBlank() }
+            val device = container.watchProgress
+            val positions = remember(viewerRepo, signedIn, device) { savedPositions(viewerRepo, signedIn, device) }
+            val vm: WatchViewModel = viewModel(
+                key = id + listId.orEmpty(),
+                factory = WatchViewModel.Factory(container.catalog, id, positions, listId)
+            )
             val state by vm.state.collectAsStateWithLifecycle()
             val filteredState = remember(state, blockedEntries) {
                 when (val s = state) {
@@ -477,34 +770,55 @@ internal fun ViewerNavHost(
                     container.blockStore.isChannelBlocked(currentVideo.summary.channelId, currentVideo.summary.channelName)
             }
             val player = rememberPlayer()
-            var fullscreen by remember { mutableStateOf(false) }
+            var fullscreen by rememberFullscreen(inPip, onFullscreen)
             PipEligibility(player, onPipEligible)
             if (currentVideo != null && !isChannelBlocked) {
-                RecordWatchProgress(viewerRepo, signedIn, player, currentVideo.id, container.appScope)
+                RecordWatchProgress(
+                    viewerRepo,
+                    signedIn,
+                    device,
+                    player,
+                    currentVideo.id,
+                    resumable = !currentVideo.isShort && !currentVideo.isLive,
+                    appScope = container.appScope
+                )
             }
-            LaunchedEffect(fullscreen) { onFullscreen(fullscreen) }
-            BackHandler(enabled = fullscreen) { fullscreen = false }
-            DisposableEffect(Unit) { onDispose { onFullscreen(false) } }
-            val safety = remember(locale.language, player, context) {
+            val autoplayPref = container.autoplay
+            LaunchedEffect(autoplayPref, viewerRepo, signedIn) { autoplayPref?.attach(viewerRepo.takeIf { signedIn }) }
+            val autoplayOn = autoplayPref?.on?.collectAsStateWithLifecycle()?.value ?: true
+
+            var reportVideo by remember { mutableStateOf<VideoDetail?>(null) }
+            val safety = remember(player, userId) {
                 WatchSafetyActions(
-                    onReportVideo = {
-                        openPage(ViewerReportUrls.videoUrl(it.id, locale.language, BuildConfig.WEB_HOST))
-                    },
-                    onReportChannel = {
-                        val channelId = it.summary.channelId?.takeIf { id -> id.isNotBlank() }
-                        if (channelId != null) {
-                            openPage(ViewerReportUrls.channelUrl(channelId, locale.language, BuildConfig.WEB_HOST))
-                        }
-                    },
+                    onReportVideo = { reportVideo = it },
                     onBlockChannel = {
                         player?.stop()
                         player?.clearMediaItems()
                         container.blockStore.blockChannel(it.summary.channelId, it.summary.channelName)
                         nav.popBackStack()
                     },
-                    onCopyLink = { video -> copyVideoLink(context, video, player, locale) }
+                    // The account's channels' videos are its own: no Report or Block
+                    isOwn = { video -> ViewerOwnership(userId, community.ownChannels).ownsChannel(video.summary.channelId) }
                 )
             }
+            val reportFor = reportVideo
+            if (reportFor != null && viewerRepo != null && signedIn) {
+                VideoReportSheet(viewerRepo, reportFor, context) { reportVideo = null }
+            }
+            // Links in a description: the app's own screens open here, any other page outside.
+            val openLink: (String) -> Unit = { url ->
+                val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
+                if (route != null) nav.navigate(route) else openExternal(context, url)
+            }
+            val watchActions = watchActions(
+                context,
+                viewerRepo,
+                userId.takeIf { signedIn },
+                downloadsOn = offlineDownloads,
+                language = locale.language,
+                openLink = openLink,
+                openPage = openPage
+            )
             WatchScreen(
                 state = filteredState,
                 player = player,
@@ -517,11 +831,33 @@ internal fun ViewerNavHost(
                 isChannelBlocked = isChannelBlocked,
                 onUnblockChannel = currentVideo?.summary?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
                 startPositionMs = startSeconds * MILLIS_PER_SECOND,
-                actions = if (viewerRepo != null) {
-                    { video -> WatchEngagement(viewerRepo, userId, video, onSignIn = account::signIn, community = community) }
-                } else {
-                    null
-                }
+                engagement = remember(viewerRepo, userId, community) {
+                    viewerRepo?.let { watchEngagementSlots(it, userId, onSignIn = account::signIn, community = community) }
+                },
+                onChannelClick = { nav.navigate(Routes.channel(it)) },
+                playback = WatchPlayback(
+                    autoplay = autoplayOn,
+                    onAutoplayChange = autoplayPref?.let { pref -> pref::set },
+                    credits = playerCredits,
+                    captionDownload = captionDownload,
+                    // "Report a problem" is the in-app report, so only a signed-in viewer gets it (the website's rule).
+                    onReportProblem = safety.onReportVideo.takeIf { signedIn && viewerRepo != null },
+                    onOpenUrl = openPage
+                ),
+                actions = watchActions,
+                playlist = listId?.let { list ->
+                    WatchPlaylist(
+                        listId = list,
+                        onRetry = vm::retryPlaylist,
+                        onPlay = { video, _ ->
+                            nav.navigate(Routes.watch(video.id, list = list)) {
+                                // Moving through a list replaces the page, so Back leaves the list instead of stepping back through it.
+                                popUpTo(entry.destination.id) { inclusive = true }
+                            }
+                        }
+                    )
+                },
+                onRetryRelated = vm::retryRelated
             )
         }
         composable(Routes.LIVE_LIST) {
@@ -538,7 +874,10 @@ internal fun ViewerNavHost(
                     else -> s
                 }
             }
-            LiveListScreen(filteredState, onOpen = { nav.navigate(Routes.live(it)) }, onEvent = vm::choose, onRetry = vm::load)
+            Column(Modifier.fillMaxSize()) {
+                BrowsingHeader(onBack = { nav.popBackStack() }, onSearch = openSearch)
+                LiveListScreen(filteredState, onOpen = { nav.navigate(Routes.live(it)) }, onEvent = vm::choose, onRetry = vm::load)
+            }
         }
         composable(Routes.LIVE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             LiveWatchRoute(
@@ -565,6 +904,7 @@ internal fun ViewerNavHost(
                     repository = viewerRepo,
                     userId = userId,
                     postId = id,
+                    canManage = acting?.can("post.manage") == true,
                     community = community,
                     onSignIn = account::signIn,
                     onBack = { nav.popBackStack() },
@@ -573,19 +913,75 @@ internal fun ViewerNavHost(
                 )
             }
         }
+        composable(Routes.SUBSCRIPTIONS) {
+            if (viewerRepo == null || userId == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                BrowsingNavigation(
+                    false,
+                    openHome,
+                    openExplore,
+                    openMore,
+                    openSubscriptions,
+                    openLibrary,
+                    subscriptionsSelected = true
+                ) { modifier ->
+                    Column(modifier) {
+                        SubscriptionFeed(
+                            repository = viewerRepo,
+                            userId = userId,
+                            onBack = { nav.popBackStack() },
+                            onSearch = openSearch,
+                            onChannels = { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) },
+                            onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
+                            filter = { videos -> container.blockStore.filterVideos(videos) },
+                            onChannel = { openDiscoveryItem("channel", it) },
+                            channelBlocked = container.blockStore::isChannelBlocked,
+                            header = { browsingHeader(stringResource(R.string.browse_subscriptions)) }
+                        )
+                    }
+                }
+            }
+        }
+        composable(Routes.STUDIO_POSTS) {
+            if (acting == null || !acting.can("post.manage") || viewerRepo == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                StudioPostsScreen(
+                    repository = viewerRepo,
+                    channelId = acting.id,
+                    onBack = { nav.popBackStack() },
+                    onCreate = { composingPost = true },
+                    onPost = { nav.navigate(Routes.post(it)) }
+                )
+            }
+        }
         composable(Routes.YOU) {
             if (!signedIn || viewerRepo == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                LibraryHubScreen(
-                    onBack = { nav.popBackStack() },
-                    onOpen = { nav.navigate(Routes.youList(it)) { launchSingleTop = true } },
-                    onDuplicates = if (duplicatesEnabled && container.duplicates != null) {
-                        { nav.navigate(Routes.LIBRARY) { launchSingleTop = true } }
-                    } else {
-                        null
+                val hub: LibraryHubViewModel = viewModel(key = "you-hub-$userId") { LibraryHubViewModel(viewerRepo) }
+                val hubState by hub.state.collectAsStateWithLifecycle()
+                BrowsingNavigation(
+                    false,
+                    openHome,
+                    openExplore,
+                    openMore,
+                    openSubscriptions,
+                    openLibrary,
+                    librarySelected = true
+                ) { modifier ->
+                    Column(modifier) {
+                        browsingHeader(stringResource(ViewerR.string.viewer_library))
+                        LibraryHubScreen(
+                            state = hubState,
+                            onOpen = { nav.navigate(Routes.youList(it)) { launchSingleTop = true } },
+                            onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
+                            onPlaylist = { openPage("${BuildConfig.WEB_BASE_URL}/${locale.language}/playlist/${Uri.encode(it.id)}") },
+                            onRetry = hub::load
+                        )
                     }
-                )
+                }
             }
         }
         composable(Routes.YOU_LIST, arguments = listOf(navArgument("list") { type = NavType.StringType })) { entry ->
@@ -601,16 +997,24 @@ internal fun ViewerNavHost(
                     onBack = { nav.popBackStack() },
                     onVideo = { nav.navigate(Routes.watch(it)) },
                     openPage = openPage,
-                    onSignIn = account::signIn
+                    onSignIn = account::signIn,
+                    onSearch = openSearch,
+                    onWatchLater = { nav.navigate(Routes.youList(LibraryList.WATCH_LATER)) },
+                    onChannel = { openDiscoveryItem("channel", it) },
+                    duplicates = container.duplicates.takeIf { duplicatesEnabled && list == LibraryList.PLAYLISTS },
+                    onDuplicatesOff = {
+                        duplicatesEnabled = false
+                        refreshViewerFeatures()
+                    }
                 )
             }
         }
         composable(Routes.PROFILE) {
-            if (viewerRepo == null || userId == null) {
+            if (personalRepo == null || userId == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
                 ProfileRoute(
-                    repository = viewerRepo,
+                    repository = personalRepo,
                     userId = userId,
                     locale = locale,
                     onBack = { nav.popBackStack() },
@@ -621,11 +1025,11 @@ internal fun ViewerNavHost(
             }
         }
         composable(Routes.PRIVACY) {
-            if (viewerRepo == null || userId == null) {
+            if (personalRepo == null || userId == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
                 PrivacyRoute(
-                    repository = viewerRepo,
+                    repository = personalRepo,
                     userId = userId,
                     locale = locale,
                     usageData = telemetryEnabled,
@@ -637,76 +1041,28 @@ internal fun ViewerNavHost(
                 )
             }
         }
-        composable(Routes.LIBRARY) {
-            val dupRepo = container.duplicates
-            if (!signedIn || !duplicatesEnabled || dupRepo == null) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            } else {
-                val vm: ViewerLibraryViewModel = viewModel(key = "viewer-library") {
-                    ViewerLibraryViewModel(
-                        repository = dupRepo,
-                        featureEnabled = true,
-                        onFeatureOff = {
-                            duplicatesEnabled = false
-                            refreshViewerFeatures()
-                            nav.popBackStack()
-                        }
-                    )
-                }
-                val state by vm.state.collectAsStateWithLifecycle()
-                ViewerLibraryScreen(
-                    state = state,
-                    onBack = { nav.popBackStack() },
-                    onRetry = vm::load,
-                    onRemoveDuplicates = { col ->
-                        val title = col.displayTitle(locale.language)
-                        nav.navigate(Routes.playlistDuplicates(col.type, col.id, title)) { launchSingleTop = true }
-                    },
-                    applySystemBarPadding = true
-                )
+    }
+    if (moreOpen) {
+        val actions = buildList<Pair<Int, () -> Unit>> {
+            if (signedIn && viewerRepo != null) {
+                add(R.string.browse_subscriptions to { nav.navigate(Routes.SUBSCRIPTIONS) })
+                add(R.string.browse_library to { nav.navigate(Routes.YOU) })
+                add(ViewerR.string.viewer_manage_playlists to { nav.navigate(Routes.youList(LibraryList.PLAYLISTS)) })
+                add(R.string.browse_history to { nav.navigate(Routes.youList(LibraryList.HISTORY)) })
+                add(R.string.browse_watch_later to { nav.navigate(Routes.youList(LibraryList.WATCH_LATER)) })
+                add(R.string.browse_liked to { nav.navigate(Routes.youList(LibraryList.LIKED)) })
+                add(R.string.browse_privacy to { nav.navigate(Routes.PRIVACY) })
             }
-        }
-        composable(
-            Routes.PLAYLIST_DUPLICATES,
-            arguments = listOf(
-                navArgument("type") { type = NavType.StringType },
-                navArgument("id") { type = NavType.StringType },
-                navArgument("title") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
-            )
-        ) { entry ->
-            val dupRepo = container.duplicates
-            val type = DuplicatePlaylistCollectionType.from(entry.arguments?.getString("type"))
-            val id = entry.arguments?.getString("id").orEmpty()
-            val title = entry.arguments?.getString("title").orEmpty()
-            val eligible = type == DuplicatePlaylistCollectionType.PERSONAL || type == DuplicatePlaylistCollectionType.WATCH_LATER
-            val canOpen = signedIn && duplicatesEnabled && dupRepo != null
-            if (!canOpen || !eligible || id.isBlank()) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            } else {
-                val vm: PlaylistDuplicatesViewModel = viewModel(key = "pl-dup-${type.apiValue}-$id") {
-                    PlaylistDuplicatesViewModel(
-                        repository = dupRepo,
-                        collectionType = type,
-                        collectionId = id,
-                        collectionTitle = title,
-                        featureEnabled = true,
-                        onFeatureOff = {
-                            duplicatesEnabled = false
-                            refreshViewerFeatures()
-                            nav.popBackStack(Routes.HOME, inclusive = false)
-                        }
-                    )
-                }
-                PlaylistDuplicatesRoute(
-                    viewModel = vm,
-                    onBack = { nav.popBackStack() },
-                    applySystemBarPadding = true
-                )
+            if (eventCalendarEnabled && container.events != null) {
+                add(R.string.browse_events to { eventsOpen = true })
             }
+            add(ViewerR.string.collection_shorts to { nav.navigate(Routes.shorts()) })
+            add(R.string.browse_settings to { settingsOpen = true })
+            add(R.string.browse_about to { openPage("$siteRoot/about") })
+            add(R.string.browse_guidelines to { openPage("$siteRoot/community-guidelines") })
+            add(R.string.browse_contact to { openPage("$siteRoot/contact") })
         }
+        BrowsingMore(actions) { moreOpen = false }
     }
     val notifications = container.notifications
     if (notificationsOpen && signedIn && notifications != null) {
@@ -725,6 +1081,10 @@ internal fun ViewerNavHost(
     if (eventsOpen && eventCalendarEnabled && events != null) {
         EventsCalendarSheet(
             repository = events,
+            onSearch = {
+                eventsOpen = false
+                openSearch()
+            },
             onOpenEvent = { event ->
                 eventsOpen = false
                 openSitePath(event.watchPath)
@@ -750,11 +1110,58 @@ internal fun ViewerNavHost(
             }
         )
     }
+    val accountDestinations = mutableListOf(
+        ViewerAccountDestination(stringResource(R.string.browse_settings), Icons.Filled.Settings, "account-settings") {
+            settingsOpen = true
+        }
+    )
+    if (creatorNavigation.studio || channels.isNotEmpty()) {
+        accountDestinations.add(
+            ViewerAccountDestination(stringResource(R.string.browse_studio), Icons.Filled.VideoCameraFront, "account-studio") {
+                // A channel you act as with post access opens its native Posts list; otherwise the web Studio
+                if (acting?.can("post.manage") == true) nav.navigate(Routes.STUDIO_POSTS) else openPage("$siteRoot/studio")
+            }
+        )
+    }
+    if (creatorNavigation.pendingInvites > 0) {
+        val label = aunString(R.string.browse_channel_invites, creatorNavigation.pendingInvites)
+        accountDestinations.add(
+            ViewerAccountDestination(label, Icons.Filled.PersonAdd, "account-invites") {
+                openPage("$siteRoot/settings/channel-invites")
+            }
+        )
+    }
+    if (composingPost && viewerRepo != null && userId != null) {
+        var agreed by remember { mutableStateOf(community.terms.isAccepted(userId)) }
+        if (agreed) {
+            var postedId by remember { mutableStateOf("") }
+            ViewerPostDialog(R.string.post_create, "", { composingPost = false }, { text ->
+                postedId = viewerRepo.createTextPost(text)
+            }, {
+                composingPost = false
+                nav.navigate(Routes.post(postedId))
+            }, community.identity)
+        } else {
+            CommunityTerms(community, {
+                community.terms.accept(userId)
+                agreed = true
+            }, { composingPost = false })
+        }
+    }
     ViewerAccountDialogs(
         account,
-        authState,
+        personal,
+        sheetIdentity = authState as? AuthState.SignedIn,
+        identities = {
+            if (personal is AuthState.SignedIn && (channels.isNotEmpty() || restoringChannel)) {
+                IdentityRows(personal, channels, active?.activeChannelId, locale.language) {
+                    identities?.select(personal.accountId, it, channels)
+                }
+            }
+        },
         onEditProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
-        onPrivacy = { nav.navigate(Routes.PRIVACY) { launchSingleTop = true } }
+        onPrivacy = { nav.navigate(Routes.PRIVACY) { launchSingleTop = true } },
+        destinations = accountDestinations
     )
     if (blockedListOpen) {
         BlockedListDialog(
@@ -770,25 +1177,6 @@ internal suspend fun setUsageData(container: ViewerContainer, enabled: Boolean) 
     val on = enabled && container.telemetry.setConsent(TelemetryConsent.FULL)
     if (!on) container.telemetry.setConsent(TelemetryConsent.OFF)
     container.displayPrefs.setTelemetryEnabled(on)
-}
-
-private fun copyVideoLink(context: Context, video: VideoDetail, player: Player?, locale: Locale) {
-    val seconds = player?.takeIf { it.currentMediaItem?.mediaId == video.id }?.currentPosition
-        ?.div(1_000)?.takeIf { it > 0 && !video.isShort }
-    val route = if (video.isShort) "shorts" else "video"
-    val kind = if (video.isShort) ShortLinks.Kind.SHORT else ShortLinks.Kind.VIDEO
-    val language = if (locale.language == "ar") "ar" else "en"
-    val page = "${BuildConfig.WEB_BASE_URL}/$language/$route/${Uri.encode(video.id)}"
-    val url = ShortLinks.shareUrl(
-        ShortLinks.Target(kind, video.id),
-        BuildConfig.WEB_BASE_URL,
-        if (seconds == null) page else "$page?t=$seconds",
-        language,
-        video.isPrivate,
-        startSeconds = seconds
-    ) ?: return
-    context.getSystemService(ClipboardManager::class.java)
-        .setPrimaryClip(ClipData.newPlainText(video.summary.title.resolve(locale), url))
 }
 
 @Composable
@@ -826,12 +1214,10 @@ private fun LiveWatchRoute(
             container.blockStore.isChannelBlocked(currentStream.channelId, currentStream.channelName)
     }
     val player = rememberPlayer()
-    var fullscreen by remember { mutableStateOf(false) }
+    var fullscreen by rememberFullscreen(inPip, onFullscreen)
     val locale = currentLocale()
     PipEligibility(player, onPipEligible)
-    LaunchedEffect(fullscreen) { onFullscreen(fullscreen) }
-    BackHandler(enabled = fullscreen) { fullscreen = false }
-    DisposableEffect(Unit) { onDispose { onFullscreen(false) } }
+
     RunLive(vm, player)
     var reportMessage by remember { mutableStateOf<LiveChatMessage?>(null) }
     val chatControls = chat?.let { LiveChatControlsFor(it, id, vm, reportMessage) { reportMessage = null } }
@@ -859,7 +1245,11 @@ private fun LiveWatchRoute(
                     openPage(ViewerReportUrls.liveChatUrl(stream.id, msg.id, locale.language, BuildConfig.WEB_HOST))
                 }
             },
-            onBlockUser = { container.blockStore.blockChatUser(it.userId, it.authorName) }
+            onBlockUser = { container.blockStore.blockChatUser(it.userId, it.authorName) },
+            isOwnStream = { stream ->
+                chat != null && ViewerOwnership(chat.userId, chat.community.ownChannels).ownsChannel(stream.channelId)
+            },
+            isOwnMessage = { msg -> chat != null && ViewerOwnership(chat.userId).wrote(msg.userId, null) }
         )
     }
     LiveWatchScreen(
@@ -898,3 +1288,24 @@ private fun PipEligibility(player: Player?, onPipEligible: (Boolean) -> Unit) {
 }
 
 private const val MILLIS_PER_SECOND = 1_000L
+
+private const val LARGE_WINDOW_DP = 600
+
+@Composable
+internal fun rememberFullscreen(inPip: Boolean, onFullscreen: (Boolean) -> Unit): MutableState<Boolean> {
+    // Folding crosses this boundary. Rotating a phone to play video retains its smallest width.
+    val large = LocalConfiguration.current.smallestScreenWidthDp >= LARGE_WINDOW_DP
+    val fullscreen = remember(large, inPip) { mutableStateOf(false) }
+    val applyFullscreen by rememberUpdatedState(onFullscreen)
+    if (fullscreen.value) {
+        LifecycleResumeEffect(fullscreen) {
+            applyFullscreen(true)
+            onPauseOrDispose {
+                fullscreen.value = false
+                applyFullscreen(false)
+            }
+        }
+    }
+    BackHandler(enabled = fullscreen.value) { fullscreen.value = false }
+    return fullscreen
+}

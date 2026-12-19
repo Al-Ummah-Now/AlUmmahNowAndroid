@@ -151,7 +151,7 @@ class DemoPlaylistSuggestRepository(
         const val EXISTING_PLAYLIST_ID = "p-weekend"
         const val DEFAULT_LAST_SCANNED_AT = "2026-12-15T12:00:00Z"
 
-        /** Creators write Arabic titles with Arabic-Indic digits («الدرس ١٢»). */
+        /** Creators write Arabic titles with Arabic-Indic digits («الحلقة ١٢»). */
         private fun arabicDigits(n: Int): String = n.toString().map { '\u0660' + (it - '0') }.joinToString("")
 
         /**
@@ -182,13 +182,13 @@ class DemoPlaylistSuggestRepository(
         /** Four open suggestions (two series, two topics) and one set aside, as on the web review frames. */
         @Suppress("LongMethod") // Fixture data: one list of five suggestions reads best in one place.
         fun defaultSuggestions(arabicNames: Boolean): List<Suggestion> {
-            val weekend = SuggestPlaylistRef(EXISTING_PLAYLIST_ID, if (arabicNames) "دروس نهاية الأسبوع" else "Weekend classes")
+            val weekend = SuggestPlaylistRef(EXISTING_PLAYLIST_ID, if (arabicNames) "مختارات نهاية الأسبوع" else "Weekend picks")
             val fiqh = (1..12).map { n ->
                 SuggestionMember(
                     preview = preview(
                         "fiqh-$n",
-                        "Fiqh of Purification – Lesson $n",
-                        "فقه الطهارة – الدرس ${arabicDigits(n)}",
+                        "Fiqh of Purification – part $n",
+                        "فقه الطهارة – الحلقة ${arabicDigits(n)}",
                         900.0 + n * 47
                     ),
                     number = n.toLong(),

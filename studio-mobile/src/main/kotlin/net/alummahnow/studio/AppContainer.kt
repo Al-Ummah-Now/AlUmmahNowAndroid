@@ -16,6 +16,7 @@ import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
+import net.alummahnow.core.bridge.notifications.CoreNotificationsRepository
 import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.playlistsuggest.CorePlaylistSuggestRepository
@@ -35,6 +36,9 @@ import net.alummahnow.core.bridge.studio.deletion.SecureDeletionRecords
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.telemetry.TelemetryService
+import net.alummahnow.core.bridge.theme.HttpSiteThemeService
+import net.alummahnow.design.theme.PrefsSiteThemeCache
+import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.feature.editor.editorExportDir
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.integrity.PlayIntegrityTokenSource
@@ -97,6 +101,11 @@ class AppContainer(context: Context) : StudioContainer {
     override fun playlistSuggestFor(userId: String): PlaylistSuggestRepository = synchronized(suggestRepos) {
         suggestRepos.getOrPut(userId) { CorePlaylistSuggestRepository { clientFor(userId) } }
     }
+
+    /** The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`). */
+    val siteTheme = SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme, PrefsSiteThemeCache(context))
+
+    override fun notificationsFor(userId: String) = CoreNotificationsRepository { clientFor(userId) }
 
     override val exports = PendingExports(editorExportDir(context), File(context.filesDir, "pending-exports.json"))
 

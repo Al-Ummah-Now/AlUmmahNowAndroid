@@ -1,5 +1,7 @@
 package net.alummahnow.feature.studio.channels
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.SupportLinks
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.core.bridge.studio.StudioShareLinks
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.format.aunString
@@ -157,6 +162,17 @@ internal fun AccountSheetContent(
                 subtitle = stringResource(R.string.studio_channel_switch),
                 modifier = Modifier.clickable(role = Role.Button, onClick = onSwitchChannel).testTag("switch-channel"),
                 trailing = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) }
+            )
+            // The channel's link, as the web's channel Share copies it, through the Android share sheet.
+            val context = LocalContext.current
+            val title = channel.localizedName(lang)
+            SheetRow(
+                icon = { Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(40.dp).padding(8.dp)) },
+                title = stringResource(R.string.studio_channel_share),
+                subtitle = null,
+                modifier = Modifier.clickable(role = Role.Button) {
+                    shareLink(context, title, StudioShareLinks.channel(channel, webHost, lang))
+                }.testTag("share-channel")
             )
             HorizontalDivider()
         }
@@ -346,4 +362,13 @@ private fun Initial(label: String) {
     ) {
         Text(avatarInitial(label).ifEmpty { "?" }, color = MaterialTheme.colorScheme.onTertiary)
     }
+}
+
+/** Opens the Android share sheet for [url], with [title] as the subject (apps that use one, such as e-mail). */
+internal fun shareLink(context: Context, title: String, url: String) {
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, url)
+        .putExtra(Intent.EXTRA_SUBJECT, title)
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

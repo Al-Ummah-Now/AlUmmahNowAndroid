@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.studio.core
 
+import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,6 +11,7 @@ import net.alummahnow.core.AuthConfig
 import net.alummahnow.core.AuthEvent
 import net.alummahnow.core.AuthListener
 import net.alummahnow.core.AuthManager
+import net.alummahnow.core.DeviceLogin
 import net.alummahnow.core.LoginPrompt
 import net.alummahnow.core.SecureStorage
 import net.alummahnow.core.bridge.AunLog
@@ -27,8 +29,17 @@ data class OAuthClientSettings(
     val issuer: String,
     val clientId: String,
     val redirectUri: String,
-    val scopes: List<String> = listOf("openid", "profile", "email", "offline_access")
-)
+    val scopes: List<String> = listOf("openid", "profile", "email", "offline_access"),
+    val deviceAuthorizationEndpoint: String? = null
+) {
+    internal val logoutUrl: String
+        get() = issuer.trimEnd('/').toHttpUrl().newBuilder()
+            .addPathSegment("logout")
+            .addQueryParameter("client_id", clientId)
+            .addQueryParameter("post_logout_redirect_uri", URI(redirectUri).resolve("logout").toString())
+            .build()
+            .toString()
+}
 
 /** [AccountSession] over aun-auth's `AuthManager`. */
 class CoreAccountSession(
@@ -43,7 +54,7 @@ class CoreAccountSession(
             scopes = settings.scopes,
             authorizationEndpoint = null,
             tokenEndpoint = null,
-            deviceAuthorizationEndpoint = null
+            deviceAuthorizationEndpoint = settings.deviceAuthorizationEndpoint
         ),
         storage
     )
@@ -93,6 +104,16 @@ class CoreAccountSession(
         info.toModel()
     }
 
+    suspend fun beginDeviceSignIn(): DeviceSignInPrompt = withContext(Dispatchers.IO) {
+        DeviceSignInPrompt(coreCall { manager.beginDeviceLogin() })
+    }
+
+    suspend fun completeDeviceSignIn(prompt: DeviceSignInPrompt): StudioAccount = withContext(Dispatchers.IO) {
+        val info = coreCall { manager.completeDeviceLogin(prompt.login) }
+        refresh()
+        info.toModel()
+    }
+
     override fun switchTo(userId: String) {
         coreCall { manager.switchAccount(userId) }
         refresh()
@@ -110,7 +131,7 @@ class CoreAccountSession(
         logoutUrl
     }
 
-    override val logoutUrl: String get() = settings.issuer.trimEnd('/') + "/logout"
+    override val logoutUrl: String get() = settings.logoutUrl
 
     override suspend fun removeLocally(userId: String) = withContext(Dispatchers.IO) {
         if (manager.accounts().any { it.userId == userId }) coreCall { manager.signOut(userId) }
@@ -144,3 +165,11 @@ private fun AccountInfo.toModel() = StudioAccount(
     activeChannelId = activeChannelId,
     needsReauth = needsReauth
 )
+
+class DeviceSignInPrompt internal constructor(internal val login: DeviceLogin) {
+    val code: String get() = login.userCode()
+    val verificationUri: String get() = login.verificationUri()
+    val qrUri: String get() = login.verificationUriComplete() ?: verificationUri
+
+    fun cancel() = login.cancel()
+}

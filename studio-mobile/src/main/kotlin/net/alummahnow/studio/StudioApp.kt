@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -64,6 +67,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.links.AppLink
+import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.links.StudioSection
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.ChannelRole
@@ -72,6 +76,8 @@ import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
 import net.alummahnow.design.components.FanousHeaderBar
@@ -130,6 +136,8 @@ import net.alummahnow.feature.studio.dashboard.DashboardViewModel
 import net.alummahnow.feature.studio.edit.VideoEditScreen
 import net.alummahnow.feature.studio.edit.VideoEditViewModel
 import net.alummahnow.feature.studio.features.StudioFeaturesViewModel
+import net.alummahnow.feature.studio.reupload.ReuploadRoute
+import net.alummahnow.feature.studio.reupload.ReuploadViewModel
 import net.alummahnow.feature.studio.signin.SignInNotice
 import net.alummahnow.feature.studio.signin.SignInScreen
 import net.alummahnow.feature.studio.studioMessage
@@ -142,6 +150,8 @@ import net.alummahnow.feature.studio.terms.CreatorTermsViewModel
 import net.alummahnow.feature.upload.PickedFile
 import net.alummahnow.feature.upload.UploadRoute
 import net.alummahnow.feature.upload.UploadViewModel
+import net.alummahnow.feature.viewer.notifications.NotificationsSheet
+import net.alummahnow.push.AppPushNotifications
 
 /** Studio's top level: sign-in, then the channel picker, then the channel's Studio. */
 @Composable
@@ -149,7 +159,7 @@ fun StudioApp(
     container: StudioContainer,
     redirects: Flow<String>,
     openInBrowser: (String) -> Boolean,
-    links: Flow<AppLink.Studio> = emptyFlow()
+    links: Flow<String> = emptyFlow()
 ) {
     val session = container.session
     val active by session.active.collectAsStateWithLifecycle()
@@ -157,7 +167,7 @@ fun StudioApp(
     val signIn: SignInViewModel = viewModel { SignInViewModel(session) }
     val signInState by signIn.state.collectAsStateWithLifecycle()
 
-    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(session) }
+    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(session, container.telemetry) }
     val passkeyState by passkeys.state.collectAsStateWithLifecycle()
     val passkeyAddHidden by passkeys.addHidden.collectAsStateWithLifecycle()
     val authenticator = rememberPasskeyAuthenticator()
@@ -188,7 +198,28 @@ fun StudioApp(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.telemetry.persist() }
     // An App Link waits here until the person is signed in and the link's channel is loaded.
     var pendingLink by remember { mutableStateOf<AppLink.Studio?>(null) }
-    LaunchedEffect(Unit) { links.collect { pendingLink = it } }
+    var pendingLinkUrl by remember { mutableStateOf<String?>(null) }
+    val notificationLanguage = currentLocale().language
+    fun openTarget(url: String) {
+        if (!isStudioWebTarget(url)) return
+        val data = Uri.parse(url)
+        val path = buildString {
+            append(data.encodedPath.orEmpty().ifEmpty { "/" })
+            data.encodedQuery?.let { append('?').append(it) }
+            data.encodedFragment?.let { append('#').append(it) }
+        }
+        val target = AppPushNotifications.openUri(BuildConfig.WEB_HOST, localizeStudioNotificationPath(path, notificationLanguage))
+            ?.toString() ?: return
+        val link = AppLinkParser.parse(target, BuildConfig.WEB_HOST)
+        if (link is AppLink.Studio && hasNativeStudioDestination(Uri.parse(target).path.orEmpty())) {
+            pendingLinkUrl = target
+            pendingLink = link
+        } else {
+            openInBrowser(target)
+        }
+    }
+    val latestOpenTarget by rememberUpdatedState(::openTarget)
+    LaunchedEffect(links) { links.collect { latestOpenTarget(it) } }
 
     fun startSignIn(mode: SignInMode) {
         signIn.start(mode)?.let { url -> if (!openInBrowser(url)) signIn.noBrowser() }
@@ -235,6 +266,8 @@ fun StudioApp(
 
     val accountStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_ACCOUNT, current.userId)
     val pinnedRepo = remember(container, current.userId) { container.repositoryFor(current.userId) }
+    val notifications = remember(container, current.userId) { container.notificationsFor(current.userId) }
+    val inbox = rememberStudioInbox(notifications, pinnedRepo)
     val pinnedDuplicates = remember(container, current.userId) { container.duplicatesFor(current.userId) }
     val pinnedSuggest = remember(container, current.userId) { container.playlistSuggestFor(current.userId) }
     val channels: ChannelsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "channels-${current.userId}") {
@@ -298,12 +331,30 @@ fun StudioApp(
         snackbar.showSnackbar(noticeText, withDismissAction = true, duration = SnackbarDuration.Indefinite)
         deletion.noticeShown()
     }
+    LaunchedEffect(pendingLink, pinnedRepo) {
+        val link = pendingLink ?: return@LaunchedEffect
+        val video = link.videoId ?: return@LaunchedEffect
+        if (link.channelId != null) return@LaunchedEffect
+        try {
+            val channelId = pinnedRepo.video(video).channelId
+            pendingLink = channelId?.let { link.copy(channelId = it) }
+            if (channelId == null) pendingLinkUrl?.let(::openExternalLink)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            pendingLink = null
+            pendingLinkUrl?.let(::openExternalLink)
+        }
+    }
     LaunchedEffect(pendingLink, channelsState) {
         val link = pendingLink ?: return@LaunchedEffect
         val loaded = channelsState as? ChannelsUiState.Content ?: return@LaunchedEffect
         val wanted = link.channelId ?: return@LaunchedEffect
         when {
-            loaded.channels.none { it.id == wanted } -> pendingLink = null // not this account's channel
+            loaded.channels.none { it.id == wanted } -> {
+                pendingLink = null
+                pendingLinkUrl?.let(::openExternalLink)
+            }
             loaded.selectedId != wanted -> channels.select(wanted)
         }
     }
@@ -326,8 +377,11 @@ fun StudioApp(
         LaunchedEffect(pendingLink, selected.id, canEdit) {
             val link = pendingLink ?: return@LaunchedEffect
             if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
-            link.section?.let { tab = it.toTab() }
-            if (canEdit) link.videoId?.let { editing = it }
+            if (link.videoId != null && link.channelId == null) return@LaunchedEffect
+            val video = link.videoId
+            tab = link.section?.toTab() ?: if (video == null) StudioTab.DASHBOARD else StudioTab.CONTENT
+            editing = video?.takeIf { canEdit }
+            if (video != null && !canEdit) pendingLinkUrl?.let(::openExternalLink)
             pendingLink = null
         }
         val content: ContentViewModel = viewModel(viewModelStoreOwner = channelStoreOwner, key = "content-$key") {
@@ -381,6 +435,22 @@ fun StudioApp(
         null
     }
     val openVideo = editing?.takeIf { channelScope?.canEdit == true }
+    // "Upload again" on a failed video: open over the list or the editor, for this account and channel only.
+    var reuploading by remember(current.userId, selected?.id) { mutableStateOf<StudioVideo?>(null) }
+    val onUploadAgain: ((StudioVideo) -> Unit)? = if (channelScope != null && StudioTab.UPLOAD in channelScope.tabs) {
+        { video ->
+            if (termsState == CreatorTermsUiState.Accepted) {
+                reuploading = video
+            } else {
+                // The Terms gate is on the Upload tab: agreeing comes first, as for any upload.
+                editing = null
+                tab = StudioTab.UPLOAD
+            }
+        }
+    } else {
+        null
+    }
+    val reuploadOf: (String) -> UploadItem? = { id -> ReuploadViewModel.uploadOf(uploadItems, id, includeDone = false) }
     // The refusal is explained on the Upload tab, by the gate; anywhere else, say where to go.
     val refusedGate = (termsState as? CreatorTermsUiState.Required)?.uploadRefused == true
     LaunchedEffect(refusedGate) {
@@ -388,16 +458,29 @@ fun StudioApp(
             snackbar.showSnackbar(resources.getString(R.string.studio_upload_refused_terms))
         }
     }
+    if (inbox.open && notifications != null) {
+        NotificationsSheet(
+            repository = notifications,
+            quietHoursEnabled = inbox.quietHoursEnabled,
+            onBadgeChange = { inbox.badgeCount = it },
+            onOpenAction = { path ->
+                inbox.open = false
+                AppPushNotifications.openUri(BuildConfig.WEB_HOST, path)?.let { openTarget(it.toString()) }
+            },
+            onDismiss = { inbox.open = false }
+        )
+    }
     val wide = LocalConfiguration.current.screenWidthDp.dp >= RAIL_BREAKPOINT
     Scaffold(
         topBar = {
             if (openVideo == null) {
                 StudioTopBar(
                     title = if (channelScope == null) stringResource(R.string.app_name) else stringResource(channelScope.shown.label),
-                    // Phones: identity at the end of the header. Large screens: in the rail's header instead.
-                    identity = if (wide && selected != null) null else selected,
+                    identity = selected,
                     railAligned = wide && selected != null,
-                    onAccount = { sheetOpen = true }
+                    onAccount = { sheetOpen = true },
+                    notificationBadgeCount = inbox.badgeCount,
+                    onNotifications = { inbox.open = true }
                 )
             }
         },
@@ -412,8 +495,25 @@ fun StudioApp(
                 )
             }
             val body = Modifier.fillMaxWidth().weight(1f)
+            val reuploadVideo = reuploading?.takeIf { onUploadAgain != null }
             if (channelScope == null) {
                 ChannelPickerScreen(channelsState, onSelect = channels::select, onRetry = channels::load, modifier = body)
+            } else if (reuploadVideo != null) {
+                val language = currentLocale().language
+                val reupload: ReuploadViewModel = viewModel(
+                    viewModelStoreOwner = channelScope.storeOwner,
+                    key = "reupload-${current.userId}-${channelScope.channel.id}-${reuploadVideo.id}"
+                ) {
+                    ReuploadViewModel(container.uploads, reuploadVideo, channelScope.channel.id, language)
+                }
+                ReuploadRoute(
+                    reupload,
+                    onClose = {
+                        reuploading = null
+                        channelScope.content.load()
+                    },
+                    modifier = body
+                )
             } else if (openVideo != null) {
                 val editKey = "${current.userId}-${channelScope.channel.id}"
                 val editStoreOwner = rememberRetainedScopeOwner(
@@ -436,7 +536,9 @@ fun StudioApp(
                         channelScope.content.load()
                     },
                     modifier = body,
-                    canEdit = channelScope.canEdit
+                    canEdit = channelScope.canEdit,
+                    onUploadAgain = onUploadAgain,
+                    reupload = editState.video?.id?.let(reuploadOf)
                 )
             } else {
                 val activeChannel = channelScope.channel
@@ -446,8 +548,7 @@ fun StudioApp(
                     channelScope.tabs,
                     channelScope.shown,
                     onSelect = { tab = it },
-                    modifier = body,
-                    railHeader = { IdentityButton(activeChannel, onClick = { sheetOpen = true }) }
+                    modifier = body
                 ) { t ->
                     when (t) {
                         StudioTab.CONTENT -> StudioContentTab(
@@ -456,7 +557,9 @@ fun StudioApp(
                             repository = pinnedRepo,
                             duplicatesRepository = pinnedDuplicates,
                             suggestRepository = pinnedSuggest,
-                            onEditVideo = { if (channelScope.canEdit) editing = it }
+                            onEditVideo = { if (channelScope.canEdit) editing = it },
+                            onUploadAgain = onUploadAgain,
+                            reuploadOf = reuploadOf
                         )
                         StudioTab.UPLOAD -> {
                             StudioUploadTab(
@@ -643,14 +746,22 @@ internal fun StudioUploadTab(
 private const val STEP_UP_MAX_AGE_S = 900
 
 /**
- * The web header: the screen title and, on phones, the identity (the channel being acted as), which opens the
- * account sheet. On large screens the title starts on the rail's edge and identity lives in the rail header.
+ * The web header: the title, notifications, and the channel identity that opens the account sheet.
+ * On large screens the title aligns with the rail's inner edge.
  */
 @Composable
-internal fun StudioTopBar(title: String, identity: StudioChannel?, railAligned: Boolean, onAccount: () -> Unit) {
+internal fun StudioTopBar(
+    title: String,
+    identity: StudioChannel?,
+    railAligned: Boolean,
+    onAccount: () -> Unit,
+    notificationBadgeCount: Int? = null,
+    onNotifications: () -> Unit = {}
+) {
     FanousHeaderBar {
         if (railAligned) Spacer(Modifier.width(RAIL_WIDTH - 12.dp))
         FanousHeaderTitle(title, Modifier.weight(1f), large = true)
+        if (notificationBadgeCount != null) StudioNotificationBell(notificationBadgeCount, onNotifications)
         when {
             identity != null -> IdentityButton(identity, onClick = onAccount)
             // No channel chosen yet (the channel picker): the account menu stays reachable, to switch or sign out.
@@ -712,7 +823,9 @@ private fun StudioContentTab(
     repository: StudioRepository,
     duplicatesRepository: DuplicatesRepository,
     suggestRepository: PlaylistSuggestRepository,
-    onEditVideo: (String) -> Unit
+    onEditVideo: (String) -> Unit,
+    onUploadAgain: ((StudioVideo) -> Unit)? = null,
+    reuploadOf: (String) -> UploadItem? = { null }
 ) {
     val duplicatesFeatureOn = scopeState.features.studioDuplicates
     val suggestOn = scopeState.features.playlistSuggestions
@@ -743,7 +856,13 @@ private fun StudioContentTab(
     var pickVisit by rememberSaveable(channelKey) { mutableStateOf(0) }
 
     if (sections.size <= 1) {
-        ContentRoute(scopeState.content, onEdit = onEditVideo, onOpenDuplicates = onOpenDuplicates)
+        ContentRoute(
+            scopeState.content,
+            onEdit = onEditVideo,
+            onOpenDuplicates = onOpenDuplicates,
+            onUploadAgain = onUploadAgain,
+            reuploadOf = reuploadOf
+        )
         return
     }
 
@@ -845,7 +964,13 @@ private fun StudioContentTab(
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (activeSection) {
-                ContentSubSection.VIDEOS -> ContentRoute(scopeState.content, onEdit = onEditVideo, onOpenDuplicates = onOpenDuplicates)
+                ContentSubSection.VIDEOS -> ContentRoute(
+                    scopeState.content,
+                    onEdit = onEditVideo,
+                    onOpenDuplicates = onOpenDuplicates,
+                    onUploadAgain = onUploadAgain,
+                    reuploadOf = reuploadOf
+                )
                 ContentSubSection.DUPLICATES -> {
                     val vm: StudioDuplicatesViewModel = viewModel(
                         viewModelStoreOwner = scopeState.storeOwner,

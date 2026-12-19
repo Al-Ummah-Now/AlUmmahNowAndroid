@@ -31,15 +31,20 @@ data class EngagementState(
     val inWatchLater: Boolean = false,
     /** The account's playlists for the save sheet; null until it is opened (or while loading). */
     val playlists: List<ViewerPlaylist>? = null,
-    val playlistsFailed: Boolean = false
+    val playlistsFailed: Boolean = false,
+    /** The video is on the signed-in account's own channel. */
+    val ownChannel: Boolean = false,
+    /** The channel's count has come from the server (the guest's too): until then none is shown. */
+    val subscriberCountKnown: Boolean = false
 ) {
     /** The account's own channel is not subscribable (the web hides the button there). */
-    val canSubscribe: Boolean get() = !channelId.isNullOrBlank()
+    val canSubscribe: Boolean get() = !channelId.isNullOrBlank() && !ownChannel
 }
 
 /**
- * [repository] and [userId] are null for a guest: every action then asks to sign in, as the website's buttons do.
- * State changes at once and goes back if the server refuses, with a [ViewerNotice] saying why.
+ * [userId] is null for a guest: every action then asks to sign in, as the website's buttons do, and only the channel's
+ * public subscriber count is read (when there is a [repository]). State changes at once and goes back if the server
+ * refuses, with a [ViewerNotice] saying why. [ownerUserId] owns the video's channel: its owner gets no Subscribe.
  */
 @Suppress("TooManyFunctions")
 class EngagementViewModel(
@@ -47,10 +52,16 @@ class EngagementViewModel(
     private val userId: String?,
     private val videoId: String,
     channelId: String?,
-    likes: Long
+    likes: Long,
+    ownerUserId: String? = null
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
-        EngagementState(signedIn = repository != null && userId != null, channelId = channelId?.takeIf { it.isNotBlank() }, likes = likes)
+        EngagementState(
+            signedIn = repository != null && userId != null,
+            channelId = channelId?.takeIf { it.isNotBlank() },
+            likes = likes,
+            ownChannel = userId != null && userId == ownerUserId
+        )
     )
     val state: StateFlow<EngagementState> = mutableState.asStateFlow()
     private val noticeChannel = Channel<ViewerNotice>(Channel.BUFFERED)
@@ -62,7 +73,7 @@ class EngagementViewModel(
 
     fun load() {
         val repo = repository ?: return
-        val user = userId ?: return
+        val user = userId ?: return loadGuestCount(repo)
         viewModelScope.launch {
             val channel = mutableState.value.channelId
             val reaction = async { runCatching { repo.reaction(videoId, user) }.getOrNull() }
@@ -78,9 +89,19 @@ class EngagementViewModel(
                     inWatchLater = later.await() ?: s.inWatchLater,
                     subscribed = sub?.subscribed ?: s.subscribed,
                     subscriberCount = sub?.subscriberCount ?: s.subscriberCount,
+                    subscriberCountKnown = s.subscriberCountKnown || sub != null,
                     bell = bell
                 )
             }
+        }
+    }
+
+    /** A guest sees the channel's subscriber count too: the status read is public, as on the website. */
+    private fun loadGuestCount(repo: ViewerRepository) {
+        val channel = mutableState.value.channelId ?: return
+        viewModelScope.launch {
+            val sub = runCatching { repo.subscription(channel) }.getOrNull() ?: return@launch
+            mutableState.update { it.copy(subscriberCount = maxOf(sub.subscriberCount, 0), subscriberCountKnown = true) }
         }
     }
 

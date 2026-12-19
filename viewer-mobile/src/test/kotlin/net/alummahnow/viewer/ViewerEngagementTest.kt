@@ -86,7 +86,7 @@ class ViewerEngagementTest {
         val repo = container.viewer!!
         show(container)
         waitForTag("account-button")
-        open(Routes.watch(BrandChannel.kahf.id), "engagement-bar")
+        open(Routes.watch(BrandChannel.kahf.id), "watch-actions")
         compose.onNodeWithTag("engage-like").performClick()
         compose.onNodeWithTag("engage-subscribe").performClick()
         waitForTag("engage-bell")
@@ -107,7 +107,7 @@ class ViewerEngagementTest {
         val container = SignInContainer(context, FakeAccountSession())
         show(container)
         waitForTag("signin-button")
-        open(Routes.watch(BrandChannel.kahf.id), "engagement-bar")
+        open(Routes.watch(BrandChannel.kahf.id), "watch-actions")
         compose.onNodeWithTag("engage-like").performClick()
         waitForTag("confirm-dialog")
         compose.onNodeWithTag("confirm-ok").performClick()

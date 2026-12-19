@@ -116,7 +116,12 @@ object StudioMappers {
             uploadFailureReason = v.s("uploadFailureReason") ?: v.s("processingIssueKind"),
             review = v.o("review")?.let(::review),
             attention = v.strList("attention").mapNotNull(AttentionReason::from).distinct().sortedBy { it.ordinal },
-            duplicateGroupId = v.s("duplicateGroupId")?.ifEmpty { null }
+            duplicateGroupId = v.s("duplicateGroupId")?.ifEmpty { null },
+            originalFilename = v.s("originalFilename")?.trim()?.ifEmpty { null },
+            fileSize = v.l("fileSize").takeIf { it > 0 },
+            failureKind = v.s("failureKind"),
+            failureRecovery = v.o("processingFailure")?.s("recovery"),
+            channelId = v.s("channelId")
         )
     }
 

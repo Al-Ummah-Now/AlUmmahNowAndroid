@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.deletion.DeletionAnswer
@@ -71,10 +72,11 @@ class StudioAppTest {
     }
 
     private val opened = mutableListOf<String>()
+    private val links = MutableSharedFlow<String>(extraBufferCapacity = 4)
     private val redirects = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     private fun show(until: String = "tab-upload") {
-        compose.setContent { AunTheme { StudioApp(container, redirects, openInBrowser = { opened.add(it) }) } }
+        compose.setContent { AunTheme { StudioApp(container, redirects, openInBrowser = { opened.add(it) }, links = links) } }
         waitFor(until)
     }
 
@@ -92,6 +94,44 @@ class StudioAppTest {
         compose.onNodeWithTag("account-$id").performClick()
         compose.waitUntil(TIMEOUT_MS) { session.active.value?.userId == id }
         waitFor("tab-upload")
+    }
+
+    @Test
+    fun inboxClearsSeenBadgeAndRoutesViewerAndStudioTargets() {
+        val notifications = FakeStudioNotifications()
+        notifications.items += notifications.items.first().copy(id = "studio", actionUrl = "/studio/video/vid/edit")
+        container.inboxes["a"] = notifications
+        repoA.videos = listOf(StudioVideo("vid", "Upload", channelId = "ca"))
+        show()
+        waitFor("studio-notifications")
+        compose.onNodeWithTag("studio-notifications").performClick()
+        waitFor("notification-notice")
+        compose.onNodeWithTag("notification-notice").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(listOf("notice", "studio")), notifications.seen)
+            assertEquals(listOf("https://${BuildConfig.WEB_HOST}/en/video/target"), opened)
+        }
+        compose.onNodeWithTag("studio-notifications-badge", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("studio-notifications").performClick()
+        waitFor("notification-studio")
+        compose.onNodeWithTag("notification-studio").performClick()
+        waitFor("edit-title")
+    }
+
+    @Test
+    fun changingAccountRemovesThePreviousAccountsBadge() {
+        container.inboxes["a"] = FakeStudioNotifications()
+        show()
+        waitFor("studio-notifications")
+        switchTo("b")
+        waitGone("studio-notifications")
+    }
+
+    @Test
+    fun incomingStudioLinkSelectsNativeContentTab() {
+        show()
+        compose.runOnIdle { links.tryEmit("https://${BuildConfig.WEB_HOST}/studio/go/content/videos") }
+        waitFor("content-search")
     }
 
     private fun export(userId: String, channelId: String): File {

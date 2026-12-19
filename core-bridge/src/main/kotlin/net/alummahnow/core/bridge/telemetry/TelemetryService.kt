@@ -21,6 +21,9 @@ interface TelemetryService {
     /** Records a crash and writes it to disk at once, so it survives the process ending. */
     fun reportCrash(kind: String, message: String, stack: String? = null)
 
+    /** Records a handled error when full diagnostics are enabled. */
+    fun reportError(code: String, detail: String)
+
     /** Writes the buffer to disk (call when the app goes to the background). */
     fun persist()
 
@@ -35,6 +38,7 @@ object NullTelemetryService : TelemetryService {
     override val consent: TelemetryConsent = TelemetryConsent.OFF
     override fun setConsent(consent: TelemetryConsent): Boolean = consent == TelemetryConsent.OFF
     override fun reportCrash(kind: String, message: String, stack: String?) = Unit
+    override fun reportError(code: String, detail: String) = Unit
     override fun persist() = Unit
     override suspend fun flush() = Unit
     override fun close() = Unit

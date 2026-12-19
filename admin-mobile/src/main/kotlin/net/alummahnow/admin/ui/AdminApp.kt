@@ -70,6 +70,7 @@ import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.passkey.PasskeyHost
 import net.alummahnow.feature.passkey.PasskeyUiState
 import net.alummahnow.feature.passkey.PasskeyViewModel
@@ -103,7 +104,7 @@ fun AdminApp(
     var dark by remember { mutableStateOf(services.prefs.dark) }
     val systemDark = isSystemInDarkTheme()
     val isDark = dark ?: systemDark
-    AunTheme(mode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT) {
+    AunTheme(mode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT, site = rememberSiteTheme(services.siteTheme)) {
         AdminContent(
             services, redirects, openTargets, captures, deviceSecure, openInBrowser, requestUnlock, clock,
             dark = isDark,
@@ -178,7 +179,7 @@ private fun AdminContent(
         }
     }
 
-    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(services.session) }
+    val passkeys: PasskeyViewModel = viewModel { PasskeyViewModel(services.session, services.telemetry) }
     val passkeyState by passkeys.state.collectAsStateWithLifecycle()
     val passkeyAddHidden by passkeys.addHidden.collectAsStateWithLifecycle()
     val authenticator = rememberPasskeyAuthenticator()

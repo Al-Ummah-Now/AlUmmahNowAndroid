@@ -13,6 +13,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         extensions.configure<ApplicationExtension> {
             configureAndroidCommon(this)
             defaultConfig.targetSdk = AunAndroid.TARGET_SDK
+            // AGP needs llvm-objcopy for bundle metadata and llvm-strip for the runtime libraries.
+            ndkVersion = "29.0.14206865"
             buildFeatures.buildConfig = true
             flavorDimensions += "env"
             productFlavors {
@@ -22,6 +24,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                     versionNameSuffix = "-qa"
                     buildConfigField("String", "API_BASE_URL", "\"https://videos.api.qa.alummahnow.net\"")
                     buildConfigField("String", "WEB_BASE_URL", "\"https://videos.qa.alummahnow.net\"")
+                    // admin-api: the site theme (`GET /public/site-theme`) every app shows, and the Admin app's API
+                    buildConfigField("String", "ADMIN_API_BASE_URL", "\"https://admin.api.qa.alummahnow.net\"")
                     buildConfigField("String", "ENV_NAME", "\"qa\"")
                     buildConfigField("String", "WEB_HOST", "\"videos.qa.alummahnow.net\"")
                     buildConfigField("String", "SHORT_LINK_HOST", "\"qa.alummahnow.link\"")
@@ -33,6 +37,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                     dimension = "env"
                     buildConfigField("String", "API_BASE_URL", "\"https://videos.api.alummahnow.net\"")
                     buildConfigField("String", "WEB_BASE_URL", "\"https://videos.alummahnow.net\"")
+                    buildConfigField("String", "ADMIN_API_BASE_URL", "\"https://admin.api.alummahnow.net\"")
                     buildConfigField("String", "ENV_NAME", "\"prod\"")
                     buildConfigField("String", "WEB_HOST", "\"videos.alummahnow.net\"")
                     buildConfigField("String", "SHORT_LINK_HOST", "\"alummahnow.link\"")
@@ -58,12 +63,16 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("aunDebugSignRelease").orNull == "true" }
             buildTypes {
                 getByName("release") {
+                    ndk.debugSymbolLevel = "FULL"
                     if (releaseSigning != null) signingConfig = releaseSigning
                     isMinifyEnabled = true
                     isShrinkResources = true
                     proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                 }
             }
+        }
+        if (name in setOf("viewer-mobile", "viewer-tv", "studio-mobile", "admin-mobile")) {
+            configureReleaseAdvertisingIdCheck()
         }
     }
 }

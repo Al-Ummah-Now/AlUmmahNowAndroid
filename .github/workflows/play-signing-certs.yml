@@ -1,0 +1,39 @@
+name: Play signing certificates
+
+# Read only. Prints the SHA-256 of the certificate Play signs installs with, per app (scripts/play-signing-certs.py).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  certs:
+    runs-on: ubuntu-24.04
+    environment: play-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Play's universal APKs
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          pip install --quiet google-auth requests
+          mkdir -p "$RUNNER_TEMP/apks"
+          python3 scripts/play-signing-certs.py "$RUNNER_TEMP/apks" net.alummahnow.studio net.alummahnow.app net.alummahnow.tv net.alummahnow.admin
+      - name: Print each signing certificate's SHA-256
+        # Every signer, not only the first: after a Play signing-key upgrade (key rotation) the APK carries the
+        # original key for older Android and the rotated key (v3.1 block, minSdkVersion=33) that newer devices
+        # install with. Passkeys and App Links on those devices check the rotated one.
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          colon() { tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//'; }
+          for apk in "$RUNNER_TEMP"/apks/*.apk; do
+            pkg=$(basename "$apk" .apk)
+            "$apksigner" verify --print-certs -v "$apk" | sed -n 's/^\(.*\) certificate SHA-256 digest: \([0-9a-fA-F]*\)$/\1|\2/p' | sort -u |
+              while IFS='|' read -r signer sha; do
+                fp=$(printf '%s' "$sha" | colon)
+                echo "$pkg [$signer]: $fp"
+                echo "- \`$pkg\` ($signer): \`$fp\`" >> "$GITHUB_STEP_SUMMARY"
+              done
+            echo "$pkg lineage:"; "$apksigner" lineage --in "$apk" --print-certs 2>&1 | grep -i "SHA-256" || echo "  (no rotation lineage)"
+          done

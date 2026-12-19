@@ -50,10 +50,10 @@ class ViewsLabelTest {
             "٣ آلاف مشاهدة",
             "٨ آلاف مشاهدة",
             "١١ ألف مشاهدة",
-            "١ م مشاهدة",
-            "٢ م مشاهدة",
-            "٣ م مشاهدة",
-            "١٥ م مشاهدة"
+            "١ مليون مشاهدة",
+            "٢ مليون مشاهدة",
+            "٣ مليون مشاهدة",
+            "١٥ مليون مشاهدة"
         )
         assertEquals(want, render("ar-ldrtl", counts) { viewsLabel(it) })
     }
@@ -69,7 +69,7 @@ class ViewsLabelTest {
     @Test fun chartTicks() {
         val ticks = listOf<Long>(500, 1_000, 1_500, 2_000, 3_000, 12_000, 100_000, 120_000, 2_000_000)
         assertEquals(
-            listOf("٥٠٠", "ألف", "١٫٥ ألف", "ألفان", "٣ آلاف", "١٢ ألفًا", "١٠٠ ألف", "١٢٠ ألفًا", "٢ م"),
+            listOf("٥٠٠", "ألف", "١٫٥ ألف", "ألفان", "٣ آلاف", "١٢ ألفًا", "١٠٠ ألف", "١٢٠ ألفًا", "٢ مليون"),
             render("ar-ldrtl", ticks) { compactCount(it) }
         )
         assertEquals(listOf("500", "1K", "1.5K", "2K", "3K", "12K", "100K", "120K", "2M"), render("en-ldltr", ticks) { compactCount(it) })
@@ -79,13 +79,13 @@ class ViewsLabelTest {
     private val ruleCounts = listOf<Long>(999, 1_000, 2_000, 3_480, 3_499, 1_200_000)
 
     @Test fun compactRuleStandalone() {
-        assertEquals(listOf("٩٩٩", "ألف", "ألفان", "٣٫٤ ألف", "٣٫٤ ألف", "١٫٢ م"), render("ar-ldrtl", ruleCounts) { compactCount(it) })
+        assertEquals(listOf("٩٩٩", "ألف", "ألفان", "٣٫٤ ألف", "٣٫٤ ألف", "١٫٢ مليون"), render("ar-ldrtl", ruleCounts) { compactCount(it) })
         assertEquals(listOf("999", "1K", "2K", "3.4K", "3.4K", "1.2M"), render("en-ldltr", ruleCounts) { compactCount(it) })
     }
 
     @Test fun compactRuleWithNoun() {
         assertEquals(
-            listOf("٩٩٩ مشاهدة", "ألف مشاهدة", "ألفا مشاهدة", "٣٫٤ ألف مشاهدة", "٣٫٤ ألف مشاهدة", "١٫٢ م مشاهدة"),
+            listOf("٩٩٩ مشاهدة", "ألف مشاهدة", "ألفا مشاهدة", "٣٫٤ ألف مشاهدة", "٣٫٤ ألف مشاهدة", "١٫٢ مليون مشاهدة"),
             render("ar-ldrtl", ruleCounts) { countLabel(R.plurals.aun_views, it) }
         )
         assertEquals(
@@ -97,7 +97,7 @@ class ViewsLabelTest {
     @Test fun countLabelBelowAThousandFollowsTheCount() {
         val small = listOf<Long>(0, 1, 2, 3, 11, 100)
         assertEquals(
-            listOf("لا مشاهدات", "مشاهدة واحدة", "مشاهدتان", "٣ مشاهدات", "١١ مشاهدة", "١٠٠ مشاهدة"),
+            listOf("لا توجد مشاهدات", "مشاهدة واحدة", "مشاهدتان", "٣ مشاهدات", "١١ مشاهدة", "١٠٠ مشاهدة"),
             render("ar-ldrtl", small) { countLabel(R.plurals.aun_views, it) }
         )
         assertEquals(

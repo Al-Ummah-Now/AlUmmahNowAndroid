@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -49,6 +51,7 @@
                     android:host="auth"
                     android:path="/callback"
                     android:scheme="alummahnow" />
+                <data android:path="/logout" />
             </intent-filter>
             <!-- Android App Links (NAT-REL): verified against https://${webHost}/.well-known/assetlinks.json. The paths match
                  the server's fixed table for the viewer; AppLinkParser routes them. -->

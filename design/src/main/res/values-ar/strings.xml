@@ -1,33 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="aun_count_thousand">%1$s ألف</string>
-    <string name="aun_count_million">%1$s م</string>
+    <string name="aun_count_million">%1$s مليون</string>
     <string name="aun_count_billion">%1$s مليار</string>
     <string name="aun_count_thousand_one">ألف</string>
-    <string name="aun_count_million_one">%1$s م</string>
+    <string name="aun_count_million_one">%1$s مليون</string>
     <string name="aun_count_billion_one">مليار</string>
     <string name="aun_views_thousand_dual">ألفا مشاهدة</string>
-    <string name="aun_views_million_dual">%1$s م مشاهدة</string>
+    <string name="aun_views_million_dual">%1$s مليون مشاهدة</string>
     <string name="aun_views_billion_dual">مليارا مشاهدة</string>
     <string name="aun_count_thousand_dual">ألفان</string>
     <string name="aun_count_thousand_dual_construct">ألفا</string>
     <string name="aun_count_billion_dual_construct">مليارا</string>
-    <string name="aun_count_million_dual">%1$s م</string>
+    <string name="aun_count_million_dual">%1$s مليون</string>
     <string name="aun_count_billion_dual">ملياران</string>
     <string name="aun_count_thousand_plural">%1$s آلاف</string>
-    <string name="aun_count_million_plural">%1$s م</string>
+    <string name="aun_count_million_plural">%1$s مليون</string>
     <string name="aun_count_billion_plural">%1$s مليارات</string>
     <string name="aun_count_thousand_tamyiz">%1$s ألفًا</string>
     <string name="aun_count_billion_tamyiz">%1$s مليارًا</string>
     <string name="aun_views_compact">%1$s مشاهدة</string>
     <plurals name="aun_views">
-        <item quantity="zero">لا مشاهدات</item>
+        <item quantity="zero">لا توجد مشاهدات</item>
         <item quantity="one">مشاهدة واحدة</item>
         <item quantity="two">مشاهدتان</item>
         <item quantity="few">%1$s مشاهدات</item>
         <item quantity="many">%1$s مشاهدة</item>
         <item quantity="other">%1$s مشاهدة</item>
     </plurals>
+    <string name="aun_views_none">لا توجد مشاهدات</string>
+    <string name="aun_subscribers_none">لا يوجد مشتركون</string>
+    <string name="aun_subscribers_compact">%1$s مشترك</string>
+    <string name="aun_subscribers_thousand_dual">ألفا مشترك</string>
+    <string name="aun_subscribers_million_dual">%1$s مليون مشترك</string>
+    <string name="aun_subscribers_billion_dual">مليارا مشترك</string>
+    <plurals name="aun_subscribers">
+        <item quantity="zero">لا يوجد مشتركون</item>
+        <item quantity="one">مشترك واحد</item>
+        <item quantity="two">مشتركان</item>
+        <item quantity="few">%1$s مشتركين</item>
+        <item quantity="many">%1$s مشتركًا</item>
+        <item quantity="other">%1$s مشترك</item>
+    </plurals>
+    <string name="aun_verified">موثّق</string>
     <string name="aun_retry">إعادة المحاولة</string>
     <string name="aun_loading">جارٍ التحميل</string>
     <string name="aun_error_network">تعذّر الوصول إلى الأمة الآن. تحقّق من اتصالك.</string>

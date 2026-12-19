@@ -18,10 +18,13 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import sys
 
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
+
+SERVICE_ACCOUNT_EMAIL = re.compile(r"@[\w-]+\.iam\.gserviceaccount\.com$", re.IGNORECASE)
 
 API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications"
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"
@@ -56,7 +59,7 @@ def grants(http, me: str, package: str, developer: str) -> None:
     others = [u for u in users if u not in mine and (
         listing + "_GLOBAL" in u.get("developerAccountPermissions", [])
         or any(g.get("packageName") == package and listing in g.get("appLevelPermissions", []) for g in u.get("grants", [])))]
-    kinds = sorted("service account" if u.get("email", "").endswith("gserviceaccount.com") else "Google account" for u in others)
+    kinds = sorted("service account" if SERVICE_ACCOUNT_EMAIL.search(u.get("email", "")) else "Google account" for u in others)
     print(f"    other users with Manage store presence on {package}: {len(others)} {kinds}")
 
 

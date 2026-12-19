@@ -36,7 +36,9 @@ data class VideoEditUiState(
     val form: EditForm = EditForm(),
     val saving: Boolean = false,
     val saved: Boolean = false,
-    @param:StringRes val error: Int? = null
+    @param:StringRes val error: Int? = null,
+    /** The video as last read (its failure says whether it needs uploading again). */
+    val video: StudioVideo? = null
 ) {
     val dirty: Boolean get() = original != null && original != form
 }
@@ -62,7 +64,7 @@ class VideoEditViewModel(
         loadJob = viewModelScope.launch {
             attempt("studio", "video") { repository.video(videoId) }.fold(
                 onSuccess = { v ->
-                    mutableState.update { VideoEditUiState(loading = false, original = EditForm.of(v), form = EditForm.of(v)) }
+                    mutableState.update { VideoEditUiState(loading = false, original = EditForm.of(v), form = EditForm.of(v), video = v) }
                 },
                 onFailure = { e -> mutableState.update { it.copy(loading = false, error = e.studioMessage()) } }
             )
@@ -95,7 +97,7 @@ class VideoEditViewModel(
             attempt("studio", "save video") { repository.update(videoId, channelId, edit) }.fold(
                 onSuccess = { v ->
                     mutableState.update {
-                        VideoEditUiState(loading = false, original = EditForm.of(v), form = EditForm.of(v), saved = true)
+                        VideoEditUiState(loading = false, original = EditForm.of(v), form = EditForm.of(v), saved = true, video = v)
                     }
                 },
                 onFailure = { e -> mutableState.update { it.copy(saving = false, error = e.studioMessage()) } }

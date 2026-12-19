@@ -1,6 +1,5 @@
 package net.alummahnow.feature.home
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,14 +17,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,11 +38,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,6 +50,7 @@ import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FullScreenLoading
+import net.alummahnow.design.components.NotificationCountBadge
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.VideoCard
 import net.alummahnow.design.components.VideoCardData
@@ -80,7 +76,7 @@ fun HomeScreen(
     state: HomeUiState,
     onVideoClick: (String) -> Unit,
     onRetry: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /** Between the header and the rails: what is live (feature-live). Draws nothing when there is none. */
     liveRail: @Composable (cardWidth: Dp) -> Unit = {},
@@ -92,12 +88,26 @@ fun HomeScreen(
     onOpenEvents: (() -> Unit)? = null,
     onOpenLibrary: (() -> Unit)? = null,
     /** The header's account control (the web's: "Sign in", or the signed-in avatar), last in the row. */
-    accountControl: @Composable () -> Unit = {}
+    accountControl: @Composable () -> Unit = {},
+    onOpenSearch: (() -> Unit)? = null,
+    timeline: VideoFeedState? = null,
+    timelineVideos: List<VideoSummary> = emptyList(),
+    yourLibrary: (@Composable () -> Unit)? = null,
+    onOpenUpload: (() -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
-            HomeUiState.Loading -> FullScreenLoading()
-            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), onRetry, onOpenSettings, accountControl)
+            HomeUiState.Loading -> {
+                if (onOpenSearch == null) {
+                    FullScreenLoading()
+                } else {
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+                        HomeHeader(onOpenSettings, accountControl = accountControl, onOpenSearch = onOpenSearch)
+                        FullScreenLoading()
+                    }
+                }
+            }
+            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), onRetry, onOpenSettings, accountControl, onOpenSearch)
             is HomeUiState.Content -> PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = onRetry) {
                 val locale = currentLocale()
                 val cardWidth = railCardWidth()
@@ -111,11 +121,25 @@ fun HomeScreen(
                                 onOpenNotifications = onOpenNotifications,
                                 onOpenEvents = onOpenEvents,
                                 onOpenLibrary = onOpenLibrary,
-                                accountControl = accountControl
+                                accountControl = accountControl,
+                                onOpenSearch = onOpenSearch,
+                                onOpenUpload = onOpenUpload
                             )
                         }
+                        timelineVideos.firstOrNull()?.let { featured ->
+                            item(key = "home-featured") {
+                                VideoCard(
+                                    featured.toCard(locale),
+                                    { onVideoClick(featured.id) },
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                    width = null
+                                )
+                            }
+                        }
                         item(key = "live") { liveRail(cardWidth) }
-                        if (state.rails.isEmpty() && !hasLive) {
+                        val noRailsOrLive = state.rails.isEmpty() && !hasLive
+                        val showBlockedNotice = allBlocked && timelineVideos.isEmpty()
+                        if (noRailsOrLive && (timeline == null || showBlockedNotice)) {
                             item(key = "empty") {
                                 Box(
                                     Modifier.fillMaxWidth().padding(FanousTokens.Spacing.xl),
@@ -132,14 +156,27 @@ fun HomeScreen(
                         } else if (columns > 1) {
                             state.rails.forEach { rail -> tabletRail(rail, locale, columns, onVideoClick) }
                         } else {
-                            items(state.rails, key = { it.kind.name }) { rail ->
+                            items(state.rails, key = { it.key }) { rail ->
                                 VideoRail(
-                                    title = stringResource(rail.kind.titleRes()),
+                                    title = rail.displayTitle(locale),
                                     items = rail.videos.map { it.toCard(locale) },
                                     onItemClick = { onVideoClick(it.id) },
                                     cardWidth = cardWidth
                                 )
                             }
+                        }
+                        yourLibrary?.let { item(key = "home-library") { it() } }
+                        timeline?.let {
+                            videoFeed(
+                                it,
+                                timelineVideos,
+                                R.string.feed_latest,
+                                onVideoClick,
+                                R.string.home_empty.takeUnless {
+                                    allBlocked
+                                },
+                                columns
+                            )
                         }
                     }
                 }
@@ -149,8 +186,8 @@ fun HomeScreen(
 }
 
 private fun LazyListScope.tabletRail(rail: Rail, locale: Locale, columns: Int, onVideoClick: (String) -> Unit) {
-    item(key = "${rail.kind.name}-title") { SectionHeader(stringResource(rail.kind.titleRes())) }
-    items(rail.videos.chunked(columns), key = { "${rail.kind.name}-${it.first().id}" }) { row ->
+    item(key = "${rail.key}-title") { SectionHeader(rail.displayTitle(locale)) }
+    items(rail.videos.chunked(columns), key = { "${rail.key}-${it.first().id}" }) { row ->
         Row(
             Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
@@ -164,9 +201,15 @@ private fun LazyListScope.tabletRail(rail: Rail, locale: Locale, columns: Int, o
 }
 
 @Composable
-private fun HomeError(message: String, onRetry: () -> Unit, onOpenSettings: () -> Unit, accountControl: @Composable () -> Unit) {
+private fun HomeError(
+    message: String,
+    onRetry: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    accountControl: @Composable () -> Unit,
+    onOpenSearch: (() -> Unit)?
+) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
-        HomeHeader(onOpenSettings, accountControl = accountControl)
+        HomeHeader(onOpenSettings, accountControl = accountControl, onOpenSearch = onOpenSearch)
         Box(
             Modifier.weight(1f).fillMaxWidth().padding(FanousTokens.Spacing.lg),
             contentAlignment = Alignment.Center
@@ -189,25 +232,26 @@ private fun HomeError(message: String, onRetry: () -> Unit, onOpenSettings: () -
 
 @Composable
 private fun HomeHeader(
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
     notificationBadgeCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
     onOpenLibrary: (() -> Unit)? = null,
-    accountControl: @Composable () -> Unit = {}
+    accountControl: @Composable () -> Unit = {},
+    onOpenSearch: (() -> Unit)? = null,
+    onOpenUpload: (() -> Unit)? = null
 ) {
-    Row(
-        Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-    ) {
-        Image(painterResource(DesignR.drawable.aun_logo), contentDescription = null, modifier = Modifier.size(40.dp).clip(CircleShape))
-        Text(
-            stringResource(R.string.home_brand),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f).semantics { heading() }
-        )
+    HomeBrandRow(Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md)) {
+        if (onOpenSearch != null) {
+            IconButton(onClick = onOpenSearch) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.home_search))
+            }
+        }
+        if (onOpenUpload != null) {
+            IconButton(onClick = onOpenUpload) {
+                Icon(Icons.Filled.FileUpload, contentDescription = stringResource(R.string.home_upload))
+            }
+        }
         if (onOpenLibrary != null) {
             IconButton(onClick = onOpenLibrary) {
                 Icon(
@@ -232,7 +276,7 @@ private fun HomeHeader(
                 BadgedBox(
                     badge = {
                         if (badgeText != null) {
-                            Badge { Text(badgeText) }
+                            NotificationCountBadge(badgeText)
                         }
                     }
                 ) {
@@ -244,12 +288,14 @@ private fun HomeHeader(
                 }
             }
         }
-        IconButton(onClick = onOpenSettings) {
-            Icon(
-                Icons.Filled.Tune,
-                contentDescription = stringResource(R.string.home_settings),
-                tint = MaterialTheme.colorScheme.onBackground
-            )
+        if (onOpenSettings != null) {
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    Icons.Filled.Tune,
+                    contentDescription = stringResource(R.string.home_settings),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
         }
         accountControl()
     }
@@ -269,6 +315,22 @@ fun VideoSummary.toCard(locale: Locale) = VideoCardData(
     title = title.resolve(locale),
     thumbnailUrl = thumbnailUrl,
     durationSeconds = durationSeconds,
-    channelName = channelName,
+    channelName = localizedChannelName?.resolve(locale) ?: channelName,
     views = views
+)
+
+@Composable
+fun Rail.displayTitle(locale: Locale): String = categoryLabel?.resolve(locale) ?: stringResource(
+    when (rankingLabel) {
+        "trending_today" -> R.string.feed_trending_today
+        "trending_this_week" -> R.string.feed_trending_week
+        "trending_this_month" -> R.string.feed_trending_month
+        "new_today" -> R.string.feed_new_today
+        "new_this_week" -> R.string.feed_new_week
+        "new_this_month" -> R.string.feed_new_month
+        "latest" -> R.string.feed_latest
+        "featured" -> R.string.feed_featured
+        "popular" -> DesignR.string.aun_rail_popular
+        else -> kind.titleRes()
+    }
 )

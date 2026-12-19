@@ -1,0 +1,11 @@
+<resources>
+    <string name="collection_channel_hidden">القناة محظورة</string>
+    <string name="collection_featured">مختارات</string>
+    <string name="collection_uploads">أحدث المرئيات</string>
+    <string name="collection_popular">المرئيات الأكثر مشاهدة</string>
+    <string name="collection_popular_shorts">المقاطع القصيرة الأكثر مشاهدة</string>
+    <string name="collection_shorts">المقاطع القصيرة</string>
+    <string name="collection_past_live">البثوث المباشرة السابقة</string>
+    <string name="collection_live">البثوث المباشرة</string>
+    <string name="collection_liked">المرئيات المعجب بها</string>
+</resources>

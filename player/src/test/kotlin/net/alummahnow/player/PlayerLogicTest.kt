@@ -115,6 +115,42 @@ class PlayerLogicTest {
         assertEquals(75_000L, item.mediaMetadata.durationMs)
     }
 
+    @Test fun `caption tracks are named in the app's language and only the API's first default starts on`() {
+        val video = detail("v2").let { d ->
+            d.copy(
+                subtitles =
+                d.subtitles.map { it.copy(isDefault = true) } + d.subtitles.first().copy(language = "fr", hasQuranText = true)
+            )
+        }
+        val subs = MediaItems.playable(video, ar).localConfiguration!!.subtitleConfigurations
+        assertEquals(listOf("الإنجليزية", "العربية", "الفرنسية"), subs.map { it.label })
+        assertEquals(listOf(C.SELECTION_FLAG_DEFAULT, 0, 0), subs.map { it.selectionFlags })
+        assertEquals(listOf(0, 1, 2), subs.map { MediaItems.captionIndex(it.id) })
+        assertEquals(listOf(false, false, true), subs.map { MediaItems.hasQuranText(it.id) })
+        // A merged source prefixes its groups' ids: the track is still recognised.
+        assertTrue(MediaItems.hasQuranText("1:${subs[2].id}"))
+    }
+
+    @Test fun `audio tracks are offered only when the stream has several`() {
+        fun audio(language: String) = Tracks.Group(
+            TrackGroup(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setLanguage(language).setLabel(language).build()),
+            false,
+            intArrayOf(C.FORMAT_HANDLED),
+            booleanArrayOf(language == "ar")
+        )
+        val two = Tracks(ImmutableList.of(audio("ar"), audio("en")))
+        val options = TrackOptions.audios(two)
+        assertEquals(listOf("ar", "en"), options.map { it.language })
+        assertEquals(0, TrackOptions.selectedAudio(two))
+        val english = TrackOptions.applyAudio(TrackSelectionParameters.DEFAULT, two, options[1])
+        assertEquals(setOf(two.groups[1].mediaTrackGroup), english.overrides.keys)
+        assertTrue(TrackOptions.audios(Tracks(ImmutableList.of(audio("ar")))).isEmpty())
+    }
+
+    @Test fun `speeds run from a quarter to double in quarter steps`() {
+        assertEquals(listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), PlaybackSpeeds)
+    }
+
     @Test fun `browse tree lists one folder per rail then the rail's videos`() = runTest {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val tree = BrowseTree(FakeCatalog(), "Root") { ctx.getString(BrowseTree.titleRes(it)) }

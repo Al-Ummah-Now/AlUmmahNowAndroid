@@ -1,5 +1,7 @@
 package net.alummahnow.core.bridge.auth.passkey
 
+import net.alummahnow.core.bridge.ServerFailure
+
 /**
  * Native passkeys (AUTH-PASSKEYS, "Native apps"): the app calls the platform passkey API itself (Credential Manager
  * on Android), so Google Password Manager, 1Password and other providers, security keys and a phone by QR all work
@@ -28,17 +30,26 @@ interface PasskeyAuthenticator {
 
 /** What can go wrong with a passkey, from the platform or the auth server. Network failures stay [net.alummahnow.core.bridge.CoreError]. */
 sealed class PasskeyError(message: String, cause: Throwable? = null) : Exception(message, cause) {
-    /** The person closed the OS sheet. The app says nothing. */
-    class Cancelled : PasskeyError("cancelled")
+    var serverFailure: ServerFailure? = null
+        internal set
+
+    /** What the platform authenticator knew when it failed (no ids or personal data); for diagnostics. */
+    var platform: PasskeyPlatformDetails? = null
+
+    /**
+     * The person closed the OS sheet. The app treats this as a silent dismissal, even when a provider
+     * showed its own error before returning cancellation.
+     */
+    class Cancelled(cause: Throwable? = null) : PasskeyError("cancelled", cause)
 
     /** No passkey for this app on the device or in any provider. The app offers "Sign in another way". */
-    class NoCredential : PasskeyError("no credential")
+    class NoCredential(cause: Throwable? = null) : PasskeyError("no credential", cause)
 
     /** This device or provider can't use or save passkeys. */
     class Unsupported(cause: Throwable? = null) : PasskeyError("unsupported", cause)
 
     /** Registration: this provider already holds a passkey for the account (`excludeCredentials`). */
-    class AlreadyRegistered : PasskeyError("already registered")
+    class AlreadyRegistered(cause: Throwable? = null) : PasskeyError("already registered", cause)
 
     /** Registration: the account's last sign-in is too old (`auth_time` over 15 minutes). Sign in again, then retry. */
     class StepUpRequired : PasskeyError("step_up_required")
@@ -52,3 +63,10 @@ sealed class PasskeyError(message: String, cause: Throwable? = null) : Exception
     /** Anything else from the platform (bad options, provider failure). */
     class Failed(cause: Throwable? = null) : PasskeyError("failed", cause)
 }
+
+/**
+ * Safe context for a platform failure: the RP id the request named, a short SHA-256 of the certificate this app is
+ * signed with (what providers check against `/.well-known/assetlinks.json`), and the provider's own message with ids
+ * and emails removed.
+ */
+data class PasskeyPlatformDetails(val rpId: String? = null, val appSigner: String? = null, val providerMessage: String? = null)

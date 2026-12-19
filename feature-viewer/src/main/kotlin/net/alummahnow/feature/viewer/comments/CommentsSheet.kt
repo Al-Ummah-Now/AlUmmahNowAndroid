@@ -1,5 +1,7 @@
 package net.alummahnow.feature.viewer.comments
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
@@ -29,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -41,35 +48,42 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.FormatStyle
+import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.viewer.CommentAuthor
 import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.ReportReason
 import net.alummahnow.core.bridge.viewer.ViewerComment
+import net.alummahnow.core.bridge.viewer.ViewerOwnership
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousChip
 import net.alummahnow.design.components.LanternLoader
+import net.alummahnow.design.components.LinkedText
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.compactCount
-import net.alummahnow.design.format.dateLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
+import net.alummahnow.design.format.relativeTimeLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
 
@@ -86,7 +100,11 @@ data class CommentsActions(
     val onLike: (ViewerComment) -> Unit,
     val onReport: (ViewerComment, ReportReason, String?) -> Unit,
     val onBlock: (CommentAuthor) -> Unit,
-    val onSignIn: () -> Unit
+    val onSignIn: () -> Unit,
+    /** The video's owner approves a held comment. */
+    val onApprove: (ViewerComment) -> Unit = {},
+    /** A time in a comment ("12:34") seeks the watch page's player, in seconds; null where there is no player. */
+    val onSeek: ((Long) -> Unit)? = null
 )
 
 /** The comments row on the watch page: the count and the first comment, opening the sheet. */
@@ -123,6 +141,40 @@ fun CommentsEntry(count: Int?, first: ViewerComment?, onOpen: () -> Unit, modifi
     }
 }
 
+/**
+ * The channels the signed-in account manages, provided by the app: a comment one of them wrote is the viewer's own
+ * (no Report or Block), whoever on the channel wrote it.
+ */
+val LocalOwnChannels = staticCompositionLocalOf<Set<String>> { emptySet() }
+
+/** One entry of a comment's menu. */
+enum class CommentMenuItem(@StringRes val label: Int, val tag: String) {
+    EDIT(R.string.viewer_comment_edit, "comment-edit"),
+    DELETE(R.string.viewer_comment_delete, "comment-delete"),
+    REPORT(R.string.viewer_report, "comment-report"),
+    BLOCK(R.string.viewer_block_user, "comment-block")
+}
+
+/**
+ * The menu of [comment], by the website's rule: the viewer's own (written by the account, or by a channel it manages)
+ * never offers Report or Block; what the account wrote as the identity it acts as now also offers Edit and Delete. The
+ * video's owner ([videoOwner]) deletes any comment under it.
+ */
+fun commentMenu(
+    comment: ViewerComment,
+    owner: ViewerOwnership,
+    actingChannelId: String? = null,
+    videoOwner: Boolean = false
+): List<CommentMenuItem> {
+    if (comment.isMine(owner.userId, actingChannelId)) return listOf(CommentMenuItem.EDIT, CommentMenuItem.DELETE)
+    val delete = if (videoOwner) listOf(CommentMenuItem.DELETE) else emptyList()
+    return when {
+        comment.isOwn(owner) -> delete
+        comment.author.userId != null -> delete + listOf(CommentMenuItem.REPORT, CommentMenuItem.BLOCK)
+        else -> delete + CommentMenuItem.REPORT
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentsSheet(
@@ -130,10 +182,29 @@ fun CommentsSheet(
     userId: String?,
     isBlocked: (CommentAuthor) -> Boolean,
     actions: CommentsActions,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    personalPhoto: Pair<String, String>? = null,
+    identity: ComposerIdentity? = null
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        CommentsContent(state, userId, isBlocked, actions, Modifier.fillMaxHeight(SHEET_HEIGHT))
+        fun withPhoto(comment: ViewerComment): ViewerComment {
+            val author = comment.author
+            if (personalPhoto == null || author.avatarUrl != null) return comment
+            val personal = author.channelId == null || author.channelId == author.userId
+            if (!personal || author.userId != personalPhoto.first) return comment
+            return comment.copy(author = author.copy(avatarUrl = personalPhoto.second))
+        }
+        val displayed = remember(state, personalPhoto) {
+            if (personalPhoto == null) {
+                state
+            } else {
+                state.copy(
+                    comments = state.comments.map(::withPhoto),
+                    replies = state.replies.mapValues { (_, replies) -> replies.copy(items = replies.items.map(::withPhoto)) }
+                )
+            }
+        }
+        CommentsContent(displayed, userId, isBlocked, actions, Modifier.fillMaxHeight(SHEET_HEIGHT), identity)
     }
 }
 
@@ -143,7 +214,8 @@ fun CommentsContent(
     userId: String?,
     isBlocked: (CommentAuthor) -> Boolean,
     actions: CommentsActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    identity: ComposerIdentity? = null
 ) {
     var replyTo by remember { mutableStateOf<ViewerComment?>(null) }
     var reportFor by remember { mutableStateOf<ViewerComment?>(null) }
@@ -195,7 +267,7 @@ fun CommentsContent(
             }
         }
         HorizontalDivider()
-        Composer(state, replyTo, onCancelReply = { replyTo = null }, actions) { replyTo = null }
+        Composer(state, replyTo, identity, onCancelReply = { replyTo = null }, actions) { replyTo = null }
     }
 }
 
@@ -209,6 +281,7 @@ private fun CommentList(
     onReport: (ViewerComment) -> Unit
 ) {
     val visible = state.comments.filterNot { isBlocked(it.author) }
+    val owner = ViewerOwnership(userId, LocalOwnChannels.current)
     LazyColumn(Modifier.fillMaxWidth().testTag("comments-list")) {
         if (state.settings == CommentSettings.HELD) {
             item(key = "held-mode") { Note(stringResource(R.string.viewer_comments_held_mode)) }
@@ -230,9 +303,9 @@ private fun CommentList(
         }
         visible.forEach { comment ->
             item(key = comment.id) {
-                CommentRow(comment, userId, actions, onReply = {
+                CommentRow(comment, commentMenu(comment, owner, state.actingChannelId, state.isVideoOwner), actions, onReply = {
                     onReply(comment)
-                }, onReport = { onReport(comment) }, canReply = state.canWrite)
+                }, onReport = { onReport(comment) }, canReply = state.canWrite, videoOwner = state.isVideoOwner)
             }
             if (comment.repliesCount > 0 || comment.id in state.replies) {
                 item(key = comment.id + "-toggle") {
@@ -255,9 +328,9 @@ private fun CommentList(
             }
             state.replies[comment.id]?.let { replies ->
                 items(replies.items.filterNot { isBlocked(it.author) }, key = { "r-" + it.id }) { reply ->
-                    CommentRow(reply, userId, actions, onReply = {
+                    CommentRow(reply, commentMenu(reply, owner, state.actingChannelId, state.isVideoOwner), actions, onReply = {
                         onReply(comment)
-                    }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true)
+                    }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true, videoOwner = state.isVideoOwner)
                 }
                 if (replies.loading) {
                     item(key = comment.id + "-loading") {
@@ -303,19 +376,19 @@ private fun Note(text: String) {
 @Composable
 private fun CommentRow(
     comment: ViewerComment,
-    userId: String?,
+    items: List<CommentMenuItem>,
     actions: CommentsActions,
     onReply: () -> Unit,
     onReport: () -> Unit,
     canReply: Boolean,
-    indent: Boolean = false
+    indent: Boolean = false,
+    videoOwner: Boolean = false
 ) {
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
-    val mine = comment.isMine(userId)
-    val name = comment.author.displayName.ifBlank { comment.author.handle.orEmpty() }
+    val name = comment.author.displayName
     Row(
         Modifier
             .fillMaxWidth()
@@ -332,7 +405,19 @@ private fun CommentRow(
             Modifier.size((if (indent) AVATAR_SMALL else AVATAR).dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(avatarInitial(name), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            comment.author.avatarUrl?.let { photo ->
+                AsyncImage(
+                    model = photo,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().clip(CircleShape)
+                )
+            }
+                ?: Text(
+                    avatarInitial(name),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
@@ -345,12 +430,10 @@ private fun CommentRow(
                     )
                 }
                 Text(
+                    // How long ago, as on the website ("3 days ago" / «قبل ٣ أيام»).
                     joinMeta(
                         name,
-                        dateLabel(
-                            Instant.ofEpochMilli(comment.createdAtMs).atZone(ZoneId.systemDefault()).toLocalDate(),
-                            FormatStyle.MEDIUM
-                        ),
+                        relativeTimeLabel(comment.createdAtMs),
                         if (comment.isEdited) stringResource(R.string.viewer_comment_edited) else null
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -368,7 +451,13 @@ private fun CommentRow(
                 InlineEdit(comment.text, onSave = { actions.onEdit(comment, it) }, onDone = { editing = false })
                 return@Column
             }
-            Text(comment.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            LinkedText(
+                comment.text,
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                color = MaterialTheme.colorScheme.onSurface,
+                onSeek = actions.onSeek,
+                modifier = Modifier.testTag("comment-text-" + comment.id)
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { actions.onLike(comment) }, modifier = Modifier.testTag("comment-like-" + comment.id)) {
                     Icon(
@@ -386,45 +475,59 @@ private fun CommentRow(
                         modifier = Modifier.padding(start = FanousTokens.Spacing.sm).size(16.dp)
                     )
                 }
-                if (canReply) {
+                if (canReply && !comment.isHeld) {
                     TextButton(onClick = onReply, modifier = Modifier.testTag("comment-reply-" + comment.id)) {
                         Text(stringResource(R.string.viewer_reply))
                     }
                 }
+                if (videoOwner && comment.isHeld) {
+                    TextButton(onClick = { actions.onApprove(comment) }, modifier = Modifier.testTag("comment-approve-" + comment.id)) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(R.string.viewer_comment_approve), modifier = Modifier.padding(start = FanousTokens.Spacing.xs))
+                    }
+                }
             }
         }
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.testTag("comment-menu-" + comment.id)) {
-                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.viewer_more_actions))
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (mine) {
-                    DropdownMenuItem(text = {
-                        Text(stringResource(R.string.viewer_comment_edit))
-                    }, modifier = Modifier.testTag("comment-edit"), onClick = {
-                        menu = false
-                        editing = true
-                    })
-                    DropdownMenuItem(text = {
-                        Text(stringResource(R.string.viewer_comment_delete))
-                    }, modifier = Modifier.testTag("comment-delete"), onClick = {
-                        menu = false
-                        confirmDelete = true
-                    })
-                } else {
-                    DropdownMenuItem(text = {
-                        Text(stringResource(R.string.viewer_report))
-                    }, modifier = Modifier.testTag("comment-report"), onClick = {
-                        menu = false
-                        onReport()
-                    })
-                    if (comment.author.userId != null) {
-                        DropdownMenuItem(text = {
-                            Text(stringResource(R.string.viewer_block_user))
-                        }, modifier = Modifier.testTag("comment-block"), onClick = {
-                            menu = false
-                            confirmBlock = true
-                        })
+        if (items.isNotEmpty()) {
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("comment-menu-" + comment.id)) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.viewer_more_actions))
+                }
+                DropdownMenu(
+                    expanded = menu,
+                    onDismissRequest = { menu = false },
+                    shape = RoundedCornerShape(FanousTokens.Radius.md),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shadowElevation = 6.dp
+                ) {
+                    items.forEach { item ->
+                        val tint = if (item == CommentMenuItem.DELETE) MaterialTheme.colorScheme.error else Color.Unspecified
+                        val icon = when (item) {
+                            CommentMenuItem.EDIT -> Icons.Filled.Edit
+                            CommentMenuItem.DELETE -> Icons.Filled.Delete
+                            else -> null
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(item.label), color = tint)
+                            },
+                            leadingIcon = icon?.let {
+                                {
+                                    Icon(it, contentDescription = null, tint = tint.takeOrElse { LocalContentColor.current })
+                                }
+                            },
+                            modifier = Modifier.testTag(item.tag),
+                            onClick = {
+                                menu = false
+                                when (item) {
+                                    CommentMenuItem.EDIT -> editing = true
+                                    CommentMenuItem.DELETE -> confirmDelete = true
+                                    CommentMenuItem.REPORT -> onReport()
+                                    CommentMenuItem.BLOCK -> confirmBlock = true
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -482,6 +585,7 @@ private fun InlineEdit(text: String, onSave: (String) -> Unit, onDone: () -> Uni
 private fun Composer(
     state: CommentsState,
     replyTo: ViewerComment?,
+    identity: ComposerIdentity?,
     onCancelReply: () -> Unit,
     actions: CommentsActions,
     onSent: () -> Unit
@@ -510,7 +614,8 @@ private fun Composer(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+                    identity?.let { ComposerAvatar(it) }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it.take(CommentsViewModel.MAX_LENGTH) },
@@ -544,6 +649,37 @@ private fun Composer(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Who a comment, reply or post goes under: the identity chosen in the account menu's "Acting as" (your profile or a
+ * channel you manage). Composers show only its avatar, never a picker of their own.
+ */
+data class ComposerIdentity(val name: String, val avatarUrl: String?)
+
+/** The acting identity's picture (or initial) beside a composer; screen readers read the identity's name. */
+@Composable
+fun ComposerAvatar(identity: ComposerIdentity, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(AVATAR.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .semantics { contentDescription = identity.name }
+            .testTag("comment-identity"),
+        contentAlignment = Alignment.Center
+    ) {
+        val photo = identity.avatarUrl?.takeIf { it.isNotBlank() }
+        if (photo != null) {
+            AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        } else {
+            Text(
+                avatarInitial(identity.name),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
         }
     }
 }

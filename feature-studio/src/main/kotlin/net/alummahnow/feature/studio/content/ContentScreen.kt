@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -80,6 +81,7 @@ import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.ContentSort
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
@@ -109,7 +111,9 @@ fun ContentRoute(
     viewModel: ContentViewModel,
     onEdit: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenDuplicates: ((groupId: String?) -> Unit)? = null
+    onOpenDuplicates: ((groupId: String?) -> Unit)? = null,
+    onUploadAgain: ((StudioVideo) -> Unit)? = null,
+    reuploadOf: (String) -> UploadItem? = { null }
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -127,7 +131,7 @@ fun ContentRoute(
         snackbar.showSnackbar(text)
     }
     Box(modifier.fillMaxSize()) {
-        ContentScreen(state, viewModel.actions(onEdit, onOpenDuplicates))
+        ContentScreen(state, viewModel.actions(onEdit, onOpenDuplicates, onUploadAgain, reuploadOf))
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -160,10 +164,19 @@ class ContentActions(
     /** Opens where [AttentionReason] of a video is fixed. */
     val onReason: (StudioVideo, AttentionReason) -> Unit = { _, _ -> },
     /** Whether that place can be opened here (an editor for a role that can't edit can't). */
-    val canOpenReason: (StudioVideo, AttentionReason) -> Boolean = { _, _ -> false }
+    val canOpenReason: (StudioVideo, AttentionReason) -> Boolean = { _, _ -> false },
+    /** "Upload again" on a failed upload; null where this role or plan can't upload. */
+    val onUploadAgain: ((StudioVideo) -> Unit)? = null,
+    /** The queue's row of a file going back into a video, while there is one. */
+    val reuploadOf: (String) -> UploadItem? = { null }
 )
 
-fun ContentViewModel.actions(onEdit: (String) -> Unit, onOpenDuplicates: ((String?) -> Unit)? = null) = ContentActions(
+fun ContentViewModel.actions(
+    onEdit: (String) -> Unit,
+    onOpenDuplicates: ((String?) -> Unit)? = null,
+    onUploadAgain: ((StudioVideo) -> Unit)? = null,
+    reuploadOf: (String) -> UploadItem? = { null }
+) = ContentActions(
     onStatus = ::setStatus,
     onQuery = ::setQuery,
     // A video suggestion opens that video when editable; otherwise searches for its text.
@@ -205,7 +218,9 @@ fun ContentViewModel.actions(onEdit: (String) -> Unit, onOpenDuplicates: ((Strin
         (r == AttentionReason.DUPLICATE && onOpenDuplicates != null) ||
             r in setOf(AttentionReason.FAILED, AttentionReason.NOT_APPROVED, AttentionReason.STUCK) ||
             state.value.canEdit
-    }
+    },
+    onUploadAgain = onUploadAgain,
+    reuploadOf = reuploadOf
 )
 
 @Composable
@@ -310,7 +325,8 @@ private fun SearchBox(state: ContentUiState, actions: ContentActions, modifier: 
         OutlinedTextField(
             value = state.query,
             onValueChange = actions.onQuery,
-            placeholder = { Text(stringResource(R.string.studio_search_hint)) },
+            // One line: a long hint (Arabic on a narrow phone) ellipsizes instead of growing the field into a box
+            placeholder = { Text(stringResource(R.string.studio_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.query.isNotEmpty()) {
@@ -320,6 +336,7 @@ private fun SearchBox(state: ContentUiState, actions: ContentActions, modifier: 
                 }
             },
             singleLine = true,
+            shape = CircleShape,
             modifier = Modifier.fillMaxWidth().testTag("content-search")
         )
         if (state.suggestions.isNotEmpty()) {
@@ -563,6 +580,8 @@ private fun VideoRow(
                 AttentionChips(v.attention, { actions.canOpenReason(v, it) }, { actions.onReason(v, it) }, "attention-${v.id}")
             }
             if (!selecting && canEdit && v.status == ContentStatus.NOT_APPROVED) ReviewActions(v, enabled = !busy, actions)
+            val uploadAgain = actions.onUploadAgain != null && v.needsUploadAgain
+            if (!selecting && !deleted && uploadAgain) UploadAgainAction(v, actions)
         }
     }
 }

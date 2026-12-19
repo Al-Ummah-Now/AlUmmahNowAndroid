@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.notifications
 
 import java.io.IOException
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -13,8 +14,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import net.alummahnow.core.ApiClient
+import net.alummahnow.core.PathCall
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.UserFeatures
+import net.alummahnow.core.bridge.studio.core.coreCall
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -169,13 +173,29 @@ interface AppPushRegistrar {
     suspend fun unregister(installId: String)
 }
 
-/** HTTP implementation of [NotificationsRepository] (`api-videos`). */
+/** Viewer transport using the signed-in viewer's bearer token. */
 class HttpNotificationsRepository(
     baseUrl: String,
-    private val accessToken: suspend () -> String?,
-    private val client: OkHttpClient = OkHttpClient()
-) : NotificationsRepository {
-    private val base: HttpUrl = baseUrl.toHttpUrl()
+    accessToken: suspend () -> String?,
+    client: OkHttpClient = OkHttpClient()
+) : NotificationsRepository by NotificationsApi({ call ->
+    val token = accessToken()
+    if (token == null && call.method == "POST") {
+        """{"result":{}}"""
+    } else {
+        val url = baseUrl.toHttpUrl().newBuilder().addPathSegments(call.pathTemplate.trimStart('/')).apply {
+            call.query.forEach { (key, value) -> addQueryParameter(key, value) }
+        }.build()
+        executeJson<JsonObject>(client, Json, call.method, url, call.bodyJson, token ?: throw CoreError.NotSignedIn()).toString()
+    }
+})
+
+/** Studio transport pinned to the account's core client, including token refresh on 401. */
+class CoreNotificationsRepository(client: () -> ApiClient) : NotificationsRepository by NotificationsApi({ call ->
+    withContext(Dispatchers.IO) { coreCall { client().requestPath(call).body } }
+})
+
+private class NotificationsApi(private val execute: suspend (PathCall) -> String) : NotificationsRepository {
     private val json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
@@ -220,21 +240,16 @@ class HttpNotificationsRepository(
     @Serializable
     private data class SeenBody(val ids: List<String>)
 
-    override suspend fun badge(): NotificationBadge {
-        val token = accessToken() ?: throw CoreError.NotSignedIn()
-        val url = base.newBuilder().addPathSegments("api/notifications/unread-count").build()
-        return send<Envelope<CountsDto>>("GET", url, token = token).result.toBadge()
-    }
+    override suspend fun badge(): NotificationBadge =
+        send<Envelope<CountsDto>>("GET", "/api/notifications/unread-count").result.toBadge()
 
     override suspend fun list(limit: Int, cursor: String?): NotificationsPage {
-        val token = accessToken() ?: throw CoreError.NotSignedIn()
         val clamped = limit.coerceIn(1, MAX_PAGE_SIZE)
-        val url = base.newBuilder()
-            .addPathSegments("api/notifications")
-            .addQueryParameter("limit", clamped.toString())
-            .apply { if (!cursor.isNullOrBlank()) addQueryParameter("cursor", cursor) }
-            .build()
-        val dto = send<Envelope<ListDto>>("GET", url, token = token).result
+        val query = buildMap {
+            put("limit", clamped.toString())
+            if (!cursor.isNullOrBlank()) put("cursor", cursor)
+        }
+        val dto = send<Envelope<ListDto>>("GET", "/api/notifications", query = query).result
         val entries = dto.items.map { item ->
             NotificationEntry(
                 id = item.id,
@@ -252,29 +267,19 @@ class HttpNotificationsRepository(
     }
 
     override suspend fun markSeen(ids: List<String>): NotificationBadge {
-        val token = accessToken() ?: return NotificationBadge()
-        val url = base.newBuilder().addPathSegments("api/notifications/seen").build()
         val payload = json.encodeToString(SeenBody.serializer(), SeenBody(ids.take(MAX_SEEN_IDS)))
-        return send<Envelope<CountsDto>>("POST", url, body = payload, token = token).result.toBadge()
+        return send<Envelope<CountsDto>>("POST", "/api/notifications/seen", body = payload).result.toBadge()
     }
 
-    override suspend fun markAllRead(): NotificationBadge {
-        val token = accessToken() ?: return NotificationBadge()
-        val url = base.newBuilder().addPathSegments("api/notifications/read-all").build()
-        return send<Envelope<CountsDto>>("POST", url, body = "{}", token = token).result.toBadge()
-    }
+    override suspend fun markAllRead(): NotificationBadge =
+        send<Envelope<CountsDto>>("POST", "/api/notifications/read-all", body = "{}").result.toBadge()
 
-    override suspend fun quietHours(): NotificationQuietHours {
-        val token = accessToken() ?: throw CoreError.NotSignedIn()
-        val url = base.newBuilder().addPathSegments("api/notifications/quiet-hours").build()
-        return send<Envelope<NotificationQuietHours>>("GET", url, token = token).result
-    }
+    override suspend fun quietHours(): NotificationQuietHours =
+        send<Envelope<NotificationQuietHours>>("GET", "/api/notifications/quiet-hours").result
 
     override suspend fun updateQuietHours(patch: QuietHoursPatch): NotificationQuietHours {
-        val token = accessToken() ?: throw CoreError.NotSignedIn()
-        val url = base.newBuilder().addPathSegments("api/notifications/quiet-hours").build()
         val payload = patchJson.encodeToString(QuietHoursPatch.serializer(), patch)
-        return send<Envelope<NotificationQuietHours>>("PUT", url, body = payload, token = token).result
+        return send<Envelope<NotificationQuietHours>>("PUT", "/api/notifications/quiet-hours", body = payload).result
     }
 
     /** Leaves out unchanged (null) fields; every set field, `false` included, is written. */
@@ -282,10 +287,28 @@ class HttpNotificationsRepository(
 
     private suspend inline fun <reified T> send(
         method: String,
-        url: HttpUrl,
+        path: String,
         body: String? = null,
-        token: String? = null
-    ): T = executeJson(client, json, method, url, body, token)
+        query: Map<String, String> = emptyMap()
+    ): T {
+        val result = execute(
+            PathCall(
+                method = method,
+                pathTemplate = path,
+                pathParams = emptyMap(),
+                query = query,
+                headers = emptyMap(),
+                bodyJson = body,
+                idempotencyKey = if (method == "GET") null else UUID.randomUUID().toString(),
+                authRequired = true
+            )
+        )
+        return try {
+            json.decodeFromString<T>(result)
+        } catch (error: SerializationException) {
+            throw CoreError.Decode(error)
+        }
+    }
 
     companion object {
         private const val MAX_PAGE_SIZE = 50
@@ -318,10 +341,8 @@ class HttpEventsRepository(
     override suspend fun viewerFeatures(): UserFeatures {
         val url = base.newBuilder().addPathSegments("api/me/features").build()
         val dto = executeJson<FeaturesDto>(client, json, "GET", url, token = accessToken())
-        val enabled = dto.features.entries
-            .mapNotNull { (k, v) -> k.takeIf { (v as? JsonPrimitive)?.booleanOrNull == true } }
-            .toSet()
-        return UserFeatures(enabled)
+        val flags = dto.features.mapValues { (_, v) -> (v as? JsonPrimitive)?.booleanOrNull }
+        return UserFeatures(enabled = flags.filterValues { it == true }.keys, disabled = flags.filterValues { it == false }.keys)
     }
 
     override suspend fun upcomingEvents(filter: EventsFilter, limit: Int): List<CalendarEvent> {

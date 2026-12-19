@@ -20,7 +20,7 @@ sealed interface HomeUiState {
     data class Error(val kind: ErrorKind) : HomeUiState
 }
 
-class HomeViewModel(private val catalog: CatalogRepository) : ViewModel() {
+class HomeViewModel(private val catalog: CatalogRepository, private val language: String? = null) : ViewModel() {
     private val mutableState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
@@ -34,7 +34,7 @@ class HomeViewModel(private val catalog: CatalogRepository) : ViewModel() {
         mutableState.value = if (current is HomeUiState.Content) current.copy(isRefreshing = true) else HomeUiState.Loading
         viewModelScope.launch {
             mutableState.value = try {
-                val rails = catalog.homeRails()
+                val rails = if (language == null) catalog.homeRails() else catalog.rankedHomeRails(language)
                 AunLog.i("home", "loaded", "rails" to rails.size)
                 HomeUiState.Content(rails)
             } catch (e: CancellationException) {
@@ -45,9 +45,9 @@ class HomeViewModel(private val catalog: CatalogRepository) : ViewModel() {
         }
     }
 
-    class Factory(private val catalog: CatalogRepository) : ViewModelProvider.Factory {
+    class Factory(private val catalog: CatalogRepository, private val language: String? = null) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(catalog) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(catalog, language) as T
     }
 }
 

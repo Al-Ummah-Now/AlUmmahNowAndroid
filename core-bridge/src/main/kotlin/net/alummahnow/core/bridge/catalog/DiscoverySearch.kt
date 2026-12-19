@@ -1,0 +1,110 @@
+package net.alummahnow.core.bridge.catalog
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+data class DiscoveryQuery(
+    val text: String,
+    val type: String? = null,
+    val format: String? = null,
+    val duration: String? = null,
+    val date: String? = null,
+    val language: String? = null,
+    val category: String? = null,
+    val verified: Boolean = false,
+    val channelId: String? = null,
+    val sort: String? = null
+) {
+    val parameters: Map<String, String>
+        get() = mapOf(
+            "q" to text.trim().take(200).ifEmpty { null },
+            "type" to type,
+            "format" to format,
+            "duration" to duration,
+            "date" to date,
+            "language" to language,
+            "category" to category,
+            "verified" to "true".takeIf { verified },
+            "channelId" to channelId,
+            "sort" to sort
+        ).mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
+
+    val canSearch: Boolean get() = parameters.keys.any { it != "sort" }
+}
+
+@Serializable
+data class DiscoveryPage(val results: List<DiscoveryHit>, val nextCursor: String? = null)
+
+@Serializable
+data class DiscoveryHit(
+    val type: String,
+    val id: String,
+    val video: DiscoveryEntity? = null,
+    val channel: DiscoveryEntity? = null,
+    val playlist: DiscoveryEntity? = null,
+    val post: DiscoveryEntity? = null
+) {
+    val entity get() = when (type) {
+        "video" -> video
+        "channel" -> channel
+        "playlist" -> playlist
+        "post" -> post
+        else -> null
+    }
+}
+
+@Serializable
+data class DiscoveryEntity(
+    val id: String,
+    val title: String? = null,
+    val name: String? = null,
+    val content: String? = null,
+    val description: String? = null,
+    val descriptionLocalized: Map<String, String> = emptyMap(),
+    val coverUrl: String? = null,
+    val handle: String? = null,
+    val titleLocalized: Map<String, String> = emptyMap(),
+    val nameLocalized: Map<String, String> = emptyMap(),
+    val channelId: String? = null,
+    val channelName: String? = null,
+    val channelNameLocalized: Map<String, String> = emptyMap(),
+    val duration: Double? = null,
+    val thumbnailUrl: String? = null,
+    val avatarUrl: String? = null,
+    val isShort: Boolean = false,
+    val views: Long? = null,
+    val videosCount: Long? = null,
+    val subscribersCount: Long? = null,
+    val dateCreated: String? = null,
+    val channelAvatarUrl: String? = null,
+    val cover: DiscoveryCover? = null
+) {
+    fun label(language: String): String =
+        titleLocalized[language] ?: nameLocalized[language] ?: title ?: name ?: content.orEmpty()
+}
+
+@Serializable
+data class DiscoveryCover(val thumbnailUrl: String? = null)
+
+@Serializable
+data class DiscoverySuggestion(
+    val type: String,
+    val text: String,
+    val id: String? = null,
+    val subtitle: String? = null,
+    val titleLocalized: Map<String, String> = emptyMap(),
+    val metadata: JsonObject? = null
+) {
+    val category: String? get() = (metadata?.get("category") as? JsonPrimitive)?.contentOrNull
+}
+
+@Serializable
+data class DiscoveryCategory(val value: String, val label: Map<String, String>, val retired: Boolean = false, val count: Long = 0)
+
+@Serializable
+internal data class DiscoveryCategoryEnvelope(val result: DiscoveryCategoryResult)
+
+@Serializable
+internal data class DiscoveryCategoryResult(val categories: List<DiscoveryCategory>)

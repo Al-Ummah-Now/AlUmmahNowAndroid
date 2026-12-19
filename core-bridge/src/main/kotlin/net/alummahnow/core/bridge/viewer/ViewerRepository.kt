@@ -1,5 +1,7 @@
 package net.alummahnow.core.bridge.viewer
 
+import net.alummahnow.core.bridge.model.VideoFeedPage
+
 /**
  * Everything a signed-in viewer does (likes, subscriptions, playlists, history, comments, live chat, posts, reports,
  * profile, privacy), as the videos API serves it to the web. Every call needs a signed-in account
@@ -7,11 +9,17 @@ package net.alummahnow.core.bridge.viewer
  */
 @Suppress("TooManyFunctions") // One facade per signed-in surface, as the web's lib/api.
 interface ViewerRepository {
+    val actingChannelId: String? get() = null
+
     // Subscriptions
     suspend fun subscription(channelId: String): SubscriptionState
     suspend fun setSubscribed(channelId: String, subscribed: Boolean): SubscriptionState
     suspend fun bell(channelId: String): BellLevel?
     suspend fun setBell(channelId: String, level: BellLevel)
+    suspend fun creatorNavigation(): ViewerCreatorNavigation = ViewerCreatorNavigation()
+
+    suspend fun subscriptionFeed(cursor: String?): VideoFeedPage = VideoFeedPage(emptyList())
+
     suspend fun subscriptions(page: Int): List<SubscribedChannel>
 
     // Likes and saving
@@ -19,12 +27,22 @@ interface ViewerRepository {
     suspend fun setLiked(videoId: String, liked: Boolean)
     suspend fun inWatchLater(videoId: String): Boolean
     suspend fun setWatchLater(videoId: String, saved: Boolean)
+    suspend fun personalPlaylistVideos(id: String): VideoFeedPage = VideoFeedPage(emptyList())
+
     suspend fun playlists(): List<ViewerPlaylist>
     suspend fun setInPlaylist(playlistId: String, videoId: String, inPlaylist: Boolean)
     suspend fun createPlaylist(title: String, visibility: PlaylistVisibility, videoId: String?): ViewerPlaylist
 
     // History and library
     suspend fun recordProgress(videoId: String, positionSeconds: Long, durationSeconds: Long)
+
+    /** Where the account stopped in [videoId] (`GET /api/watch-history/{id}/progress`), or null when never watched. */
+    suspend fun savedProgress(videoId: String): SavedProgress? = null
+
+    /** The account's Autoplay next switch (`GET /api/profile/playback`), or null when it can't be read. */
+    suspend fun autoplayNext(): Boolean? = null
+
+    suspend fun setAutoplayNext(on: Boolean) = Unit
     suspend fun history(cursor: String?): LibraryPage
     suspend fun removeFromHistory(videoId: String)
     suspend fun clearHistory()
@@ -41,6 +59,15 @@ interface ViewerRepository {
     suspend fun deleteComment(videoId: String, commentId: String)
     suspend fun setCommentLiked(videoId: String, commentId: String, liked: Boolean): Long
 
+    /** The video's owner lets a held comment show (`POST /api/videos/{id}/comments/{cid}/approve`). */
+    suspend fun approveComment(videoId: String, commentId: String): Unit = throw UnsupportedOperationException("approveComment")
+
+    /**
+     * A plain-file download of [videoId] (`POST /api/v1/videos/{id}/downloads` with `disposition: attachment`, as the
+     * website's Download button): the `/dl/…mp4` address to save. Needs the `offlineDownloads` switch.
+     */
+    suspend fun videoDownload(videoId: String): VideoDownloadLink = throw UnsupportedOperationException("videoDownload")
+
     // Live chat
     suspend fun chatPermissions(streamId: String): ChatPermissions
     suspend fun sendChat(streamId: String, text: String): SentChatMessage
@@ -48,6 +75,10 @@ interface ViewerRepository {
 
     // Community posts
     suspend fun posts(channelId: String, page: Int): PostsPage
+    suspend fun createTextPost(content: String): String
+    suspend fun updatePostContent(postId: String, content: String)
+    suspend fun deletePost(postId: String)
+
     suspend fun post(postId: String): CommunityPost
     suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long
     suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll?

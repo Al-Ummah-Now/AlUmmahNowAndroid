@@ -191,7 +191,7 @@ class SuggestScreenshotTest {
         val suggested = fiqh.drop(4).take(3).map { SuggestedVideo(it, SuggestedVideoReason.NEXT_IN_SERIES, it.number) } +
             ramadan.take(2).map { SuggestedVideo(it, SuggestedVideoReason.RELATED, null) }
         return VideoPickerUiState(
-            playlistTitle = if (lang == Lang.AR) "دروس نهاية الأسبوع" else "Weekend classes",
+            playlistTitle = if (lang == Lang.AR) "مختارات نهاية الأسبوع" else "Weekend picks",
             loading = false,
             existing = fiqh.take(4).map { it.id }.toSet(),
             suggested = suggested,

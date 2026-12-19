@@ -113,7 +113,8 @@ class CoreUploadQueue(
         val index: Int,
         val visibility: Visibility? = null,
         val titleLocalized: Map<String, String> = emptyMap(),
-        val descriptionLocalized: Map<String, String> = emptyMap()
+        val descriptionLocalized: Map<String, String> = emptyMap(),
+        val reuploadVideoId: String? = null
     )
 
     /** What to do after an engine upload finishes (keyed by engine upload id). */
@@ -209,7 +210,8 @@ class CoreUploadQueue(
                         index = i,
                         visibility = effectiveVisibility,
                         titleLocalized = d.titleLocalized,
-                        descriptionLocalized = d.descriptionLocalized
+                        descriptionLocalized = d.descriptionLocalized,
+                        reuploadVideoId = d.reuploadVideoId?.trim()?.ifEmpty { null }
                     )
                 }
                 // Signed in and uploading: the account is live (again).
@@ -313,7 +315,8 @@ class CoreUploadQueue(
                 titleLocalized = p.titleLocalized,
                 descriptionLocalized = p.descriptionLocalized,
                 priority = 0,
-                visibility = coreVisibility
+                visibility = coreVisibility,
+                reuploadVideoId = p.reuploadVideoId
             )
             // Held while it was copied: it stays in the queue, and is copied again afterwards.
             synchronized(held) { if (isHeld(p.userId)) null else engine(p.userId).enqueue(request) }.also { queued = it != null }
@@ -395,7 +398,8 @@ class CoreUploadQueue(
         val userId = activeUserId()
         val s = load()
         val preparing = s.pending.filter { it.userId == userId }.map {
-            UploadItem(it.localId, it.title, UploadPhase.PREPARING, 0, 0, null, null)
+            // A file going back into its video says so from the start: Studio's row shows its progress.
+            UploadItem(it.localId, it.title, UploadPhase.PREPARING, 0, 0, it.reuploadVideoId, null)
         }
         val fromEngine = if (userId == null) {
             emptyList()

@@ -4,6 +4,8 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -29,6 +31,10 @@ import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
 import net.alummahnow.core.bridge.attestation.NativeProofProvider
 import net.alummahnow.core.bridge.attestation.NoNativeProof
 import net.alummahnow.core.bridge.attestation.withNativeProof
+import net.alummahnow.core.bridge.catalog.PlaylistDetails
+import net.alummahnow.core.bridge.internal.ListEnvelope
+import net.alummahnow.core.bridge.internal.toSummary
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -47,6 +53,7 @@ class CoreViewerRepository(
     private val upload: AvatarUploader? = null,
     /** False for a guest: the public reads ([PUBLIC_READS]) then go out without a token, on the guest client. */
     private val signedIn: () -> Boolean = { true },
+    override val actingChannelId: String? = null,
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
 ) : ViewerRepository {
     private val json = Json { ignoreUnknownKeys = true }
@@ -67,7 +74,7 @@ class CoreViewerRepository(
                         pathTemplate = path,
                         pathParams = params,
                         query = query.filterValues { !it.isNullOrEmpty() }.mapValues { it.value!! },
-                        headers = headers,
+                        headers = actingChannelId?.let { headers + ("channelId" to it) } ?: headers,
                         bodyJson = body?.toString(),
                         idempotencyKey = idempotencyKey,
                         authRequired = !(method == "GET" && path in PUBLIC_READS) || signedIn()
@@ -116,6 +123,31 @@ class CoreViewerRepository(
         )
     }
 
+    override suspend fun creatorNavigation(): ViewerCreatorNavigation = coroutineScope {
+        val channels = async {
+            try {
+                call("GET", "/api/channels/access").array("data").mapNotNull { (it as? JsonObject)?.str("id") }.toSet()
+            } catch (_: CoreError) {
+                emptySet()
+            }
+        }
+        val invites = async {
+            try {
+                call("GET", "/api/channel-invites").result().array("invites").size
+            } catch (_: CoreError) {
+                0
+            }
+        }
+        val ids = channels.await()
+        ViewerCreatorNavigation(ids.isNotEmpty(), invites.await(), ids)
+    }
+
+    override suspend fun subscriptionFeed(cursor: String?): VideoFeedPage {
+        val answer = call("GET", "/api/profile/subscriptions/feed", query = mapOf("limit" to "20", "cursor" to cursor))
+        val page = json.decodeFromJsonElement(ListEnvelope.serializer(), answer)
+        return VideoFeedPage(page.data.map { it.toSummary() }, page.cursor)
+    }
+
     override suspend fun subscriptions(page: Int): List<SubscribedChannel> {
         val answer = call("GET", "/api/profile/subscriptions", query = mapOf("page" to "$page", "pageSize" to "$PAGE"))
         return answer.array("data").mapNotNull { (it as? JsonObject)?.let(::channelOf) }
@@ -137,8 +169,12 @@ class CoreViewerRepository(
         val v = call("GET", "/api/videos/{id}", mapOf("id" to videoId)).let { it.obj("result") ?: it }
         val liked = v.array("likes").any { like ->
             (like as? JsonObject)?.let {
-                it.str("channelId") == userId ||
-                    (it.str("channelId") == null && it.str("userId") == userId)
+                if (actingChannelId != null) {
+                    it.str("channelId") == actingChannelId
+                } else {
+                    it.str("channelId") in setOf(userId, "user:$userId") ||
+                        (it.str("channelId") == null && it.str("userId") == userId)
+                }
             } ==
                 true
         }
@@ -160,11 +196,23 @@ class CoreViewerRepository(
         }
     }
 
+    override suspend fun personalPlaylistVideos(id: String): VideoFeedPage {
+        val result = call(
+            "GET",
+            "/api/playlists/{id}",
+            params = mapOf("id" to id),
+            query = mapOf("includeVideos" to "true")
+        )
+        val playlist = json.decodeFromJsonElement(PlaylistDetails.serializer(), result)
+        return VideoFeedPage(playlist.videoItems.map { it.toSummary() })
+    }
+
     override suspend fun playlists(): List<ViewerPlaylist> {
         val out = mutableListOf<ViewerPlaylist>()
         var cursor: String? = null
         repeat(MAX_PICKER_PAGES) {
-            val answer = call("GET", "/api/playlists", query = mapOf("mine" to "true", "limit" to "$PAGE", "cursor" to cursor))
+            val owner = actingChannelId?.let { "channelId" to it } ?: ("mine" to "true")
+            val answer = call("GET", "/api/playlists", query = mapOf(owner, "limit" to "$PAGE", "cursor" to cursor))
             out += answer.array("data").mapNotNull { (it as? JsonObject)?.let(::playlistOf) }
             cursor = answer.str("cursor")?.takeIf { c -> c.isNotBlank() } ?: return out
         }
@@ -180,7 +228,9 @@ class CoreViewerRepository(
             videosCount = (o.long("videosCount") ?: ids.size.toLong()).toInt(),
             visibility = PlaylistVisibility.from(o.str("visibility"), o.bool("isPublic")),
             videoIds = ids,
-            channelId = o.str("channelId")?.takeIf { it.isNotBlank() }
+            channelId = o.str("channelId")?.takeIf { it.isNotBlank() },
+            // The website's getPlaylistCoverUrl: the custom thumbnail, then the API-derived cover.
+            thumbnailUrl = o.str("thumbnailUrl")?.takeIf { it.isNotBlank() } ?: o.obj("cover")?.str("thumbnailUrl")
         )
     }
 
@@ -224,6 +274,22 @@ class CoreViewerRepository(
                 }
             )
         }
+    }
+
+    override suspend fun savedProgress(videoId: String): SavedProgress? {
+        val answer = try {
+            call("GET", "/api/watch-history/{id}/progress", mapOf("id" to videoId))
+        } catch (_: CoreError.NotFound) {
+            return null
+        }
+        val position = answer.double("progress") ?: return null
+        return SavedProgress(position, answer.double("duration") ?: 0.0, answer.bool("completed") == true)
+    }
+
+    override suspend fun autoplayNext(): Boolean? = call("GET", "/api/profile/playback").bool("autoplayNext")
+
+    override suspend fun setAutoplayNext(on: Boolean) {
+        call("PUT", "/api/profile/playback", body = buildJsonObject { put("autoplayNext", on) })
     }
 
     override suspend fun history(cursor: String?): LibraryPage {
@@ -341,6 +407,23 @@ class CoreViewerRepository(
         call(if (liked) "POST" else "DELETE", "/api/videos/{id}/comments/{cid}/likes", mapOf("id" to videoId, "cid" to commentId))
             .result().long("likesCount") ?: 0
 
+    override suspend fun approveComment(videoId: String, commentId: String) {
+        call("POST", "/api/videos/{id}/comments/{cid}/approve", mapOf("id" to videoId, "cid" to commentId))
+    }
+
+    override suspend fun videoDownload(videoId: String): VideoDownloadLink {
+        val r = call(
+            "POST",
+            "/api/v1/videos/{id}/downloads",
+            mapOf("id" to videoId),
+            body = buildJsonObject { put("disposition", "attachment") }
+        ).result()
+        val media = r.obj("media")
+        val url = media?.str("url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            ?: throw ViewerRejected("invalid_response", HTTP_BAD_GATEWAY)
+        return VideoDownloadLink(url, media.long("bytes")?.takeIf { it > 0 })
+    }
+
     private fun videoComment(e: JsonElement): ViewerComment? {
         val o = e as? JsonObject ?: return null
         val a = o.obj("author") ?: JsonObject(emptyMap())
@@ -416,6 +499,33 @@ class CoreViewerRepository(
         )
         val pagination = answer.obj("pagination") ?: JsonObject(emptyMap())
         return PostsPage(answer.array("posts").mapNotNull(::postOf), page, pagination.bool("hasNext") ?: false)
+    }
+
+    override suspend fun createTextPost(content: String): String {
+        val channel = requireNotNull(actingChannelId)
+        val answer = call(
+            "POST",
+            "/api/community/channels/{cid}/posts",
+            mapOf("cid" to channel),
+            body = buildJsonObject {
+                put("type", "text")
+                put("content", content)
+            }
+        )
+        return answer.obj("post")?.str("id") ?: throw CoreError.Decode(IOException("no post"))
+    }
+
+    override suspend fun updatePostContent(postId: String, content: String) {
+        call(
+            "PUT",
+            "/api/community/channels/{cid}/posts/{pid}",
+            mapOf("cid" to requireNotNull(actingChannelId), "pid" to postId),
+            body = buildJsonObject { put("content", content) }
+        )
+    }
+
+    override suspend fun deletePost(postId: String) {
+        call("DELETE", "/api/community/channels/{cid}/posts/{pid}", mapOf("cid" to requireNotNull(actingChannelId), "pid" to postId))
     }
 
     override suspend fun post(postId: String): CommunityPost {
@@ -704,6 +814,8 @@ class CoreViewerRepository(
     companion object {
         /** What a visitor reads on the website without an account: comments, community posts, live chat state. */
         val PUBLIC_READS = setOf(
+            // The channel's subscriber count under its name on the watch page (the website reads it signed out too).
+            "/api/channels/{id}/subscriptions/status",
             "/api/videos/{id}/comments",
             "/api/videos/{id}/comments/{cid}/replies",
             "/api/live-streams/{id}/state",
@@ -767,6 +879,7 @@ class CoreViewerRepository(
         private const val HTTP_FORBIDDEN = 403
         private const val HTTP_CONFLICT = 409
         private const val HTTP_TOO_MANY = 429
+        private const val HTTP_BAD_GATEWAY = 502
         private const val MS_PER_S = 1000L
     }
 }

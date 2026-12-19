@@ -2,9 +2,15 @@
 
 package net.alummahnow.design.format
 
+import android.icu.text.RelativeDateTimeFormatter
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
@@ -60,7 +66,11 @@ object AunFormat {
      * The separator between values in a meta line ("Public · 1.2K views · Nov 6"). In Arabic a dot («·» or «•») reads as
      * the digit zero «٠» («عام • ١٢ ألف» looks like «١٢٠ ألف»), so Arabic uses the Arabic comma: «عام، ١٢ ألف مشاهدة».
      */
-    fun separator(locale: Locale): String = if (isArabic(locale)) "\u060C " else " \u00B7 "
+    fun separator(locale: Locale, bullet: Boolean = false): String = when {
+        isArabic(locale) -> "\u060C "
+        bullet -> " \u2022 "
+        else -> " \u00B7 "
+    }
 
     /**
      * A list of user-supplied words (tags, keywords) in a sentence: «سباحة، رياضة» in Arabic, "swimming, sport" in
@@ -74,8 +84,8 @@ object AunFormat {
      * channel name in an English line (or English in an Arabic one) keeps its own order and cannot pull a neighbouring
      * number into it ("1.5 · الأمة الآنK views").
      */
-    fun joinMeta(parts: List<String?>, locale: Locale): String =
-        parts.filterNot { it.isNullOrBlank() }.joinToString(separator(locale)) { isolate(it!!) }
+    fun joinMeta(parts: List<String?>, locale: Locale, bullet: Boolean = false): String =
+        parts.filterNot { it.isNullOrBlank() }.joinToString(separator(locale, bullet)) { isolate(it!!) }
 
     /**
      * Keeps [text] in its own direction inside a line. Left-to-right text, or text with no letters (a time, «٨٢٪»), is
@@ -214,7 +224,7 @@ object AunFormat {
         val truncated = kotlin.math.floor(value * 10) / 10
         val whole = truncated == kotlin.math.floor(truncated)
         val form = when {
-            // Millions are always «{n} م» («١ م», «١٫٢ م»; owner 2026-11-21): no word forms to agree with.
+            // Arabic millions use the same form after the coefficient («١٫٢ مليون»).
             scale == Scale.MILLION -> ScaleForm.SINGULAR
             whole && truncated == ONE_SCALE -> ScaleForm.ONE
             whole && truncated == DUAL_SCALE -> ScaleForm.DUAL
@@ -277,6 +287,48 @@ object AunFormat {
         dateStyle: FormatStyle = FormatStyle.MEDIUM,
         timeStyle: FormatStyle = FormatStyle.SHORT
     ): String = digits(dateTime.format(dateFormatter(DateTimeFormatter.ofLocalizedDateTime(dateStyle, timeStyle), locale)), locale)
+
+    /** An ISO-8601 instant or date-time from the API ("2026-11-12T18:32:00Z", with an offset, or a bare date). */
+    fun parseInstant(text: String?): Instant? {
+        val value = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching { Instant.parse(value) }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+            ?: runCatching { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC) }.getOrNull()
+            ?: runCatching { LocalDate.parse(value).atStartOfDay().toInstant(ZoneOffset.UTC) }.getOrNull()
+    }
+
+    /**
+     * "3 days ago" / «قبل ٣ أيام»: the largest whole unit of years (365 days), months (30), weeks, days, hours and
+     * minutes, always numeric; under a minute "now" / «الآن». The website's `formatTimeAgo(…, { numeric: 'always' })`.
+     */
+    fun relativeTime(at: Instant, now: Instant, locale: Locale): String {
+        val seconds = Duration.between(at, now).seconds
+        val formatter = RelativeDateTimeFormatter.getInstance(numberingLocale(locale))
+        val past = seconds >= 0
+        val abs = kotlin.math.abs(seconds)
+        if (abs < SECONDS_PER_MINUTE) {
+            return formatter.format(RelativeDateTimeFormatter.Direction.PLAIN, RelativeDateTimeFormatter.AbsoluteUnit.NOW)
+        }
+        val (unit, size) = AGO_UNITS.first { abs >= it.second }
+        val direction = if (past) RelativeDateTimeFormatter.Direction.LAST else RelativeDateTimeFormatter.Direction.NEXT
+        return digits(formatter.format((abs / size).toDouble(), direction, unit), locale)
+    }
+
+    /** "November 12, 2026, 6:32 PM" / «١٢ نوفمبر ٢٠٢٦، ٦:٣٢ م»: the long date, then the hour without a leading zero. */
+    fun exactDateTime(dateTime: ZonedDateTime, locale: Locale): String {
+        val day = dateTime.format(dateFormatter(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG), locale))
+        val time = dateTime.format(dateFormatter(DateTimeFormatter.ofPattern("h:mm a"), locale))
+        return digits(day + (if (isArabic(locale)) "\u060C " else ", ") + time, locale)
+    }
+
+    private val AGO_UNITS = listOf(
+        RelativeDateTimeFormatter.RelativeUnit.YEARS to 365L * 24 * 3600,
+        RelativeDateTimeFormatter.RelativeUnit.MONTHS to 30L * 24 * 3600,
+        RelativeDateTimeFormatter.RelativeUnit.WEEKS to 7L * 24 * 3600,
+        RelativeDateTimeFormatter.RelativeUnit.DAYS to 24L * 3600,
+        RelativeDateTimeFormatter.RelativeUnit.HOURS to 3600L,
+        RelativeDateTimeFormatter.RelativeUnit.MINUTES to 60L
+    )
 
     /** Money: "$12.69" in English; in Arabic the amount with ٠–٩ and the currency's Arabic name ("١٢٫٦٩ دولار أمريكي"). */
     fun money(amount: Double, currencyCode: String, locale: Locale): String {

@@ -3,6 +3,7 @@ package net.alummahnow.fixtures
 import java.time.LocalDate
 import java.time.ZoneOffset
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.viewer.AvatarImage
 import net.alummahnow.core.bridge.viewer.BellLevel
 import net.alummahnow.core.bridge.viewer.ChatModeration
@@ -30,6 +31,7 @@ import net.alummahnow.core.bridge.viewer.SubscribedChannel
 import net.alummahnow.core.bridge.viewer.SubscriptionState
 import net.alummahnow.core.bridge.viewer.VideoReaction
 import net.alummahnow.core.bridge.viewer.ViewerComment
+import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.core.bridge.viewer.ViewerRepository
@@ -39,7 +41,7 @@ import net.alummahnow.core.bridge.viewer.ViewerRepository
  * call is recorded in [calls]; [failNext] makes the next write throw it.
  */
 @Suppress("TooManyFunctions")
-internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository {
+internal class FakeViewerRepository(private val arabic: Boolean = false) : ViewerRepository {
     val calls = mutableListOf<String>()
     var failNext: Throwable? = null
     var subscribed = false
@@ -47,23 +49,54 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
     val likedIds = mutableSetOf<String>()
     val watchLaterIds = mutableSetOf(BrandChannel.fiqh.id, BrandChannel.khutbah.id)
     var historyPaused = false
+
+    // Each playlist's size and cover come from its members, as the API's counter and derived cover do.
+    private val playlistMembers = mutableMapOf<String, List<BrandChannel.ChannelVideo>>()
     val playlistsList = mutableListOf(
-        ViewerPlaylist(
+        playlist(
             "p1",
             if (arabic) "للمشاهدة في الجمعة" else "For Friday",
-            2,
             PlaylistVisibility.PUBLIC,
-            setOf(BrandChannel.khutbah.id, BrandChannel.kahf.id)
+            BrandChannel.khutbah,
+            BrandChannel.kahf
         ),
-        ViewerPlaylist("p2", if (arabic) "تلاوات" else "Recitations", 1, PlaylistVisibility.PRIVATE, setOf(BrandChannel.kahf.id))
+        playlist("p2", if (arabic) "تلاوات" else "Recitations", PlaylistVisibility.PRIVATE, BrandChannel.kahf)
     )
+
+    private fun playlist(
+        id: String,
+        title: String,
+        visibility: PlaylistVisibility,
+        vararg members: BrandChannel.ChannelVideo
+    ): ViewerPlaylist {
+        playlistMembers[id] = members.toList()
+        return ViewerPlaylist(
+            id,
+            title,
+            members.size,
+            visibility,
+            members.map {
+                it.id
+            }.toSet(),
+            thumbnailUrl = members.first().thumbnailUrl
+        )
+    }
+
+    override suspend fun personalPlaylistVideos(id: String) =
+        VideoFeedPage(playlistMembers[id].orEmpty().map { BrandChannel.summary(it, arabic) })
     private val videos = BrandChannel.published.map { v ->
         LibraryVideo(v.id, if (arabic) v.ar else v.en, v.thumbnailUrl, v.seconds, BrandChannel.name(arabic))
     }
     val historyItems = videos.mapIndexed { i, v -> v.copy(progress = listOf(1f, 0.42f, 0.8f, 0.15f, 1f, 0.6f)[i]) }.toMutableList()
 
     var commentSettings = CommentSettings.ON
+
+    /** Channels the signed-in account manages (none by default, so the Studio entry stays hidden). */
+    var ownChannels: Set<String> = emptySet()
+    override suspend fun creatorNavigation() = ViewerCreatorNavigation(channelIds = ownChannels)
     private val me = CommentAuthor("u-salma", null, if (arabic) "سلمى حداد" else "Salma Haddad", null, null)
+    var commentAuthor: CommentAuthor = me
+    override val actingChannelId get() = commentAuthor.channelId
     private val yusuf = CommentAuthor("u-yusuf", null, if (arabic) "يوسف" else "Yusuf", null, null)
     private val maryam = CommentAuthor("u-maryam", null, if (arabic) "مريم" else "Maryam", null, null)
     private val channel = CommentAuthor("u-brand", BrandChannel.CHANNEL_ID, BrandChannel.name(arabic), null, null)
@@ -177,8 +210,8 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         write("history_paused:$paused")
         historyPaused = paused
     }
-    override suspend fun liked(cursor: String?) = LibraryPage(videos.filter { it.id in likedIds }, null)
-    override suspend fun watchLater(cursor: String?) = LibraryPage(videos.filter { it.id in watchLaterIds }, null)
+    override suspend fun liked(cursor: String?) = videos.filter { it.id in likedIds }.let { LibraryPage(it, null, it.size) }
+    override suspend fun watchLater(cursor: String?) = videos.filter { it.id in watchLaterIds }.let { LibraryPage(it, null, it.size) }
 
     override suspend fun comments(videoId: String, sort: CommentSort, cursor: String?): CommentsPage {
         val top = commentsList.filter { it.parentId == null }
@@ -192,7 +225,7 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         val comment = ViewerComment(
             id = "c${commentsList.size + 1}",
             text = text,
-            author = me,
+            author = commentAuthor,
             createdAtMs = day(14),
             likesCount = 0,
             repliesCount = 0,
@@ -209,6 +242,21 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
         write("comment_edit:$commentId:$text")
         commentsList.replaceAll { if (it.id == commentId) it.copy(text = text, isEdited = true) else it }
     }
+    override suspend fun approveComment(videoId: String, commentId: String) {
+        write("comment_approve:$commentId")
+        val i = commentsList.indexOfFirst { it.id == commentId }
+        if (i >= 0) commentsList[i] = commentsList[i].copy(isHeld = false)
+    }
+
+    /** What [videoDownload] answers; null fails as the server's `downloads_disabled`. */
+    var downloadLink: net.alummahnow.core.bridge.viewer.VideoDownloadLink? =
+        net.alummahnow.core.bridge.viewer.VideoDownloadLink("https://cdn.example/dl/v1/r1/video.mp4", 1_000L)
+
+    override suspend fun videoDownload(videoId: String): net.alummahnow.core.bridge.viewer.VideoDownloadLink {
+        write("download:$videoId")
+        return downloadLink ?: throw net.alummahnow.core.bridge.viewer.ViewerRejected("downloads_disabled", 403)
+    }
+
     override suspend fun deleteComment(videoId: String, commentId: String) {
         write("comment_delete:$commentId")
         commentsList.removeAll { it.id == commentId || it.parentId == commentId }
@@ -282,6 +330,18 @@ internal class FakeViewerRepository(arabic: Boolean = false) : ViewerRepository 
     )
 
     override suspend fun posts(channelId: String, page: Int) = PostsPage(postsById.values.toList(), page, false)
+    override suspend fun createTextPost(content: String): String {
+        val id = java.util.UUID.randomUUID().toString()
+        postsById[id] = postsById.values.first().copy(id = id, channelId = requireNotNull(actingChannelId), text = content)
+        return id
+    }
+    override suspend fun updatePostContent(postId: String, content: String) {
+        postsById[postId] = postsById.getValue(postId).copy(text = content)
+    }
+    override suspend fun deletePost(postId: String) {
+        postsById.remove(postId)
+    }
+
     override suspend fun post(postId: String): CommunityPost = postsById[postId] ?: throw CoreError.NotFound(postId)
     override suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long {
         write("post_like:$postId:$liked")

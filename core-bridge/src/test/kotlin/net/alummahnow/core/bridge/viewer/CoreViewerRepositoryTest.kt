@@ -13,12 +13,31 @@ import org.junit.Test
 class CoreViewerRepositoryTest {
     private val calls = mutableListOf<PathCall>()
 
-    private fun repository(answer: (PathCall) -> String) = CoreViewerRepository(client = {
+    private fun repository(channelId: String? = null, answer: (PathCall) -> String) = CoreViewerRepository(client = {
         error("no client in tests")
-    }, executePath = { call ->
+    }, actingChannelId = channelId, executePath = { call ->
         calls += call
         answer(call)
     })
+
+    @Test
+    fun `channel requests keep the actor separate from the target`() = runTest {
+        val repo = repository("actor") { """{"post":{"id":"created"}}""" }
+        repo.setSubscribed("target", true)
+        repo.setLiked("video", true)
+        assertEquals("created", repo.createTextPost("Salaam"))
+        repo.updatePostContent("created", "Edited")
+        repo.deletePost("created")
+        assertEquals("target", calls.first().pathParams["id"])
+        assertTrue(calls.all { it.headers["channelId"] == "actor" })
+        assertEquals(listOf("POST", "PUT", "DELETE"), calls.takeLast(3).map { it.method })
+        assertTrue(calls.takeLast(3).all { it.pathParams["cid"] == "actor" })
+        repo.playlists()
+        assertEquals("actor", calls.last().query["channelId"])
+        assertFalse(calls.last().query.containsKey("mine"))
+        repository { "{}" }.setLiked("video", false)
+        assertFalse(calls.last().headers.containsKey("channelId"))
+    }
 
     @Test
     fun `subscribes and reads the bell as the web does`() = runTest {
@@ -39,6 +58,32 @@ class CoreViewerRepositoryTest {
         assertEquals("""{"bell":"none"}""", calls.last().bodyJson)
         assertTrue(calls.all { it.authRequired })
         assertTrue(calls[1].idempotencyKey != null)
+    }
+
+    @Test
+    fun `approves a held comment and asks for a video's download as the website does`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/v1/videos/{id}/downloads" ->
+                    """{"videoId":"v1","r2Rev":"r1","media":{"url":"https://cdn.example/dl/v1/r1/a.mp4","bytes":2048,"rung":"480p"}}"""
+                else -> """{"success":true}"""
+            }
+        }
+        repo.approveComment("v1", "c9")
+        assertEquals(VideoDownloadLink("https://cdn.example/dl/v1/r1/a.mp4", 2048), repo.videoDownload("v1"))
+
+        assertEquals("/api/videos/{id}/comments/{cid}/approve", calls[0].pathTemplate)
+        assertEquals(mapOf("id" to "v1", "cid" to "c9"), calls[0].pathParams)
+        assertEquals("POST", calls[1].method)
+        assertEquals("""{"disposition":"attachment"}""", calls[1].bodyJson)
+        assertTrue(calls.all { it.authRequired })
+    }
+
+    @Test
+    fun `a download answer without a web address is refused`() = runTest {
+        val repo = repository { """{"videoId":"v1","media":{"url":"javascript:alert(1)"}}""" }
+        val error = runCatching { repo.videoDownload("v1") }.exceptionOrNull()
+        assertEquals("invalid_response", (error as ViewerRejected).code)
     }
 
     @Test
@@ -83,6 +128,27 @@ class CoreViewerRepositoryTest {
         repo.recordProgress("v1", 30, 600)
         assertEquals(listOf("/api/watch-history/{id}/progress", "/api/watch-history"), calls.map { it.pathTemplate })
         assertEquals("""{"videoId":"v1","progress":30,"duration":600}""", calls.last().bodyJson)
+    }
+
+    @Test
+    fun `reads the saved position and the autoplay switch as the web does`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/watch-history/{id}/progress" -> """{"videoId":"v1","progress":312.5,"duration":2700,"completed":false}"""
+                else -> """{"autoplayNext":false}"""
+            }
+        }
+        assertEquals(SavedProgress(312.5, 2700.0, false), repo.savedProgress("v1"))
+        assertEquals(false, repo.autoplayNext())
+        repo.setAutoplayNext(true)
+        assertEquals(listOf("GET", "GET", "PUT"), calls.map { it.method })
+        assertEquals("/api/profile/playback", calls.last().pathTemplate)
+        assertEquals("""{"autoplayNext":true}""", calls.last().bodyJson)
+    }
+
+    @Test
+    fun `a video never watched has no saved position`() = runTest {
+        assertNull(repository { """{"videoId":"v1","progress":null,"duration":0}""" }.savedProgress("v1"))
     }
 
     @Test
@@ -256,5 +322,24 @@ class CoreViewerRepositoryTest {
         )
         assertTrue(CoreViewerRepository.mapError(AunException.Unauthorized(null, "x")) is CoreError.NotSignedIn)
         assertTrue(CoreViewerRepository.mapError(AunException.NotFound(null, "Video not found")) is CoreError.NotFound)
+    }
+
+    @Test
+    fun `reads the channels the account manages, so their comments are its own`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/channels/access" -> """{"success":true,"data":[{"id":"ch-noor","name":"Noor"},{"id":"ch-huda","name":"Huda"}]}"""
+                else -> """{"success":true,"result":{"invites":[]}}"""
+            }
+        }
+        val nav = repo.creatorNavigation()
+        assertTrue(nav.studio)
+        assertEquals(setOf("ch-noor", "ch-huda"), nav.channelIds)
+        val owner = ViewerOwnership("u-salma", nav.channelIds)
+        assertTrue(owner.wrote("u-yusuf", "ch-noor"))
+        assertTrue(owner.wrote("u-salma", null))
+        assertFalse(owner.wrote("u-yusuf", null))
+        assertFalse(owner.wrote("u-yusuf", "ch-other"))
+        assertFalse(ViewerOwnership(null, nav.channelIds).wrote("u-yusuf", "ch-noor"))
     }
 }

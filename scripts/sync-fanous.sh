@@ -8,6 +8,10 @@ cd "$(dirname "$0")/.."
 read -r REPO SHA < fanous.lock
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# A partial clone's checkout fetches blobs and then starts git's automatic maintenance (gc --auto --detach) in the
+# background, which can still be writing in .git when the trap removes it ("rm: cannot remove …/.git: Directory not
+# empty", CI run 49720778828). No automatic gc or maintenance for this throwaway clone.
+export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=gc.auto GIT_CONFIG_VALUE_0=0 GIT_CONFIG_KEY_1=maintenance.auto GIT_CONFIG_VALUE_1=false
 git -c advice.detachedHead=false clone -q --filter=blob:none --no-checkout "https://github.com/$REPO.git" "$WORK/src"
 git -C "$WORK/src" sparse-checkout set --no-cone /packages/fanous-tokens/generated/native/kotlin
 git -C "$WORK/src" checkout -q "$SHA"

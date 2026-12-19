@@ -42,7 +42,10 @@ testing only, never a public APK; owner media rule: nothing cached or downloaded
 - Small PRs into `main`, CI green, then a rebase merge (`gh pr merge --rebase`). Never squash: a squash commit carries the merging account's email.
 - Fanous colours come from the generated registry (`design/.../net/alummahnow/fanous/FanousThemes.kt`, vendored by
   `scripts/sync-fanous.sh` at the commit in `fanous.lock`; CI checks it). Screens read `LocalFanous` / Material roles;
-  never hand-tune colours. The app header is the web header (`FanousHeaderBar`).
+  never hand-tune colours. The theme is the site theme the admin picks, the one the websites show: `SiteThemeStore`
+  reads admin-api `GET /public/site-theme`, keeps the last answer and falls back to Fawanees; apps pass it to
+  `AunTheme(site = rememberSiteTheme(store))`. `fanous.lock` pins AlUmmahNow branch `feat/native-theme-generators`:
+  merge main into it and regenerate when web's themes change. The app header is the web header (`FanousHeaderBar`).
 - Screenshot tests set the layout direction explicitly (`ar-ldrtl`, `en-ldltr`): Robolectric does not derive it
   from the locale the way a device does.
 - Golden screenshots are recorded on Linux. Re-record them with the "Record screenshots" workflow, not on macOS.

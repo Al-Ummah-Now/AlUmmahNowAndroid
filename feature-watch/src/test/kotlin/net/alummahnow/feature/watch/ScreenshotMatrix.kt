@@ -12,6 +12,8 @@ internal enum class Lang(val qualifier: String) { EN("en-ldltr"), AR("ar-ldrtl")
 
 internal enum class Device(val qualifier: String) {
     PHONE("w411dp-h891dp-port-xxhdpi"),
+    INNER("sw701dp-w841dp-h701dp-land-mdpi"),
+    COVER("sw411dp-w411dp-h891dp-port-mdpi"),
     TABLET("w1280dp-h800dp-land-xhdpi")
 }
 

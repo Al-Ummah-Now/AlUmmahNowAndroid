@@ -32,8 +32,8 @@ class TemporaryCatalogRepositoryTest {
         val video = repo.video("ddd1c77b-4833-4d75-b1ce-105a4d083480")
 
         assertEquals("/api/videos/ddd1c77b-4833-4d75-b1ce-105a4d083480", server.takeRequest().url.encodedPath)
-        assertEquals("محاضرة اختبار ١ — مقدمة في التفسير", video.summary.title.resolve(Locale.forLanguageTag("ar")))
-        assertEquals("QA Lecture 1 — Introduction to Tafsir", video.summary.title.resolve(Locale.ENGLISH))
+        assertEquals("مرئي اختبار ١ — مقدمة في التفسير", video.summary.title.resolve(Locale.forLanguageTag("ar")))
+        assertEquals("QA video 1 — Introduction to Tafsir", video.summary.title.resolve(Locale.ENGLISH))
         assertEquals(4, video.chapters.size)
         assertEquals("المقدمة", video.chapters.first().title.resolve(Locale.forLanguageTag("ar")))
         assertEquals(listOf("en", "ar"), video.subtitles.map { it.language })

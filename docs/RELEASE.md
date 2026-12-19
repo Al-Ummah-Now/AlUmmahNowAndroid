@@ -7,13 +7,13 @@ run `publish*` tasks locally.
 ## What a release tag does today
 
 A `vYYYY.MM.DD[.N]` tag on `main` runs `.github/workflows/release.yml`. versionName is the tag without `v`
-(`2026.11.14`, QA builds add `-qa`); versionCode is derived from it (below). Nothing fails because a secret or variable
-is missing: that step is skipped with a `::notice::` naming what is missing.
+(`2026.11.14`, QA builds add `-qa`); versionCode is derived from it (below). Required release credentials fail the release when missing. Optional store uploads are skipped with a notice.
 
 | Job | Does | Needs (else skipped with a notice) |
 |---|---|---|
-| `qa-e2e` (gate) | instrumented tests against the deployed QA (`qa-e2e.yml`, list in `scripts/qa-deployed-tests.sh`): Studio's sign-in → upload → bulk edit → delete/restore → sign-out flow and the viewer's QA playback. `github-release` and `play` wait for it, so a red gate publishes nothing. PRs and `main` never run these tests (owner rule 2026-11-13: QA E2E only on releases); run it by hand from Actions → **QA E2E (release gate)** | `QA_SEED_PASSWORD` (fails, not skipped, when missing) |
-| `github-release` → `publish` | GitHub Release with `AlUmmahNowStudio-<v>.apk` (prod), `-qa.apk`, `.aab`, `app-release.json` + `.sig`, `SHA256SUMS.txt` | the upload key secrets, **or** the pre-release key secrets (set) |
+| `qa-e2e` (gate) | instrumented tests against the deployed QA (`qa-e2e.yml`, list in `scripts/qa-deployed-tests.sh`): Studio's sign-in → upload → bulk edit → delete/restore → sign-out flow and the viewer's QA playback. `studio-production` and `play` wait for it, so a red gate publishes nothing. PRs and `main` never run these tests (owner rule 2026-11-13: QA E2E only on releases); run it by hand from Actions → **QA E2E (release gate)** | `QA_SEED_PASSWORD` (fails, not skipped, when missing) |
+| `studio-production` | Upload-signed Studio production APK and AAB, with the APK signer verified before artifact upload | the four `AUN_UPLOAD_*` secrets in `play-release` |
+| `github-release` → `publish` | GitHub Release with `AlUmmahNowStudio-<v>.apk` (prod), `-qa.apk`, `.aab`, `app-release.json` + `.sig`, `SHA256SUMS.txt` | the production artifact and the pre-release key secrets in `github-release` for QA |
 | `manifest` → `sign` | `app-release.json` (wiki AUN-APP-UPDATES §3.1) listing only the production APK (`studio` / `android` / `apk`; channel `stable`), notes from `studio-mobile/src/main/play/release-notes/`. `sign` is the only job with the key, for a tag whose commit is on `main`, and checks the signature against the `update-keys` release's key list. The videos site's app downloads list the APK from it | secret `UPDATE_SIGNING_KEY` in the environment `update-signing` (set). Without it the tag **fails** and nothing is released |
 | `play` → build | signed prod bundles for viewer, TV (Google), Studio as the `play-bundles` artifact (for each app's first manual upload), and the signed Fire TV APK as `fire-tv-apk` | the four `AUN_UPLOAD_*` secrets |
 | `play` → upload | per app (`scripts/play-publish.sh`): bundle, then listing texts, then listing graphics, each its own Play edit (a listing failure never loses the bundle; a new language such as `ar` is created before its images) to the Play **internal** track. Re-running the job is safe: a bundle Play already has (same version code) is noted and skipped, and the listing steps still run. A 403 prints the Play Console permission the step needs (see below). Texts and checked-in graphics from `src/main/play/`, screenshots generated in the job | the above + `PLAY_SERVICE_ACCOUNT_JSON` + that app's repo variable `PLAY_VIEWER_READY` / `PLAY_TV_READY` / `PLAY_STUDIO_READY` = `true` |
@@ -21,14 +21,15 @@ is missing: that step is skipped with a `::notice::` naming what is missing.
 | `amazon` | Fire TV APK into the app's open Amazon Appstore edit (not submitted for review) | the build step + `AMAZON_APPSTORE_CLIENT_ID`, `AMAZON_APPSTORE_CLIENT_SECRET`, `AMAZON_APPSTORE_APP_ID` |
 
 Every dated tag is a **full release**: a normal GitHub release marked latest, whose `AlUmmahNowStudio-<v>.apk`
-points at production. Unsigned or CI-signed does not mean preview (owner rule). Routine releases are these dated
-tags; a pre-release is only for a build someone explicitly wants tested first, and is marked so by hand.
+points at production. The production APK is signed with the Play upload key, and its manifest entry
+sets `osSigned: true`. Publishing requires the verified upload-signed APK.
 
-Until the owner provides the upload key, the APK is signed with the CI **pre-release key** (`AUN_PRERELEASE_*` secrets, alias `aun-prerelease`, certificate SHA-256
+If you installed an older production APK signed with the CI pre-release key, uninstall it once before
+installing the new APK. Android refuses an update signed with a different key. Google Play also uses a
+separate app signing key, so switching between the Play and download builds requires an uninstall.
+
+The QA APK uses the CI pre-release key (alias `aun-prerelease`, SHA-256
 `5A:1B:3D:2B:57:6E:9A:2D:F0:BF:1B:E3:F1:8C:40:20:13:F9:5C:09:EA:EE:7C:F7:31:10:C4:2F:B5:69:DD:C0`).
-Testers can install and update it from the release page. Play never accepts it, and a copy installed
-from Play can't be updated with it (or the other way round). Its entry in `app-release.json` says `osSigned: false`, so
-the download page doesn't present it as OS-signed; an upload-key APK says `osSigned: true`.
 
 Every CI run also uploads `studio-apks-debug-signed`: QA debug plus QA/prod **release** (R8) APKs
 signed with that run's debug key, for quick testing.
@@ -67,8 +68,9 @@ are `en-US` and `ar`:
   listings/{en-US,ar}/short-description.txt   ≤ 80
   listings/{en-US,ar}/full-description.txt    ≤ 4000
   listings/{en-US,ar}/video-url.txt           optional (https)
-  listings/{en-US,ar}/graphics/icon/            512×512 PNG (viewer)
-  listings/{en-US,ar}/graphics/feature-graphic/ 1024×500 PNG, one per language (viewer)
+  listings/{en-US,ar}/graphics/icon/            512×512 PNG, every app (scripts/play-graphics.py)
+  listings/{en-US,ar}/graphics/feature-graphic/ 1024×500 PNG, no alpha, one per language, every app
+  listings/{en-US,ar}/graphics/tv-banner/       1280×720 PNG, no alpha, one per language (TV)
   listings/{en-US,ar}/graphics/*-screenshots/ generated, gitignored
   release-notes/{en-US,ar}/internal.txt       ≤ 500, per track
 ```
@@ -81,11 +83,32 @@ title cards drawn by `scripts/title-cards.py --store` (no photos, no faces), and
 uploads a listing. Locally: `./gradlew -PaunStoreScreenshots=true
 :viewer-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*' :studio-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*'
 :viewer-tv:testProdGoogleDebugUnitTest --tests '*StoreScreenshots*'` (`--tests` filters the task before it).
-The TV app's UI is still a placeholder (feature-tv), so its screenshots show that until the TV screens land: keep
-`PLAY_TV_READY` off until then.
+The TV app's UI is still a placeholder (feature-tv), so its three screenshots (home, Settings, support links with the QR
+code) show that until the TV screens land: keep `PLAY_TV_READY` off until then.
+
+**Icon, feature graphic and TV banner** are drawn by `scripts/play-graphics.py` (macOS with Google Chrome, like
+`title-cards.py`) and checked in: the 512 icon is the app's own launcher crop of `art/app-icons/videos.png` (the
+framings of `scripts/make-app-icons.swift`), and the feature graphic and TV banner set the app's name (from its
+`title.txt`) and one neutral line beside the lantern, in the Fanous lantern theme's dark colours, in English for en-US
+and Arabic for ar. Re-run it after a title, the art or the theme changes. `checkStoreListings` fails if an app lacks
+them, if a size is wrong, or if a feature graphic or banner has an alpha channel.
 
 **Data safety** answers, drawn from the code with a source file per answer: [`store/play/data-safety.md`](../store/play/data-safety.md)
-(and `.csv`).
+(and `.csv`). `scripts/play-data-safety.py` turns the CSV into Play's own form CSV per app (`store/play/data-safety/`;
+CI checks they match), and the release job sends each ready app's form after its listing (`applications.dataSafety`).
+
+**Contact details** (website; the email is copied from the viewer app when an app has none) come from
+[`store/play/contact.json`](../store/play/contact.json) and are set by the release job before the uploads
+(`scripts/play-contact.py`, only fields that differ).
+
+**What Play's API cannot set**, so it stays in Play Console: the content rating questionnaire, target audience, app
+category, ads declaration, privacy policy URL, app access, data deletion URL and the other App content declarations.
+The API's app details have only `defaultLanguage`, `contactWebsite`, `contactEmail` and `contactPhone`
+([edits.details](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.details)), a listing has only
+texts and a video URL ([edits.listings](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.listings)),
+and the only declaration the API takes is the Data safety form
+([applications.dataSafety](https://developers.google.com/android-publisher/api-ref/rest/v3/applications/dataSafety);
+[resource list](https://developers.google.com/android-publisher/api-ref/rest)).
 
 ## Application IDs
 
@@ -109,7 +132,7 @@ base64 -i upload.jks | pbcopy                                  # → AUN_UPLOAD_
 keytool -list -v -keystore upload.jks -alias aun-upload | grep SHA256   # → "upload key SHA-256" below
 ```
 
-GitHub → repo Settings → Environments → **`play-release`** and **`github-release`** (or repository secrets):
+GitHub → repo Settings → Environments → **`play-release`** (or repository secrets):
 
 | Secret | Value |
 |---|---|
@@ -143,8 +166,9 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
 4. Repo Settings → Variables → set `PLAY_VIEWER_READY=true`, `PLAY_STUDIO_READY=true` (and `PLAY_TV_READY=true` once
    the TV UI ships). From the next tag CI uploads bundles, listings and screenshots.
 5. Per app, Policy → App content: **Privacy policy** URL, **App access** (Studio and Admin need sign-in: give Google's reviewers a
-   dedicated reviewer account, never the owner's), **Ads: no**, **Content rating** questionnaire and **Target audience** from [`store/play/content-rating.md`](../store/play/content-rating.md) (re-check them at every release), **Data safety** from `store/play/data-safety.md`, **Data deletion** URL
-   (the account deletion page). Store settings: app category, contact email and website (CI does not set them).
+   dedicated reviewer account, never the owner's), **Ads: no**, **Content rating** questionnaire and **Target audience** from [`store/play/content-rating.md`](../store/play/content-rating.md) (re-check them at every release), **Data safety** (sent by CI from `store/play/data-safety/`; if Play refuses it, the job shows the error and it can be
+   imported by hand from the same file), **Data deletion** URL (the account deletion page). Store settings: app category (Console only).
+   Contact details are set by CI from `store/play/contact.json` (scripts/play-contact.py).
    The other App content declarations, which Play asks of every app:
    - **Foreground service permissions** (targetSdk 34+): one entry per type, each with a short screen recording of the
      user action that starts it. Viewer `mediaPlayback` (`AunPlaybackService`: playback the person started, continued in
@@ -154,9 +178,8 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
    - **Financial features**: "My app doesn't provide any financial features" (creator support is a web checkout and is
      not in the apps). **Health apps**: none. **Government apps**, **News apps**: no.
    - **Privacy policy** URL: every app (viewer, TV, Studio) uses `https://www.alummahnow.net/en/privacy/` (Arabic: `https://www.alummahnow.net/ar/privacy/`; AlUmmahNow#1929). **Data deletion** URL: Studio, the app with accounts, uses `https://profile.auth.alummahnow.net/delete-account` (AlUmmahNowAuth#532).
-6. Graphics not generated by CI: the viewer's 512 icon and feature graphics (en, ar) are checked in under
-   `viewer-mobile/src/main/play/listings/*/graphics/` and go up with its listing. Uploaded once in Console: feature
-   graphic 1024×500 for TV and Studio, TV banner 1280×720 (TV app).
+6. Graphics: every app's 512 icon and feature graphic (en, ar), and the TV banner, are checked in under
+   `<app>/src/main/play/listings/*/graphics/` (drawn by `scripts/play-graphics.py`) and go up with each listing.
 
 ### 3. Fingerprints to send (unlock App Links + passkeys)
 

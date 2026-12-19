@@ -113,7 +113,7 @@ private fun itemColors(): Pair<NavigationBarItemColors, NavigationRailItemColors
 /**
  * Bottom navigation on phones, a rail on tablets and unfolded foldables. The rail sits under the full-width web
  * header (one straight seam: the header's border and gold rule run across it), on the theme's `rail` material with
- * its edge line; its header slot holds the identity (the only identity control on large screens).
+ * its edge line. Studio keeps the identity control in the top bar at every width.
  */
 @Composable
 fun StudioHome(

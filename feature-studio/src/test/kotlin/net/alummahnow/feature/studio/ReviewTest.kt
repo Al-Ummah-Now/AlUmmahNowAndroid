@@ -483,7 +483,7 @@ class ReviewTest {
     @Test
     fun `the chosen status tapped again goes back to All`() {
         show(notApproved)
-        compose.onNodeWithTag("filters-button").assertTextEquals("Filters (1)")
+        compose.onNodeWithTag("filters-button").assertContentDescriptionEquals("Filters (1)")
         compose.onNodeWithTag("filters-button").performClick()
         compose.onNodeWithTag("sheet-status-not_approved").performScrollTo().performClick()
         assertEquals(listOf("status:ALL"), log)

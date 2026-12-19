@@ -1,0 +1,67 @@
+name: Play FGS declaration video
+
+# Records Studio (QA build, QA environment) uploading a video in the dataSync foreground service, with the progress
+# notification after the user leaves the app: the video Google Play asks for with the FOREGROUND_SERVICE_DATA_SYNC
+# declaration. By hand only: it uploads to deployed QA (owner rule 2026-11-13: nothing against QA on PRs, main or a
+# schedule). The clip is deleted for good afterwards.
+on:
+  workflow_dispatch:
+    inputs:
+      upload_kbps:
+        description: Emulator upload speed while recording (kbit/s)
+        default: "6000"
+      clip_kb:
+        description: Size of the sample clip (kB)
+        default: "16000"
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  record:
+    name: Record on emulator (API 35)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Studio (QA)
+        run: ./gradlew :studio-mobile:assembleQaDebug :studio-mobile:assembleQaDebugAndroidTest
+      - name: Record
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          UPLOAD_KBPS: ${{ inputs.upload_kbps }}
+          CLIP_KB: ${{ inputs.clip_kb }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: ./scripts/ci-play-fgs-video.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-upload-dataSync
+          retention-days: 3
+          path: |
+            play-fgs-video/*.mp4
+            play-fgs-video/*.txt
+            play-fgs-video/failures/
+          if-no-files-found: ignore

@@ -3,18 +3,26 @@
 package net.alummahnow.design.format
 
 import android.content.res.Resources
+import android.icu.text.RelativeDateTimeFormatter
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import net.alummahnow.design.R
 
 // Compose and Android-resource entry points of [AunFormat]: the app language comes from the configuration.
+
+/** The clock relative times are measured against; screenshot tests pin it so "3 days ago" never drifts. */
+val LocalNowMs = staticCompositionLocalOf<() -> Long> { System::currentTimeMillis }
 
 @Composable
 fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
@@ -46,6 +54,10 @@ fun joinMeta(vararg parts: String?): String = AunFormat.joinMeta(parts.toList(),
 @Composable
 fun joinMeta(parts: List<String?>): String = AunFormat.joinMeta(parts, currentLocale())
 
+/** [joinMeta] with the website watch page's "•" in English ("48.2K views • 2 days ago"); Arabic keeps «،». */
+@Composable
+fun joinWatchMeta(vararg parts: String?): String = AunFormat.joinMeta(parts.toList(), currentLocale(), bullet = true)
+
 @Composable
 fun numberLabel(value: Long): String = AunFormat.number(value, currentLocale())
 
@@ -54,6 +66,29 @@ fun percentLabel(fraction: Double): String = AunFormat.percent(fraction, current
 
 @Composable
 fun dateLabel(date: LocalDate, style: FormatStyle = FormatStyle.MEDIUM): String = AunFormat.date(date, currentLocale(), style)
+
+@Composable
+fun publicationAgeLabel(date: String?): String? {
+    val published = date?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+    val days = ChronoUnit.DAYS.between(published, Instant.now()).coerceAtLeast(0)
+    val formatter = RelativeDateTimeFormatter.getInstance(AunFormat.numberingLocale(currentLocale()))
+    val direction = RelativeDateTimeFormatter.Direction.LAST
+    val unit = when {
+        days >= 365 -> RelativeDateTimeFormatter.RelativeUnit.YEARS
+        days >= 30 -> RelativeDateTimeFormatter.RelativeUnit.MONTHS
+        else -> RelativeDateTimeFormatter.RelativeUnit.DAYS
+    }
+    val quantity = when (unit) {
+        RelativeDateTimeFormatter.RelativeUnit.YEARS -> days / 365
+        RelativeDateTimeFormatter.RelativeUnit.MONTHS -> days / 30
+        else -> days
+    }
+    return if (quantity == 0L) {
+        formatter.format(RelativeDateTimeFormatter.Direction.THIS, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
+    } else {
+        formatter.format(quantity.toDouble(), direction, unit)
+    }
+}
 
 @Composable
 fun dateTimeLabel(dateTime: ZonedDateTime): String = AunFormat.dateTime(dateTime, currentLocale())
@@ -163,24 +198,99 @@ private const val OTHER_QUANTITY = 100
 /**
  * "1.2K views" / «١٫٢ ألف مشاهدة». Small counts take the Arabic plural form of the full count («٥ مشاهدات»); a compact
  * count is counted by its scale word, so the noun stays singular («ألف مشاهدة», «٨ آلاف مشاهدة», «١٫٣ ألف مشاهدة»),
- * and exactly 2 takes the dual's construct form before the noun («ألفا مشاهدة»). Millions are «١٫٢ م مشاهدة».
+ * and exactly 2 takes the dual's construct form before the noun («ألفا مشاهدة»). Millions are «١٫٢ مليون مشاهدة».
+ * Zero is a phrase, as on the website: "No views" / «لا توجد مشاهدات», never «٠ مشاهدة».
  */
 @Composable
-fun viewsLabel(views: Long): String {
-    val c = AunFormat.compact(views, currentLocale())
+fun viewsLabel(views: Long): String = nounCount(views, VIEWS)
+
+/** "1.2K subscribers" / «١٫٢ ألف مشترك», "No subscribers" / «لا يوجد مشتركون»: the website's `formatSubscribers`. */
+@Composable
+fun subscribersLabel(count: Long): String = nounCount(count, SUBSCRIBERS)
+
+/**
+ * The exact count with its noun, for the watch page's expanded description: "1,234 views" / «١٢٣٤ مشاهدة» (Arabic
+ * never grouped), the website's `formatViewsExact`.
+ */
+@Composable
+fun viewsExactLabel(views: Long): String {
+    if (views <= 0) return aunString(R.string.aun_views_none)
+    val quantity = views.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+    val shown = AunFormat.number(views, currentLocale(), grouping = !AunFormat.isArabic(currentLocale()))
+    // Above Int range the plural form is the same as for any large count.
+    return aunPlural(R.plurals.aun_views, if (quantity == Int.MAX_VALUE) OTHER_QUANTITY else quantity, shown)
+}
+
+private class NounRes(
+    @PluralsRes val plurals: Int,
+    @StringRes val none: Int,
+    @StringRes val compact: Int,
+    @StringRes val thousandDual: Int,
+    @StringRes val millionDual: Int,
+    @StringRes val billionDual: Int
+)
+
+private val VIEWS = NounRes(
+    R.plurals.aun_views,
+    R.string.aun_views_none,
+    R.string.aun_views_compact,
+    R.string.aun_views_thousand_dual,
+    R.string.aun_views_million_dual,
+    R.string.aun_views_billion_dual
+)
+
+private val SUBSCRIBERS = NounRes(
+    R.plurals.aun_subscribers,
+    R.string.aun_subscribers_none,
+    R.string.aun_subscribers_compact,
+    R.string.aun_subscribers_thousand_dual,
+    R.string.aun_subscribers_million_dual,
+    R.string.aun_subscribers_billion_dual
+)
+
+@Composable
+private fun nounCount(count: Long, res: NounRes): String {
+    if (count <= 0) return aunString(res.none)
+    val c = AunFormat.compact(count, currentLocale())
     if (c.scale == AunFormat.Scale.NONE) {
-        val quantity = views.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
-        return aunPlural(R.plurals.aun_views, quantity, c.number)
+        val quantity = count.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        return aunPlural(res.plurals, quantity, c.number)
     }
     if (c.form == AunFormat.ScaleForm.DUAL) {
         val id = when (c.scale) {
-            AunFormat.Scale.MILLION -> R.string.aun_views_million_dual
-            AunFormat.Scale.BILLION -> R.string.aun_views_billion_dual
-            else -> R.string.aun_views_thousand_dual
+            AunFormat.Scale.MILLION -> res.millionDual
+            AunFormat.Scale.BILLION -> res.billionDual
+            else -> res.thousandDual
         }
         return aunString(id, c.number)
     }
-    return aunString(R.string.aun_views_compact, compactCount(views, beforeNoun = true))
+    return aunString(res.compact, compactCount(count, beforeNoun = true))
+}
+
+/**
+ * How long ago [isoDate] was, as the website's `formatRelativeTime` says it: always a number with its unit ("1 day
+ * ago", «قبل يوم واحد», «قبل ٣ أسابيع»), the largest whole unit from years down to minutes, "now" / «الآن» under a
+ * minute. Null for a missing or unreadable date.
+ */
+@Composable
+fun relativeTimeLabel(isoDate: String?, nowMs: Long = LocalNowMs.current()): String? {
+    val at = AunFormat.parseInstant(isoDate) ?: return null
+    return AunFormat.relativeTime(at, Instant.ofEpochMilli(nowMs), currentLocale())
+}
+
+/** [relativeTimeLabel] for a moment in epoch milliseconds (a comment's time). */
+@Composable
+fun relativeTimeLabel(epochMs: Long, nowMs: Long = LocalNowMs.current()): String =
+    AunFormat.relativeTime(Instant.ofEpochMilli(epochMs), Instant.ofEpochMilli(nowMs), currentLocale())
+
+/**
+ * The full date and time in the device's zone: "November 12, 2026, 6:32 PM" / «١٢ نوفمبر ٢٠٢٦، ٦:٣٢ م», the website's
+ * `formatAbsoluteDateTime`. Null for a missing or unreadable date.
+ */
+@Composable
+fun exactDateTimeLabel(isoDate: String?, zone: ZoneId = ZoneId.systemDefault()): String? {
+    val at = AunFormat.parseInstant(isoDate) ?: return null
+    return AunFormat.exactDateTime(at.atZone(zone), currentLocale())
 }
 
 @Composable

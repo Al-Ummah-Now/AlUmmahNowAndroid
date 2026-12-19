@@ -43,6 +43,7 @@
     <string name="viewer_new_playlist">New playlist</string>
     <string name="viewer_playlist_name">Playlist name</string>
     <string name="viewer_private">Private</string>
+    <string name="viewer_public">Public</string>
     <string name="viewer_create_and_add">Create and add</string>
     <string name="viewer_retry">Try again</string>
 
@@ -53,7 +54,6 @@
     <string name="viewer_liked">Liked videos</string>
     <string name="viewer_playlists">Playlists</string>
     <string name="viewer_subscriptions">Subscriptions</string>
-    <string name="viewer_duplicates">Duplicates in playlists</string>
     <string name="viewer_load_more">Load more</string>
     <string name="viewer_load_failed">Couldn\'t load this list. Try again.</string>
     <string name="viewer_history_pause">Pause watch history</string>
@@ -93,6 +93,8 @@
     <string name="viewer_comment_delete">Delete</string>
     <string name="viewer_comment_delete_title">Delete this comment?</string>
     <string name="viewer_comment_delete_body">It is removed for everyone, with its replies.</string>
+    <string name="viewer_comment_approve">Approve</string>
+    <string name="viewer_comment_approved">Comment approved</string>
     <string name="viewer_comment_deleted">Comment deleted</string>
     <string name="viewer_comment_edited">edited</string>
     <string name="viewer_comment_pinned">Pinned</string>
@@ -149,6 +151,7 @@
     <string name="viewer_chat_blocked_word">That message has a word this chat doesn\'t allow.</string>
     <string name="viewer_chat_cannot_block">That person can\'t be blocked from this chat.</string>
     <string name="viewer_chat_blocked_author">Blocked from this chat.</string>
+    <string name="viewer_chat_removed_own">Message removed.</string>
     <!-- Community posts -->
     <string name="viewer_post">Post</string>
     <string name="viewer_post_missing">This post is no longer available.</string>
@@ -282,4 +285,13 @@
         <item quantity="other">Analytics and event logs: %1$s months</item>
     </plurals>
     <string name="viewer_privacy_open_site">Privacy &amp; data on the website</string>
+    <!-- You: the website's library hub (packages/shared-types i18n-library). -->
+    <string name="viewer_see_all">See all</string>
+    <string name="viewer_hub_playlists">Playlists</string>
+    <string name="viewer_hub_count">(%1$s)</string>
+    <string name="viewer_hub_failed">Could not load this section</string>
+    <string name="viewer_hub_empty_history">Videos you watch will appear here</string>
+    <string name="viewer_hub_empty_watch_later">Save videos to watch later and they will appear here</string>
+    <string name="viewer_hub_empty_liked">Videos you like will appear here</string>
+    <string name="viewer_hub_empty_playlists">Playlists you create will appear here</string>
 </resources>

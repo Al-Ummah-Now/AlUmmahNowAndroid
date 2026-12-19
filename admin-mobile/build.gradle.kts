@@ -29,12 +29,10 @@ android {
         getByName("qa") {
             buildConfigField("String", "AUTH_ISSUER", "\"https://auth.qa.alummahnow.net\"")
             buildConfigField("String", "AUTH_CLIENT_ID", "\"5b44a4f7-d369-4d12-bc69-028d0276604a\"")
-            buildConfigField("String", "ADMIN_API_BASE_URL", "\"https://admin.api.qa.alummahnow.net\"")
         }
         getByName("prod") {
             buildConfigField("String", "AUTH_ISSUER", "\"https://auth.alummahnow.net\"")
             buildConfigField("String", "AUTH_CLIENT_ID", "\"6634c4c9-a80d-4961-9427-d997349f8ea2\"")
-            buildConfigField("String", "ADMIN_API_BASE_URL", "\"https://admin.api.alummahnow.net\"")
         }
     }
 }

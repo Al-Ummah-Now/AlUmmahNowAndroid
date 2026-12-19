@@ -109,10 +109,10 @@ class PlaylistSuggestReviewShots {
             playlistsResult = listOf(
                 StudioPlaylist(
                     DemoPlaylistSuggestRepository.EXISTING_PLAYLIST_ID,
-                    "Weekend classes",
+                    "Weekend picks",
                     true,
                     mapOf(
-                        "ar" to "دروس نهاية الأسبوع"
+                        "ar" to "مختارات نهاية الأسبوع"
                     )
                 ),
                 StudioPlaylist("p-khutbah", "Friday khutbahs", true, mapOf("ar" to "خطب الجمعة"))

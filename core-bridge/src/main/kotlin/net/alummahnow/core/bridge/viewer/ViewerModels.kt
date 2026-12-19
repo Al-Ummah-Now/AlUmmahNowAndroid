@@ -47,6 +47,9 @@ data class SubscribedChannel(val id: String, val name: String, val avatarUrl: St
 
 // --- Video reactions and saving ---
 
+/** A saved watch position, in seconds; [completed] once the server counts the video as watched. */
+data class SavedProgress(val positionSeconds: Double, val durationSeconds: Double, val completed: Boolean)
+
 /** [liked] is for the signed-in account (the web reads it from the video's `likes`). Dislikes are off on the server. */
 data class VideoReaction(
     val liked: Boolean,
@@ -55,14 +58,18 @@ data class VideoReaction(
     val commentSettings: CommentSettings = CommentSettings.ON
 )
 
-/** A playlist in the save picker: personal (no channel) or one of a channel the account manages. */
+/**
+ * A playlist in the save picker and Manage playlists: personal (no channel) or one of a channel the account manages.
+ * [thumbnailUrl] is its cover, as the website picks it: the custom thumbnail, else the API's derived cover.
+ */
 data class ViewerPlaylist(
     val id: String,
     val title: String,
     val videosCount: Int,
     val visibility: PlaylistVisibility,
     val videoIds: Set<String>,
-    val channelId: String? = null
+    val channelId: String? = null,
+    val thumbnailUrl: String? = null
 )
 
 enum class PlaylistVisibility(val apiValue: String) {
@@ -124,7 +131,30 @@ data class ViewerComment(
     val parentId: String? = null
 ) {
     /** True when the signed-in account (or its acting channel) wrote it: edit and delete are offered. */
-    fun isMine(userId: String?): Boolean = userId != null && author.userId == userId
+    fun isMine(userId: String?, channelId: String? = null): Boolean =
+        userId != null &&
+            author.userId == userId &&
+            (channelId == null || author.channelId == channelId)
+
+    /** The viewer's own, as on the website: no Report or Block. Also a comment a channel the viewer manages wrote. */
+    fun isOwn(owner: ViewerOwnership): Boolean = owner.wrote(author.userId, author.channelId)
+}
+
+/**
+ * Who "own" content belongs to for the signed-in viewer: the account itself and every channel it manages, whichever
+ * identity it acts as now. Own content never offers Report or Block (the website's rule).
+ */
+data class ViewerOwnership(val userId: String?, val channelIds: Set<String> = emptySet()) {
+    /** Written by the account, or by a channel it manages. */
+    fun wrote(authorUserId: String?, authorChannelId: String?): Boolean =
+        userId != null && ((authorUserId != null && authorUserId == userId) || ownsChannel(authorChannelId))
+
+    /** A channel the account owns or holds a role on. */
+    fun ownsChannel(channelId: String?): Boolean = userId != null && !channelId.isNullOrBlank() && channelId in channelIds
+
+    companion object {
+        val NONE = ViewerOwnership(null)
+    }
 }
 
 data class CommentsPage(
@@ -202,6 +232,11 @@ data class CommunityPost(
 )
 
 data class PostsPage(val posts: List<CommunityPost>, val page: Int, val hasNext: Boolean)
+
+// --- Downloads ---
+
+/** Where to save a video's plain MP4 ([url], served as an attachment) and its size when the server knows it. */
+data class VideoDownloadLink(val url: String, val bytes: Long?)
 
 // --- Reports ---
 
@@ -290,3 +325,11 @@ class AvatarImage(val bytes: ByteArray, val mimeType: String) {
 
 /** One erase pass of `DELETE /api/privacy/data`: repeat with [resumeToken] while not [complete]. */
 data class ErasePass(val complete: Boolean, val resumeToken: String?)
+
+/** Creator destinations exposed by the current account. */
+data class ViewerCreatorNavigation(
+    val studio: Boolean = false,
+    val pendingInvites: Int = 0,
+    /** The channels the account owns or holds a role on: what it writes as them is its own. */
+    val channelIds: Set<String> = emptySet()
+)

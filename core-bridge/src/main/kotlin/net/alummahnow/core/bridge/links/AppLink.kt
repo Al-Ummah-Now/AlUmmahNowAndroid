@@ -157,7 +157,15 @@ object AppLinkParser {
         val first = s.firstOrNull()?.takeIf(::isSafeId) ?: return AppLink.Studio(lang = lang)
         return when (first) {
             "video" -> AppLink.Studio(videoId = s.getOrNull(1)?.takeIf(::isSafeId), lang = lang)
-            "go" -> AppLink.Studio(lang = lang)
+            "go" -> AppLink.Studio(
+                section = when (s.getOrNull(1)) {
+                    "analytics" -> StudioSection.ANALYTICS
+                    "content" -> StudioSection.CONTENT
+                    "dashboard" -> StudioSection.DASHBOARD
+                    else -> null
+                },
+                lang = lang
+            )
             else -> when (s.getOrNull(1)) {
                 null, "dashboard" -> AppLink.Studio(first, StudioSection.DASHBOARD, lang = lang)
                 "analytics" -> AppLink.Studio(first, StudioSection.ANALYTICS, lang = lang)

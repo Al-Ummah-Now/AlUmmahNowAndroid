@@ -9,7 +9,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -48,7 +47,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /** The viewer's own navigation over fakes: what a block does on Home, Watch, Up next, the live list and a live page. */
 @RunWith(AndroidJUnit4::class)
@@ -130,9 +128,9 @@ class ViewerShellTest {
     @Test
     fun linksRouteToNativeScreensOrTheSite() {
         assertEquals("watch/v-1?t=90", linkRoute(net.alummahnow.core.bridge.links.AppLink.Video("v-1"), 90))
-        assertEquals("watch/v-1", linkRoute(net.alummahnow.core.bridge.links.AppLink.Short("v-1"), 90))
+        assertEquals(Routes.shorts("v-1"), linkRoute(net.alummahnow.core.bridge.links.AppLink.Short("v-1"), 90))
         assertEquals("live/s-1", linkRoute(net.alummahnow.core.bridge.links.AppLink.Live("s-1")))
-        assertEquals(null, linkRoute(net.alummahnow.core.bridge.links.AppLink.Playlist("p-1")))
+        assertEquals(Routes.playlist("p-1"), linkRoute(net.alummahnow.core.bridge.links.AppLink.Playlist("p-1")))
     }
 
     @Test
@@ -228,53 +226,39 @@ class ViewerShellTest {
     }
 
     @Test
-    fun watchMenuCopiesShortLink() {
+    fun shareCopiesShortLink() {
         show()
         go(Routes.watch("v-1"))
-        waitForTag("watch-more-actions")
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithTag("watch-copy-link-item").performClick()
+        waitForTag("share-button")
+        compose.onNodeWithTag("share-button").performClick()
+        waitForTag("share-copy-link")
+        compose.onNodeWithTag("share-copy-link").performClick()
         compose.runOnIdle {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val clipboard = context.getSystemService(ClipboardManager::class.java)
-            assertEquals("https://qa.alummahnow.link/v/v-1", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+            val copied = clipboard.primaryClip?.getItemAt(0)?.text.toString()
+            assertTrue(copied, copied.startsWith("https://${BuildConfig.SHORT_LINK_HOST}/v/v-1"))
         }
     }
 
     @Test
-    fun privateWatchMenuHasNoCopyLink() {
+    fun privateVideoHasNoShare() {
         catalog.privateVideo = true
         show()
         go(Routes.watch("v-1"))
         waitForTag("watch-more-actions")
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithTag("watch-copy-link-item").assertDoesNotExist()
+        compose.onNodeWithTag("share-button").assertDoesNotExist()
     }
 
     @Test
-    fun reportsOpenThisBuildsHostWithTheTarget() {
+    fun signedOutMenuOffersBlockButNotReport() {
         show()
         go(Routes.watch("v-1"))
         waitForTag("watch-more-actions")
         compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithText("Report video").performClick()
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithTag("watch-report-channel-item").performClick()
-        val base = "https://${BuildConfig.WEB_HOST}/en/report"
-        assertEquals(listOf("$base?type=video&id=v-1", "$base?type=channel&id=ch-1"), opened)
-        assertEquals("videos.qa.alummahnow.net", BuildConfig.WEB_HOST) // unit tests run the QA flavour
-    }
-
-    @Test
-    fun withNoBrowserAReportSaysSo() {
-        browser = false
-        show()
-        go(Routes.watch("v-1"))
-        waitForTag("watch-more-actions")
-        compose.onNodeWithTag("watch-more-actions").performClick()
-        compose.onNodeWithText("Report video").performClick()
-        compose.waitForIdle()
-        assertEquals("No browser is available to open this page.", ShadowToast.getTextOfLatestToast())
+        waitForTag("watch-block-channel-item")
+        compose.onNodeWithTag("watch-more-report").assertDoesNotExist()
+        assertTrue(opened.isEmpty())
     }
 
     @Test
@@ -284,7 +268,9 @@ class ViewerShellTest {
         container.blockStore.blockChannel("ch-2", "Other Channel")
         show()
         waitForText("Everything here is from channels you've blocked")
-        compose.onNodeWithContentDescription("Display settings").performClick()
+        // Display settings open from More, as on the website.
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("Settings").performClick()
         waitForTag("settings-blocked-list")
         compose.onNodeWithTag("settings-blocked-list").performScrollTo().performClick()
         waitForTag("unblock-channel:id:ch-2")

@@ -77,3 +77,38 @@ To turn a SHA-256 into the origin: `python3 -c "import base64,sys;print('android
 
 The apps also carry the reverse link (`asset_statements` in the manifest, per flavour in `src/qa` and `src/prod`)
 pointing at the same file.
+
+## When a provider refuses
+
+Closing the provider sheet is silent. A stale sign-in opens browser confirmation automatically and the app
+retries creation for the same account. If the new sign-in is still stale, confirmation requires a tap.
+Neither cancellation nor a stale sign-in sends a diagnostic. Failures write one line to the AunLog
+`passkey` tag and to Admin → Errors when full diagnostics is on. Dialogs show the same line under “Details”.
+
+`<platform exception> / <DOM error> / server … / provider: <provider's message> / rp <RP id> / app <signer>`
+
+- `provider:` is the provider's own message. Emails, URL paths and anything shaped like an id are removed.
+- `rp` is the RP id the request named (production: `alummahnow.net`).
+- `app` is the short SHA-256 of the certificate the installed app is signed with, written as
+  `63:C1:67:17…BA:60`. Providers compare it with `https://<rp>/.well-known/assetlinks.json`.
+
+`DataError` from Google Password Manager (for example "RP ID cannot be validated") and a 1Password refusal both
+usually mean the provider could not tie this app to the RP id. Check that `app` is one of the fingerprints listed in
+assetlinks.json and in Auth's `ANDROID_APP_CERTS` for this package.
+
+Play signs each app with more than one key, and every one of them must be listed. Run the **Play signing
+certificates** workflow (`.github/workflows/play-signing-certs.yml`, read only): it prints every signer of Play's
+universal APK. Phones before Android 17 install with the `V3.0 Signer`; Android 17+ uses the `V3.2 Hybrid Classical
+Signer`. For Studio in production (version 34905):
+
+| Signer | SHA-256 |
+|---|---|
+| V3.0 | `86:C2:CC:5D:AB:07:31:A3:94:22:47:E6:A2:40:92:8E:75:3E:F6:4E:2B:FF:16:BF:0E:9A:68:E6:14:49:C9:54` |
+| V3.2 hybrid classical | `63:C1:67:17:E0:CE:E2:F6:CD:26:CC:58:FB:5A:82:15:4F:02:EF:79:84:29:EC:E4:AB:34:B6:34:AA:CF:BA:60` |
+| Upload key | `2F:92:0B:B9:04:55:17:A8:12:13:9D:CB:E5:A7:63:81:7C:2C:5F:35:AC:A7:AC:F9:DA:9D:12:20:6C:E7:6A:FA` |
+
+The same three go in www's and Auth's production `ANDROID_APP_CERTS`.
+
+Before the options reach Credential Manager, the app removes an empty `hints` list. It also drops credential
+transport names outside `usb`, `nfc`, `ble`, `internal` and `hybrid`; older Play services fail the whole request on
+an unknown one. Nothing else in Auth's options is changed.

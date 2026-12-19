@@ -1,0 +1,7 @@
+<resources>
+    <string name="tv_search">بحث</string>
+    <string name="tv_voice_search">البحث الصوتي</string>
+    <string name="tv_voice_unavailable">البحث الصوتي غير متاح</string>
+    <string name="tv_no_browser">لا يتوفر متصفح</string>
+    <string name="tv_retry_video">إعادة محاولة التشغيل</string>
+</resources>

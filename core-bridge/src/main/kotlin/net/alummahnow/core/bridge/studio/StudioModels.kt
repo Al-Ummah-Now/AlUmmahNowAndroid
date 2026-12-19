@@ -223,8 +223,21 @@ data class StudioVideo(
     /** Why it needs attention (empty when nothing does, or the server predates it). */
     val attention: List<AttentionReason> = emptyList(),
     /** Its open duplicate group, when it is in one: the Possible duplicate chip opens that group. */
-    val duplicateGroupId: String? = null
-)
+    val duplicateGroupId: String? = null,
+    /** The name of the file it was first uploaded with, when the API keeps it ("Look for" when uploading it again). */
+    val originalFilename: String? = null,
+    /** That file's size in bytes, when the API keeps it (a picked file is compared with it). */
+    val fileSize: Long? = null,
+    /** Failed list only: "upload" or "publish" (the web's failureKind). */
+    val failureKind: String? = null,
+    /** What fixes a failed video: "process_again", "upload_again" or "contact_team". */
+    val failureRecovery: String? = null,
+    val channelId: String? = null
+) {
+    /** A failed upload whose only fix is sending the file again (Studio's "Upload again", as on the web and Desktop). */
+    val needsUploadAgain: Boolean
+        get() = failureKind == "upload" && failureRecovery == "upload_again" && (status ?: ContentStatus.FAILED) == ContentStatus.FAILED
+}
 
 data class ContentPage(
     val items: List<StudioVideo>,
@@ -372,8 +385,14 @@ enum class CommentReportReason(val apiValue: String) {
  * A feature that is off, not configured or not in the tier is invisible: no tab, button or text about it.
  * Only keys the server answered `true` are on; a missing or unknown key is hidden (fail closed).
  */
-data class UserFeatures(val enabled: Set<String>) {
+data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = emptySet()) {
     operator fun contains(key: String): Boolean = key in enabled
+
+    /** The Quran Foundation credit in the player: shown unless the answer says `false` (the website's `!== false`). */
+    val playerCredits: Boolean get() = PLAYER_CREDITS !in disabled
+
+    /** "Download captions" in the player's Captions menu. */
+    val viewerCaptionDownload: Boolean get() = VIEWER_CAPTION_DOWNLOAD in enabled
 
     val upload: Boolean get() = UPLOAD in enabled
     val eventCalendar: Boolean get() = EVENT_CALENDAR in enabled
@@ -395,6 +414,8 @@ data class UserFeatures(val enabled: Set<String>) {
         const val DUPLICATES = "duplicates"
         const val STUDIO_DUPLICATES = "studioDuplicates"
         const val PLAYLIST_SUGGESTIONS = "playlistSuggestions"
+        const val PLAYER_CREDITS = "playerCredits"
+        const val VIEWER_CAPTION_DOWNLOAD = "viewerCaptionDownload"
 
         /** Every feature hidden: what the app uses before it has read the answer. */
         val NONE = UserFeatures(emptySet())

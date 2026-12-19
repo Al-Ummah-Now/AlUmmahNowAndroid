@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.catalog
 
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.studio.UserFeatures
 
@@ -12,6 +13,20 @@ import net.alummahnow.core.bridge.studio.UserFeatures
 interface CatalogRepository {
     /** Home rails in display order. Empty rails are dropped. */
     suspend fun homeRails(): List<Rail>
+
+    suspend fun rankedHomeRails(language: String): List<Rail> = homeRails()
+
+    suspend fun publicChannel(id: String, byHandle: Boolean = false): PublicChannel = throw
+        net.alummahnow.core.bridge.CoreError.NotFound("channel")
+
+    suspend fun publicChannelContent(channelId: String, tab: String, cursor: String?): PublicChannelPage =
+        PublicChannelPage(emptyList())
+
+    suspend fun publicPlaylist(id: String): PublicPlaylist = throw net.alummahnow.core.bridge.CoreError.NotFound("playlist")
+
+    suspend fun publicShorts(after: String?): VideoFeedPage = VideoFeedPage(emptyList())
+
+    suspend fun newestVideos(cursor: String?): VideoFeedPage = VideoFeedPage(emptyList())
 
     suspend fun video(id: String): VideoDetail
 
@@ -31,6 +46,19 @@ interface CatalogRepository {
 
     /** Videos to show next to [video] (same category first, then trending), excluding [video] itself. */
     suspend fun related(video: VideoDetail, limit: Int = 12): List<VideoSummary>
+
+    suspend fun discoverySearch(query: DiscoveryQuery, cursor: String? = null): DiscoveryPage =
+        DiscoveryPage(emptyList())
+
+    suspend fun discoveryExplore(language: String?): DiscoveryExplore = DiscoveryExplore()
+
+    suspend fun exploreTrending(language: String?): ExploreTrending = ExploreTrending(emptyList(), null)
+
+    suspend fun discoveryCategories(): List<DiscoveryCategory> = emptyList()
+
+    suspend fun discoveryChannelSuggestions(query: String): List<DiscoverySuggestion> = emptyList()
+
+    suspend fun discoverySuggestions(query: String): List<DiscoverySuggestion> = emptyList()
 
     suspend fun search(query: String, limit: Int = 20): List<VideoSummary>
 }

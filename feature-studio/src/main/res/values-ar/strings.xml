@@ -24,6 +24,7 @@
     <string name="studio_channel_main">القناة الرئيسية</string>
     <string name="studio_channel_suspended">موقوفة</string>
     <string name="studio_channel_switch">تبديل القناة</string>
+    <string name="studio_channel_share">مشاركة القناة</string>
     <string name="studio_error_forbidden">ليس لديك صلاحية الوصول إلى هذا.</string>
     <string name="studio_error_signed_out">انتهت جلستك. سجّل الدخول مرة أخرى.</string>
     <string name="studio_error_restore_expired">مضى أكثر من %1$d يومًا، لذا لا يمكن استعادته.</string>
@@ -312,4 +313,37 @@
     <string name="studio_status_all">الكل</string>
     <string name="studio_filter_chosen">مختار</string>
     <string name="studio_empty_all">لا توجد مرئيات بعد.</string>
+    <!-- الرفع مرة أخرى -->
+    <string name="studio_reupload_action">الرفع مرة أخرى</string>
+    <string name="studio_reupload_action_cd">الرفع مرة أخرى: %1$s</string>
+    <string name="studio_reupload_title">الرفع مرة أخرى</string>
+    <string name="studio_reupload_intro">اختر الملف الذي رفعته أول مرة. سيعود إلى هذا المرئي بعنوانه وتفاصيله.</string>
+    <string name="studio_reupload_look_for">ابحث عن</string>
+    <string name="studio_reupload_look_for_hint_size">لا يستطيع منتقي الملفات البحث عنه: ابحث عن هذا الاسم، أو عن ملف حجمه %1$s.</string>
+    <string name="studio_reupload_look_for_hint">لا يستطيع منتقي الملفات البحث عنه: ابحث عن هذا الاسم.</string>
+    <string name="studio_reupload_pick_videos">الاختيار من المرئيات</string>
+    <string name="studio_reupload_pick_files">تصفّح الملفات</string>
+    <string name="studio_reupload_picked">الملف المختار</string>
+    <string name="studio_reupload_reason_name_and_size">الاسم والحجم نفسهما</string>
+    <string name="studio_reupload_reason_filename">اسم الملف نفسه</string>
+    <string name="studio_reupload_reason_title">اسم الملف يطابق العنوان</string>
+    <string name="studio_reupload_reason_size">حجم الملف نفسه</string>
+    <string name="studio_reupload_unknown">اسم الملف الأول وحجمه غير معروفين، فتعذّرت المقارنة.</string>
+    <string name="studio_reupload_warn_title">قد لا يكون هذا الملف نفسه</string>
+    <string name="studio_reupload_warn_size">حجمه %1$s، وكان حجم الملف المرفوع أول مرة %2$s.</string>
+    <string name="studio_reupload_warn_name">اسمه غير اسم الملف الأول (%1$s).</string>
+    <string name="studio_reupload_warn_hint">يمكنك رفعه مع ذلك إن كنت متأكدًا أنه هذا المرئي.</string>
+    <string name="studio_reupload_upload">الرفع</string>
+    <string name="studio_reupload_upload_anyway">الرفع مع ذلك</string>
+    <string name="studio_reupload_choose_another">اختيار ملف آخر</string>
+    <string name="studio_reupload_preparing">جارٍ تجهيز الملف…</string>
+    <string name="studio_reupload_uploading">جارٍ الرفع مرة أخرى: %1$s</string>
+    <string name="studio_reupload_background">يمكنك إغلاق هذه النافذة، فالرفع مستمر وتجده في صفحة الرفع.</string>
+    <string name="studio_reupload_done">رُفع الملف. تجري معالجته على الخادم.</string>
+    <string name="studio_reupload_failed">توقف الرفع.</string>
+    <string name="studio_reupload_retry">حاول مرة أخرى</string>
+    <string name="studio_reupload_close">إغلاق</string>
+    <string name="studio_reupload_error_queue">تعذّرت إضافة الملف إلى الرفع. حاول مرة أخرى.</string>
+    <string name="studio_reupload_unreadable">تعذّرت قراءة هذا الملف. اختر ملفًا آخر.</string>
+    <string name="studio_edit_reupload_banner">لم يكتمل رفع ملف هذا المرئي. ارفعه مرة أخرى لنشره.</string>
 </resources>

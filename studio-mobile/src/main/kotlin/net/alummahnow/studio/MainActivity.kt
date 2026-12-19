@@ -18,9 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
-import net.alummahnow.core.bridge.links.AppLink
-import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.push.AppPushNotifications
 
@@ -29,7 +28,7 @@ class MainActivity : ComponentActivity() {
     private val redirects = Channel<String>(Channel.BUFFERED)
 
     /** Studio pages opened from an App Link (`/app/studio/…`, `/{en,ar}/studio/…`), delivered once each. */
-    private val links = Channel<AppLink.Studio>(Channel.BUFFERED)
+    private val links = Channel<String>(Channel.BUFFERED)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,8 +36,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         val container = (application as StudioApplication).container
         setContent {
-            // Fanous brand colours only: no Material You dynamic colour.
-            AunTheme {
+            // Fanous brand colours only: no Material You dynamic colour. The site theme is the one the websites show.
+            AunTheme(site = rememberSiteTheme(container.siteTheme)) {
                 StudioApp(
                     container = container,
                     redirects = redirects.receiveAsFlow(),
@@ -74,7 +73,7 @@ class MainActivity : ComponentActivity() {
             redirects.trySend(data.toString())
             return
         }
-        (AppLinkParser.parse(data.toString(), BuildConfig.WEB_HOST) as? AppLink.Studio)?.let { links.trySend(it) }
+        links.trySend(data.toString())
     }
 
     /** Opens [url] in a Custom Tab (shares the browser's Al Ummah Now session). False when unsafe or no browser. */
@@ -84,7 +83,9 @@ class MainActivity : ComponentActivity() {
             return false
         }
         return try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse(url))
+            val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+            tab.intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$packageName"))
+            tab.launchUrl(this, Uri.parse(url))
             true
         } catch (e: ActivityNotFoundException) {
             AunLog.w("auth", "no browser", "type" to e.javaClass.simpleName)

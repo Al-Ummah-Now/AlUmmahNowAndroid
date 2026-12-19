@@ -106,12 +106,12 @@ class AunFormatTest {
         assertEquals(ScaleForm.SINGULAR, form(1_310)) // «١٫٣ ألف»
         assertEquals(ScaleForm.SINGULAR, form(2_500)) // «٢٫٥ ألف»
         assertEquals(ScaleForm.SINGULAR, form(10_400)) // «١٠٫٤ ألف»
-        // Millions are always «{n} م» (owner 2026-11-21).
-        assertEquals(ScaleForm.SINGULAR, form(1_000_000)) // «١ م»
-        assertEquals(ScaleForm.SINGULAR, form(2_000_000)) // «٢ م»
-        assertEquals(ScaleForm.SINGULAR, form(1_200_000)) // «١٫٢ م»
-        assertEquals(ScaleForm.SINGULAR, form(3_000_000)) // «٣ م»
-        assertEquals(ScaleForm.SINGULAR, form(15_000_000)) // «١٥ م»
+        // Arabic millions use a numeric coefficient.
+        assertEquals(ScaleForm.SINGULAR, form(1_000_000)) // «١ مليون»
+        assertEquals(ScaleForm.SINGULAR, form(2_000_000)) // «٢ مليون»
+        assertEquals(ScaleForm.SINGULAR, form(1_200_000)) // «١٫٢ مليون»
+        assertEquals(ScaleForm.SINGULAR, form(3_000_000)) // «٣ مليون»
+        assertEquals(ScaleForm.SINGULAR, form(15_000_000)) // «١٥ مليون»
         assertEquals(ScaleForm.DUAL, form(2_000_000_000)) // «ملياران»
     }
 
@@ -156,7 +156,7 @@ class AunFormatTest {
     }
 
     @Test fun `text arguments are never rewritten`() {
-        assertEquals("Lesson 3 · ١", AunFormat.format("%1\$s · %2\$d", ar, "Lesson 3", 1))
+        assertEquals("Part 3 · ١", AunFormat.format("%1\$s · %2\$d", ar, "Part 3", 1))
     }
 
     @Test fun `typed Eastern Arabic and Persian digits normalise to Arabic numerals`() {

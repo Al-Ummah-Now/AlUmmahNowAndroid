@@ -20,8 +20,22 @@ object StoreListingRules {
     val REQUIRED = setOf("title.txt", "short-description.txt", "full-description.txt")
     const val RELEASE_NOTES_LIMIT = 500
 
-    /** Checked-in graphics (GPP folder name to Play's required size). Screenshots are generated and gitignored. */
+    /**
+     * Checked-in graphics (GPP folder name to Play's required size), drawn by scripts/play-graphics.py. Screenshots are
+     * generated and gitignored.
+     */
     val GRAPHICS = mapOf("icon" to (512 to 512), "feature-graphic" to (1024 to 500), "tv-banner" to (1280 to 720))
+
+    /** Every app's listing needs these in each language; a TV app also needs [TV_GRAPHICS]. */
+    val REQUIRED_GRAPHICS = setOf("icon", "feature-graphic")
+    val TV_GRAPHICS = setOf("tv-banner")
+
+    /** Modules whose app is an Android TV app (Play shows a TV banner for them). */
+    val TV_MODULES = setOf("viewer-tv")
+
+    /** Play refuses an alpha channel in these, and an icon over 1 MB. */
+    private val OPAQUE = setOf("feature-graphic", "tv-banner")
+    private const val ICON_MAX_BYTES = 1024 * 1024
 
     /** Words the interface never uses for the platform (en, ar). Content categories don't appear in listings. */
     private val BANNED = listOf(
@@ -57,7 +71,8 @@ object StoreListingRules {
             }
         }
 
-        problems += graphics(locales, ::rel)
+        val module = play.parentFile.parentFile.parentFile.name
+        problems += graphics(locales, REQUIRED_GRAPHICS + if (module in TV_MODULES) TV_GRAPHICS else emptySet(), ::rel)
 
         val notes = File(play, "release-notes")
         if (notes.isDirectory) {
@@ -75,8 +90,8 @@ object StoreListingRules {
         return problems
     }
 
-    /** One PNG or JPEG of Play's size per graphic folder, and the same graphics in en-US and ar. */
-    private fun graphics(locales: Map<String, File>, rel: (File) -> String): List<String> {
+    /** The [required] graphics, one PNG or JPEG of Play's size per graphic folder, and the same graphics in en-US and ar. */
+    private fun graphics(locales: Map<String, File>, required: Set<String>, rel: (File) -> String): List<String> {
         val problems = mutableListOf<String>()
         val kinds = locales.mapValues { (_, dir) ->
             File(dir, "graphics").listFiles { f -> f.isDirectory && !f.name.endsWith("-screenshots") }.orEmpty()
@@ -84,6 +99,11 @@ object StoreListingRules {
         }
         if (kinds.values.map { it.keys }.distinct().size > 1) {
             problems += "listings: en-US and ar must have the same graphics (${kinds.mapValues { it.value.keys.sorted() }})"
+        }
+        kinds.forEach { (locale, found) ->
+            (required - found.keys).sorted().forEach {
+                problems += "${rel(locales.getValue(locale))}/graphics: missing $it (scripts/play-graphics.py draws it)"
+            }
         }
         kinds.values.flatMap { it.values }.forEach { dir ->
             val size = GRAPHICS[dir.name]
@@ -98,6 +118,8 @@ object StoreListingRules {
                         image == null -> problems += "${rel(f)}: not a PNG or JPEG"
                         image.width to image.height != size ->
                             problems += "${rel(f)}: ${image.width}×${image.height}, Play needs ${size.first}×${size.second}"
+                        dir.name in OPAQUE && image.colorModel.hasAlpha() -> problems += "${rel(f)}: has an alpha channel, Play refuses it"
+                        dir.name == "icon" && f.length() > ICON_MAX_BYTES -> problems += "${rel(f)}: ${f.length()} bytes, Play allows 1 MB"
                     }
                 }
             }

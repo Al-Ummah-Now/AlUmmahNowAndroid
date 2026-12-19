@@ -1,0 +1,10 @@
+<resources>
+    <string name="tv_sign_in">تسجيل الدخول</string>
+    <string name="tv_sign_out">تسجيل الخروج</string>
+    <string name="tv_sign_in_qr">رمز الاستجابة السريعة لتسجيل الدخول</string>
+    <string name="tv_device_instructions">افتح العنوان على هاتفك وأدخل هذا الرمز.</string>
+    <string name="tv_sign_in_failed">تعذّر تسجيل الدخول. حاول مرة أخرى.</string>
+    <string name="tv_retry">إعادة المحاولة</string>
+    <string name="tv_cancel">إلغاء</string>
+    <string name="tv_subscriptions">الاشتراكات</string>
+</resources>

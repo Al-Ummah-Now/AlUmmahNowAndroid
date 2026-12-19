@@ -75,7 +75,7 @@ FRAMES = {
         (0, "Opening", "الافتتاح"), (600, "First speaker", "المتحدث الأول"), (1297, "Heckling", "مقاطعة"),
         (2100, "Questions", "الأسئلة"),
     ]),
-    "v-minor": ("Swimming lesson", "تعلّم السباحة", "#0b2a3f", "#1f6070", [
+    "v-minor": ("Swimming for beginners", "تعلّم السباحة", "#0b2a3f", "#1f6070", [
         (0, "Warm-up", "الإحماء"), (72, "In the pool", "في المسبح"), (150, "Floating", "الطفو"),
         (240, "Breathing", "التنفس"),
     ]),

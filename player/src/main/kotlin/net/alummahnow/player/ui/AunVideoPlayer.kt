@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,9 +24,12 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,12 +40,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.media3.cast.MediaRouteButton
@@ -52,16 +63,23 @@ import androidx.media3.ui.compose.ContentFrame
 import kotlinx.coroutines.delay
 import net.alummahnow.core.bridge.media.QuranCaptionCredit
 import net.alummahnow.core.bridge.media.splitQuranCredit
+import net.alummahnow.core.bridge.model.Chapter
 import net.alummahnow.design.components.VideoPoster
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
-import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.siteLantern
 import net.alummahnow.player.R
+import net.alummahnow.player.ResumeRules
 import net.alummahnow.player.SeekGestures
+import net.alummahnow.player.TouchRules
 
 /**
  * Phone/tablet player: video, subtitles drawn in Compose (so Arabic cues get RTL alignment), and an
- * auto-hiding chrome. [poster] shows until the first frame is drawn. Double tap on the left/right third seeks ∓10 s.
+ * auto-hiding chrome. [poster] shows until the first frame is drawn. As on the website: double tap on the left/right third
+ * seeks ∓10 s and in the middle third plays or pauses; a long press steps the speed; in full screen a vertical swipe sets
+ * the volume. [extras] adds the watch page's parts (Next, chapters, resume, end and error screens).
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -73,16 +91,30 @@ fun AunVideoPlayer(
     showCast: Boolean = true,
     controlsInitiallyVisible: Boolean = true,
     poster: String? = null,
-    onOpenCaptionCredit: (Context, String) -> Unit = ::openQuranCredit
+    onOpenCaptionCredit: (Context, String) -> Unit = ::openQuranCredit,
+    extras: PlayerExtras = PlayerExtras()
 ) {
     val ui = rememberPlayerUiState(player)
+    val captionStyle = rememberCaptionStyleState()
     var controlsVisible by remember { mutableStateOf(controlsInitiallyVisible) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf<Feedback?>(null) }
+    val locale = currentLocale()
+    val density = LocalDensity.current
+    val volumeTemplate = stringResource(R.string.aun_player_volume_level)
+    val volumeText = { v: Float -> volumeTemplate.replace("%1\$s", AunFormat.percent(v.toDouble(), locale)) }
+    val speedText = { s: Float -> AunFormat.number(s.toDouble(), locale, maxFraction = 2) + "×" }
 
     LaunchedEffect(controlsVisible, ui.isPlaying, settingsOpen) {
         if (controlsVisible && ui.isPlaying && !settingsOpen) {
             delay(3_500)
             controlsVisible = false
+        }
+    }
+    LaunchedEffect(feedback) {
+        if (feedback != null) {
+            delay(FEEDBACK_MS)
+            feedback = null
         }
     }
 
@@ -95,16 +127,63 @@ fun AunVideoPlayer(
                     onTap = { controlsVisible = !controlsVisible },
                     onDoubleTap = { offset ->
                         val delta = SeekGestures.doubleTapDelta(offset.x, size.width.toFloat())
-                        if (delta != 0L) player.seekTo(SeekGestures.clampedTarget(player.currentPosition, delta, player.duration))
+                        if (delta != 0L) {
+                            player.seekTo(SeekGestures.clampedTarget(player.currentPosition, delta, player.duration))
+                            feedback = Feedback(
+                                (if (delta < 0) "−" else "+") + AunFormat.number(SeekGestures.SKIP_MS / 1000, locale),
+                                if (delta < 0) Alignment.CenterStart else Alignment.CenterEnd
+                            )
+                        } else {
+                            // The middle third plays and pauses, as on the website.
+                            if (player.isPlaying) player.pause() else player.play()
+                        }
+                    },
+                    onLongPress = {
+                        val next = TouchRules.nextLongPressSpeed(player.playbackParameters.speed)
+                        player.setPlaybackSpeed(next)
+                        feedback = Feedback(speedText(next), Alignment.Center)
                     }
                 )
             }
+            .then(
+                // In full screen a vertical swipe sets the volume; inline it scrolls the page.
+                if (isFullscreen) {
+                    Modifier.pointerInput(player) {
+                        var start = 0f
+                        var moved = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                start = player.volume
+                                moved = 0f
+                            },
+                            onVerticalDrag = { change, dy ->
+                                change.consume()
+                                moved -= dy
+                                val volume = TouchRules.volumeAfterSwipe(start, with(density) { moved.toDp().value })
+                                player.volume = volume
+                                feedback = Feedback(volumeText(volume), Alignment.Center)
+                            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         // Until the first video frame is drawn (loading, or paused before playing), the video's poster shows, not black.
         ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
         val isTv = LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
-        val cues = remember(ui.cues, isTv) {
-            ui.cues.mapNotNull { it.text?.toString() }.map { if (isTv) QuranCaptionCredit(it) else splitQuranCredit(it) }
+        val credits = extras.credits
+        val cues = remember(ui.cues, isTv, credits) {
+            ui.cues.mapNotNull { it.text?.toString() }.map {
+                // With `playerCredits` off the credit line is left out of the caption, as the website does.
+                val split = splitQuranCredit(it)
+                when {
+                    !credits -> QuranCaptionCredit(split.text)
+                    isTv -> QuranCaptionCredit(it)
+                    else -> split
+                }
+            }
         }
         val linkCredits = cues.any { it.credited }
         CueOverlay(
@@ -113,24 +192,101 @@ fun AunVideoPlayer(
             modifier = Modifier.align(Alignment.BottomCenter),
             bottomPadding = if (controlsVisible) 104.dp else 16.dp,
             creditBottomPadding = if (showChrome) 104.dp else 16.dp,
-            onOpenCredit = onOpenCaptionCredit
+            onOpenCredit = onOpenCaptionCredit,
+            style = captionStyle.style
         )
-        AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {
-            Chrome(
-                player = player,
-                ui = ui,
-                isFullscreen = isFullscreen,
-                showCast = showCast,
-                // On short frames the centered transport buttons would overlap the caption band.
-                compactTransport = linkCredits && maxHeight < 368.dp,
-                onToggleFullscreen = onToggleFullscreen,
-                onOpenSettings = { settingsOpen = true }
-            )
+        if (!ui.hasEnded && !ui.hasError) {
+            ChapterToast(extras.chapters, ui.positionMs, Modifier.align(Alignment.TopStart).padding(12.dp))
         }
+        val endScreen = extras.endScreen
+        val resumedAt = extras.resumedAtMs
+        val startOver = resumedAt != null &&
+            !ui.hasEnded &&
+            !ui.hasError &&
+            ResumeRules.startOverStillRelevant(resumedAt / MS_PER_SECOND, ui.positionMs / MS_PER_SECOND)
+        when {
+            ui.hasError -> PlayerErrorScreen(
+                onRetry = {
+                    player.prepare()
+                    player.play()
+                },
+                onReport = extras.onReportProblem
+            )
+
+            ui.hasEnded && endScreen != null -> EndScreen(endScreen)
+
+            else -> AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {
+                Chrome(
+                    player = player,
+                    ui = ui,
+                    isFullscreen = isFullscreen,
+                    showCast = showCast,
+                    // On short frames the centered transport buttons would overlap the caption band.
+                    compactTransport = linkCredits && maxHeight < 368.dp,
+                    onToggleFullscreen = onToggleFullscreen,
+                    onOpenSettings = { settingsOpen = true },
+                    extras = extras,
+                    onStartOver = if (startOver) ({ player.seekTo(0) }) else null
+                )
+            }
+        }
+        // With the controls showing, the button sits in their bottom row; without them, in the corner.
+        if (startOver && !showChrome) {
+            StartOverPill(onClick = { player.seekTo(0) }, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+        }
+        feedback?.let { GestureFeedback(it.text, Modifier.align(it.alignment).padding(horizontal = 32.dp)) }
     }
     if (settingsOpen) {
-        PlayerSettingsSheet(player = player, ui = ui, onDismiss = { settingsOpen = false })
+        PlayerSettingsSheet(
+            player = player,
+            ui = ui,
+            extras = extras,
+            captionStyle = captionStyle,
+            onDismiss = { settingsOpen = false }
+        )
     }
+}
+
+private class Feedback(val text: String, val alignment: Alignment)
+
+private const val FEEDBACK_MS = 900L
+
+/** The chapter that starts, shown for a few seconds over the video's top corner. */
+@Composable
+private fun ChapterToast(chapters: List<Chapter>, positionMs: Long, modifier: Modifier) {
+    if (chapters.isEmpty()) return
+    val index = chapterIndexAt(chapters, positionMs)
+    var shown by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(index) {
+        shown = index
+        delay(CHAPTER_TOAST_MS)
+        shown = null
+    }
+    val chapter = shown?.let { chapters.getOrNull(it) } ?: return
+    Text(
+        chapter.title.resolve(currentLocale()),
+        color = Color.White,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .testTag("player-chapter-toast")
+    )
+}
+
+private const val CHAPTER_TOAST_MS = 3_000L
+
+@OptIn(UnstableApi::class)
+@Composable
+fun ShortVideoSurface(player: Player, poster: String?, modifier: Modifier = Modifier) {
+    ContentFrame(
+        player = player,
+        modifier = modifier.background(Color.Black).pointerInput(player) {
+            detectTapGestures(onTap = { if (player.isPlaying) player.pause() else player.play() })
+        },
+        shutter = { Shutter(poster) }
+    )
 }
 
 @Composable
@@ -149,8 +305,11 @@ private fun Chrome(
     showCast: Boolean,
     compactTransport: Boolean,
     onToggleFullscreen: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    extras: PlayerExtras,
+    onStartOver: (() -> Unit)?
 ) {
+    val locale = currentLocale()
     Box(
         Modifier
             .fillMaxSize()
@@ -158,7 +317,8 @@ private fun Chrome(
                 Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, Color.Black.copy(alpha = 0.65f)))
             )
     ) {
-        Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+        Row(Modifier.align(Alignment.TopEnd).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            extras.autoplay?.let { AutoplaySwitch(it) }
             if (showCast) {
                 MediaRouteButton(modifier = Modifier.size(48.dp), state = rememberMediaRouteButtonState())
             }
@@ -170,16 +330,35 @@ private fun Chrome(
             TransportButtons(player, ui, Modifier.align(Alignment.Center))
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp)) {
+            val chapters = extras.chapters
             SeekBar(
                 positionMs = ui.positionMs,
                 bufferedMs = ui.bufferedMs,
                 durationMs = ui.durationMs,
                 onSeek = { player.seekTo(it) },
-                contentDescription = stringResource(R.string.aun_player_seek)
+                contentDescription = stringResource(R.string.aun_player_seek),
+                markers = remember(chapters, ui.durationMs) {
+                    if (ui.durationMs <= 0) emptyList() else chapters.map { (it.startSeconds * MS_PER_SECOND / ui.durationMs).toFloat() }
+                },
+                tooltip = { at ->
+                    val time = AunFormat.timecode(at, locale)
+                    val chapter = chapterIndexAt(chapters, at)?.let { chapters[it].title.resolve(locale) }
+                    AunFormat.joinMeta(listOf(time, chapter), locale)
+                }
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (compactTransport) {
                     TransportButtons(player, ui, compact = true)
+                }
+                extras.onNext?.let { next ->
+                    IconButton(onClick = next, modifier = Modifier.testTag("player-next")) {
+                        Icon(
+                            Icons.Filled.SkipNext,
+                            contentDescription = stringResource(R.string.aun_player_next),
+                            tint = Color.White,
+                            modifier = Modifier.graphicsLayer { if (locale.isRtl()) scaleX = -1f }
+                        )
+                    }
                 }
                 Text(
                     "${durationLabel(ui.positionMs / 1000)} / ${durationLabel(ui.durationMs / 1000)}",
@@ -187,6 +366,7 @@ private fun Chrome(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.weight(1f)
                 )
+                onStartOver?.let { StartOverPill(onClick = it, modifier = Modifier.padding(horizontal = 4.dp)) }
                 IconButton(onClick = onToggleFullscreen) {
                     Icon(
                         if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
@@ -224,7 +404,7 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
                 Icon(
                     if (ui.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = stringResource(if (ui.isPlaying) R.string.aun_player_pause else R.string.aun_player_play),
-                    tint = FanousTokens.Lantern,
+                    tint = siteLantern,
                     modifier = Modifier.size(if (compact) 32.dp else 56.dp)
                 )
             }
@@ -239,5 +419,40 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
         }
     }
 }
+
+/** The website's Autoplay switch: on by default, saved for the account. */
+@Composable
+private fun AutoplaySwitch(toggle: AutoplayToggle) {
+    val label = stringResource(if (toggle.on) R.string.aun_player_autoplay_on else R.string.aun_player_autoplay_off)
+    Switch(
+        checked = toggle.on,
+        onCheckedChange = toggle.onChange,
+        thumbContent = {
+            Icon(
+                if (toggle.on) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                contentDescription = null,
+                modifier = Modifier.size(SwitchDefaults.IconSize)
+            )
+        },
+        colors = SwitchDefaults.colors(
+            checkedTrackColor = Color.White.copy(alpha = 0.45f),
+            checkedThumbColor = Color.White,
+            checkedIconColor = Color.Black,
+            uncheckedTrackColor = Color.White.copy(alpha = 0.18f),
+            uncheckedThumbColor = Color.White.copy(alpha = 0.8f),
+            uncheckedBorderColor = Color.Transparent
+        ),
+        modifier = Modifier
+            .scale(0.75f)
+            .testTag("player-autoplay")
+            .semantics {
+                contentDescription = label
+                stateDescription = label
+            }
+    )
+}
+
+private fun java.util.Locale.isRtl(): Boolean =
+    android.text.TextUtils.getLayoutDirectionFromLocale(this) == android.view.View.LAYOUT_DIRECTION_RTL
 
 internal val InactiveSeekTrack = Color(0xFF858585)

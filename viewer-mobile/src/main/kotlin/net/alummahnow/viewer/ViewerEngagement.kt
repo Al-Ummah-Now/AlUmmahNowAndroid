@@ -2,27 +2,19 @@ package net.alummahnow.viewer
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.Player
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
-import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SupportLinks
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
@@ -33,7 +25,6 @@ import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
-import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.live.LiveChatControls
 import net.alummahnow.feature.live.LiveChatModeration
 import net.alummahnow.feature.live.LiveWatchViewModel
@@ -46,9 +37,12 @@ import net.alummahnow.feature.viewer.comments.CommentsActions
 import net.alummahnow.feature.viewer.comments.CommentsEntry
 import net.alummahnow.feature.viewer.comments.CommentsSheet
 import net.alummahnow.feature.viewer.comments.CommentsViewModel
+import net.alummahnow.feature.viewer.comments.ComposerIdentity
+import net.alummahnow.feature.viewer.comments.LocalOwnChannels
 import net.alummahnow.feature.viewer.comments.ReportSheet
+import net.alummahnow.feature.viewer.engage.ChannelSubscribeButton
+import net.alummahnow.feature.viewer.engage.EngagementActionPills
 import net.alummahnow.feature.viewer.engage.EngagementActions
-import net.alummahnow.feature.viewer.engage.EngagementBar
 import net.alummahnow.feature.viewer.engage.EngagementViewModel
 import net.alummahnow.feature.viewer.engage.SavePlaylistSheet
 import net.alummahnow.feature.viewer.library.LibraryList
@@ -60,59 +54,84 @@ import net.alummahnow.feature.viewer.posts.PostScreen
 import net.alummahnow.feature.viewer.posts.PostViewModel
 import net.alummahnow.feature.viewer.terms.TermsDialog
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
+import net.alummahnow.feature.watch.WatchComments
+import net.alummahnow.feature.watch.WatchEngagementSlots
 
 /**
- * The watch page's action bar for [video]. A guest sees the same buttons; any of them offers sign-in, as on the
- * website. [userId] keys the view model, so signing in or out loads the account's own state.
+ * The watch page's engagement parts for the app's viewer, as on the website: the channel's subscriber count and
+ * Subscribe in the channel row, the Like / Watch later / Save pills in the action row, and the comments under the
+ * description. A guest sees the same buttons (any of them offers sign-in) and the channel's public count. Every slot
+ * reads one view model per video and account, keyed by [userId], so signing in or out loads the account's own state.
  */
-@Composable
-internal fun WatchEngagement(
+internal fun watchEngagementSlots(
     repository: ViewerRepository?,
     userId: String?,
-    video: VideoDetail,
     onSignIn: () -> Unit,
     community: CommunityHooks? = null
-) {
-    val vm: EngagementViewModel = viewModel(key = "engage-${video.id}-${userId.orEmpty()}") {
-        EngagementViewModel(
-            repository = repository.takeIf { userId != null },
-            userId = userId,
-            videoId = video.id,
-            channelId = video.summary.channelId,
-            likes = video.likes
-        )
-    }
-    val state by vm.state.collectAsStateWithLifecycle()
-    var saveOpen by remember { mutableStateOf(false) }
-    val askSignIn = rememberNotices(vm.notices, onSignIn)
-    Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
-        EngagementBar(
-            state = state,
-            channelName = video.summary.channelName,
-            actions = EngagementActions(
-                onSubscribe = vm::toggleSubscribe,
-                onBell = vm::setBell,
-                onLike = vm::toggleLike,
-                onSave = { if (vm.openSave()) saveOpen = true },
-                onWatchLater = vm::toggleWatchLater
+): WatchEngagementSlots {
+    @Composable
+    fun engagement(video: VideoDetail): EngagementViewModel =
+        viewModel(key = "engage-${video.id}-${viewerIdentityKey(userId, repository?.actingChannelId)}") {
+            EngagementViewModel(
+                repository = repository,
+                userId = userId,
+                videoId = video.id,
+                channelId = video.summary.channelId,
+                likes = video.likes,
+                ownerUserId = video.ownerUserId
             )
-        )
-        if (repository != null && community != null) {
-            VideoComments(repository, userId, CommentThread.Video(video.id), community, onSignIn)
         }
-    }
-    if (saveOpen) {
-        SavePlaylistSheet(
-            videoId = video.id,
-            playlists = state.playlists,
-            failed = state.playlistsFailed,
-            onToggle = vm::togglePlaylist,
-            onCreate = vm::createPlaylist,
-            onRetry = { vm.openSave() },
-            onDismiss = { saveOpen = false }
-        )
-    }
-    askSignIn()
+
+    fun actionsOf(vm: EngagementViewModel, openSave: () -> Unit) = EngagementActions(
+        onSubscribe = vm::toggleSubscribe,
+        onBell = vm::setBell,
+        onLike = vm::toggleLike,
+        onSave = { if (vm.openSave()) openSave() },
+        onWatchLater = vm::toggleWatchLater
+    )
+    return WatchEngagementSlots(
+        subscriberCount = { video ->
+            val state by engagement(video).state.collectAsStateWithLifecycle()
+            state.subscriberCount.takeIf { state.subscriberCountKnown }
+        },
+        subscribe = { video ->
+            val vm = engagement(video)
+            val state by vm.state.collectAsStateWithLifecycle()
+            ChannelSubscribeButton(state, video.summary.channelLabel(currentLocale().language), actionsOf(vm) {})
+        },
+        actions = { video, afterLike ->
+            val vm = engagement(video)
+            val state by vm.state.collectAsStateWithLifecycle()
+            var saveOpen by remember { mutableStateOf(false) }
+            // The one place this video's notices are collected: the sign-in prompt and failures of every slot.
+            val askSignIn = rememberNotices(vm.notices, onSignIn)
+            EngagementActionPills(state, actionsOf(vm) { saveOpen = true }, afterLike)
+            if (saveOpen) {
+                SavePlaylistSheet(
+                    videoId = video.id,
+                    playlists = state.playlists,
+                    failed = state.playlistsFailed,
+                    onToggle = vm::togglePlaylist,
+                    onCreate = vm::createPlaylist,
+                    onRetry = { vm.openSave() },
+                    onDismiss = { saveOpen = false }
+                )
+            }
+            askSignIn()
+        },
+        below = { video, comments ->
+            if (repository != null && community != null) {
+                VideoComments(
+                    repository,
+                    userId,
+                    CommentThread.Video(video.id, video.ownerUserId),
+                    community,
+                    onSignIn,
+                    control = comments
+                )
+            }
+        }
+    )
 }
 
 /** A community post's page on the website, for what the app does not draw (articles, card sets, links). */
@@ -129,26 +148,56 @@ internal fun PostRoute(
     onSignIn: () -> Unit,
     onBack: () -> Unit,
     onOpenVideo: (String) -> Unit,
-    onOpenOnSite: () -> Unit
+    onOpenOnSite: () -> Unit,
+    canManage: Boolean = false
 ) {
-    val vm: PostViewModel = viewModel(key = "post-$postId-${userId.orEmpty()}") { PostViewModel(repository, postId, userId) }
+    val vm: PostViewModel =
+        viewModel(key = "post-$postId-${viewerIdentityKey(userId, repository.actingChannelId)}") {
+            PostViewModel(repository, postId, userId)
+        }
     val state by vm.state.collectAsStateWithLifecycle()
     val askSignIn = rememberNotices(vm.notices, onSignIn)
-    PostScreen(
-        state = state,
-        nowMs = System.currentTimeMillis(),
-        actions = PostActions(
-            onBack = onBack,
-            onLike = vm::toggleLike,
-            onChoose = vm::choose,
-            onVote = vm::vote,
-            onReport = vm::report,
-            onRetry = vm::load,
-            onOpenVideo = onOpenVideo,
-            onOpenOnSite = onOpenOnSite,
-            comments = { post -> VideoComments(repository, userId, CommentThread.Post(post.channelId, post.id), community, onSignIn) }
+    var editing by remember(repository, postId) { mutableStateOf(false) }
+    var deleting by remember(repository, postId) { mutableStateOf(false) }
+    val ownPost = canManage && repository.actingChannelId != null && repository.actingChannelId == state.post?.channelId
+    if (ownPost && (editing || deleting)) {
+        ViewerPostDialog(
+            title = if (deleting) R.string.post_delete else R.string.post_edit,
+            initial = if (deleting) null else state.post?.text.orEmpty(),
+            dismiss = {
+                editing = false
+                deleting = false
+            },
+            submit = { content ->
+                if (deleting) repository.deletePost(postId) else repository.updatePostContent(postId, content)
+            },
+            complete = {
+                if (deleting) onBack() else vm.load()
+                editing = false
+                deleting = false
+            },
+            identity = community.identity
         )
-    )
+    }
+    CompositionLocalProvider(LocalOwnChannels provides community.ownChannels) {
+        PostScreen(
+            state = state,
+            nowMs = System.currentTimeMillis(),
+            actions = PostActions(
+                onBack = onBack,
+                onLike = vm::toggleLike,
+                onChoose = vm::choose,
+                onVote = vm::vote,
+                onReport = vm::report,
+                onRetry = vm::load,
+                onOpenVideo = onOpenVideo,
+                onOpenOnSite = onOpenOnSite,
+                onEdit = if (ownPost) ({ editing = true }) else null,
+                onDelete = if (ownPost) ({ deleting = true }) else null,
+                comments = { post -> VideoComments(repository, userId, CommentThread.Post(post.channelId, post.id), community, onSignIn) }
+            )
+        )
+    }
     askSignIn()
 }
 
@@ -167,7 +216,7 @@ internal fun LiveChatControlsFor(
     reportMessage: LiveChatMessage?,
     onReportClosed: () -> Unit
 ): LiveChatControls {
-    val vm: ChatViewModel = viewModel(key = "chat-$streamId-${hooks.userId.orEmpty()}") {
+    val vm: ChatViewModel = viewModel(key = "chat-$streamId-${viewerIdentityKey(hooks.userId, hooks.repository.actingChannelId)}") {
         ChatViewModel(hooks.repository, streamId, hooks.userId, hooks.community.terms)
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -197,7 +246,8 @@ internal fun LiveChatControlsFor(
     }
     return LiveChatControls(
         composer = { ChatComposer(state, now = vm::now, onSend = vm::send, onSignIn = hooks.onSignIn) },
-        moderation = moderation
+        moderation = moderation,
+        onRemoveOwn = if (state.signedIn) ({ m -> vm.removeOwn(m.id) { live.drop(m.id) } }) else null
     )
 }
 
@@ -214,7 +264,17 @@ internal fun CommunityTerms(community: CommunityHooks, onAccept: () -> Unit, onD
 }
 
 /** What comments, chat and posts share from the app: the terms store, the device's blocks and a page opener. */
-internal class CommunityHooks(val terms: ViewerTermsStore, val blocks: ViewerBlockStore, val openUrl: (String) -> Unit)
+internal class CommunityHooks(
+    val terms: ViewerTermsStore,
+    val blocks: ViewerBlockStore,
+    val personalPhoto: Pair<String, String>? = null,
+    /** The identity chosen in the account menu's "Acting as": composers show its avatar. */
+    val identity: ComposerIdentity? = null,
+    val openUrl: (String) -> Unit
+) {
+    /** The channels the signed-in account manages: what they wrote is its own (no Report or Block). */
+    var ownChannels: Set<String> by mutableStateOf(emptySet())
+}
 
 /**
  * The comments entry and sheet for [thread]. A guest reads them; writing asks for sign-in, and the first comment of an
@@ -226,38 +286,57 @@ internal fun VideoComments(
     userId: String?,
     thread: CommentThread,
     community: CommunityHooks,
-    onSignIn: () -> Unit
+    onSignIn: () -> Unit,
+    /** On the watch page: the sheet's open state (the action row's comment pill opens it too) and seeking. */
+    control: WatchComments? = null,
+    entry: (@Composable (Int?, () -> Unit) -> Unit)? = null
 ) {
     val key = when (thread) {
         is CommentThread.Video -> thread.videoId
         is CommentThread.Post -> thread.postId
     }
-    val vm: CommentsViewModel = viewModel(key = "comments-$key-${userId.orEmpty()}") {
+    val vm: CommentsViewModel = viewModel(key = "comments-$key-${viewerIdentityKey(userId, repository.actingChannelId)}") {
         CommentsViewModel(repository, thread, userId, community.terms)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val blocked by community.blocks.entries.collectAsStateWithLifecycle()
-    var open by rememberSaveable { mutableStateOf(false) }
-    val askSignIn = rememberNotices(vm.notices, onSignIn)
+    var openHere by rememberSaveable { mutableStateOf(false) }
+    val open = control?.open ?: openHere
+    val setOpen: (Boolean) -> Unit = { control?.onOpenChange?.invoke(it) ?: run { openHere = it } }
     val isBlocked: (CommentAuthor) -> Boolean = remember(blocked) {
         { author -> community.blocks.isChatUserBlocked(author.userId, author.displayName) }
     }
-    CommentsEntry(
-        count = state.total,
-        first = state.comments.firstOrNull { !isBlocked(it.author) },
-        onOpen = { open = true }
-    )
-    if (open) {
-        CommentsSheet(
-            state = state,
-            userId = userId,
-            isBlocked = isBlocked,
-            actions = commentsActions(vm, community, onSignIn),
-            onDismiss = { open = false }
+    // On the watch page the entry and the sheet are drawn in two places (see WatchComments.sheet); notices go to the
+    // sheet's copy only, since each notice reaches one collector.
+    val drawEntry = control == null || !control.sheet
+    val drawSheet = control == null || control.sheet
+    when {
+        !drawEntry -> Unit
+        entry == null -> CommentsEntry(
+            count = state.total,
+            first = state.comments.firstOrNull { !isBlocked(it.author) },
+            onOpen = { setOpen(true) }
         )
+        else -> entry(state.total) { setOpen(true) }
     }
-    state.pendingTerms?.let { CommunityTerms(community, onAccept = vm::acceptTerms, onDismiss = vm::declineTerms) }
-    askSignIn()
+    if (open && drawSheet) {
+        CompositionLocalProvider(LocalOwnChannels provides community.ownChannels) {
+            CommentsSheet(
+                state = state,
+                personalPhoto = community.personalPhoto,
+                identity = community.identity,
+                userId = userId,
+                isBlocked = isBlocked,
+                actions = commentsActions(vm, community, onSignIn).copy(onSeek = control?.onSeek),
+                onDismiss = { setOpen(false) }
+            )
+        }
+    }
+    if (drawSheet) {
+        val askSignIn = rememberNotices(vm.notices, onSignIn)
+        state.pendingTerms?.let { CommunityTerms(community, onAccept = vm::acceptTerms, onDismiss = vm::declineTerms) }
+        askSignIn()
+    }
 }
 
 private fun commentsActions(vm: CommentsViewModel, community: CommunityHooks, onSignIn: () -> Unit) = CommentsActions(
@@ -272,7 +351,8 @@ private fun commentsActions(vm: CommentsViewModel, community: CommunityHooks, on
     onLike = vm::toggleLike,
     onReport = vm::report,
     onBlock = { community.blocks.blockChatUser(it.userId, it.displayName) },
-    onSignIn = onSignIn
+    onSignIn = onSignIn,
+    onApprove = vm::approve
 )
 
 /**
@@ -312,57 +392,6 @@ internal fun rememberNotices(notices: Flow<ViewerNotice>, onSignIn: () -> Unit):
     }
 }
 
-/**
- * Records how far the signed-in viewer got in [videoId] (the website's watch history): every
- * [PROGRESS_INTERVAL_MS] while it plays, and when it pauses. A paused history is skipped by the server.
- */
-@Composable
-internal fun RecordWatchProgress(
-    repository: ViewerRepository?,
-    signedIn: Boolean,
-    player: Player?,
-    videoId: String,
-    appScope: CoroutineScope?
-) {
-    if (!signedIn || repository == null || player == null) return
-    // The last record runs as the page closes: on the app's scope, which outlives this screen.
-    val scope = appScope ?: rememberCoroutineScope()
-    fun record() {
-        if (player.currentMediaItem?.mediaId != videoId) return
-        val position = player.currentPosition / MS_PER_S
-        val duration = player.duration.takeIf { it > 0 }?.div(MS_PER_S) ?: return
-        if (position < MIN_SECONDS) return
-        scope.launch {
-            runCatching { repository.recordProgress(videoId, position, duration) }
-                .onFailure { AunLog.w("viewer", "progress not recorded", "type" to it.javaClass.simpleName) }
-        }
-    }
-    DisposableEffect(player, videoId) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying) record()
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            record()
-            player.removeListener(listener)
-        }
-    }
-    LaunchedEffect(player, videoId) {
-        while (true) {
-            delay(PROGRESS_INTERVAL_MS)
-            if (player.isPlaying) record()
-        }
-    }
-}
-
-private const val PROGRESS_INTERVAL_MS = 15_000L
-private const val MS_PER_S = 1_000L
-
-/** Opening a video is not watching it: nothing is recorded before this. */
-private const val MIN_SECONDS = 5L
-
 /** One library list. Videos open in the app; playlists and channels open on the site (no native screen yet). */
 @Composable
 internal fun LibraryRoute(
@@ -372,24 +401,34 @@ internal fun LibraryRoute(
     onBack: () -> Unit,
     onVideo: (String) -> Unit,
     openPage: (String) -> Unit,
-    onSignIn: () -> Unit
+    onSignIn: () -> Unit,
+    onSearch: (() -> Unit)? = null,
+    onWatchLater: (() -> Unit)? = null,
+    onChannel: ((String) -> Unit)? = null,
+    duplicates: net.alummahnow.core.bridge.duplicates.DuplicatesRepository? = null,
+    onDuplicatesOff: () -> Unit = {}
 ) {
-    val vm: LibraryViewModel = viewModel(key = "you-${list.route}-$userId") { LibraryViewModel(repository, list) }
+    val vm: LibraryViewModel =
+        viewModel(key = "you-${list.route}-${viewerIdentityKey(userId, repository.actingChannelId)}") { LibraryViewModel(repository, list) }
     val state by vm.state.collectAsStateWithLifecycle()
     val language = currentLocale().language
     val askSignIn = rememberNotices(vm.notices, onSignIn)
+    val cleanup = rememberPlaylistCleanup(duplicates, userId, onDuplicatesOff)
     LibraryListScreen(
         state = state,
         onBack = onBack,
         navigation = LibraryNavigation(
             onVideo = onVideo,
             onPlaylist = { openPage("${BuildConfig.WEB_BASE_URL}/$language/playlist/${Uri.encode(it.id)}") },
-            onChannel = { openPage("${BuildConfig.WEB_BASE_URL}/$language/channel/${Uri.encode(it.id)}") }
+            onChannel = { channel -> onChannel?.invoke(channel.id) }
         ),
         onRetry = vm::load,
         onLoadMore = vm::loadMore,
         onRemove = vm::remove,
         onClearHistory = vm::clearHistory,
+        onSearch = onSearch,
+        onWatchLater = onWatchLater,
+        onRemoveDuplicates = cleanup,
         onPauseHistory = vm::setHistoryPaused
     )
     askSignIn()

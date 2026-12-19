@@ -1,10 +1,8 @@
 name: Release
 
 # Releases are cut ONLY from a vYYYY.MM.DD[.N] tag on main. Never publish by hand.
-#   github-release: Studio APK + AAB attached to a GitHub Release. Signed with the upload key when
-#                   its secrets exist; otherwise with the CI pre-release key (installable from the release,
-#                   never accepted by Play). Either way it is a normal release marked latest, pointing at
-#                   production: unsigned (or CI-signed) does not mean preview (owner rule).
+#   studio-production: upload-signed Studio APK + AAB using the existing play-release key.
+#   github-release: assembles the CI-signed QA APK and collects the production packages.
 #   manifest/sign:  app-release.json (wiki AUN-APP-UPDATES §3.1) listing the production Studio APK, signed with
 #                   UPDATE_SIGNING_KEY of the environment update-signing (release tags only), so the videos site's
 #                   app downloads list it. Channel stable: every dated tag is a full release.
@@ -15,7 +13,9 @@ name: Release
 #                   exists; then, per app, bundle + store listing (with generated screenshots) to the Play
 #                   internal track once PLAY_SERVICE_ACCOUNT_JSON is set and the owner has set that app's
 #                   repo variable (PLAY_VIEWER_READY / PLAY_TV_READY / PLAY_STUDIO_READY = true, after the
-#                   first manual upload Play requires). Anything missing is skipped with a ::notice::.
+#                   first manual upload Play requires), with each app's contact details
+#                   (store/play/contact.json) and Data safety form (store/play/data-safety/). Anything missing is
+#                   skipped with a ::notice::.
 #   amazon:         Fire TV APK into the open Amazon Appstore edit (not submitted) once the
 #                   AMAZON_APPSTORE_* secrets exist; skipped with a ::notice:: until then.
 #   Admin app:      Play internal testing ONLY (wiki AUN-ADMIN-NATIVE, AD10). Never attached to a GitHub
@@ -61,16 +61,11 @@ jobs:
     uses: ./.github/workflows/qa-e2e.yml
     secrets: inherit
 
-  github-release:
-    # Builds and signs the Studio packages; publish attaches them once the manifest is signed.
+  studio-production:
     needs: [verify, qa-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: github-release
-    permissions:
-      contents: read
-    outputs:
-      kind: ${{ steps.key.outputs.kind }}
+    environment: play-release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -78,45 +73,79 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Signing key (upload key, else pre-release key)
-        id: key
+      - name: Build upload-signed Studio production APK and AAB
         env:
-          UPLOAD_KS: ${{ secrets.AUN_UPLOAD_KEYSTORE_BASE64 }}
-          PRE_KS: ${{ secrets.AUN_PRERELEASE_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$UPLOAD_KS" ]; then
-            echo "$UPLOAD_KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            echo "kind=upload" >> "$GITHUB_OUTPUT"
-          elif [ -n "$PRE_KS" ]; then
-            echo "$PRE_KS" | base64 -d > "$RUNNER_TEMP/prerelease.jks"
-            echo "kind=prerelease" >> "$GITHUB_OUTPUT"
-            echo "::notice::No upload key configured: the APK is signed with the CI pre-release key; the GitHub release is still a normal release (see docs/RELEASE.md)."
-          else
-            echo "::error::Neither AUN_UPLOAD_KEYSTORE_BASE64 nor AUN_PRERELEASE_KEYSTORE_BASE64 is set"; exit 1
-          fi
-      - name: Build Studio (prod APK + AAB, QA APK)
-        env:
-          AUN_UPLOAD_KEYSTORE_PATH: ${{ steps.key.outputs.kind == 'upload' && format('{0}/upload.jks', runner.temp) || '' }}
+          AUN_UPLOAD_KEYSTORE_PATH: ${{ runner.temp }}/studio-upload.jks
+          KEYSTORE: ${{ secrets.AUN_UPLOAD_KEYSTORE_BASE64 }}
           AUN_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.AUN_UPLOAD_KEYSTORE_PASSWORD }}
           AUN_UPLOAD_KEY_ALIAS: ${{ secrets.AUN_UPLOAD_KEY_ALIAS }}
           AUN_UPLOAD_KEY_PASSWORD: ${{ secrets.AUN_UPLOAD_KEY_PASSWORD }}
-          AUN_PRERELEASE_KEYSTORE_PATH: ${{ steps.key.outputs.kind == 'prerelease' && format('{0}/prerelease.jks', runner.temp) || '' }}
+          VERSION_CODE: ${{ needs.verify.outputs.code }}
+          VERSION_NAME: ${{ needs.verify.outputs.name }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE:?Missing AUN_UPLOAD_KEYSTORE_BASE64}"
+          : "${AUN_UPLOAD_KEYSTORE_PASSWORD:?Missing AUN_UPLOAD_KEYSTORE_PASSWORD}"
+          : "${AUN_UPLOAD_KEY_ALIAS:?Missing AUN_UPLOAD_KEY_ALIAS}"
+          : "${AUN_UPLOAD_KEY_PASSWORD:?Missing AUN_UPLOAD_KEY_PASSWORD}"
+          trap 'rm -f "$AUN_UPLOAD_KEYSTORE_PATH"' EXIT
+          (umask 077 && printf '%s' "$KEYSTORE" | base64 -d > "$AUN_UPLOAD_KEYSTORE_PATH")
+          ./gradlew :studio-mobile:assembleProdRelease :studio-mobile:bundleProdRelease \
+            -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+          mkdir studio-production
+          apk="studio-production/AlUmmahNowStudio-$VERSION_NAME.apk"
+          cp studio-mobile/build/outputs/apk/prod/release/studio-mobile-prod-release.apk "$apk"
+          cp studio-mobile/build/outputs/bundle/prodRelease/studio-mobile-prod-release.aab "studio-production/AlUmmahNowStudio-$VERSION_NAME.aab"
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/studio-apk-certs.txt"
+          # apksigner names the signer "Signer #1" or "Signer (minSdkVersion=…)" depending on the scheme, so
+          # match only the digest line; on a mismatch print the (public) certificate digests it did find.
+          if ! grep -Eqi 'certificate SHA-256 digest: 2f920bb9045517a812139dcbe5a763817c2c5f35aca7acf9da9d12206ce76afa$' "$RUNNER_TEMP/studio-apk-certs.txt"; then
+            echo "::error title=Studio APK not signed with the upload key::apksigner found these certificates:"
+            grep -i 'certificate SHA-256 digest' "$RUNNER_TEMP/studio-apk-certs.txt" || cat "$RUNNER_TEMP/studio-apk-certs.txt"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-production
+          path: studio-production/*
+          if-no-files-found: error
+
+  github-release:
+    needs: [verify, studio-production]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: github-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-production
+          path: dist
+      - name: Build and verify CI-signed Studio QA APK
+        env:
+          KEYSTORE: ${{ secrets.AUN_PRERELEASE_KEYSTORE_BASE64 }}
+          AUN_PRERELEASE_KEYSTORE_PATH: ${{ runner.temp }}/prerelease.jks
           AUN_PRERELEASE_KEYSTORE_PASSWORD: ${{ secrets.AUN_PRERELEASE_KEYSTORE_PASSWORD }}
           AUN_PRERELEASE_KEY_ALIAS: ${{ secrets.AUN_PRERELEASE_KEY_ALIAS }}
           AUN_PRERELEASE_KEY_PASSWORD: ${{ secrets.AUN_PRERELEASE_KEY_PASSWORD }}
-        run: >
-          ./gradlew :studio-mobile:assembleProdRelease :studio-mobile:bundleProdRelease :studio-mobile:assembleQaRelease
-          -PversionCode="${{ needs.verify.outputs.code }}" -PversionName="${{ needs.verify.outputs.name }}"
-      - name: Collect, verify signatures, checksum
+          VERSION_CODE: ${{ needs.verify.outputs.code }}
+          VERSION_NAME: ${{ needs.verify.outputs.name }}
         run: |
           set -euo pipefail
-          v="${{ needs.verify.outputs.name }}"
-          mkdir dist
-          cp studio-mobile/build/outputs/apk/prod/release/studio-mobile-prod-release.apk "dist/AlUmmahNowStudio-$v.apk"
-          cp studio-mobile/build/outputs/bundle/prodRelease/studio-mobile-prod-release.aab "dist/AlUmmahNowStudio-$v.aab"
-          cp studio-mobile/build/outputs/apk/qa/release/studio-mobile-qa-release.apk "dist/AlUmmahNowStudio-$v-qa.apk"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          for a in dist/*.apk; do "$BT/apksigner" verify --print-certs "$a" | grep -m1 'certificate SHA-256'; done
+          : "${KEYSTORE:?Missing AUN_PRERELEASE_KEYSTORE_BASE64}"
+          trap 'rm -f "$AUN_PRERELEASE_KEYSTORE_PATH"' EXIT
+          (umask 077 && printf '%s' "$KEYSTORE" | base64 -d > "$AUN_PRERELEASE_KEYSTORE_PATH")
+          ./gradlew :studio-mobile:assembleQaRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+          apk="dist/AlUmmahNowStudio-$VERSION_NAME-qa.apk"
+          cp studio-mobile/build/outputs/apk/qa/release/studio-mobile-qa-release.apk "$apk"
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BT/apksigner" verify "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: release-dist
@@ -130,10 +159,7 @@ jobs:
     timeout-minutes: 10
     env:
       VERSION: ${{ needs.verify.outputs.name }}
-      # Every dated tag is a full release, whatever key signed the APK
       CHANNEL: stable
-      # upload or prerelease: only the upload key's APK is signed with the key Android installs trust (#95)
-      SIGNING_KEY: ${{ needs.github-release.outputs.kind }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -150,11 +176,9 @@ jobs:
           set -euo pipefail
           apk="dist/AlUmmahNowStudio-$VERSION.apk"
           test -s "$apk"
-          case "$SIGNING_KEY" in upload|prerelease) ;; *) echo "::error::unknown signing key kind '$SIGNING_KEY'"; exit 1 ;; esac
-          # Only the production APK: the QA APK and the AAB are not downloads for people.
-          # A pre-release-key APK is marked osSigned:false so the download page doesn't call it OS-signed.
-          jq -n --arg file "$apk" --arg key "$SIGNING_KEY" \
-            '[{app: "studio", platform: "android", kind: "apk", file: $file, osSigned: ($key == "upload")}]' > artifacts.json
+          # Only the production APK is listed on the download page.
+          jq -n --arg file "$apk" \
+            '[{app: "studio", platform: "android", kind: "apk", file: $file, osSigned: true}]' > artifacts.json
           node scripts/app-release.mjs build --repo AlUmmahNowAndroid --tag "$GITHUB_REF_NAME" --version "$VERSION" --channel "$CHANNEL" \
             --notes-en studio-mobile/src/main/play/release-notes/en-US/internal.txt \
             --notes-ar studio-mobile/src/main/play/release-notes/ar/internal.txt \
@@ -240,21 +264,15 @@ jobs:
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          KIND: ${{ needs.github-release.outputs.kind }}
         run: |
           set -euo pipefail
           v="${{ needs.verify.outputs.name }}"
-          # A normal release marked latest either way: not signed with the upload key does not mean preview
-          flags=(--latest)
-          if [ "$KIND" = upload ]; then
-            note="Signed with the Al Ummah Now upload key."
-          else
-            note="Signed with the CI release key, not yet the Google Play upload key: allow installs from this source to install it. Play will not accept it, and it cannot update a Play-installed copy (or the other way round)."
-          fi
           cat > notes.md <<NOTES
           Al Ummah Now Studio $v (Android phone and tablet).
 
-          $note
+          The production APK is signed with the Al Ummah Now Play upload key.
+          If you installed a previous CI-signed production APK, uninstall it once before installing this APK.
+          Google Play uses a separate app signing key for Play-installed copies.
 
           - \`AlUmmahNowStudio-$v.apk\`: production (videos.alummahnow.net)
           - \`AlUmmahNowStudio-$v-qa.apk\`: QA environment (installs next to production)
@@ -262,7 +280,7 @@ jobs:
           - \`app-release.json\` + \`.sig\`: the signed list of downloads (the production APK)
           - \`SHA256SUMS.txt\`
           NOTES
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Studio $v" --notes-file notes.md "${flags[@]}" --verify-tag
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Studio $v" --notes-file notes.md --latest --verify-tag
 
   play:
     needs: [verify, qa-e2e]
@@ -342,6 +360,19 @@ jobs:
           :viewer-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*'
           :studio-mobile:testProdDebugUnitTest --tests '*StoreScreenshots*'
           :viewer-tv:testProdGoogleDebugUnitTest --tests '*StoreScreenshots*'
+      - name: Contact details from the repo (store/play/contact.json)
+        if: steps.ready.outputs.publish == 'true' && (vars.PLAY_VIEWER_READY == 'true' || vars.PLAY_TV_READY == 'true' || vars.PLAY_STUDIO_READY == 'true')
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        # Before the uploads: Play refuses every commit on an app with no contact email (Studio and TV were created
+        # without one; they get the viewer app's). Only fields that differ are committed.
+        run: |
+          pip install --quiet google-auth requests
+          targets=()
+          [ "${{ vars.PLAY_VIEWER_READY }}" = true ] && targets+=(net.alummahnow.app)
+          [ "${{ vars.PLAY_TV_READY }}" = true ] && targets+=(net.alummahnow.tv)
+          [ "${{ vars.PLAY_STUDIO_READY }}" = true ] && targets+=(net.alummahnow.studio)
+          python3 scripts/play-contact.py net.alummahnow.app "${targets[@]}"
       - name: Upload to the Play internal track (bundle + store listing), per app
         if: steps.ready.outputs.publish == 'true'
         env:
@@ -356,12 +387,26 @@ jobs:
           set -uo pipefail
           failed=()
           if [ "$VIEWER_READY" = true ]; then scripts/play-publish.sh viewer-mobile ProdRelease || failed+=(viewer-mobile)
-          else echo "::notice title=Viewer not uploaded::Create net.alummahnow.app in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_VIEWER_READY=true."; fi
+          else echo "::notice title=Viewer not uploaded::Create net.alummahnow.app in Play Console (no bundle needed: a draft app gets a draft release), then set the repo variable PLAY_VIEWER_READY=true."; fi
           if [ "$TV_READY" = true ]; then scripts/play-publish.sh viewer-tv ProdGoogleRelease || failed+=(viewer-tv)
-          else echo "::notice title=TV not uploaded::Create net.alummahnow.tv in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_TV_READY=true."; fi
+          else echo "::notice title=TV not uploaded::Create net.alummahnow.tv in Play Console (no bundle needed: a draft app gets a draft release), then set the repo variable PLAY_TV_READY=true."; fi
           if [ "$STUDIO_READY" = true ]; then scripts/play-publish.sh studio-mobile ProdRelease || failed+=(studio-mobile)
-          else echo "::notice title=Studio not uploaded::Create net.alummahnow.studio in Play Console, upload the first bundle from the play-bundles artifact, then set the repo variable PLAY_STUDIO_READY=true."; fi
+          else echo "::notice title=Studio not uploaded::Create net.alummahnow.studio in Play Console (no bundle needed: a draft app gets a draft release), then set the repo variable PLAY_STUDIO_READY=true."; fi
           if [ ${#failed[@]} -gt 0 ]; then echo "::error title=Play upload failed::${failed[*]} (see the groups above)"; exit 1; fi
+      - name: Data safety forms (store/play/data-safety/<package>.csv), per app
+        if: steps.ready.outputs.publish == 'true' && (vars.PLAY_VIEWER_READY == 'true' || vars.PLAY_TV_READY == 'true' || vars.PLAY_STUDIO_READY == 'true')
+        # After the listings. applications.dataSafety replaces the whole form, so sending the same file again changes
+        # nothing. A refusal is shown as an error but does not hold back the Amazon job (needs: play).
+        continue-on-error: true
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          pip install --quiet google-auth requests
+          targets=()
+          [ "${{ vars.PLAY_VIEWER_READY }}" = true ] && targets+=(net.alummahnow.app)
+          [ "${{ vars.PLAY_TV_READY }}" = true ] && targets+=(net.alummahnow.tv)
+          [ "${{ vars.PLAY_STUDIO_READY }}" = true ] && targets+=(net.alummahnow.studio)
+          python3 scripts/play-data-safety.py --post "${targets[@]}"
       - name: Admin app to the Play internal track (staff only, never a public APK)
         if: steps.ready.outputs.publish == 'true' && vars.ADMIN_PLAY_READY == 'true'
         env:

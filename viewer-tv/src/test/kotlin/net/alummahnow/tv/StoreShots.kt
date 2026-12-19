@@ -1,19 +1,6 @@
 package net.alummahnow.tv
 
-import android.provider.Settings
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.RoborazziTaskType
-import com.github.takahirom.roborazzi.captureRoboImage
-import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.design.theme.ThemeMode
 import org.junit.Assume.assumeTrue
-import org.robolectric.RuntimeEnvironment
 
 /**
  * Play store screenshots, written straight into Gradle Play Publisher's layout
@@ -37,13 +24,7 @@ internal object StoreShots {
         System.getProperty("aun.storeScreenshots") == "true"
     )
 
-    fun shoot(name: String, locale: StoreLocale, device: StoreDevice, mode: ThemeMode, content: @Composable () -> Unit) {
-        RuntimeEnvironment.setQualifiers("${locale.qualifier}-${device.qualifiers}")
-        // Infinite animations (lantern loader) never let Compose idle; reduced motion renders them static.
-        Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        val file = "src/main/play/listings/${locale.dir}/graphics/${device.dir}/$name.png"
-        captureRoboImage(file, roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)) {
-            AunTheme(mode = mode) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
-        }
-    }
+    /** Where a screenshot goes in Gradle Play Publisher's layout. */
+    fun file(name: String, locale: StoreLocale, device: StoreDevice) =
+        "src/main/play/listings/${locale.dir}/graphics/${device.dir}/$name.png"
 }
