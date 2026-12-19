@@ -1,5 +1,6 @@
 package net.alummahnow.feature.viewer.comments
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -46,9 +48,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -65,6 +70,7 @@ import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.ReportReason
 import net.alummahnow.core.bridge.viewer.ViewerComment
+import net.alummahnow.core.bridge.viewer.ViewerOwnership
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
@@ -132,6 +138,40 @@ fun CommentsEntry(count: Int?, first: ViewerComment?, onOpen: () -> Unit, modifi
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+/**
+ * The channels the signed-in account manages, provided by the app: a comment one of them wrote is the viewer's own
+ * (no Report or Block), whoever on the channel wrote it.
+ */
+val LocalOwnChannels = staticCompositionLocalOf<Set<String>> { emptySet() }
+
+/** One entry of a comment's menu. */
+enum class CommentMenuItem(@StringRes val label: Int, val tag: String) {
+    EDIT(R.string.viewer_comment_edit, "comment-edit"),
+    DELETE(R.string.viewer_comment_delete, "comment-delete"),
+    REPORT(R.string.viewer_report, "comment-report"),
+    BLOCK(R.string.viewer_block_user, "comment-block")
+}
+
+/**
+ * The menu of [comment], by the website's rule: the viewer's own (written by the account, or by a channel it manages)
+ * never offers Report or Block; what the account wrote as the identity it acts as now also offers Edit and Delete. The
+ * video's owner ([videoOwner]) deletes any comment under it.
+ */
+fun commentMenu(
+    comment: ViewerComment,
+    owner: ViewerOwnership,
+    actingChannelId: String? = null,
+    videoOwner: Boolean = false
+): List<CommentMenuItem> {
+    if (comment.isMine(owner.userId, actingChannelId)) return listOf(CommentMenuItem.EDIT, CommentMenuItem.DELETE)
+    val delete = if (videoOwner) listOf(CommentMenuItem.DELETE) else emptyList()
+    return when {
+        comment.isOwn(owner) -> delete
+        comment.author.userId != null -> delete + listOf(CommentMenuItem.REPORT, CommentMenuItem.BLOCK)
+        else -> delete + CommentMenuItem.REPORT
     }
 }
 
@@ -241,6 +281,7 @@ private fun CommentList(
     onReport: (ViewerComment) -> Unit
 ) {
     val visible = state.comments.filterNot { isBlocked(it.author) }
+    val owner = ViewerOwnership(userId, LocalOwnChannels.current)
     LazyColumn(Modifier.fillMaxWidth().testTag("comments-list")) {
         if (state.settings == CommentSettings.HELD) {
             item(key = "held-mode") { Note(stringResource(R.string.viewer_comments_held_mode)) }
@@ -262,7 +303,7 @@ private fun CommentList(
         }
         visible.forEach { comment ->
             item(key = comment.id) {
-                CommentRow(comment, comment.isMine(userId, state.actingChannelId), actions, onReply = {
+                CommentRow(comment, commentMenu(comment, owner, state.actingChannelId, state.isVideoOwner), actions, onReply = {
                     onReply(comment)
                 }, onReport = { onReport(comment) }, canReply = state.canWrite, videoOwner = state.isVideoOwner)
             }
@@ -287,7 +328,7 @@ private fun CommentList(
             }
             state.replies[comment.id]?.let { replies ->
                 items(replies.items.filterNot { isBlocked(it.author) }, key = { "r-" + it.id }) { reply ->
-                    CommentRow(reply, reply.isMine(userId, state.actingChannelId), actions, onReply = {
+                    CommentRow(reply, commentMenu(reply, owner, state.actingChannelId, state.isVideoOwner), actions, onReply = {
                         onReply(comment)
                     }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true, videoOwner = state.isVideoOwner)
                 }
@@ -335,7 +376,7 @@ private fun Note(text: String) {
 @Composable
 private fun CommentRow(
     comment: ViewerComment,
-    mine: Boolean,
+    items: List<CommentMenuItem>,
     actions: CommentsActions,
     onReply: () -> Unit,
     onReport: () -> Unit,
@@ -447,58 +488,46 @@ private fun CommentRow(
                 }
             }
         }
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.testTag("comment-menu-" + comment.id)) {
-                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.viewer_more_actions))
-            }
-            DropdownMenu(
-                expanded = menu,
-                onDismissRequest = { menu = false },
-                shape = RoundedCornerShape(FanousTokens.Radius.md),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shadowElevation = 6.dp
-            ) {
-                if (mine) {
-                    DropdownMenuItem(text = {
-                        Text(stringResource(R.string.viewer_comment_edit))
-                    }, leadingIcon = {
-                        Icon(Icons.Filled.Edit, contentDescription = null)
-                    }, modifier = Modifier.testTag("comment-edit"), onClick = {
-                        menu = false
-                        editing = true
-                    })
-                    DropdownMenuItem(text = {
-                        Text(stringResource(R.string.viewer_comment_delete), color = MaterialTheme.colorScheme.error)
-                    }, leadingIcon = {
-                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    }, modifier = Modifier.testTag("comment-delete"), onClick = {
-                        menu = false
-                        confirmDelete = true
-                    })
-                } else {
-                    if (videoOwner) {
-                        // The video's owner removes any comment under it (the website's rule).
-                        DropdownMenuItem(text = {
-                            Text(stringResource(R.string.viewer_comment_delete))
-                        }, modifier = Modifier.testTag("comment-delete"), onClick = {
-                            menu = false
-                            confirmDelete = true
-                        })
-                    }
-                    DropdownMenuItem(text = {
-                        Text(stringResource(R.string.viewer_report))
-                    }, modifier = Modifier.testTag("comment-report"), onClick = {
-                        menu = false
-                        onReport()
-                    })
-                    if (comment.author.userId != null) {
-                        DropdownMenuItem(text = {
-                            Text(stringResource(R.string.viewer_block_user))
-                        }, modifier = Modifier.testTag("comment-block"), onClick = {
-                            menu = false
-                            confirmBlock = true
-                        })
+        if (items.isNotEmpty()) {
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("comment-menu-" + comment.id)) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.viewer_more_actions))
+                }
+                DropdownMenu(
+                    expanded = menu,
+                    onDismissRequest = { menu = false },
+                    shape = RoundedCornerShape(FanousTokens.Radius.md),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shadowElevation = 6.dp
+                ) {
+                    items.forEach { item ->
+                        val tint = if (item == CommentMenuItem.DELETE) MaterialTheme.colorScheme.error else Color.Unspecified
+                        val icon = when (item) {
+                            CommentMenuItem.EDIT -> Icons.Filled.Edit
+                            CommentMenuItem.DELETE -> Icons.Filled.Delete
+                            else -> null
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(item.label), color = tint)
+                            },
+                            leadingIcon = icon?.let {
+                                {
+                                    Icon(it, contentDescription = null, tint = tint.takeOrElse { LocalContentColor.current })
+                                }
+                            },
+                            modifier = Modifier.testTag(item.tag),
+                            onClick = {
+                                menu = false
+                                when (item) {
+                                    CommentMenuItem.EDIT -> editing = true
+                                    CommentMenuItem.DELETE -> confirmDelete = true
+                                    CommentMenuItem.REPORT -> onReport()
+                                    CommentMenuItem.BLOCK -> confirmBlock = true
+                                }
+                            }
+                        )
                     }
                 }
             }

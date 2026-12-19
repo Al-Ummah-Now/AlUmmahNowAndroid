@@ -67,6 +67,7 @@ import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.comments.LocalOwnChannels
 import net.alummahnow.feature.viewer.comments.ReportSheet
 import net.alummahnow.feature.viewer.library.LibraryScaffold
 
@@ -89,7 +90,12 @@ class PostActions(
 @Composable
 fun PostScreen(state: PostState, actions: PostActions, nowMs: Long, modifier: Modifier = Modifier) {
     LibraryScaffold(stringResource(R.string.viewer_post), actions.onBack, modifier.testTag("post-screen"), actions = {
-        state.post?.let { PostMenu(actions) }
+        // A channel the account manages posted it: its own, so no Report (the website's rule)
+        val own = LocalOwnChannels.current
+        state.post?.let { post ->
+            val canReport = post.channelId !in own
+            if (canReport || actions.onEdit != null || actions.onDelete != null) PostMenu(actions, canReport)
+        }
     }) {
         val post = state.post
         when {
@@ -150,7 +156,7 @@ fun PostScreen(state: PostState, actions: PostActions, nowMs: Long, modifier: Mo
 }
 
 @Composable
-private fun PostMenu(actions: PostActions) {
+private fun PostMenu(actions: PostActions, canReport: Boolean) {
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     Box {
@@ -170,14 +176,16 @@ private fun PostMenu(actions: PostActions) {
                     delete()
                 })
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.viewer_post_report)) },
-                modifier = Modifier.testTag("post-report"),
-                onClick = {
-                    menu = false
-                    reporting = true
-                }
-            )
+            if (canReport) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.viewer_post_report)) },
+                    modifier = Modifier.testTag("post-report"),
+                    onClick = {
+                        menu = false
+                        reporting = true
+                    }
+                )
+            }
         }
     }
     if (reporting) {

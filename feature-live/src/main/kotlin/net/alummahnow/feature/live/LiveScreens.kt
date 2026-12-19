@@ -187,7 +187,11 @@ data class LiveSafetyActions(
     val onReportChannel: (LiveStream) -> Unit,
     val onBlockChannel: (LiveStream) -> Unit,
     val onReportMessage: (LiveStream, LiveChatMessage) -> Unit,
-    val onBlockUser: (LiveChatMessage) -> Unit
+    val onBlockUser: (LiveChatMessage) -> Unit,
+    /** The signed-in account manages the stream's channel: its own, so no Report or Block (the website's rule). */
+    val isOwnStream: (LiveStream) -> Boolean = { false },
+    /** The signed-in account wrote the message: no Report or Block. */
+    val isOwnMessage: (LiveChatMessage) -> Boolean = { false }
 )
 
 /**

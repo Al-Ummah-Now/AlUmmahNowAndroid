@@ -263,7 +263,7 @@ internal fun LiveDetails(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f).semantics { heading() }.testTag("live-title")
             )
-            if (safety != null) {
+            if (safety != null && !safety.isOwnStream(content.stream)) {
                 Box {
                     IconButton(
                         onClick = { menuOpen = true },
@@ -421,7 +421,9 @@ private fun Message(
             }
             Text(message.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
-        if (safety != null) {
+        // The viewer's own message: no Report or Block, so a menu only when a moderator has more to do
+        val own = safety?.isOwnMessage(message) == true
+        if (safety != null && (!own || moderation != null)) {
             Box {
                 IconButton(
                     onClick = { menuOpen = true },
@@ -439,23 +441,25 @@ private fun Message(
                     // The card under it can have the same colour: the edge tells them apart.
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    if (moderation != null) ModeratorItems(message, moderation, isPinned) { menuOpen = false }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.live_report_message)) },
-                        onClick = {
-                            menuOpen = false
-                            safety.onReportMessage(stream, message)
-                        }
-                    )
-                    if (!message.userId.isNullOrBlank()) {
+                    if (moderation != null) ModeratorItems(message, moderation, isPinned, own) { menuOpen = false }
+                    if (!own) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.live_block_user)) },
-                            modifier = Modifier.testTag("live-block-user-item"),
+                            text = { Text(stringResource(R.string.live_report_message)) },
                             onClick = {
                                 menuOpen = false
-                                confirmBlock = true
+                                safety.onReportMessage(stream, message)
                             }
                         )
+                        if (!message.userId.isNullOrBlank()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.live_block_user)) },
+                                modifier = Modifier.testTag("live-block-user-item"),
+                                onClick = {
+                                    menuOpen = false
+                                    confirmBlock = true
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -477,7 +481,7 @@ private fun Message(
 
 /** A channel moderator's part of a message's menu: remove, pin or unpin, and block the author from this chat. */
 @Composable
-private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModeration, isPinned: Boolean, close: () -> Unit) {
+private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModeration, isPinned: Boolean, own: Boolean, close: () -> Unit) {
     DropdownMenuItem(
         text = { Text(stringResource(R.string.live_mod_remove)) },
         modifier = Modifier.testTag("live-mod-remove"),
@@ -494,7 +498,7 @@ private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModerat
             if (isPinned) moderation.onUnpin(message) else moderation.onPin(message)
         }
     )
-    if (message.role == null && !message.userId.isNullOrBlank()) {
+    if (!own && message.role == null && !message.userId.isNullOrBlank()) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.live_mod_block_author)) },
             modifier = Modifier.testTag("live-mod-block"),
@@ -504,7 +508,8 @@ private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModerat
             }
         )
     }
-    HorizontalDivider()
+    // Report and Block follow, except on the viewer's own message
+    if (!own) HorizontalDivider()
 }
 
 @Composable

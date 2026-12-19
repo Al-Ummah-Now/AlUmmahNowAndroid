@@ -1,6 +1,9 @@
 package net.alummahnow.viewer
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -347,6 +350,73 @@ class ViewerSafetyTest {
         compose.onNodeWithTag("live-block-user-item").performClick()
         compose.onNodeWithTag("confirm-ok").performClick()
         assertEquals("u-9", blockedChatUser)
+    }
+
+    @Test
+    fun ownVideoOffersNoReportOrBlock() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        var own by mutableStateOf(true)
+        compose.setContent {
+            AunTheme(mode = ThemeMode.DARK) {
+                WatchScreen(
+                    state = WatchUiState.Content(sampleDetail(), emptyList()),
+                    player = null,
+                    isFullscreen = false,
+                    isInPictureInPicture = false,
+                    onToggleFullscreen = {},
+                    onVideoClick = {},
+                    onRetry = {},
+                    safety = WatchSafetyActions(onReportVideo = {}, onBlockChannel = {}, isOwn = { own })
+                )
+            }
+        }
+        // The viewer's channel's video: no Report or Block, so no menu
+        compose.onNodeWithTag("watch-more-actions").assertDoesNotExist()
+        // Someone else's: Block channel is offered
+        own = false
+        compose.waitForIdle()
+        compose.onNodeWithTag("watch-more-actions").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("watch-block-channel-item").assertIsDisplayed()
+    }
+
+    @Test
+    fun ownStreamAndOwnChatMessageOfferNoReportOrBlock() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        val content = sampleLiveContent(
+            messages = listOf(
+                LiveChatMessage("m-1", "Salma Haddad", "salaam", 1_000L, null, userId = "u-salma"),
+                LiveChatMessage("m-2", "Yusuf Rahman", "wa alaykum", 2_000L, null, userId = "u-yusuf")
+            )
+        )
+        compose.setContent {
+            AunTheme(mode = ThemeMode.DARK) {
+                LiveWatchScreen(
+                    state = LiveWatchUiState.Content(content),
+                    player = null,
+                    isFullscreen = false,
+                    isInPictureInPicture = false,
+                    onToggleFullscreen = {},
+                    onReturnToLive = {},
+                    onRetry = {},
+                    safety = LiveSafetyActions(
+                        onReportStream = {},
+                        onReportChannel = {},
+                        onBlockChannel = {},
+                        onReportMessage = { _, _ -> },
+                        onBlockUser = {},
+                        isOwnStream = { true },
+                        isOwnMessage = { it.userId == "u-salma" }
+                    )
+                )
+            }
+        }
+        compose.onNodeWithTag("live-more-actions").assertDoesNotExist()
+        compose.onNodeWithTag("live-chat-more-m-1").assertDoesNotExist()
+        compose.onNodeWithTag("live-chat-more-m-2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Report message").assertIsDisplayed()
+        compose.onNodeWithTag("live-block-user-item").assertIsDisplayed()
     }
 
     @Test

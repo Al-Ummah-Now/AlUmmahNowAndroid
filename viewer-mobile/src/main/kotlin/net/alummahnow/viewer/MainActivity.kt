@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,6 +80,7 @@ import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
+import net.alummahnow.core.bridge.viewer.ViewerOwnership
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.FanousHeaderBar
@@ -460,6 +462,10 @@ internal fun ViewerNavHost(
             }
         }
     }
+    // What the account's channels (the "Acting as" ones and any other it manages) wrote is its own: no Report or Block
+    SideEffect {
+        community.ownChannels = if (userId != null) creatorNavigation.channelIds + channels.map { it.id } else emptySet()
+    }
     var playerCredits by remember { mutableStateOf(true) }
     var captionDownload by remember(userId) { mutableStateOf(false) }
     var offlineDownloads by remember(userId) { mutableStateOf(false) }
@@ -782,7 +788,7 @@ internal fun ViewerNavHost(
             val autoplayOn = autoplayPref?.on?.collectAsStateWithLifecycle()?.value ?: true
 
             var reportVideo by remember { mutableStateOf<VideoDetail?>(null) }
-            val safety = remember(player) {
+            val safety = remember(player, userId) {
                 WatchSafetyActions(
                     onReportVideo = { reportVideo = it },
                     onBlockChannel = {
@@ -790,7 +796,9 @@ internal fun ViewerNavHost(
                         player?.clearMediaItems()
                         container.blockStore.blockChannel(it.summary.channelId, it.summary.channelName)
                         nav.popBackStack()
-                    }
+                    },
+                    // The account's channels' videos are its own: no Report or Block
+                    isOwn = { video -> ViewerOwnership(userId, community.ownChannels).ownsChannel(video.summary.channelId) }
                 )
             }
             val reportFor = reportVideo
@@ -1237,7 +1245,11 @@ private fun LiveWatchRoute(
                     openPage(ViewerReportUrls.liveChatUrl(stream.id, msg.id, locale.language, BuildConfig.WEB_HOST))
                 }
             },
-            onBlockUser = { container.blockStore.blockChatUser(it.userId, it.authorName) }
+            onBlockUser = { container.blockStore.blockChatUser(it.userId, it.authorName) },
+            isOwnStream = { stream ->
+                chat != null && ViewerOwnership(chat.userId, chat.community.ownChannels).ownsChannel(stream.channelId)
+            },
+            isOwnMessage = { msg -> chat != null && ViewerOwnership(chat.userId).wrote(msg.userId, null) }
         )
     }
     LiveWatchScreen(

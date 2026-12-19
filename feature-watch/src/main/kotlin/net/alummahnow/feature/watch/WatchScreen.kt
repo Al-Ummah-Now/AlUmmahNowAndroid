@@ -126,7 +126,9 @@ import net.alummahnow.player.ui.PlayerExtras
  */
 data class WatchSafetyActions(
     val onReportVideo: (VideoDetail) -> Unit,
-    val onBlockChannel: (VideoDetail) -> Unit
+    val onBlockChannel: (VideoDetail) -> Unit,
+    /** The signed-in account manages the video's channel: its own, so no Report or Block (the website's rule). */
+    val isOwn: (VideoDetail) -> Boolean = { false }
 )
 
 /**
@@ -883,6 +885,8 @@ private fun WatchSafetyMenu(video: VideoDetail, safety: WatchSafetyActions, sign
     val hasChannelId = !video.summary.channelId.isNullOrBlank()
     // Signed out with no channel to block: nothing to offer (the website shows no ⋯ then).
     if (!signedIn && !hasChannelId && channelName == null) return
+    // The viewer's own video: no Report or Block, so no menu (the website's rule).
+    if (safety.isOwn(video)) return
     Box {
         WatchActionPill(
             Icons.Filled.MoreHoriz,
