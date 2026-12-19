@@ -31,6 +31,7 @@ import net.alummahnow.core.bridge.viewer.SubscribedChannel
 import net.alummahnow.core.bridge.viewer.SubscriptionState
 import net.alummahnow.core.bridge.viewer.VideoReaction
 import net.alummahnow.core.bridge.viewer.ViewerComment
+import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.core.bridge.viewer.ViewerRepository
@@ -89,6 +90,10 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
     val historyItems = videos.mapIndexed { i, v -> v.copy(progress = listOf(1f, 0.42f, 0.8f, 0.15f, 1f, 0.6f)[i]) }.toMutableList()
 
     var commentSettings = CommentSettings.ON
+
+    /** Channels the signed-in account manages (none by default, so the Studio entry stays hidden). */
+    var ownChannels: Set<String> = emptySet()
+    override suspend fun creatorNavigation() = ViewerCreatorNavigation(channelIds = ownChannels)
     private val me = CommentAuthor("u-salma", null, if (arabic) "سلمى حداد" else "Salma Haddad", null, null)
     var commentAuthor: CommentAuthor = me
     override val actingChannelId get() = commentAuthor.channelId

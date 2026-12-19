@@ -187,16 +187,22 @@ data class LiveSafetyActions(
     val onReportChannel: (LiveStream) -> Unit,
     val onBlockChannel: (LiveStream) -> Unit,
     val onReportMessage: (LiveStream, LiveChatMessage) -> Unit,
-    val onBlockUser: (LiveChatMessage) -> Unit
+    val onBlockUser: (LiveChatMessage) -> Unit,
+    /** The signed-in account manages the stream's channel: its own, so no Report or Block (the website's rule). */
+    val isOwnStream: (LiveStream) -> Boolean = { false },
+    /** The signed-in account wrote the message: no Report or Block. */
+    val isOwnMessage: (LiveChatMessage) -> Boolean = { false }
 )
 
 /**
  * What a signed-in viewer adds to the chat, drawn by the app: the [composer] under the messages while the stream is live
- * or about to start, and a channel moderator's actions in each message's menu ([moderation]).
+ * or about to start, a channel moderator's actions in each message's menu ([moderation]), and Remove on the viewer's own
+ * message ([onRemoveOwn], as on the website: the server lets an author remove what they wrote).
  */
 class LiveChatControls(
     val composer: @Composable () -> Unit,
-    val moderation: LiveChatModeration? = null
+    val moderation: LiveChatModeration? = null,
+    val onRemoveOwn: ((LiveChatMessage) -> Unit)? = null
 )
 
 /** A channel moderator's actions on a message (the website's moderator menu). */

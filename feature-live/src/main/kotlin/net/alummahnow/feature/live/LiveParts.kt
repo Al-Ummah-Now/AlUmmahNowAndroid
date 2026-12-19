@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.DropdownMenu
@@ -263,7 +264,7 @@ internal fun LiveDetails(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f).semantics { heading() }.testTag("live-title")
             )
-            if (safety != null) {
+            if (safety != null && !safety.isOwnStream(content.stream)) {
                 Box {
                     IconButton(
                         onClick = { menuOpen = true },
@@ -350,6 +351,7 @@ internal fun LiveChat(
     controls: LiveChatControls? = null
 ) {
     val moderation = if (content.mode == LiveMode.RECORDING) null else controls?.moderation
+    val removeOwn = if (content.mode == LiveMode.RECORDING) null else controls?.onRemoveOwn
     val replay = content.mode == LiveMode.RECORDING
     val list = rememberLazyListState()
     val last = content.messages.lastOrNull()?.id
@@ -367,7 +369,15 @@ internal fun LiveChat(
                 horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
             ) {
                 Icon(Icons.Outlined.PushPin, contentDescription = stringResource(R.string.live_chat_pinned))
-                Message(pinned, showTime = false, stream = content.stream, safety = safety, moderation = moderation, isPinned = true)
+                Message(
+                    pinned,
+                    showTime = false,
+                    stream = content.stream,
+                    safety = safety,
+                    moderation = moderation,
+                    isPinned = true,
+                    removeOwn = removeOwn
+                )
             }
         }
         if (content.messages.isEmpty()) {
@@ -382,7 +392,7 @@ internal fun LiveChat(
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
             ) {
                 items(content.messages, key = { it.id }) {
-                    Message(it, showTime = replay, stream = content.stream, safety = safety, moderation = moderation)
+                    Message(it, showTime = replay, stream = content.stream, safety = safety, moderation = moderation, removeOwn = removeOwn)
                 }
             }
         }
@@ -401,10 +411,12 @@ private fun Message(
     stream: LiveStream,
     safety: LiveSafetyActions?,
     moderation: LiveChatModeration? = null,
-    isPinned: Boolean = false
+    isPinned: Boolean = false,
+    removeOwn: ((LiveChatMessage) -> Unit)? = null
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(
             Modifier.weight(1f).semantics(mergeDescendants = true) {}.testTag("live-chat-message-${message.id}"),
@@ -421,7 +433,11 @@ private fun Message(
             }
             Text(message.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
-        if (safety != null) {
+        // The viewer's own message: no Report or Block, but Remove (the website's rule)
+        val own = safety?.isOwnMessage(message) == true
+        val authorRemove = if (own && moderation == null) removeOwn else null
+        val hasItems = !own || moderation != null || authorRemove != null
+        if (safety != null && hasItems) {
             Box {
                 IconButton(
                     onClick = { menuOpen = true },
@@ -439,27 +455,52 @@ private fun Message(
                     // The card under it can have the same colour: the edge tells them apart.
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    if (moderation != null) ModeratorItems(message, moderation, isPinned) { menuOpen = false }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.live_report_message)) },
-                        onClick = {
-                            menuOpen = false
-                            safety.onReportMessage(stream, message)
-                        }
-                    )
-                    if (!message.userId.isNullOrBlank()) {
+                    if (moderation != null) ModeratorItems(message, moderation, isPinned, own) { menuOpen = false }
+                    if (authorRemove != null) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.live_block_user)) },
-                            modifier = Modifier.testTag("live-block-user-item"),
+                            text = { Text(stringResource(R.string.live_remove_own), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                            modifier = Modifier.testTag("live-chat-remove-own"),
                             onClick = {
                                 menuOpen = false
-                                confirmBlock = true
+                                confirmRemove = true
                             }
                         )
+                    }
+                    if (!own) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.live_report_message)) },
+                            onClick = {
+                                menuOpen = false
+                                safety.onReportMessage(stream, message)
+                            }
+                        )
+                        if (!message.userId.isNullOrBlank()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.live_block_user)) },
+                                modifier = Modifier.testTag("live-block-user-item"),
+                                onClick = {
+                                    menuOpen = false
+                                    confirmBlock = true
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+    if (confirmRemove && removeOwn != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.live_remove_own_title),
+            message = stringResource(R.string.live_remove_own_body),
+            confirmLabel = stringResource(R.string.live_remove_own),
+            onConfirm = {
+                confirmRemove = false
+                removeOwn(message)
+            },
+            onDismiss = { confirmRemove = false }
+        )
     }
     if (confirmBlock && safety != null) {
         ConfirmDialog(
@@ -477,7 +518,7 @@ private fun Message(
 
 /** A channel moderator's part of a message's menu: remove, pin or unpin, and block the author from this chat. */
 @Composable
-private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModeration, isPinned: Boolean, close: () -> Unit) {
+private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModeration, isPinned: Boolean, own: Boolean, close: () -> Unit) {
     DropdownMenuItem(
         text = { Text(stringResource(R.string.live_mod_remove)) },
         modifier = Modifier.testTag("live-mod-remove"),
@@ -494,7 +535,7 @@ private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModerat
             if (isPinned) moderation.onUnpin(message) else moderation.onPin(message)
         }
     )
-    if (message.role == null && !message.userId.isNullOrBlank()) {
+    if (!own && message.role == null && !message.userId.isNullOrBlank()) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.live_mod_block_author)) },
             modifier = Modifier.testTag("live-mod-block"),
@@ -504,7 +545,8 @@ private fun ModeratorItems(message: LiveChatMessage, moderation: LiveChatModerat
             }
         )
     }
-    HorizontalDivider()
+    // Report and Block follow, except on the viewer's own message
+    if (!own) HorizontalDivider()
 }
 
 @Composable

@@ -323,4 +323,23 @@ class CoreViewerRepositoryTest {
         assertTrue(CoreViewerRepository.mapError(AunException.Unauthorized(null, "x")) is CoreError.NotSignedIn)
         assertTrue(CoreViewerRepository.mapError(AunException.NotFound(null, "Video not found")) is CoreError.NotFound)
     }
+
+    @Test
+    fun `reads the channels the account manages, so their comments are its own`() = runTest {
+        val repo = repository { call ->
+            when (call.pathTemplate) {
+                "/api/channels/access" -> """{"success":true,"data":[{"id":"ch-noor","name":"Noor"},{"id":"ch-huda","name":"Huda"}]}"""
+                else -> """{"success":true,"result":{"invites":[]}}"""
+            }
+        }
+        val nav = repo.creatorNavigation()
+        assertTrue(nav.studio)
+        assertEquals(setOf("ch-noor", "ch-huda"), nav.channelIds)
+        val owner = ViewerOwnership("u-salma", nav.channelIds)
+        assertTrue(owner.wrote("u-yusuf", "ch-noor"))
+        assertTrue(owner.wrote("u-salma", null))
+        assertFalse(owner.wrote("u-yusuf", null))
+        assertFalse(owner.wrote("u-yusuf", "ch-other"))
+        assertFalse(ViewerOwnership(null, nav.channelIds).wrote("u-yusuf", "ch-noor"))
+    }
 }

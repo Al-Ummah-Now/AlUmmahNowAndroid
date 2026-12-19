@@ -3,6 +3,7 @@ package net.alummahnow.viewer
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import net.alummahnow.feature.viewer.comments.CommentsEntry
 import net.alummahnow.feature.viewer.comments.CommentsSheet
 import net.alummahnow.feature.viewer.comments.CommentsViewModel
 import net.alummahnow.feature.viewer.comments.ComposerIdentity
+import net.alummahnow.feature.viewer.comments.LocalOwnChannels
 import net.alummahnow.feature.viewer.comments.ReportSheet
 import net.alummahnow.feature.viewer.engage.ChannelSubscribeButton
 import net.alummahnow.feature.viewer.engage.EngagementActionPills
@@ -177,23 +179,25 @@ internal fun PostRoute(
             identity = community.identity
         )
     }
-    PostScreen(
-        state = state,
-        nowMs = System.currentTimeMillis(),
-        actions = PostActions(
-            onBack = onBack,
-            onLike = vm::toggleLike,
-            onChoose = vm::choose,
-            onVote = vm::vote,
-            onReport = vm::report,
-            onRetry = vm::load,
-            onOpenVideo = onOpenVideo,
-            onOpenOnSite = onOpenOnSite,
-            onEdit = if (ownPost) ({ editing = true }) else null,
-            onDelete = if (ownPost) ({ deleting = true }) else null,
-            comments = { post -> VideoComments(repository, userId, CommentThread.Post(post.channelId, post.id), community, onSignIn) }
+    CompositionLocalProvider(LocalOwnChannels provides community.ownChannels) {
+        PostScreen(
+            state = state,
+            nowMs = System.currentTimeMillis(),
+            actions = PostActions(
+                onBack = onBack,
+                onLike = vm::toggleLike,
+                onChoose = vm::choose,
+                onVote = vm::vote,
+                onReport = vm::report,
+                onRetry = vm::load,
+                onOpenVideo = onOpenVideo,
+                onOpenOnSite = onOpenOnSite,
+                onEdit = if (ownPost) ({ editing = true }) else null,
+                onDelete = if (ownPost) ({ deleting = true }) else null,
+                comments = { post -> VideoComments(repository, userId, CommentThread.Post(post.channelId, post.id), community, onSignIn) }
+            )
         )
-    )
+    }
     askSignIn()
 }
 
@@ -242,7 +246,8 @@ internal fun LiveChatControlsFor(
     }
     return LiveChatControls(
         composer = { ChatComposer(state, now = vm::now, onSend = vm::send, onSignIn = hooks.onSignIn) },
-        moderation = moderation
+        moderation = moderation,
+        onRemoveOwn = if (state.signedIn) ({ m -> vm.removeOwn(m.id) { live.drop(m.id) } }) else null
     )
 }
 
@@ -266,7 +271,10 @@ internal class CommunityHooks(
     /** The identity chosen in the account menu's "Acting as": composers show its avatar. */
     val identity: ComposerIdentity? = null,
     val openUrl: (String) -> Unit
-)
+) {
+    /** The channels the signed-in account manages: what they wrote is its own (no Report or Block). */
+    var ownChannels: Set<String> by mutableStateOf(emptySet())
+}
 
 /**
  * The comments entry and sheet for [thread]. A guest reads them; writing asks for sign-in, and the first comment of an
@@ -312,15 +320,17 @@ internal fun VideoComments(
         else -> entry(state.total) { setOpen(true) }
     }
     if (open && drawSheet) {
-        CommentsSheet(
-            state = state,
-            personalPhoto = community.personalPhoto,
-            identity = community.identity,
-            userId = userId,
-            isBlocked = isBlocked,
-            actions = commentsActions(vm, community, onSignIn).copy(onSeek = control?.onSeek),
-            onDismiss = { setOpen(false) }
-        )
+        CompositionLocalProvider(LocalOwnChannels provides community.ownChannels) {
+            CommentsSheet(
+                state = state,
+                personalPhoto = community.personalPhoto,
+                identity = community.identity,
+                userId = userId,
+                isBlocked = isBlocked,
+                actions = commentsActions(vm, community, onSignIn).copy(onSeek = control?.onSeek),
+                onDismiss = { setOpen(false) }
+            )
+        }
     }
     if (drawSheet) {
         val askSignIn = rememberNotices(vm.notices, onSignIn)

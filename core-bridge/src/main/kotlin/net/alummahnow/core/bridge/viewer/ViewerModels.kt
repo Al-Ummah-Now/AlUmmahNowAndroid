@@ -135,6 +135,26 @@ data class ViewerComment(
         userId != null &&
             author.userId == userId &&
             (channelId == null || author.channelId == channelId)
+
+    /** The viewer's own, as on the website: no Report or Block. Also a comment a channel the viewer manages wrote. */
+    fun isOwn(owner: ViewerOwnership): Boolean = owner.wrote(author.userId, author.channelId)
+}
+
+/**
+ * Who "own" content belongs to for the signed-in viewer: the account itself and every channel it manages, whichever
+ * identity it acts as now. Own content never offers Report or Block (the website's rule).
+ */
+data class ViewerOwnership(val userId: String?, val channelIds: Set<String> = emptySet()) {
+    /** Written by the account, or by a channel it manages. */
+    fun wrote(authorUserId: String?, authorChannelId: String?): Boolean =
+        userId != null && ((authorUserId != null && authorUserId == userId) || ownsChannel(authorChannelId))
+
+    /** A channel the account owns or holds a role on. */
+    fun ownsChannel(channelId: String?): Boolean = userId != null && !channelId.isNullOrBlank() && channelId in channelIds
+
+    companion object {
+        val NONE = ViewerOwnership(null)
+    }
 }
 
 data class CommentsPage(
@@ -307,4 +327,9 @@ class AvatarImage(val bytes: ByteArray, val mimeType: String) {
 data class ErasePass(val complete: Boolean, val resumeToken: String?)
 
 /** Creator destinations exposed by the current account. */
-data class ViewerCreatorNavigation(val studio: Boolean = false, val pendingInvites: Int = 0)
+data class ViewerCreatorNavigation(
+    val studio: Boolean = false,
+    val pendingInvites: Int = 0,
+    /** The channels the account owns or holds a role on: what it writes as them is its own. */
+    val channelIds: Set<String> = emptySet()
+)

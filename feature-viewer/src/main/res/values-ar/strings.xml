@@ -155,6 +155,7 @@
     <string name="viewer_chat_blocked_word">في الرسالة كلمة لا تسمح بها هذه الدردشة.</string>
     <string name="viewer_chat_cannot_block">لا يمكن حظر هذا الشخص من الدردشة.</string>
     <string name="viewer_chat_blocked_author">حُظر من هذه الدردشة.</string>
+    <string name="viewer_chat_removed_own">أُزيلت الرسالة.</string>
     <!-- Community posts -->
     <string name="viewer_post">منشور</string>
     <string name="viewer_post_missing">لم يعد هذا المنشور متاحًا.</string>

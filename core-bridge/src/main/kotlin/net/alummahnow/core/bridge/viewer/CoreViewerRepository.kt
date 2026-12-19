@@ -126,9 +126,9 @@ class CoreViewerRepository(
     override suspend fun creatorNavigation(): ViewerCreatorNavigation = coroutineScope {
         val channels = async {
             try {
-                call("GET", "/api/channels/access").array("data").isNotEmpty()
+                call("GET", "/api/channels/access").array("data").mapNotNull { (it as? JsonObject)?.str("id") }.toSet()
             } catch (_: CoreError) {
-                false
+                emptySet()
             }
         }
         val invites = async {
@@ -138,7 +138,8 @@ class CoreViewerRepository(
                 0
             }
         }
-        ViewerCreatorNavigation(channels.await(), invites.await())
+        val ids = channels.await()
+        ViewerCreatorNavigation(ids.isNotEmpty(), invites.await(), ids)
     }
 
     override suspend fun subscriptionFeed(cursor: String?): VideoFeedPage {
