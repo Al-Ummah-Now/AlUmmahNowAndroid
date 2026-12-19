@@ -470,25 +470,35 @@ private fun WatchLayout(
 
     if (twoPane) {
         // Tablets, unfolded foldables, large landscape: player + details start, playlist + related end (spec 12.12).
-        Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            LazyColumn(Modifier.weight(if (side) 0.64f else 1f).testTag("watch-list")) {
-                item { playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
-                details(page)
-            }
-            if (side) {
-                LazyColumn(Modifier.weight(0.36f).padding(horizontal = FanousTokens.Spacing.sm).testTag("watch-related-list")) {
-                    if (playlistLoad != null && hooks.playlist != null) {
-                        item(key = "playlist-pane") {
-                            PlaylistPane(
-                                hooks.playlist,
-                                playlistLoad,
-                                state.video.id,
-                                locale,
-                                Modifier.padding(bottom = FanousTokens.Spacing.md)
-                            )
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // The website's side column, `clamp(300px, 30%, 402px)`: the details keep the website's width, so its
+            // action row shows the same labels at the same window width.
+            val sideWidth = (maxWidth * SIDE_COLUMN_FRACTION).coerceIn(SIDE_COLUMN_MIN, SIDE_COLUMN_MAX)
+            Row(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f).testTag("watch-list")) {
+                    item { playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
+                    details(page)
+                }
+                if (side) {
+                    LazyColumn(
+                        Modifier
+                            .width(sideWidth + FanousTokens.Spacing.sm * 2)
+                            .padding(horizontal = FanousTokens.Spacing.sm)
+                            .testTag("watch-related-list")
+                    ) {
+                        if (playlistLoad != null && hooks.playlist != null) {
+                            item(key = "playlist-pane") {
+                                PlaylistPane(
+                                    hooks.playlist,
+                                    playlistLoad,
+                                    state.video.id,
+                                    locale,
+                                    Modifier.padding(bottom = FanousTokens.Spacing.md)
+                                )
+                            }
                         }
+                        related(state, locale, hooks, twoPane = true)
                     }
-                    related(state, locale, hooks, twoPane = true)
                 }
             }
         }
@@ -1066,3 +1076,8 @@ private val RELATED_SUB = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
 private const val RELATED_THUMB_SHARE = 0.42f
 private const val DESC_TINT = 0.07f
 private const val ERROR_TINT = 0.14f
+
+/** The website's `watch-secondary` width on a wide window: `clamp(300px, 30%, 402px)`. */
+private const val SIDE_COLUMN_FRACTION = 0.3f
+private val SIDE_COLUMN_MIN = 300.dp
+private val SIDE_COLUMN_MAX = 402.dp

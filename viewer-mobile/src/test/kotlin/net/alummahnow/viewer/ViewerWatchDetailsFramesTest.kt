@@ -4,6 +4,9 @@ import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -142,6 +145,12 @@ class ViewerWatchDetailsFramesTest(private val look: ViewerEngagementFramesTest.
         show()
         waitForTag("watch-related-title")
         capture("watch_details_actions")
+        // The website's ladder at these widths: the tablet's details column (as wide as the website's at 1024px)
+        // keeps every label; the phone's drops the labels of Share, Watch later, Save and Download to icons.
+        val labelled = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
+        for (tag in listOf("share-button", "watch-download-button")) {
+            compose.onNodeWithTag(tag).assert(if (tablet) labelled else !labelled)
+        }
     }
 
     /** The end of the action row: Download and the ⋯ menu with Report and Block channel. */
