@@ -136,6 +136,26 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `a viewer removes their own message without moderating`() = runTest {
+        val repo = FakeViewerRepository()
+        val vm = chat(repo)
+        var done = false
+        vm.notices.test {
+            vm.removeOwn("m3") { done = true }
+            assertEquals(ViewerNotice.Plain(R.string.viewer_chat_removed_own), awaitItem())
+        }
+        assertTrue(done)
+        assertEquals(listOf("moderate:m3:remove"), repo.calls)
+    }
+
+    @Test
+    fun `a guest removes nothing`() = runTest {
+        val repo = FakeViewerRepository()
+        chat(repo, userId = null).removeOwn("m3")
+        assertTrue(repo.calls.isEmpty())
+    }
+
+    @Test
     fun `a message is reported`() = runTest {
         val repo = FakeViewerRepository()
         val vm = chat(repo)

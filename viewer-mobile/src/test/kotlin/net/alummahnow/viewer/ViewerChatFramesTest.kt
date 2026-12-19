@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.flow.MutableSharedFlow
+import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.viewer.ChatPermissions
 import net.alummahnow.design.theme.AunTheme
 import org.junit.Before
@@ -23,7 +24,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Frames of the signed-in viewer's live chat: the composer with slow mode, and a moderator's menu. Roborazzi goldens
+ * Frames of the signed-in viewer's live chat: the composer with slow mode, a moderator's menu, and the menu on the
+ * viewer's own message. Roborazzi goldens
  * (recorded on Linux): dark and light, en and ar, phone and tablet, one activity per frame.
  */
 @OptIn(ExperimentalRoborazziApi::class)
@@ -44,10 +46,20 @@ class ViewerChatFramesTest(private val look: ViewerEngagementFramesTest.Look, pr
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
     }
 
-    private fun show(permissions: ChatPermissions) {
+    private fun show(permissions: ChatPermissions, own: Boolean = false) {
         val session = FakeAccountSession()
         session.sign(if (look.ar) FakeAccountSession.SALMA.copy(displayName = "سلمى حداد") else FakeAccountSession.SALMA)
-        val container = SignInContainer(context, session, arabic = look.ar, live = ChatLive(look.ar))
+        val live = ChatLive(look.ar)
+        if (own) {
+            live.messages = live.messages + LiveChatMessage(
+                "m4",
+                if (look.ar) "سلمى حداد" else "Salma Haddad",
+                if (look.ar) "هل يبقى التسجيل بعد البث؟" else "Will the recording stay up afterwards?",
+                150_000,
+                userId = FakeAccountSession.SALMA.userId
+            )
+        }
+        val container = SignInContainer(context, session, arabic = look.ar, live = live)
         container.viewer!!.chatPermissions = permissions
         compose.setContent {
             AunTheme(mode = look.mode) {
@@ -67,7 +79,7 @@ class ViewerChatFramesTest(private val look: ViewerEngagementFramesTest.Look, pr
         waitForTag("account-button")
         compose.waitForIdle()
         links.tryEmit(Routes.live(ChatLive.STREAM))
-        waitForTag("live-chat-message-m3")
+        waitForTag(if (own) "live-chat-message-m4" else "live-chat-message-m3")
     }
 
     private fun waitForTag(tag: String) =
@@ -92,6 +104,16 @@ class ViewerChatFramesTest(private val look: ViewerEngagementFramesTest.Look, pr
         compose.onNodeWithTag("live-chat-more-m2").performClick()
         waitForTag("live-mod-block")
         capture("viewer_chat_moderator")
+    }
+
+    /** The viewer's own message: Remove only, no Report or Block (the website's rule). */
+    @Test
+    fun ownMessage() {
+        show(ChatPermissions(enabled = true, canPost = true, canModerate = false, slowModeSeconds = 0, subscribersOnly = false), own = true)
+        waitForTag("chat-field")
+        compose.onNodeWithTag("live-chat-more-m4").performClick()
+        waitForTag("live-chat-remove-own")
+        capture("viewer_chat_own_menu")
     }
 
     companion object {

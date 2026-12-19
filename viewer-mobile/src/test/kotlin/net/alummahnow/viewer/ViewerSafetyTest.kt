@@ -29,6 +29,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
+import net.alummahnow.feature.live.LiveChatControls
 import net.alummahnow.feature.live.LiveMode
 import net.alummahnow.feature.live.LiveSafetyActions
 import net.alummahnow.feature.live.LiveWatchContent
@@ -417,6 +418,56 @@ class ViewerSafetyTest {
         compose.waitForIdle()
         compose.onNodeWithText("Report message").assertIsDisplayed()
         compose.onNodeWithTag("live-block-user-item").assertIsDisplayed()
+    }
+
+    @Test
+    fun ownChatMessageOffersRemoveOnly() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        val content = sampleLiveContent(
+            messages = listOf(
+                LiveChatMessage("m-1", "Salma Haddad", "salaam", 1_000L, null, userId = "u-salma"),
+                LiveChatMessage("m-2", "Yusuf Rahman", "wa alaykum", 2_000L, null, userId = "u-yusuf")
+            )
+        )
+        val removed = mutableListOf<String>()
+        compose.setContent {
+            AunTheme(mode = ThemeMode.DARK) {
+                LiveWatchScreen(
+                    state = LiveWatchUiState.Content(content),
+                    player = null,
+                    isFullscreen = false,
+                    isInPictureInPicture = false,
+                    onToggleFullscreen = {},
+                    onReturnToLive = {},
+                    onRetry = {},
+                    safety = LiveSafetyActions(
+                        onReportStream = {},
+                        onReportChannel = {},
+                        onBlockChannel = {},
+                        onReportMessage = { _, _ -> },
+                        onBlockUser = {},
+                        isOwnMessage = { it.userId == "u-salma" }
+                    ),
+                    chatControls = LiveChatControls(composer = {}, onRemoveOwn = { removed += it.id })
+                )
+            }
+        }
+        compose.onNodeWithTag("live-chat-more-m-1").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("live-chat-remove-own").assertIsDisplayed()
+        compose.onNodeWithText("Report message").assertDoesNotExist()
+        compose.onNodeWithTag("live-block-user-item").assertDoesNotExist()
+        compose.onNodeWithTag("live-chat-remove-own").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Remove your message?").assertIsDisplayed()
+        compose.onNodeWithText("Remove").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("m-1"), removed)
+
+        compose.onNodeWithTag("live-chat-more-m-2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("live-chat-remove-own").assertDoesNotExist()
+        compose.onNodeWithText("Report message").assertIsDisplayed()
     }
 
     @Test

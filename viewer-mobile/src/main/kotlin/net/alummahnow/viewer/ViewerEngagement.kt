@@ -246,7 +246,8 @@ internal fun LiveChatControlsFor(
     }
     return LiveChatControls(
         composer = { ChatComposer(state, now = vm::now, onSend = vm::send, onSignIn = hooks.onSignIn) },
-        moderation = moderation
+        moderation = moderation,
+        onRemoveOwn = if (state.signedIn) ({ m -> vm.removeOwn(m.id) { live.drop(m.id) } }) else null
     )
 }
 

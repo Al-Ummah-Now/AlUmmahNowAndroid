@@ -151,6 +151,7 @@
     <string name="viewer_chat_blocked_word">That message has a word this chat doesn\'t allow.</string>
     <string name="viewer_chat_cannot_block">That person can\'t be blocked from this chat.</string>
     <string name="viewer_chat_blocked_author">Blocked from this chat.</string>
+    <string name="viewer_chat_removed_own">Message removed.</string>
     <!-- Community posts -->
     <string name="viewer_post">Post</string>
     <string name="viewer_post_missing">This post is no longer available.</string>

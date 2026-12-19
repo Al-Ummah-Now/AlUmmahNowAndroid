@@ -196,11 +196,13 @@ data class LiveSafetyActions(
 
 /**
  * What a signed-in viewer adds to the chat, drawn by the app: the [composer] under the messages while the stream is live
- * or about to start, and a channel moderator's actions in each message's menu ([moderation]).
+ * or about to start, a channel moderator's actions in each message's menu ([moderation]), and Remove on the viewer's own
+ * message ([onRemoveOwn], as on the website: the server lets an author remove what they wrote).
  */
 class LiveChatControls(
     val composer: @Composable () -> Unit,
-    val moderation: LiveChatModeration? = null
+    val moderation: LiveChatModeration? = null,
+    val onRemoveOwn: ((LiveChatMessage) -> Unit)? = null
 )
 
 /** A channel moderator's actions on a message (the website's moderator menu). */

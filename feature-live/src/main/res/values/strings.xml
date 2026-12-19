@@ -56,6 +56,9 @@
     <string name="live_channel_blocked_unnamed">Streams from this channel are hidden on this device.</string>
     <string name="live_block_channel_title_unnamed">Block this channel?</string>
     <string name="live_mod_remove">Remove message</string>
+    <string name="live_remove_own">Remove</string>
+    <string name="live_remove_own_title">Remove your message?</string>
+    <string name="live_remove_own_body">Nobody can bring it back.</string>
     <string name="live_mod_pin">Pin message</string>
     <string name="live_mod_unpin">Unpin message</string>
     <string name="live_mod_block_author">Block from this chat</string>

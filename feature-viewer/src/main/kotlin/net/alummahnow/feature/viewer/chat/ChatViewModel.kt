@@ -138,6 +138,20 @@ class ChatViewModel(
         }
     }
 
+    /** Removes the viewer's own message: the server lets an author remove what they wrote, as the website does. */
+    fun removeOwn(messageId: String, onDone: () -> Unit = {}) {
+        val repo = repository ?: return
+        if (userId == null) return
+        viewModelScope.launch {
+            runCatching { repo.moderateChat(streamId, messageId, ChatModeration.REMOVE) }
+                .onSuccess {
+                    onDone()
+                    noticeChannel.send(ViewerNotice.Plain(R.string.viewer_chat_removed_own))
+                }
+                .onFailure { e -> noticeChannel.send(chatNotice(e)) }
+        }
+    }
+
     fun report(messageId: String, reason: ReportReason, details: String?) {
         val repo = repository
         if (repo == null || userId == null) {
