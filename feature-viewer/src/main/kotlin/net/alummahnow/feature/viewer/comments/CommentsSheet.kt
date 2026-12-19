@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -55,12 +56,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.FormatStyle
 import net.alummahnow.core.bridge.viewer.CommentAuthor
 import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.core.bridge.viewer.CommentSort
@@ -71,13 +70,14 @@ import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousChip
 import net.alummahnow.design.components.LanternLoader
+import net.alummahnow.design.components.LinkedText
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.compactCount
-import net.alummahnow.design.format.dateLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
+import net.alummahnow.design.format.relativeTimeLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
 
@@ -94,7 +94,11 @@ data class CommentsActions(
     val onLike: (ViewerComment) -> Unit,
     val onReport: (ViewerComment, ReportReason, String?) -> Unit,
     val onBlock: (CommentAuthor) -> Unit,
-    val onSignIn: () -> Unit
+    val onSignIn: () -> Unit,
+    /** The video's owner approves a held comment. */
+    val onApprove: (ViewerComment) -> Unit = {},
+    /** A time in a comment ("12:34") seeks the watch page's player, in seconds; null where there is no player. */
+    val onSeek: ((Long) -> Unit)? = null
 )
 
 /** The comments row on the watch page: the count and the first comment, opening the sheet. */
@@ -260,7 +264,7 @@ private fun CommentList(
             item(key = comment.id) {
                 CommentRow(comment, comment.isMine(userId, state.actingChannelId), actions, onReply = {
                     onReply(comment)
-                }, onReport = { onReport(comment) }, canReply = state.canWrite)
+                }, onReport = { onReport(comment) }, canReply = state.canWrite, videoOwner = state.isVideoOwner)
             }
             if (comment.repliesCount > 0 || comment.id in state.replies) {
                 item(key = comment.id + "-toggle") {
@@ -285,7 +289,7 @@ private fun CommentList(
                 items(replies.items.filterNot { isBlocked(it.author) }, key = { "r-" + it.id }) { reply ->
                     CommentRow(reply, reply.isMine(userId, state.actingChannelId), actions, onReply = {
                         onReply(comment)
-                    }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true)
+                    }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true, videoOwner = state.isVideoOwner)
                 }
                 if (replies.loading) {
                     item(key = comment.id + "-loading") {
@@ -336,7 +340,8 @@ private fun CommentRow(
     onReply: () -> Unit,
     onReport: () -> Unit,
     canReply: Boolean,
-    indent: Boolean = false
+    indent: Boolean = false,
+    videoOwner: Boolean = false
 ) {
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -384,12 +389,10 @@ private fun CommentRow(
                     )
                 }
                 Text(
+                    // How long ago, as on the website ("3 days ago" / «قبل ٣ أيام»).
                     joinMeta(
                         name,
-                        dateLabel(
-                            Instant.ofEpochMilli(comment.createdAtMs).atZone(ZoneId.systemDefault()).toLocalDate(),
-                            FormatStyle.MEDIUM
-                        ),
+                        relativeTimeLabel(comment.createdAtMs),
                         if (comment.isEdited) stringResource(R.string.viewer_comment_edited) else null
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -407,7 +410,13 @@ private fun CommentRow(
                 InlineEdit(comment.text, onSave = { actions.onEdit(comment, it) }, onDone = { editing = false })
                 return@Column
             }
-            Text(comment.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            LinkedText(
+                comment.text,
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                color = MaterialTheme.colorScheme.onSurface,
+                onSeek = actions.onSeek,
+                modifier = Modifier.testTag("comment-text-" + comment.id)
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { actions.onLike(comment) }, modifier = Modifier.testTag("comment-like-" + comment.id)) {
                     Icon(
@@ -425,9 +434,15 @@ private fun CommentRow(
                         modifier = Modifier.padding(start = FanousTokens.Spacing.sm).size(16.dp)
                     )
                 }
-                if (canReply) {
+                if (canReply && !comment.isHeld) {
                     TextButton(onClick = onReply, modifier = Modifier.testTag("comment-reply-" + comment.id)) {
                         Text(stringResource(R.string.viewer_reply))
+                    }
+                }
+                if (videoOwner && comment.isHeld) {
+                    TextButton(onClick = { actions.onApprove(comment) }, modifier = Modifier.testTag("comment-approve-" + comment.id)) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(R.string.viewer_comment_approve), modifier = Modifier.padding(start = FanousTokens.Spacing.xs))
                     }
                 }
             }
@@ -462,6 +477,15 @@ private fun CommentRow(
                         confirmDelete = true
                     })
                 } else {
+                    if (videoOwner) {
+                        // The video's owner removes any comment under it (the website's rule).
+                        DropdownMenuItem(text = {
+                            Text(stringResource(R.string.viewer_comment_delete))
+                        }, modifier = Modifier.testTag("comment-delete"), onClick = {
+                            menu = false
+                            confirmDelete = true
+                        })
+                    }
                     DropdownMenuItem(text = {
                         Text(stringResource(R.string.viewer_report))
                     }, modifier = Modifier.testTag("comment-report"), onClick = {

@@ -93,6 +93,8 @@
     <string name="viewer_comment_delete">حذف</string>
     <string name="viewer_comment_delete_title">أتحذف هذا التعليق؟</string>
     <string name="viewer_comment_delete_body">سيُحذف عند الجميع مع ردوده.</string>
+    <string name="viewer_comment_approve">موافقة</string>
+    <string name="viewer_comment_approved">تمت الموافقة على التعليق</string>
     <string name="viewer_comment_deleted">حُذف التعليق</string>
     <string name="viewer_comment_edited">معدَّل</string>
     <string name="viewer_comment_pinned">مثبَّت</string>

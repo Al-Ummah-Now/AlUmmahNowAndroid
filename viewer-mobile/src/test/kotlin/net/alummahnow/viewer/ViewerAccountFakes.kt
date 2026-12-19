@@ -106,6 +106,8 @@ internal class BrandCatalog(private val arabic: Boolean = false) : CatalogReposi
             chapters = emptyList(),
             subtitles = emptyList(),
             likes = 312,
+            // The shared fake thread holds four comments: the pill and the comments card agree.
+            commentsCount = 4,
             tags = emptyList(),
             isLive = false,
             isReady = true

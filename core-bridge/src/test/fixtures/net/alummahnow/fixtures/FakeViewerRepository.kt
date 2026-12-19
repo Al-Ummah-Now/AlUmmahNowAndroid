@@ -237,6 +237,21 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
         write("comment_edit:$commentId:$text")
         commentsList.replaceAll { if (it.id == commentId) it.copy(text = text, isEdited = true) else it }
     }
+    override suspend fun approveComment(videoId: String, commentId: String) {
+        write("comment_approve:$commentId")
+        val i = commentsList.indexOfFirst { it.id == commentId }
+        if (i >= 0) commentsList[i] = commentsList[i].copy(isHeld = false)
+    }
+
+    /** What [videoDownload] answers; null fails as the server's `downloads_disabled`. */
+    var downloadLink: net.alummahnow.core.bridge.viewer.VideoDownloadLink? =
+        net.alummahnow.core.bridge.viewer.VideoDownloadLink("https://cdn.example/dl/v1/r1/video.mp4", 1_000L)
+
+    override suspend fun videoDownload(videoId: String): net.alummahnow.core.bridge.viewer.VideoDownloadLink {
+        write("download:$videoId")
+        return downloadLink ?: throw net.alummahnow.core.bridge.viewer.ViewerRejected("downloads_disabled", 403)
+    }
+
     override suspend fun deleteComment(videoId: String, commentId: String) {
         write("comment_delete:$commentId")
         commentsList.removeAll { it.id == commentId || it.parentId == commentId }

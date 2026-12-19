@@ -278,6 +278,11 @@ fun relativeTimeLabel(isoDate: String?, nowMs: Long = LocalNowMs.current()): Str
     return AunFormat.relativeTime(at, Instant.ofEpochMilli(nowMs), currentLocale())
 }
 
+/** [relativeTimeLabel] for a moment in epoch milliseconds (a comment's time). */
+@Composable
+fun relativeTimeLabel(epochMs: Long, nowMs: Long = LocalNowMs.current()): String =
+    AunFormat.relativeTime(Instant.ofEpochMilli(epochMs), Instant.ofEpochMilli(nowMs), currentLocale())
+
 /**
  * The full date and time in the device's zone: "November 12, 2026, 6:32 PM" / «١٢ نوفمبر ٢٠٢٦، ٦:٣٢ م», the website's
  * `formatAbsoluteDateTime`. Null for a missing or unreadable date.

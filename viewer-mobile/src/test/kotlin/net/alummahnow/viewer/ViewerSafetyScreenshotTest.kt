@@ -94,7 +94,7 @@ class ViewerSafetyScreenshotTest {
             onToggleFullscreen = {},
             onVideoClick = {},
             onRetry = {},
-            safety = WatchSafetyActions({}, {}, {}),
+            safety = WatchSafetyActions({}, {}),
             isChannelBlocked = blocked,
             onUnblockChannel = {}
         )

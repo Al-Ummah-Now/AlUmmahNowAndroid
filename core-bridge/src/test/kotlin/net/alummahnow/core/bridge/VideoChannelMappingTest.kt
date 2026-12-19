@@ -6,6 +6,7 @@ import net.alummahnow.core.bridge.internal.toDetail
 import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.VideoSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,5 +51,18 @@ class VideoChannelMappingTest {
         assertEquals("Default", summary("Default", mapOf("ar" to " ")).channelLabel("ar"))
         assertEquals("قناة", summary(null, mapOf("ar" to "قناة")).channelLabel("en"))
         assertNull(summary(null, emptyMap()).channelLabel("ar"))
+    }
+
+    @Test fun `download is offered only as the website's isWatchDownloadAvailable allows`() {
+        fun detail(extra: String) = json.decodeFromString<VideoDto>(
+            """{"id":"v1","playUrl":"https://cdn.example/p.m3u8","allowDownloads":true,"contentUrl":"https://cdn.example/v.mp4"$extra}"""
+        ).toDetail()
+        assertTrue(detail("").downloadable)
+        assertTrue(detail(""","isPublic":true""").downloadable)
+        assertFalse(detail(""","isPublic":false""").downloadable)
+        assertFalse(detail(""","isUnlisted":true""").downloadable)
+        assertFalse(detail(""","isLive":true""").downloadable)
+        assertFalse(detail(""","allowDownloads":false""").downloadable)
+        assertFalse(detail(""","contentUrl":"" """).downloadable)
     }
 }

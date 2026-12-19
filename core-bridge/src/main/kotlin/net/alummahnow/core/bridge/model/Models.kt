@@ -99,7 +99,12 @@ data class VideoDetail(
     val ownerUserId: String? = null,
     val commentsCount: Long = 0,
     /** Two or more audio tracks (one language each), else empty: the player then offers no picker. */
-    val audioTracks: List<AudioTrackInfo> = emptyList()
+    val audioTracks: List<AudioTrackInfo> = emptyList(),
+    /**
+     * The website's `isWatchDownloadAvailable`: the creator allows downloads, the video is public (not unlisted, not
+     * live) and its plain MP4 is ready. The `offlineDownloads` switch and sign-in are checked by the app.
+     */
+    val downloadable: Boolean = false
 ) {
     val id: String get() = summary.id
 }

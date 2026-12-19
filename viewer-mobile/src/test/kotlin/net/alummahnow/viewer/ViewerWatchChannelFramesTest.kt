@@ -205,6 +205,8 @@ internal object WatchChannelCatalog : CatalogRepository by TemporaryCatalogRepos
         ),
         subtitles = emptyList(),
         likes = 3_120,
+        // The shared fake thread holds four comments: the pill and the comments card agree.
+        commentsCount = 4,
         tags = emptyList(),
         isLive = false,
         isReady = true,

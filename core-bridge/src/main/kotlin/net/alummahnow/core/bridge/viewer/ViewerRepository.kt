@@ -59,6 +59,15 @@ interface ViewerRepository {
     suspend fun deleteComment(videoId: String, commentId: String)
     suspend fun setCommentLiked(videoId: String, commentId: String, liked: Boolean): Long
 
+    /** The video's owner lets a held comment show (`POST /api/videos/{id}/comments/{cid}/approve`). */
+    suspend fun approveComment(videoId: String, commentId: String): Unit = throw UnsupportedOperationException("approveComment")
+
+    /**
+     * A plain-file download of [videoId] (`POST /api/v1/videos/{id}/downloads` with `disposition: attachment`, as the
+     * website's Download button): the `/dl/…mp4` address to save. Needs the `offlineDownloads` switch.
+     */
+    suspend fun videoDownload(videoId: String): VideoDownloadLink = throw UnsupportedOperationException("videoDownload")
+
     // Live chat
     suspend fun chatPermissions(streamId: String): ChatPermissions
     suspend fun sendChat(streamId: String, text: String): SentChatMessage

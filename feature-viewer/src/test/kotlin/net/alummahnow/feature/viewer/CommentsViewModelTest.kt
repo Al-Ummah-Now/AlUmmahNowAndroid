@@ -182,4 +182,28 @@ class CommentsViewModelTest {
         terms.forget("a")
         assertFalse(terms.isAccepted("a"))
     }
+
+    @Test
+    fun `the video's owner deletes anyone's comment and approves a held one`() = runTest {
+        val repo = FakeViewerRepository()
+        repo.commentsList[0] = repo.commentsList[0].copy(isHeld = true)
+        val owner = CommentsViewModel(repo, CommentThread.Video(BrandChannel.kahf.id, ownerUserId = me), me, accepted())
+        assertTrue(owner.state.value.isVideoOwner)
+        val held = owner.state.value.comments.first { it.isHeld }
+        owner.approve(held)
+        assertTrue("comment_approve:${held.id}" in repo.calls)
+        assertFalse(owner.state.value.comments.first { it.id == held.id }.isHeld)
+        val other = owner.state.value.comments.first { !it.isMine(me) }
+        owner.delete(other)
+        assertTrue("comment_delete:${other.id}" in repo.calls)
+
+        // Anyone else may neither approve nor delete another's comment.
+        val viewer = CommentsViewModel(repo, CommentThread.Video(BrandChannel.kahf.id, ownerUserId = "someone-else"), me, accepted())
+        assertFalse(viewer.state.value.isVideoOwner)
+        val theirs = viewer.state.value.comments.first { !it.isMine(me) }
+        repo.calls.clear()
+        viewer.delete(theirs)
+        viewer.approve(theirs.copy(isHeld = true))
+        assertTrue(repo.calls.none { it.startsWith("comment_delete") || it.startsWith("comment_approve") })
+    }
 }

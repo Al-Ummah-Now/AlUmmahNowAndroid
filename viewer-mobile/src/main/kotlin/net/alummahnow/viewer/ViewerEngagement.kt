@@ -52,6 +52,7 @@ import net.alummahnow.feature.viewer.posts.PostScreen
 import net.alummahnow.feature.viewer.posts.PostViewModel
 import net.alummahnow.feature.viewer.terms.TermsDialog
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
+import net.alummahnow.feature.watch.WatchComments
 import net.alummahnow.feature.watch.WatchEngagementSlots
 
 /**
@@ -96,13 +97,13 @@ internal fun watchEngagementSlots(
             val state by vm.state.collectAsStateWithLifecycle()
             ChannelSubscribeButton(state, video.summary.channelLabel(currentLocale().language), actionsOf(vm) {})
         },
-        actions = { video ->
+        actions = { video, afterLike ->
             val vm = engagement(video)
             val state by vm.state.collectAsStateWithLifecycle()
             var saveOpen by remember { mutableStateOf(false) }
             // The one place this video's notices are collected: the sign-in prompt and failures of every slot.
             val askSignIn = rememberNotices(vm.notices, onSignIn)
-            EngagementActionPills(state, actionsOf(vm) { saveOpen = true })
+            EngagementActionPills(state, actionsOf(vm) { saveOpen = true }, afterLike)
             if (saveOpen) {
                 SavePlaylistSheet(
                     videoId = video.id,
@@ -116,9 +117,16 @@ internal fun watchEngagementSlots(
             }
             askSignIn()
         },
-        below = { video ->
+        below = { video, comments ->
             if (repository != null && community != null) {
-                VideoComments(repository, userId, CommentThread.Video(video.id), community, onSignIn)
+                VideoComments(
+                    repository,
+                    userId,
+                    CommentThread.Video(video.id, video.ownerUserId),
+                    community,
+                    onSignIn,
+                    control = comments
+                )
             }
         }
     )
@@ -271,6 +279,8 @@ internal fun VideoComments(
     thread: CommentThread,
     community: CommunityHooks,
     onSignIn: () -> Unit,
+    /** On the watch page: the sheet's open state (the action row's comment pill opens it too) and seeking. */
+    control: WatchComments? = null,
     entry: (@Composable (Int?, () -> Unit) -> Unit)? = null
 ) {
     val key = when (thread) {
@@ -282,33 +292,41 @@ internal fun VideoComments(
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val blocked by community.blocks.entries.collectAsStateWithLifecycle()
-    var open by rememberSaveable { mutableStateOf(false) }
-    val askSignIn = rememberNotices(vm.notices, onSignIn)
+    var openHere by rememberSaveable { mutableStateOf(false) }
+    val open = control?.open ?: openHere
+    val setOpen: (Boolean) -> Unit = { control?.onOpenChange?.invoke(it) ?: run { openHere = it } }
     val isBlocked: (CommentAuthor) -> Boolean = remember(blocked) {
         { author -> community.blocks.isChatUserBlocked(author.userId, author.displayName) }
     }
-    if (entry == null) {
-        CommentsEntry(
+    // On the watch page the entry and the sheet are drawn in two places (see WatchComments.sheet); notices go to the
+    // sheet's copy only, since each notice reaches one collector.
+    val drawEntry = control == null || !control.sheet
+    val drawSheet = control == null || control.sheet
+    when {
+        !drawEntry -> Unit
+        entry == null -> CommentsEntry(
             count = state.total,
             first = state.comments.firstOrNull { !isBlocked(it.author) },
-            onOpen = { open = true }
+            onOpen = { setOpen(true) }
         )
-    } else {
-        entry(state.total) { open = true }
+        else -> entry(state.total) { setOpen(true) }
     }
-    if (open) {
+    if (open && drawSheet) {
         CommentsSheet(
             state = state,
             personalPhoto = community.personalPhoto,
             identity = community.identity,
             userId = userId,
             isBlocked = isBlocked,
-            actions = commentsActions(vm, community, onSignIn),
-            onDismiss = { open = false }
+            actions = commentsActions(vm, community, onSignIn).copy(onSeek = control?.onSeek),
+            onDismiss = { setOpen(false) }
         )
     }
-    state.pendingTerms?.let { CommunityTerms(community, onAccept = vm::acceptTerms, onDismiss = vm::declineTerms) }
-    askSignIn()
+    if (drawSheet) {
+        val askSignIn = rememberNotices(vm.notices, onSignIn)
+        state.pendingTerms?.let { CommunityTerms(community, onAccept = vm::acceptTerms, onDismiss = vm::declineTerms) }
+        askSignIn()
+    }
 }
 
 private fun commentsActions(vm: CommentsViewModel, community: CommunityHooks, onSignIn: () -> Unit) = CommentsActions(
@@ -323,7 +341,8 @@ private fun commentsActions(vm: CommentsViewModel, community: CommunityHooks, on
     onLike = vm::toggleLike,
     onReport = vm::report,
     onBlock = { community.blocks.blockChatUser(it.userId, it.displayName) },
-    onSignIn = onSignIn
+    onSignIn = onSignIn,
+    onApprove = vm::approve
 )
 
 /**

@@ -24,7 +24,8 @@ import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 
 /** Whose comments: a video's, or a community post's (the same actions, other routes). */
 sealed interface CommentThread {
-    data class Video(val videoId: String) : CommentThread
+    /** [ownerUserId] is the account that owns the video: it may delete anyone's comment and approve held ones. */
+    data class Video(val videoId: String, val ownerUserId: String? = null) : CommentThread
     data class Post(val channelId: String, val postId: String) : CommentThread
 }
 
@@ -48,7 +49,9 @@ data class CommentsState(
     val posting: Boolean = false,
     /** Set while the Terms dialog is open for this post. */
     val pendingTerms: PendingPost? = null,
-    val actingChannelId: String? = null
+    val actingChannelId: String? = null,
+    /** The viewer owns the video: they delete any comment and approve held ones, as on the website. */
+    val isVideoOwner: Boolean = false
 ) {
     val canWrite: Boolean get() = settings != CommentSettings.OFF
 }
@@ -65,8 +68,13 @@ class CommentsViewModel(
     val userId: String?,
     private val terms: ViewerTermsStore
 ) : ViewModel() {
-    private val mutableState =
-        MutableStateFlow(CommentsState(signedIn = repository != null && userId != null, actingChannelId = repository?.actingChannelId))
+    private val mutableState = MutableStateFlow(
+        CommentsState(
+            signedIn = repository != null && userId != null,
+            actingChannelId = repository?.actingChannelId,
+            isVideoOwner = userId != null && thread is CommentThread.Video && thread.ownerUserId == userId
+        )
+    )
     val state: StateFlow<CommentsState> = mutableState.asStateFlow()
     private val noticeChannel = Channel<ViewerNotice>(Channel.BUFFERED)
     val notices: Flow<ViewerNotice> = noticeChannel.receiveAsFlow()
@@ -221,7 +229,7 @@ class CommentsViewModel(
     }
 
     fun delete(comment: ViewerComment) = signedIn { repo, user ->
-        if (!comment.isMine(user, repo.actingChannelId)) return@signedIn
+        if (!comment.isMine(user, repo.actingChannelId) && !mutableState.value.isVideoOwner) return@signedIn
         val before = mutableState.value
         mutableState.update { s ->
             s.copy(
@@ -242,6 +250,21 @@ class CommentsViewModel(
                 .onFailure { e ->
                     mutableState.value = before
                     noticeChannel.send(noticeFor(e, "comment_delete"))
+                }
+        }
+    }
+
+    /** The video's owner lets a held comment show to everyone. */
+    fun approve(comment: ViewerComment) = signedIn { repo, _ ->
+        val video = thread as? CommentThread.Video ?: return@signedIn
+        if (!mutableState.value.isVideoOwner || !comment.isHeld) return@signedIn
+        replace(comment.id) { it.copy(isHeld = false) }
+        viewModelScope.launch {
+            runCatching { repo.approveComment(video.videoId, comment.id) }
+                .onSuccess { noticeChannel.send(ViewerNotice.Plain(R.string.viewer_comment_approved)) }
+                .onFailure { e ->
+                    replace(comment.id) { comment }
+                    noticeChannel.send(noticeFor(e, "comment_approve"))
                 }
         }
     }
