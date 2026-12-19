@@ -10,6 +10,10 @@ on:
         type: choice
         options: [viewer-mobile, viewer-tv, studio-mobile]
         default: viewer-mobile
+      developer_id:
+        description: Play developer account ID (the number in the Console URL after /developers/), to list this account's grants
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -29,6 +33,7 @@ jobs:
         env:
           ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           APP: ${{ inputs.app || 'viewer-mobile' }}
+          PLAY_DEVELOPER_ID: ${{ inputs.developer_id }}
         run: |
           case "$APP" in
             viewer-mobile) package=net.alummahnow.app ;;
