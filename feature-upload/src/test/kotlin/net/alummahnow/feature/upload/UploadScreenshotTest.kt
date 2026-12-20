@@ -166,25 +166,25 @@ class UploadScreenshotTest {
         captureRoboImage("src/test/screenshots/$name.png") { AunTheme(mode = mode) { screen() } }
     }
 
-    @Test fun longEnDark() = shootLong("upload_long_title_en_dark_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, false)
+    @Test fun longEnDark() = shootLong("upload_long_title_en_dark_phone", "en-ldltr-w411dp-h2000dp-port-xxhdpi", ThemeMode.DARK, false)
 
-    @Test fun longEnLight() = shootLong("upload_long_title_en_light_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, false)
+    @Test fun longEnLight() = shootLong("upload_long_title_en_light_phone", "en-ldltr-w411dp-h2000dp-port-xxhdpi", ThemeMode.LIGHT, false)
 
-    @Test fun longArDark() = shootLong("upload_long_title_ar_dark_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, false)
+    @Test fun longArDark() = shootLong("upload_long_title_ar_dark_phone", "ar-ldrtl-w411dp-h2000dp-port-xxhdpi", ThemeMode.DARK, false)
 
-    @Test fun longArLight() = shootLong("upload_long_title_ar_light_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, false)
+    @Test fun longArLight() = shootLong("upload_long_title_ar_light_phone", "ar-ldrtl-w411dp-h2000dp-port-xxhdpi", ThemeMode.LIGHT, false)
 
     @Test fun overCapEnDark() =
-        shootLong("upload_title_too_long_en_dark_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, true)
+        shootLong("upload_title_too_long_en_dark_phone", "en-ldltr-w411dp-h2000dp-port-xxhdpi", ThemeMode.DARK, true)
 
     @Test fun overCapEnLight() =
-        shootLong("upload_title_too_long_en_light_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, true)
+        shootLong("upload_title_too_long_en_light_phone", "en-ldltr-w411dp-h2000dp-port-xxhdpi", ThemeMode.LIGHT, true)
 
     @Test fun overCapArDark() =
-        shootLong("upload_title_too_long_ar_dark_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, true)
+        shootLong("upload_title_too_long_ar_dark_phone", "ar-ldrtl-w411dp-h2000dp-port-xxhdpi", ThemeMode.DARK, true)
 
     @Test fun overCapArLight() =
-        shootLong("upload_title_too_long_ar_light_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, true)
+        shootLong("upload_title_too_long_ar_light_phone", "ar-ldrtl-w411dp-h2000dp-port-xxhdpi", ThemeMode.LIGHT, true)
 
     private fun shoot(name: String, qualifiers: String, mode: ThemeMode) {
         RuntimeEnvironment.setQualifiers(qualifiers)
