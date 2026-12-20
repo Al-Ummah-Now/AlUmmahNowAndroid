@@ -25,9 +25,9 @@ internal object PlayerTimeText {
         val text = AunFormat.normalizeDigits(stock.toString().trim())
         val negative = text.startsWith("-")
         val parts = text.removePrefix("-").split(':')
-        val numbers = parts.map { it.toLongOrNull() }
-        if (parts.size !in 2..3 || numbers.any { it == null || it < 0 }) return AunFormat.digits(text, locale)
-        val seconds = numbers.fold(0L) { total, part -> total * SECONDS_PER_UNIT + part!! }
+        val numbers = parts.mapNotNull { part -> part.toLongOrNull()?.takeIf { it >= 0 } }
+        if (parts.size !in 2..3 || numbers.size != parts.size) return AunFormat.digits(text, locale)
+        val seconds = numbers.fold(0L) { total, part -> total * SECONDS_PER_UNIT + part }
         val clock = AunFormat.duration(seconds, locale)
         return if (negative) "-$clock" else clock
     }
