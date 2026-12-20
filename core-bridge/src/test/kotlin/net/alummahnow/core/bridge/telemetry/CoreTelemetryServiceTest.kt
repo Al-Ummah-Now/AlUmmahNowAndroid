@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge.telemetry
 
 import kotlinx.coroutines.test.runTest
+import net.alummahnow.core.bridge.coreTenant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,6 +56,14 @@ class CoreTelemetryServiceTest {
     fun `without the native library the factory falls back to the null service`() {
         // JVM unit tests have no libaun_core: the app must still start, with telemetry off
         val service = CoreTelemetryService.createOrNull(
+            tenant = {
+                coreTenant(
+                    id = "default",
+                    auth = "https://auth.alummahnow.net",
+                    api = "https://videos.api.alummahnow.net",
+                    adminApi = "https://admin.api.alummahnow.net"
+                )
+            },
             appVersion = "1.0.0",
             deviceClass = "phone",
             videosApiBaseUrl = "https://videos.api.alummahnow.net",

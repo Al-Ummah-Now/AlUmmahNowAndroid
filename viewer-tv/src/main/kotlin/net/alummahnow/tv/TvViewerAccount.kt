@@ -3,9 +3,11 @@ package net.alummahnow.tv
 import android.content.Context
 import kotlinx.coroutines.flow.StateFlow
 import net.alummahnow.core.ApiClientConfig
+import net.alummahnow.core.Tenant
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.coreTenant
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.studio.StudioAccount
@@ -34,6 +36,7 @@ internal class TvAccountContent(
 
 internal class CoreTvViewerAccount(context: Context, private val catalog: CatalogRepository) : TvViewerAccount {
     private val session = CoreAccountSession(
+        buildTenant(),
         OAuthClientSettings(
             issuer = BuildConfig.AUTH_ISSUER,
             clientId = BuildConfig.AUTH_CLIENT_ID,
@@ -80,3 +83,13 @@ internal class CoreTvViewerAccount(context: Context, private val catalog: Catalo
         )
     }
 }
+
+/** The build's brand, for the Core. */
+internal fun buildTenant(): Tenant = coreTenant(
+    id = BuildConfig.BRAND_ID,
+    auth = BuildConfig.AUTH_ISSUER,
+    api = BuildConfig.API_BASE_URL,
+    adminApi = BuildConfig.ADMIN_API_BASE_URL,
+    web = BuildConfig.WEB_BASE_URL,
+    shortLinks = BuildConfig.SHORT_LINK_HOST
+)

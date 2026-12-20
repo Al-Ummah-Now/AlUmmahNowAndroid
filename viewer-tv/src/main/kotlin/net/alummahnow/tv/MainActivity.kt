@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val initialEnabled = prefs.getBoolean(KEY_TELEMETRY, false)
         val telemetry = CoreTelemetryService.createOrNull(
+            tenant = ::buildTenant,
             appVersion = BuildConfig.VERSION_NAME,
             deviceClass = "tv",
             videosApiBaseUrl = BuildConfig.API_BASE_URL,

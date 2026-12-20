@@ -14,6 +14,7 @@ import net.alummahnow.core.AuthManager
 import net.alummahnow.core.DeviceLogin
 import net.alummahnow.core.LoginPrompt
 import net.alummahnow.core.SecureStorage
+import net.alummahnow.core.Tenant
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.auth.passkey.PasskeyApi
 import net.alummahnow.core.bridge.auth.passkey.PasskeyAuthenticator
@@ -41,12 +42,14 @@ data class OAuthClientSettings(
             .toString()
 }
 
-/** [AccountSession] over aun-auth's `AuthManager`. */
+/** [AccountSession] over aun-auth's `AuthManager`, for one brand: the issuer must be its sign-in host. */
 class CoreAccountSession(
+    tenant: Tenant,
     private val settings: OAuthClientSettings,
     storage: SecureStorage
 ) : AccountSession {
-    val manager: AuthManager = AuthManager(
+    val manager: AuthManager = AuthManager.forTenant(
+        tenant,
         AuthConfig(
             issuer = settings.issuer,
             clientId = settings.clientId,
