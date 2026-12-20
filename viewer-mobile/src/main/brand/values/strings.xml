@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">{brand}</string>
+    <string name="launcher_name">{brand_short}</string>
+    <string name="account_sign_out_body">You\'re signed out of {brand} in this app and in your browser. Videos you saved for offline watching are removed from this device. You can sign in again any time.</string>
+</resources>

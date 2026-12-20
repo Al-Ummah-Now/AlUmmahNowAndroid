@@ -1,0 +1,27 @@
+{
+  "shortName": { "en": "Ummah Now", "ar": "الأمة الآن" },
+  "fileName": "al-ummah-now",
+  "userAgent": "AlUmmahNow",
+  "siteTheme": "fawanees",
+  "colors": { "window": "#FF093041", "accent": "#FFFFA037" },
+  "environments": {
+    "production": {
+      "passkeyDomain": "alummahnow.net",
+      "oauthClients": {
+        "viewer": "567a2cbc-dab8-4d5c-9437-a9e61c7120f5",
+        "tv": "111648c6-24e6-4c35-8bcf-f50ab5c0d96d",
+        "studio": "6f8073c6-754b-4d63-bf80-0546214e0d62",
+        "admin": "6634c4c9-a80d-4961-9427-d997349f8ea2"
+      }
+    },
+    "qa": {
+      "passkeyDomain": "qa.alummahnow.net",
+      "oauthClients": {
+        "viewer": "31389afb-d4f8-4c26-9492-4c77f4d07e65",
+        "tv": "9c3a81c8-3f9c-4873-abb1-a51e4f1d9543",
+        "studio": "45364a42-21f4-4359-a76c-0a1e6615fd7b",
+        "admin": "5b44a4f7-d369-4d12-bc69-028d0276604a"
+      }
+    }
+  }
+}

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.feature.viewer.R
 import net.alummahnow.feature.viewer.ViewerNotice
@@ -97,8 +98,8 @@ class PrivacyViewModel(private val repository: ViewerRepository, private val tod
     companion object {
         const val MAX_ERASE_PASSES = 50
 
-        /** The web's file name: `al-ummah-now-data-YYYY-MM-DD.json`. */
-        fun exportFileName(date: LocalDate) = "al-ummah-now-data-$date.json"
+        /** The web's file name: `<brand>-data-YYYY-MM-DD.json`. */
+        fun exportFileName(date: LocalDate) = "${BuildBrand.fileName}-data-$date.json"
 
         /** Both languages' confirm words: someone reading the page in one language may type the other's. */
         private val CONFIRM_WORDS = setOf("DELETE", "حذف")

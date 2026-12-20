@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="studio_delete_body">This deletes your {brand} account and erases your Videos profile, channels, videos, playlists, posts and activity. They can\'t be restored.</string>
+    <string name="studio_delete_done">Your Videos content was erased and your {brand} account was deleted. You are signed out of all apps.</string>
+    <string name="studio_delete_done_channel">Your {brand} account was deleted and your Videos content was erased, except for a channel we could not remove. It stays until our team removes it; they have been told.</string>
+    <string name="studio_delete_done_other">Your {brand} account was deleted and your Videos content was erased, except for some records we could not remove automatically.</string>
+    <string name="studio_delete_done_both">Your {brand} account was deleted and your Videos content was erased, except for a channel and some records we could not remove. The channel stays until our team removes it; they have been told about the channel.</string>
+    <string name="studio_delete_done_elsewhere">This {brand} account is already deleted, so it was removed from this device. We could not check here that all its content was erased.</string>
+</resources>

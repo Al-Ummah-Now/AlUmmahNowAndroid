@@ -9,7 +9,7 @@
     <string name="passkey_added">أُضيف مفتاح المرور. في المرة القادمة اختر «الدخول بمفتاح المرور».</string>
     <string name="passkey_signin_problem_title">تعذّر تسجيل الدخول</string>
     <string name="passkey_none_title">لم نجد مفتاح مرور</string>
-    <string name="passkey_none">لا يوجد مفتاح مرور للأمة الآن على هذا الجهاز أو في مدير كلمات المرور. سجّل الدخول بطريقة أخرى، ثم أضف مفتاح مرور من حسابك.</string>
+    <string name="passkey_none">لا يوجد مفتاح مرور %1$s على هذا الجهاز أو في مدير كلمات المرور. سجّل الدخول بطريقة أخرى، ثم أضف مفتاح مرور من حسابك.</string>
     <string name="passkey_signin_failed">لم ينجح مفتاح المرور. حاول مرة أخرى أو سجّل الدخول بطريقة أخرى.</string>
     <string name="passkey_signin_unsupported">لا يستطيع هذا الجهاز استخدام مفاتيح المرور. سجّل الدخول بطريقة أخرى.</string>
     <string name="passkey_add_unsupported">لا يستطيع هذا الجهاز حفظ مفاتيح المرور. جرّب جهازًا آخر أو مدير كلمات مرور آخر.</string>

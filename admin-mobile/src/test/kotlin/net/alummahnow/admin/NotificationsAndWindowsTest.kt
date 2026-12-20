@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class NotificationsAndWindowsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val brands = AdminBrands(context)
     private val nm = context.getSystemService(NotificationManager::class.java)
 
     @Test fun `review alerts use the high-importance review_queue channel, Open and Claim, no image`() {
@@ -30,7 +31,8 @@ class NotificationsAndWindowsTest {
                 "kind" to "review_alert",
                 "reviewId" to "r-1",
                 "body" to "Video held for review · NSFW · 4 min left"
-            )
+            ),
+            brands
         )
         val channel = nm.getNotificationChannel(AdminNotifications.CHANNEL_ID)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
@@ -43,10 +45,10 @@ class NotificationsAndWindowsTest {
 
     @Test fun `a review_clear data message removes the alert, unknown ids are ignored`() {
         shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        AdminNotifications.handle(context, mapOf("kind" to "review_alert", "reviewId" to "r-2"))
-        AdminNotifications.handle(context, mapOf("kind" to "review_alert", "reviewId" to "../evil"))
+        AdminNotifications.handle(context, mapOf("kind" to "review_alert", "reviewId" to "r-2"), brands)
+        AdminNotifications.handle(context, mapOf("kind" to "review_alert", "reviewId" to "../evil"), brands)
         assertEquals(1, shadowOf(nm).allNotifications.size)
-        AdminNotifications.handle(context, mapOf("kind" to "review_clear", "reviewId" to "r-2"))
+        AdminNotifications.handle(context, mapOf("kind" to "review_clear", "reviewId" to "r-2"), brands)
         assertTrue(shadowOf(nm).allNotifications.isEmpty())
     }
 

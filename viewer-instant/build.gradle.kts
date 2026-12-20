@@ -8,9 +8,8 @@ plugins {
 android {
     namespace = "net.alummahnow.viewer.instant"
     defaultConfig {
-        // Google Play Instant shares the installed viewer's applicationId (`net.alummahnow.app`) with a lower
+        // Google Play Instant shares the installed viewer's applicationId with a lower
         // versionCode ceiling than the installed app, and stays <= 15 MB (`E22-D8`).
-        applicationId = "net.alummahnow.app"
         versionCode = (project.findProperty("instantVersionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
     }

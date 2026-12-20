@@ -37,9 +37,9 @@ import net.alummahnow.feature.viewer.profile.ProfileScreen
 import net.alummahnow.feature.viewer.profile.ProfileViewModel
 import net.alummahnow.feature.viewer.profile.decodePicked
 
-/** The sign-in account's own settings page (`profile.` beside the issuer: `profile.auth.alummahnow.net`). */
+/** The sign-in account's own settings page (`profile.` beside the issuer). */
 internal fun accountSettingsUrl(issuer: String = BuildConfig.AUTH_ISSUER): String =
-    "https://profile." + (Uri.parse(issuer).host ?: "auth.alummahnow.net") + "/"
+    "https://profile." + requireNotNull(Uri.parse(issuer).host) { "no issuer host" } + "/"
 
 /** [state] with the name and photo of the profile saved in the app, until the session's own catch up. */
 internal fun withProfileFace(state: AuthState, face: ViewerProfile?, language: String): AuthState {

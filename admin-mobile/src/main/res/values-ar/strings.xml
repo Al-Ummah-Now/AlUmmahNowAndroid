@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">إدارة الأمة الآن</string>
     <string name="signin_title">سجّل الدخول للمراجعة</string>
-    <string name="signin_body">لفريق عمل الأمة الآن. سجّل الدخول بحساب الفريق. يحتاج هذا الجهاز إلى قفل للشاشة.</string>
+    <string name="signin_body">لفريق عمل %1$s. سجّل الدخول بحساب الفريق. يحتاج هذا الجهاز إلى قفل للشاشة.</string>
     <string name="signin_button">تسجيل الدخول</string>
     <string name="signin_failed">لم يكتمل تسجيل الدخول. حاول مرة أخرى.</string>
     <string name="signin_cancelled">أُلغي تسجيل الدخول.</string>
@@ -14,9 +13,8 @@
     <string name="lock_title">افتح القفل للمتابعة</string>
     <string name="lock_body">يطلب تطبيق الإدارة فتح قفل جهازك عند فتحه وبعد %1$d دقائق في الخلفية.</string>
     <string name="lock_button">فتح القفل</string>
-    <string name="lock_prompt_title">افتح قفل إدارة الأمة الآن</string>
     <string name="lock_prompt_subtitle">استخدم بصمتك أو وجهك أو قفل الشاشة</string>
-    <string name="not_staff_title">هذا التطبيق لفريق عمل الأمة الآن</string>
+    <string name="not_staff_title">هذا التطبيق لفريق عمل %1$s</string>
     <string name="not_staff_body">ليس لحسابك دور في الفريق. سجّل الخروج أو اطلب الوصول من أحد المشرفين.</string>
     <string name="error_offline">أنت غير متصل.</string>
     <string name="error_generic">حدث خطأ. حاول مرة أخرى.</string>

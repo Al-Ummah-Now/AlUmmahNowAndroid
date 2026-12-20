@@ -5,6 +5,7 @@ import java.io.File
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.AunClient
+import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.admin.HttpReviewService
 import net.alummahnow.core.bridge.admin.PrivateHttp
 import net.alummahnow.core.bridge.admin.PushRegistrar
@@ -19,8 +20,10 @@ import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
+import net.alummahnow.design.format.BrandText
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
+import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 
 /** What the Admin UI needs. Tests pass fixtures (no network, no pushes, no AI). */
@@ -33,50 +36,72 @@ interface AdminServices {
     val stepUp: StepUp
     val telemetry: TelemetryService get() = NullTelemetryService
 
+    /** The tenant these services belong to. */
+    val brandId: String get() = AdminBrand.DEFAULT_ID
+
+    /** The brand's name in [language]; null is the build's own. */
+    fun brandText(language: String): BrandText? = null
+
+    /** Another brand still has someone signed in on this device. */
+    fun othersSignedIn(): Boolean = false
+
     /** The site theme an admin picks, the one the websites show; none draws the site default. */
     val siteTheme: SiteThemeStore? get() = null
 }
 
-/** Manual DI. Sign-in and tokens go through aun-core (the Studio sign-in); admin-api through the private client. */
-class AdminContainer(context: Context) : AdminServices {
+/**
+ * Manual DI for one [brand]: its own sign-in, settings, cache and push registration. Sign-in and tokens go through
+ * aun-core (the Studio sign-in); admin-api through the private client.
+ */
+class AdminContainer(context: Context, private val brand: AdminBrand, private val othersSignedIn: () -> Boolean) : AdminServices {
+    override val brandId: String get() = brand.id
+
+    override fun brandText(language: String) = brand.text(language)
+
+    override fun othersSignedIn() = othersSignedIn.invoke()
+
     init {
         PrivateHttp.aunClient = AunClient.value("admin", BuildConfig.VERSION_NAME)
     }
 
     override val session: AccountSession = CoreAccountSession(
-        OAuthClientSettings(issuer = BuildConfig.AUTH_ISSUER, clientId = BuildConfig.AUTH_CLIENT_ID, redirectUri = REDIRECT_URI),
-        // Its own key store, separate from Studio's: signing out of one app never touches the other.
-        KeystoreSecureStorage(context, name = "aun_admin_secure")
+        OAuthClientSettings(issuer = brand.authIssuer, clientId = brand.authClientId, redirectUri = REDIRECT_URI),
+        // Its own key store, separate from Studio's and from the other brands': signing out of one never touches another.
+        KeystoreSecureStorage(context, name = brand.storageName("aun_admin_secure"))
     )
     private val http = HttpReviewService(
-        adminApi = BuildConfig.ADMIN_API_BASE_URL,
-        videosApi = BuildConfig.API_BASE_URL,
+        adminApi = brand.adminApiBaseUrl,
+        videosApi = brand.apiBaseUrl,
         accessToken = { session.accessToken() },
         proofs = PlayIntegrityProofProvider(
-            HttpAttestationApi(BuildConfig.API_BASE_URL, "AlUmmahNow-Admin-Android/${BuildConfig.VERSION_NAME}", PrivateHttp.client),
+            HttpAttestationApi(brand.apiBaseUrl, USER_AGENT, PrivateHttp.client),
             PlayIntegrityTokenSource(context),
             context.packageName
         )
     )
     override val review: ReviewService = http
     override val push: PushRegistrar = http
-    override val prefs = AdminPrefs(context)
-    override val siteTheme =
-        SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL, PrivateHttp.client)::siteTheme, PrefsSiteThemeCache(context))
+    override val prefs = AdminPrefs(context, brand)
+    override val siteTheme = SiteThemeStore(
+        HttpSiteThemeService(brand.adminApiBaseUrl, PrivateHttp.client)::siteTheme,
+        PrefsSiteThemeCache(context, brand.storageName(PrefsSiteThemeCache.PREFS)),
+        brandTheme = FanousThemeId.fromSite(brand.siteTheme)
+    )
     override val lock = AppLock()
     override val stepUp = StepUp()
     override val telemetry: TelemetryService = CoreTelemetryService.createOrNull(
         appVersion = BuildConfig.VERSION_NAME,
         deviceClass = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
-        videosApiBaseUrl = BuildConfig.API_BASE_URL,
-        userAgent = "AlUmmahNow-Admin-Android/${BuildConfig.VERSION_NAME}",
+        videosApiBaseUrl = brand.apiBaseUrl,
+        userAgent = USER_AGENT,
         clientHeader = AunClient.value("admin", BuildConfig.VERSION_NAME),
-        bufferPath = File(context.applicationContext.noBackupFilesDir, "admin-telemetry-buffer.json").absolutePath,
+        bufferPath = File(context.applicationContext.noBackupFilesDir, brand.storageName("admin-telemetry-buffer") + ".json").absolutePath,
         initialEnabled = prefs.telemetryEnabled
-    ).also { CoreTelemetryService.installUncaughtExceptionHandler(it) }
+    )
 
     companion object {
-        const val REDIRECT_URI = "alummahnow-admin://auth/callback"
-        const val SCHEME = "alummahnow-admin"
+        const val SCHEME = BuildConfig.URL_SCHEME
+        const val REDIRECT_URI = "$SCHEME://auth/callback"
+        private val USER_AGENT = "${BuildBrand.userAgent}-Admin-Android/${BuildConfig.VERSION_NAME}"
     }
 }

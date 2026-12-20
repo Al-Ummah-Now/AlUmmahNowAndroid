@@ -57,6 +57,7 @@ import net.alummahnow.admin.push.PushState
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.brandText
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.passkey.PasskeySignInOptions
 import net.alummahnow.feature.passkey.R as PasskeyR
@@ -108,7 +109,7 @@ fun AdminSignInScreen(
     CenteredPage(modifier) {
         Logo()
         Heading(stringResource(R.string.signin_title))
-        Text(stringResource(R.string.signin_body), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+        Text(aunString(R.string.signin_body, brandText().name), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         if (!deviceSecure) {
             Text(
                 stringResource(R.string.signin_needs_lock),
@@ -157,7 +158,7 @@ fun LockScreen(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
 fun NotStaffScreen(onSignOut: () -> Unit, modifier: Modifier = Modifier) {
     CenteredPage(modifier) {
         Logo()
-        Heading(stringResource(R.string.not_staff_title))
+        Heading(aunString(R.string.not_staff_title, brandText().name))
         Text(stringResource(R.string.not_staff_body), textAlign = TextAlign.Center)
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("sign-out")) {
             Text(stringResource(R.string.sign_out))

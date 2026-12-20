@@ -1,4 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="instant_app_name">Al Ummah Now</string>
-</resources>
+<!-- The app name is in src/main/brand; this file keeps the language in the app's locale list. -->
+<resources />

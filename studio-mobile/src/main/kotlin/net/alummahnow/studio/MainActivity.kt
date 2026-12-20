@@ -24,7 +24,7 @@ import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.push.AppPushNotifications
 
 class MainActivity : ComponentActivity() {
-    /** OAuth redirects (`alummahnow-studio://auth/callback?...`), delivered once each. */
+    /** OAuth redirects (`<scheme>://auth/callback?...`), delivered once each. */
     private val redirects = Channel<String>(Channel.BUFFERED)
 
     /** Studio pages opened from an App Link (`/app/studio/…`, `/{en,ar}/studio/…`), delivered once each. */
@@ -69,14 +69,14 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         // A push tap carries its site path as an extra (FCM copies the data payload into the launch intent).
         val data = intent?.let { AppPushNotifications.launchUri(BuildConfig.WEB_HOST, it) } ?: return
-        if (data.scheme == "alummahnow-studio" && data.host == "auth" && data.path == "/callback") {
+        if (data.scheme == BuildConfig.URL_SCHEME && data.host == "auth" && data.path == "/callback") {
             redirects.trySend(data.toString())
             return
         }
         links.trySend(data.toString())
     }
 
-    /** Opens [url] in a Custom Tab (shares the browser's Al Ummah Now session). False when unsafe or no browser. */
+    /** Opens [url] in a Custom Tab (shares the browser's session). False when unsafe or no browser. */
     private fun openInCustomTab(url: String): Boolean {
         if (!SafeInput.isSafeBrowserUrl(url)) {
             AunLog.w("auth", "refused unsafe custom tab url")

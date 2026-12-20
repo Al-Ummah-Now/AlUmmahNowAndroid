@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import net.alummahnow.core.ApiClient
 import net.alummahnow.core.ApiClientConfig
 import net.alummahnow.core.bridge.AunClient
+import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
@@ -39,6 +40,7 @@ import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
+import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.editor.editorExportDir
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.integrity.PlayIntegrityTokenSource
@@ -60,7 +62,7 @@ class AppContainer(context: Context) : StudioContainer {
             coreSession.manager.apiClient(
                 ApiClientConfig(
                     baseUrl = BuildConfig.API_BASE_URL,
-                    userAgent = "AlUmmahNow-Studio-Android/${BuildConfig.VERSION_NAME}",
+                    userAgent = USER_AGENT,
                     locale = null,
                     timeoutMs = null,
                     maxAttempts = null,
@@ -81,7 +83,7 @@ class AppContainer(context: Context) : StudioContainer {
 
     /** Play Integrity proofs for videos API writes; off until the videos admin turns Android attestation on. */
     private val proofs = PlayIntegrityProofProvider(
-        HttpAttestationApi(BuildConfig.API_BASE_URL, "AlUmmahNow-Studio-Android/${BuildConfig.VERSION_NAME}"),
+        HttpAttestationApi(BuildConfig.API_BASE_URL, USER_AGENT),
         PlayIntegrityTokenSource(context),
         context.packageName
     )
@@ -103,7 +105,11 @@ class AppContainer(context: Context) : StudioContainer {
     }
 
     /** The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`). */
-    val siteTheme = SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme, PrefsSiteThemeCache(context))
+    val siteTheme = SiteThemeStore(
+        HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme,
+        PrefsSiteThemeCache(context),
+        brandTheme = FanousThemeId.fromSite(BuildBrand.siteTheme)
+    )
 
     override fun notificationsFor(userId: String) = CoreNotificationsRepository { clientFor(userId) }
 
@@ -115,7 +121,7 @@ class AppContainer(context: Context) : StudioContainer {
         appVersion = BuildConfig.VERSION_NAME,
         deviceClass = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
         videosApiBaseUrl = BuildConfig.API_BASE_URL,
-        userAgent = "AlUmmahNow-Studio-Android/${BuildConfig.VERSION_NAME}",
+        userAgent = USER_AGENT,
         clientHeader = AunClient.value("studio", BuildConfig.VERSION_NAME),
         bufferPath = File(context.applicationContext.noBackupFilesDir, "studio-telemetry-buffer.json").absolutePath,
         initialEnabled = telemetryPrefs.getBoolean(KEY_TELEMETRY_ENABLED, false)
@@ -168,7 +174,7 @@ class AppContainer(context: Context) : StudioContainer {
         HttpDeletionApi(
             apiBaseUrl = BuildConfig.API_BASE_URL,
             issuer = BuildConfig.AUTH_ISSUER,
-            userAgent = "AlUmmahNow-Studio-Android/${BuildConfig.VERSION_NAME}",
+            userAgent = USER_AGENT,
             clientHeader = AunClient.value("studio", BuildConfig.VERSION_NAME),
             proofs = proofs
         ),
@@ -196,7 +202,8 @@ class AppContainer(context: Context) : StudioContainer {
     ).takeIf { BuildConfig.FIREBASE_CONFIGURED }
 
     companion object {
-        const val REDIRECT_URI = "alummahnow-studio://auth/callback"
+        const val REDIRECT_URI = "${BuildConfig.URL_SCHEME}://auth/callback"
+        private val USER_AGENT = "${BuildBrand.userAgent}-Studio-Android/${BuildConfig.VERSION_NAME}"
         private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"
     }
 }

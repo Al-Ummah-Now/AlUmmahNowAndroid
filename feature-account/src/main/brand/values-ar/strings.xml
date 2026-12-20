@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="studio_delete_body">يحذف هذا حسابك في {brand} ويمحو ملفك الشخصي في المرئيات وقنواتك ومرئياتك وقوائم تشغيلك ومنشوراتك ونشاطك، ولا يمكن استعادتها.</string>
+    <string name="studio_delete_done">مُحي محتواك في المرئيات وحُذف حسابك في {brand}، وسُجّل خروجك من جميع التطبيقات.</string>
+    <string name="studio_delete_done_channel">حُذف حسابك في {brand} ومُحي محتواك في المرئيات، ما عدا قناة لم نتمكن من إزالتها، وتبقى حتى يزيلها فريقنا، وقد أُبلغ بها.</string>
+    <string name="studio_delete_done_other">حُذف حسابك في {brand} ومُحي محتواك في المرئيات، ما عدا بعض السجلات التي لم نتمكن من إزالتها تلقائيًا.</string>
+    <string name="studio_delete_done_both">حُذف حسابك في {brand} ومُحي محتواك في المرئيات، ما عدا قناة وبعض السجلات التي لم نتمكن من إزالتها. تبقى القناة حتى يزيلها فريقنا، وقد أُبلغ بها.</string>
+    <string name="studio_delete_done_elsewhere">هذا الحساب في {brand} محذوف بالفعل، فأُزيل من هذا الجهاز. ولم نتمكن هنا من التحقق من محو كل محتواه.</string>
+</resources>

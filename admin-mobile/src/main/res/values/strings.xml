@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Al Ummah Now Admin</string>
     <string name="signin_title">Sign in to review</string>
-    <string name="signin_body">For Al Ummah Now staff. Sign in with your staff account. This device needs a screen lock.</string>
+    <string name="signin_body">For %1$s staff. Sign in with your staff account. This device needs a screen lock.</string>
     <string name="signin_button">Sign in</string>
     <string name="signin_failed">Sign-in didn\'t finish. Try again.</string>
     <string name="signin_cancelled">Sign-in was cancelled.</string>
@@ -14,9 +13,8 @@
     <string name="lock_title">Unlock to continue</string>
     <string name="lock_body">The Admin app asks for your device unlock when it opens and after %1$d minutes in the background.</string>
     <string name="lock_button">Unlock</string>
-    <string name="lock_prompt_title">Unlock Al Ummah Now Admin</string>
     <string name="lock_prompt_subtitle">Use your fingerprint, face or screen lock</string>
-    <string name="not_staff_title">This app is for Al Ummah Now staff</string>
+    <string name="not_staff_title">This app is for %1$s staff</string>
     <string name="not_staff_body">Your account has no staff role. Sign out, or ask an admin for access.</string>
     <string name="error_offline">You\'re offline.</string>
     <string name="error_generic">Something went wrong. Try again.</string>

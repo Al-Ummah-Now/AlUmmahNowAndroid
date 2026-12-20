@@ -1,0 +1,17 @@
+{
+  "shortName": { "en": "Nimbus", "ar": "نيمبوس" },
+  "fileName": "nimbus-video",
+  "userAgent": "NimbusVideo",
+  "siteTheme": "zujaj",
+  "colors": { "window": "#FF1B1030", "accent": "#FF7C5CFF" },
+  "environments": {
+    "production": {
+      "passkeyDomain": "nimbus-video.example",
+      "oauthClients": { "viewer": "test-viewer", "tv": "test-tv", "studio": "test-studio", "admin": "test-admin" }
+    },
+    "qa": {
+      "passkeyDomain": "qa.nimbus-video.example",
+      "oauthClients": { "viewer": "test-viewer-qa", "tv": "test-tv-qa", "studio": "test-studio-qa", "admin": "test-admin-qa" }
+    }
+  }
+}

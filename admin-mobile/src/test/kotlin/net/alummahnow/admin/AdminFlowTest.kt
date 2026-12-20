@@ -17,6 +17,7 @@ import net.alummahnow.admin.ui.OpenTarget
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.admin.CaptureEvent
 import net.alummahnow.core.bridge.admin.FixtureReviewService
+import net.alummahnow.design.format.aunString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -145,7 +146,9 @@ class AdminFlowTest {
         val services = FakeServices(context, fixture = FixtureReviewService(FixtureReviewService.Role.VIEWER))
         launch(services)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("sign-out").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(res.getString(R.string.not_staff_title)).assertIsDisplayed()
+        compose.onNodeWithText(
+            res.aunString(R.string.not_staff_title, res.getString(net.alummahnow.design.R.string.aun_brand))
+        ).assertIsDisplayed()
         compose.onNodeWithTag("sign-out").performClick()
         compose.waitUntil(5_000) { services.session.signedOut }
     }

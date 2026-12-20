@@ -5,7 +5,6 @@
     <string name="studio_signin_no_browser">No browser is available to sign in.</string>
     <string name="studio_delete_account">Delete account</string>
     <string name="studio_delete_title">Permanently delete your account?</string>
-    <string name="studio_delete_body">This deletes your Al Ummah Now account and erases your Videos profile, channels, videos, playlists, posts and activity. They can\'t be restored.</string>
     <string name="studio_delete_channels">Channels you own are deleted whole, with what their other admins and members added.</string>
     <string name="studio_delete_kept">Your comments elsewhere are emptied and lose your name. Reports you filed and what you added to someone else\'s channel stay without it. Stored copies of video and image files can remain. The sign-in record is purged after %1$d days.</string>
     <string name="studio_delete_prompt">Type %1$s to confirm</string>
@@ -44,11 +43,6 @@
     <string name="studio_delete_open_account">Deletion started, not finished</string>
     <string name="studio_delete_open_signed_out">A deletion of %1$s was started on this device and is not finished. Some of its content may already be gone. Sign in to that account to finish. Anything added before then is deleted too.</string>
     <string name="studio_delete_unsure_signed_out">We do not know whether the deletion of %1$s on this device finished.</string>
-    <string name="studio_delete_done">Your Videos content was erased and your Al Ummah Now account was deleted. You are signed out of all apps.</string>
-    <string name="studio_delete_done_channel">Your Al Ummah Now account was deleted and your Videos content was erased, except for a channel we could not remove. It stays until our team removes it; they have been told.</string>
-    <string name="studio_delete_done_other">Your Al Ummah Now account was deleted and your Videos content was erased, except for some records we could not remove automatically.</string>
-    <string name="studio_delete_done_both">Your Al Ummah Now account was deleted and your Videos content was erased, except for a channel and some records we could not remove. The channel stays until our team removes it; they have been told about the channel.</string>
-    <string name="studio_delete_done_elsewhere">This Al Ummah Now account is already deleted, so it was removed from this device. We could not check here that all its content was erased.</string>
     <string name="studio_delete_done_purge">The deleted sign-in record is purged after %1$d days. Stored copies of video and image files can remain.</string>
     <plurals name="studio_delete_channels_count">
         <item quantity="one">You own %1$d channel. It is deleted whole, with what its other admins and members added.</item>

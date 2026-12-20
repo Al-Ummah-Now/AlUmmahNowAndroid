@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">إدارة {brand}</string>
+    <string name="lock_prompt_title">افتح قفل إدارة {brand}</string>
+</resources>

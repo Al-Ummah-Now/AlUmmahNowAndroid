@@ -280,7 +280,6 @@
     <string name="viewer_privacy_erase_done">حُذفت بياناتك. لإغلاق حساب تسجيل الدخول أيضًا، استخدم «حذف الحساب» أدناه.</string>
     <string name="viewer_privacy_erase_failed">تعذّر حذف بعض بياناتك، فحاول مرة أخرى أو راسلنا إن تكرر ذلك.</string>
     <string name="viewer_privacy_account_title">حساب تسجيل الدخول</string>
-    <string name="viewer_privacy_account_body">بريدك الإلكتروني وكلمة المرور وجلسات الدخول محفوظة لدى خدمة حسابات الأمة الآن، فأدِر ذلك الحساب من هناك، أو أغلقه بـ«حذف الحساب».</string>
     <string name="viewer_privacy_account_settings">فتح إعدادات الحساب</string>
     <string name="viewer_privacy_delete_account">حذف الحساب</string>
     <string name="viewer_privacy_retention_title">مدة الاحتفاظ بالبيانات</string>

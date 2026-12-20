@@ -231,7 +231,7 @@ func androidLauncher(_ module: String, _ frame: Frame) {
     let res = "\(module)/src/main/res"
     for (density, scale) in densities {
         let side = Int(72 * scale)
-        write(icon(frame, side, side), "\(res)/drawable-\(density)/aun_app_icon_art.png")
+        write(icon(frame, side, side), "\(module)/src/brand-default/res/drawable-\(density)/aun_app_icon_art.png")
     }
     text("""
     <?xml version="1.0" encoding="utf-8"?>
@@ -258,7 +258,7 @@ func androidBanner(_ module: String) {
     for (density, scale) in densities {
         write(
             icon(wide(16.0 / 9), Int(320 * scale), Int(180 * scale)),
-            "\(module)/src/main/res/drawable-\(density)/tv_banner.png")
+            "\(module)/src/brand-default/res/drawable-\(density)/tv_banner.png")
     }
 }
 

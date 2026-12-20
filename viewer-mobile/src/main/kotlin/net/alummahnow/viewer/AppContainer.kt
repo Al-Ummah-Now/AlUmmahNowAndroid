@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import net.alummahnow.core.ApiClient
 import net.alummahnow.core.ApiClientConfig
 import net.alummahnow.core.bridge.AunClient
+import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
@@ -54,6 +55,7 @@ import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
+import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.player.offline.DownloadAvailabilitySyncWorker
@@ -234,7 +236,11 @@ class AppContainer(context: Context) : ViewerContainer {
     override val displayPrefs = DisplayPrefsStore(appContext)
 
     /** The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`). */
-    val siteTheme = SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme, PrefsSiteThemeCache(appContext))
+    val siteTheme = SiteThemeStore(
+        HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme,
+        PrefsSiteThemeCache(appContext),
+        brandTheme = FanousThemeId.fromSite(BuildBrand.siteTheme)
+    )
     override val viewerTerms = ViewerTermsStore(appContext.getSharedPreferences("aun_viewer_terms", Context.MODE_PRIVATE))
     override val blockStore = ViewerBlockStore(
         appContext.getSharedPreferences("aun_viewer_blocks", Context.MODE_PRIVATE)
@@ -287,7 +293,7 @@ class AppContainer(context: Context) : ViewerContainer {
 
     companion object {
         /** Registered for "Viewer (iOS / Android)" in both environments; PKCE and `state` are checked by aun-auth. */
-        const val REDIRECT_URI = "alummahnow://auth/callback"
-        private val USER_AGENT = "AlUmmahNow-Viewer-Android/${BuildConfig.VERSION_NAME}"
+        const val REDIRECT_URI = "${BuildConfig.URL_SCHEME}://auth/callback"
+        private val USER_AGENT = "${BuildBrand.userAgent}-Viewer-Android/${BuildConfig.VERSION_NAME}"
     }
 }

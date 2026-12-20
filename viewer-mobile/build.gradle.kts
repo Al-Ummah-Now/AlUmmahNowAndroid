@@ -5,15 +5,13 @@ plugins {
     alias(libs.plugins.play.publisher)
 }
 
-val firebaseConfigured = listOf("google-services.json", "src/qa/google-services.json", "src/prod/google-services.json")
-    .any { file(it).exists() }
+val firebaseConfigured = firebaseConfigured("viewer")
 if (firebaseConfigured) apply(plugin = "com.google.gms.google-services")
 
 android {
     sourceSets.getByName("test").kotlin.directories.add("../viewer-mobile/src/test/fixtures")
     namespace = "net.alummahnow.viewer"
     defaultConfig {
-        applicationId = "net.alummahnow.app"
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
@@ -27,18 +25,6 @@ android {
     // The brand channel's screenshot fixtures and their title-card art (no network in frames).
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
     sourceSets.getByName("test").resources.directories.add("../feature-home/src/test/resources")
-    // Public native OAuth clients ("Viewer (iOS / Android)" in AlUmmahNowAuth migrations 0013, PKCE required).
-    // Client ids are not secrets. The redirect is the custom scheme both clients register (alummahnow://auth/callback).
-    productFlavors {
-        getByName("qa") {
-            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.qa.alummahnow.net\"")
-            buildConfigField("String", "AUTH_CLIENT_ID", "\"31389afb-d4f8-4c26-9492-4c77f4d07e65\"")
-        }
-        getByName("prod") {
-            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.alummahnow.net\"")
-            buildConfigField("String", "AUTH_CLIENT_ID", "\"567a2cbc-dab8-4d5c-9437-a9e61c7120f5\"")
-        }
-    }
     // E14-D7: the car metadata and voice-search filter stay out of every build until the Android Auto
     // form factor is opted in on Play Console. -Paun.enableAndroidAuto=true adds the overlay to the build-type
     // source sets, whose manifests MERGE with main (main keeps MainActivity, the service and permissions).

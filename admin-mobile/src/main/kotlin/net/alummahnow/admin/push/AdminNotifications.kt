@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import net.alummahnow.admin.AdminBrand
+import net.alummahnow.admin.AdminBrands
 import net.alummahnow.admin.MainActivity
 import net.alummahnow.admin.R
 import net.alummahnow.core.bridge.AunLog
@@ -24,6 +26,10 @@ object AdminNotifications {
     const val KIND_ALERT = "review_alert"
     const val KIND_CLEAR = "review_clear"
     const val EXTRA_REVIEW_ID = "net.alummahnow.admin.REVIEW_ID"
+    const val EXTRA_BRAND = "net.alummahnow.admin.BRAND"
+
+    /** The message's tenant ID. A message without one is from before tenants, so Al Ummah Now's. */
+    const val DATA_TENANT = "tenant"
     const val EXTRA_CLAIM = "net.alummahnow.admin.CLAIM"
     private const val NOTIFICATION_ID = 0
     private val SAFE_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
@@ -43,20 +49,28 @@ object AdminNotifications {
     }
 
     /** Handles one FCM message (data, plus the notification part when the app was in the foreground). */
-    fun handle(context: Context, data: Map<String, String>, title: String? = null, body: String? = null) {
+    fun handle(context: Context, data: Map<String, String>, brands: AdminBrands, title: String? = null, body: String? = null) {
         val reviewId = data["reviewId"]?.takeIf { SAFE_ID.matches(it) } ?: return
+        val brand = brands.find(data[DATA_TENANT] ?: AdminBrand.DEFAULT_ID)
+        if (brand == null) {
+            AunLog.w("push", "message for a brand this app does not have")
+            return
+        }
         when (data["kind"]) {
-            KIND_ALERT -> show(context, reviewId, title ?: data["title"], body ?: data["body"])
-            KIND_CLEAR -> clear(context, reviewId)
+            KIND_ALERT -> show(context, brand.id, reviewId, title ?: data["title"], body ?: data["body"])
+            KIND_CLEAR -> clear(context, brand.id, reviewId)
             else -> AunLog.w("push", "unknown message kind")
         }
     }
 
-    fun clear(context: Context, reviewId: String) {
-        context.getSystemService(NotificationManager::class.java)?.cancel(reviewId, NOTIFICATION_ID)
+    /** Two brands may have the same review id: the tag tells them apart. */
+    private fun tag(brandId: String, reviewId: String) = if (brandId == AdminBrand.DEFAULT_ID) reviewId else "$brandId:$reviewId"
+
+    fun clear(context: Context, brandId: String, reviewId: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(tag(brandId, reviewId), NOTIFICATION_ID)
     }
 
-    fun show(context: Context, reviewId: String, title: String?, body: String?) {
+    fun show(context: Context, brandId: String, reviewId: String, title: String?, body: String?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -78,35 +92,37 @@ object AdminNotifications {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
             .setAutoCancel(true)
-            .setContentIntent(open(context, reviewId, claim = false))
+            .setContentIntent(open(context, brandId, reviewId, claim = false))
             .addAction(
                 Notification.Action.Builder(
                     null,
                     context.getString(R.string.push_action_open),
-                    open(context, reviewId, claim = false)
+                    open(context, brandId, reviewId, claim = false)
                 ).build()
             )
             .addAction(
                 Notification.Action.Builder(
                     null,
                     context.getString(R.string.push_action_claim),
-                    open(context, reviewId, claim = true)
+                    open(context, brandId, reviewId, claim = true)
                 ).build()
             )
             .build()
-        context.getSystemService(NotificationManager::class.java)?.notify(reviewId, NOTIFICATION_ID, notification)
+        context.getSystemService(NotificationManager::class.java)?.notify(tag(brandId, reviewId), NOTIFICATION_ID, notification)
     }
 
     /** Opens the app on the item (after the device unlock); Claim also claims it. */
-    private fun open(context: Context, reviewId: String, claim: Boolean): PendingIntent {
+    private fun open(context: Context, brandId: String, reviewId: String, claim: Boolean): PendingIntent {
+        val tag = tag(brandId, reviewId)
         val intent = Intent(context, MainActivity::class.java)
-            .setAction(if (claim) "claim:$reviewId" else "open:$reviewId")
+            .setAction(if (claim) "claim:$tag" else "open:$tag")
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_REVIEW_ID, reviewId)
+            .putExtra(EXTRA_BRAND, brandId)
             .putExtra(EXTRA_CLAIM, claim)
         return PendingIntent.getActivity(
             context,
-            (reviewId + claim).hashCode(),
+            (tag + claim).hashCode(),
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )

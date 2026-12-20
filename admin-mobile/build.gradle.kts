@@ -7,8 +7,7 @@ plugins {
 
 // Firebase (FCM) config is owner-supplied and never committed (.gitignore). Without it the app builds and runs with
 // push off and says so in Settings; with it (CI writes it from a secret), the Google services plugin is applied.
-val firebaseConfigured = listOf("google-services.json", "src/qa/google-services.json", "src/prod/google-services.json")
-    .any { file(it).exists() }
+val firebaseConfigured = firebaseConfigured("admin")
 if (firebaseConfigured) apply(plugin = "com.google.gms.google-services")
 
 android {
@@ -17,24 +16,11 @@ android {
     sourceSets.getByName("test").kotlin.directories.add("../player/src/test/fixtures")
     defaultConfig {
         // Internal app (AUN-ADMIN-NATIVE AD10): Play internal testing only. No GitHub Releases, no public APK.
-        applicationId = "net.alummahnow.admin"
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
     androidResources { generateLocaleConfig = true }
-    // Public native OAuth clients "Admin (Android)" (PKCE required; AlUmmahNowAuth migration 0037). Client ids are
-    // not secrets. Redirect alummahnow-admin://auth/callback.
-    productFlavors {
-        getByName("qa") {
-            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.qa.alummahnow.net\"")
-            buildConfigField("String", "AUTH_CLIENT_ID", "\"5b44a4f7-d369-4d12-bc69-028d0276604a\"")
-        }
-        getByName("prod") {
-            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.alummahnow.net\"")
-            buildConfigField("String", "AUTH_CLIENT_ID", "\"6634c4c9-a80d-4961-9427-d997349f8ea2\"")
-        }
-    }
 }
 
 play {

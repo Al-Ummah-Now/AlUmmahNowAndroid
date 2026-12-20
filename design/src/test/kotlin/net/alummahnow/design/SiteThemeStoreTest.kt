@@ -67,6 +67,13 @@ class SiteThemeStoreTest {
         assertEquals(FanousThemeId.FAWANEES, SiteThemeStore(read = null, cache = MemoryCache("retro")).id.value)
     }
 
+    @Test fun `another brand falls back to its own theme`() = runTest {
+        val store = SiteThemeStore(read = offline, cache = MemoryCache(), brandTheme = FanousThemeId.ZUJAJ)
+        assertEquals(FanousThemeId.ZUJAJ, store.id.value)
+        store.refresh()
+        assertEquals(FanousThemeId.ZUJAJ, store.id.value)
+    }
+
     @Test fun `a pinned theme wins and is never read`() = runTest {
         var reads = 0
         val store = SiteThemeStore(read = {

@@ -128,10 +128,10 @@ class MainActivity : ComponentActivity() {
     private var pipEligible = false
     private val inPip = mutableStateOf(false)
 
-    /** Routes opened from a link (App Links or `alummahnow://watch/{id}`), delivered once each. */
+    /** Routes opened from a link (App Links or `<scheme>://watch/{id}`), delivered once each. */
     private val links = Channel<String>(Channel.BUFFERED)
 
-    /** OAuth redirects (`alummahnow://auth/callback?...`), delivered once each. */
+    /** OAuth redirects (`<scheme>://auth/callback?...`), delivered once each. */
     private val redirects = Channel<String>(Channel.BUFFERED)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Site links, `alummahnow.link` short links (with `?t=`) and push taps. The app keeps the person's own language
+     * Site links, short links (with `?t=`) and push taps. The app keeps the person's own language
      * setting; a link's `?lang` only decides which site page a browser fallback shows.
      */
     private fun handle(intent: Intent?) {
@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val uri = intent?.let { AppPushNotifications.launchUri(BuildConfig.WEB_HOST, it) } ?: return
-        if (uri.scheme == "alummahnow" && uri.host == "auth" && uri.path == "/callback") {
+        if (uri.scheme == BuildConfig.URL_SCHEME && uri.host == "auth" && uri.path == "/callback") {
             redirects.trySend(uri.toString())
             return
         }
@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Sign-in in a Custom Tab (shares the browser's Al Ummah Now session). False when unsafe or no browser. */
+    /** Sign-in in a Custom Tab (shares the browser's session). False when unsafe or no browser. */
     internal fun openInCustomTab(url: String): Boolean {
         if (!SafeInput.isSafeBrowserUrl(url)) {
             AunLog.w("auth", "refused unsafe custom tab url")

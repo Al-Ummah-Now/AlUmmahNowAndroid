@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="studio_signin_title">استوديو {brand}</string>
+    <string name="studio_sign_out_body">تتوقف رفوعات هذا الحساب على هذا الجهاز، ويُسجَّل خروجك من {brand} في المتصفح أيضًا. يمكنك تسجيل الدخول مجددًا في أي وقت.</string>
+    <string name="studio_channels_empty">لا توجد قنوات لهذا الحساب بعد. أنشئ قناة من موقع {brand}.</string>
+</resources>

@@ -3,9 +3,10 @@ package net.alummahnow.core.bridge.links
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
+import net.alummahnow.core.bridge.BuildBrand
 
 /**
- * An in-app destination for a link to the videos site (Android App Links), `alummahnow.link` short links, or a
+ * An in-app destination for a link to the videos site (Android App Links), short links, or a
  * custom-scheme link.
  *
  * The site paths each app claims are fixed by the server's `assetlinks.json` table (NAT-REL contract):
@@ -59,7 +60,7 @@ object AppLinkParser {
 
     /**
      * Parses [link] if it is `https://[webHost]/…`, `https://[shortLinkHost]/…` (case-insensitive host), or one of
-     * the app's custom schemes (`alummahnow://watch/{id}`). Anything else, including other hosts and plain http, is null.
+     * the Viewer's custom scheme (`<scheme>://watch/{id}`). Anything else, including other hosts and plain http, is null.
      */
     fun parse(link: String, webHost: String, shortLinkHost: String? = null): AppLink? =
         parseInvocation(link, webHost, shortLinkHost)?.link
@@ -80,7 +81,7 @@ object AppLinkParser {
                     parseShortPath(uri.rawPath.orEmpty(), queryLang)
                 else -> null
             }
-            CUSTOM_SCHEME -> parseCustom(uri)
+            BuildBrand.viewerScheme -> parseCustom(uri)
             else -> null
         } ?: return null
 
@@ -213,6 +214,4 @@ object AppLinkParser {
 
     private fun segments(rawPath: String): List<String> =
         rawPath.split('/').filter { it.isNotEmpty() }.map(::decodeSegment)
-
-    const val CUSTOM_SCHEME = "alummahnow"
 }

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="aun_browse_root">Al Ummah Now</string>
     <string name="aun_player_play">Play</string>
     <string name="aun_player_pause">Pause</string>
     <string name="aun_player_back10">Back %1$d seconds</string>

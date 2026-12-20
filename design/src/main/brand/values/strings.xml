@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aun_brand">{brand}</string>
+    <!-- The brand after "for" / «لـ» -->
+    <string name="aun_brand_for">{brand_li}</string>
+    <string name="aun_error_network">Can\'t reach {brand}. Check your connection.</string>
+</resources>

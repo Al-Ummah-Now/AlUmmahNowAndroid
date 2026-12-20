@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.StateFlow
 import net.alummahnow.core.ApiClientConfig
 import net.alummahnow.core.bridge.AunClient
+import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
@@ -57,7 +58,7 @@ internal class CoreTvViewerAccount(context: Context, private val catalog: Catalo
     override fun open(userId: String): TvAccountContent {
         val config = ApiClientConfig(
             baseUrl = BuildConfig.API_BASE_URL,
-            userAgent = "AlUmmahNow-TV-Android/${BuildConfig.VERSION_NAME}",
+            userAgent = "${BuildBrand.userAgent}-TV-Android/${BuildConfig.VERSION_NAME}",
             locale = null,
             timeoutMs = null,
             maxAttempts = null,

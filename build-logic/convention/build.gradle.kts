@@ -10,6 +10,7 @@ dependencies {
     compileOnly(libs.android.gradle.plugin)
     compileOnly(libs.compose.compiler.gradle.plugin)
     testImplementation(libs.junit)
+    testImplementation(libs.android.gradle.plugin)
 }
 
 gradlePlugin {
@@ -32,3 +33,6 @@ gradlePlugin {
         }
     }
 }
+
+// BrandsTest reads the real brand file.
+tasks.withType<Test>().configureEach { inputs.dir("../../brands").withPathSensitivity(PathSensitivity.RELATIVE) }
