@@ -1,6 +1,8 @@
 package net.alummahnow.tv
 
 import android.app.Activity
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Looper
 import android.widget.TextView
 import androidx.media3.common.Format
@@ -79,7 +81,13 @@ class PlayerTimeTextTest {
                 val latin = PlayerTimeText.digitHeight(en.paint, PlayerTimeText.LATIN_DIGITS)
                 val eastern = PlayerTimeText.digitHeight(arView.paint, AunFormat.digits(PlayerTimeText.LATIN_DIGITS, ar))
                 assertTrue("٠–٩ $eastern px vs 0–9 $latin px", eastern >= latin * 0.9)
-                assertEquals(700, arView.typeface.weight)
+                // Bold must actually reach the Arabic glyphs: they draw wider than the same text at weight 400.
+                val text = AunFormat.digits(PlayerTimeText.LATIN_DIGITS, ar)
+                val regular = Paint(arView.paint).apply { typeface = Typeface.create(Typeface.DEFAULT, 400, false) }
+                assertTrue(
+                    "weight ${arView.typeface.weight}: ${arView.paint.measureText(text)} vs regular ${regular.measureText(text)}",
+                    arView.paint.measureText(text) > regular.measureText(text)
+                )
                 assertEquals(en.currentTextColor, arView.currentTextColor)
             }
         assertTrue(
