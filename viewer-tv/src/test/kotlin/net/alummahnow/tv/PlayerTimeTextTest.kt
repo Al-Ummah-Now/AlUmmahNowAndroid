@@ -1,7 +1,11 @@
 package net.alummahnow.tv
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Looper
 import android.widget.TextView
@@ -22,8 +26,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
 class PlayerTimeTextTest {
     private val ar = Locale.forLanguageTag("ar")
@@ -115,11 +121,13 @@ class PlayerTimeTextTest {
 
     /** Pixels [paint] covers drawing [text]. */
     private fun ink(paint: Paint, text: String): Int {
-        val bounds = android.graphics.Rect().also { paint.getTextBounds(text, 0, text.length, it) }
-        val bitmap = android.graphics.Bitmap.createBitmap(bounds.width() + 8, bounds.height() + 8, android.graphics.Bitmap.Config.ARGB_8888)
-        android.graphics.Canvas(bitmap).drawText(text, 4f - bounds.left, 4f - bounds.top, Paint(paint).apply { color = android.graphics.Color.BLACK })
-        val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
-        return pixels.count { android.graphics.Color.alpha(it) > 128 }
+        val bounds = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
+        val bitmap = Bitmap.createBitmap(bounds.width() + 8, bounds.height() + 8, Bitmap.Config.ARGB_8888)
+        val black = Paint(paint).apply { color = Color.BLACK }
+        Canvas(bitmap).drawText(text, 4f - bounds.left, 4f - bounds.top, black)
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return pixels.count { Color.alpha(it) > 128 }
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
