@@ -81,12 +81,17 @@ class PlayerTimeTextTest {
                 val latin = PlayerTimeText.digitHeight(en.paint, PlayerTimeText.LATIN_DIGITS)
                 val eastern = PlayerTimeText.digitHeight(arView.paint, AunFormat.digits(PlayerTimeText.LATIN_DIGITS, ar))
                 assertTrue("٠–٩ $eastern px vs 0–9 $latin px", eastern >= latin * 0.9)
-                // Bold must actually reach the Arabic glyphs: they draw wider than the same text at weight 400.
+                // Bold must actually reach the Arabic glyphs: they leave more ink than the same text at weight 400.
                 val text = AunFormat.digits(PlayerTimeText.LATIN_DIGITS, ar)
-                val regular = Paint(arView.paint).apply { typeface = Typeface.create(Typeface.DEFAULT, 400, false) }
+                val regular = Paint(arView.paint).apply {
+                    typeface = Typeface.create(Typeface.DEFAULT, 400, false)
+                    isFakeBoldText = false
+                }
+                val boldInk = ink(arView.paint, text)
+                val regularInk = ink(regular, text)
                 assertTrue(
-                    "weight ${arView.typeface.weight}: ${arView.paint.measureText(text)} vs regular ${regular.measureText(text)}",
-                    arView.paint.measureText(text) > regular.measureText(text)
+                    "weight ${arView.typeface.weight}, fake ${arView.paint.isFakeBoldText}: ink $boldInk vs regular $regularInk",
+                    boldInk > regularInk * 1.1
                 )
                 assertEquals(en.currentTextColor, arView.currentTextColor)
             }
@@ -106,6 +111,15 @@ class PlayerTimeTextTest {
         val name = DefaultTrackNameProvider(view.resources).getTrackName(audio)
         assertTrue(name, name.contains("٠٫١٣"))
         assertFalse(name, name.any { it in '0'..'9' })
+    }
+
+    /** Pixels [paint] covers drawing [text]. */
+    private fun ink(paint: Paint, text: String): Int {
+        val bounds = android.graphics.Rect().also { paint.getTextBounds(text, 0, text.length, it) }
+        val bitmap = android.graphics.Bitmap.createBitmap(bounds.width() + 8, bounds.height() + 8, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bitmap).drawText(text, 4f - bounds.left, 4f - bounds.top, Paint(paint).apply { color = android.graphics.Color.BLACK })
+        val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
+        return pixels.count { android.graphics.Color.alpha(it) > 128 }
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
