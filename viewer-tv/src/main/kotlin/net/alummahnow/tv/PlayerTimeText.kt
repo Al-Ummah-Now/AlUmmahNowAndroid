@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.media3.ui.PlayerView
 import java.util.Locale
+import kotlin.math.roundToInt
 import net.alummahnow.design.format.AunFormat
 
 /**
@@ -73,9 +74,10 @@ internal object PlayerTimeText {
      * Stock Media3 asks for bold with `textStyle`, which did not reach the Arabic glyphs (they drew at weight 400), and
      * ٠–٩ are shorter than 0–9 at one text size: «٥:٠٠» drew about half the size of "05:00", and thin. The view gets bold
      * the way Compose asks for it (a numeric weight on the default family, as the phone player's text does), and its text
-     * size is raised until its ٠–٩ look as tall as 0–9 do at the stock size ([digitHeight]).
+     * size is raised until its ٠–٩ look as tall as 0–9 do at the stock size ([digitHeight]), at the same height ([glyphCenter]).
      */
     private fun matchLatinDigits(view: TextView, locale: Locale) {
+        val latinCenter = glyphCenter(view.paint, LATIN_DIGITS, view.includeFontPadding)
         // Every one of these is bold in Media3's styles (ExoStyledControls.TimeText, …Button.Center.*WithAmount).
         view.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Typeface.create(Typeface.DEFAULT, BOLD_WEIGHT, false)
@@ -87,6 +89,26 @@ internal object PlayerTimeText {
         if (latin <= 0 || arabic <= 0) return
         val scale = (latin.toFloat() / arabic).coerceIn(1f, MAX_SCALE)
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, view.textSize * scale)
+        // The Arabic font's line box is taller than Roboto's and centres its digits higher («١٥» sat on the rewind ring):
+        // move them down (or up) to where the stock 0–9 sit. Centring padding moves text by half of it.
+        val shift = (latinCenter - glyphCenter(view.paint, AunFormat.digits(LATIN_DIGITS, locale), view.includeFontPadding)).roundToInt()
+        view.setPadding(
+            view.paddingLeft,
+            view.paddingTop + (2 * shift).coerceAtLeast(0),
+            view.paddingRight,
+            view.paddingBottom + (-2 * shift).coerceAtLeast(0)
+        )
+    }
+
+    /**
+     * Where the middle of [text]'s ink sits, from the middle of the line box [paint] gives it (+ = lower). With font
+     * padding (the stock views keep it) the box runs from the font's top to its bottom, else from ascent to descent.
+     */
+    private fun glyphCenter(paint: Paint, text: String, fontPadding: Boolean): Float {
+        val bounds = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
+        val metrics = paint.fontMetrics
+        val box = if (fontPadding) metrics.top + metrics.bottom else metrics.ascent + metrics.descent
+        return (bounds.top + bounds.bottom) / 2f - box / 2f
     }
 
     /**

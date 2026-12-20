@@ -100,6 +100,10 @@ class PlayerTimeTextTest {
                     boldInk > regularInk * 1.1
                 )
                 assertEquals(en.currentTextColor, arView.currentTextColor)
+                // ٠–٩ sit at the height 0–9 do: the middle of their ink, from the view's middle, within 2 px.
+                val enMiddle = inkMiddle(en, PlayerTimeText.LATIN_DIGITS)
+                val arMiddle = inkMiddle(arView, text)
+                assertTrue("middle $arMiddle vs $enMiddle", kotlin.math.abs(arMiddle - enMiddle) <= 2f)
             }
         assertTrue(
             "the duration stays dimmer than the position",
@@ -117,6 +121,12 @@ class PlayerTimeTextTest {
         val name = DefaultTrackNameProvider(view.resources).getTrackName(audio)
         assertTrue(name, name.contains("٠٫١٣"))
         assertFalse(name, name.any { it in '0'..'9' })
+    }
+
+    /** Where the middle of [text]'s ink would sit in [view], from the view's middle (+ = lower). */
+    private fun inkMiddle(view: TextView, text: String): Float {
+        val bounds = Rect().also { view.paint.getTextBounds(text, 0, text.length, it) }
+        return view.totalPaddingTop + view.layout.getLineBaseline(0) + (bounds.top + bounds.bottom) / 2f - view.height / 2f
     }
 
     /** Pixels [paint] covers drawing [text]. */
