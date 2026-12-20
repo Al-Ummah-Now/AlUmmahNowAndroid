@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,12 +37,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
@@ -401,20 +405,31 @@ fun TimeForSalahCard(
                 FanousButton(
                     stringResource(R.string.islamic_keep_watching),
                     onKeepWatching,
-                    Modifier.testTag("islamic-keep-watching"),
+                    Modifier.tvFocusRing(large).testTag("islamic-keep-watching"),
                     kind = FanousButtonKind.Secondary,
                     small = !large
                 )
                 FanousButton(
                     stringResource(R.string.islamic_resume_later),
                     onResumeLater,
-                    Modifier.focusRequester(primary).testTag("islamic-resume-later"),
+                    Modifier.tvFocusRing(large).focusRequester(primary).testTag("islamic-resume-later"),
                     kind = FanousButtonKind.Primary,
                     small = !large
                 )
             }
         }
     }
+}
+
+/** On TV ([on]) a D-pad focus ring around a button, as TV actions draw; nothing elsewhere. */
+@Composable
+private fun Modifier.tvFocusRing(on: Boolean): Modifier {
+    if (!on) return this
+    var focused by remember { mutableStateOf(false) }
+    val ring = LocalFanous.current.colors.focusRing.color
+    return onFocusChanged { focused = it.hasFocus }
+        .border(3.dp, if (focused) ring else Color.Transparent, CircleShape)
+        .padding(3.dp)
 }
 
 /**
@@ -572,7 +587,7 @@ fun IslamicSettingsSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.islamic_city), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.islamic_city), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         prefs.city?.name?.resolve(locale).orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
@@ -599,14 +614,14 @@ fun IslamicSettingsSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.islamic_method), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.islamic_method), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         methodLabel(experience.day, prefs),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Label(stringResource(R.string.islamic_asr))
             FanousChipRow(sidePadding = 24.dp) {

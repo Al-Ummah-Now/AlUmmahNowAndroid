@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.time.Instant
@@ -76,8 +78,11 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
         show(BrandCatalog(ar), Routes.HOME, IslamicFixture.experience(ar, enabled = false))
         waitForText(kahf)
         openSettingsSheet()
-        compose.onNode(hasScrollAction() and hasAnyDescendant(hasTestTag("islamic-settings-row")))
-            .performScrollToNode(hasTestTag("islamic-settings-row"))
+        // The sheet opens half-way: drag it up to full height, then bring the row into view.
+        val sheet = compose.onNode(hasScrollAction() and hasAnyDescendant(hasTestTag("islamic-settings-row")))
+        sheet.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        sheet.performScrollToNode(hasTestTag("islamic-settings-row"))
         capture("00-settings-row")
     }
 
