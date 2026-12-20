@@ -103,7 +103,7 @@ class PlayerTimeTextTest {
                 // ٠–٩ sit at the height 0–9 do: the middle of their ink, from the view's middle, within 2 px.
                 val enMiddle = inkMiddle(en, PlayerTimeText.LATIN_DIGITS)
                 val arMiddle = inkMiddle(arView, text)
-                assertTrue("middle $arMiddle vs $enMiddle", kotlin.math.abs(arMiddle - enMiddle) <= 2f)
+                assertTrue("${resourceName(arView)}: middle $arMiddle vs $enMiddle", kotlin.math.abs(arMiddle - enMiddle) <= 2f)
             }
         assertTrue(
             "the duration stays dimmer than the position",
@@ -128,6 +128,8 @@ class PlayerTimeTextTest {
         val bounds = Rect().also { view.paint.getTextBounds(text, 0, text.length, it) }
         return view.totalPaddingTop + view.layout.getLineBaseline(0) + (bounds.top + bounds.bottom) / 2f - view.height / 2f
     }
+
+    private fun resourceName(view: TextView) = view.resources.getResourceEntryName(view.id)
 
     /** Pixels [paint] covers drawing [text]. */
     private fun ink(paint: Paint, text: String): Int {

@@ -6,9 +6,11 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
+import android.text.StaticLayout
 import android.text.method.TransformationMethod
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -60,7 +62,7 @@ internal object PlayerTimeText {
 
     /**
      * The context to build the [PlayerView] on: in Arabic its resources use [AunFormat.numberingLocale] (`ar-u-nu-arab`).
-     * Media3 formats the rest of its numbers with `Resources.getString(id, args)` in the resources' locale (the audio
+     * Media3 formats the rest of its numbers with format strings in the resources' locale (the audio
      * track names' bitrate, `exo_track_bitrate`, from a `DefaultTrackNameProvider` that `PlayerControlView` builds itself
      * and offers no setter for), so they come out in ٠–٩ with «٫», like [AunFormat.number].
      */
@@ -74,10 +76,10 @@ internal object PlayerTimeText {
      * Stock Media3 asks for bold with `textStyle`, which did not reach the Arabic glyphs (they drew at weight 400), and
      * ٠–٩ are shorter than 0–9 at one text size: «٥:٠٠» drew about half the size of "05:00", and thin. The view gets bold
      * the way Compose asks for it (a numeric weight on the default family, as the phone player's text does), and its text
-     * size is raised until its ٠–٩ look as tall as 0–9 do at the stock size ([digitHeight]), at the same height ([glyphCenter]).
+     * size is raised until its ٠–٩ look as tall as 0–9 do at the stock size ([digitHeight]), at the same height ([digitCenter]).
      */
     private fun matchLatinDigits(view: TextView, locale: Locale) {
-        val latinCenter = glyphCenter(view.paint, LATIN_DIGITS, view.includeFontPadding)
+        val latinCenter = digitCenter(view, LATIN_DIGITS)
         // Every one of these is bold in Media3's styles (ExoStyledControls.TimeText, …Button.Center.*WithAmount).
         view.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Typeface.create(Typeface.DEFAULT, BOLD_WEIGHT, false)
@@ -89,26 +91,40 @@ internal object PlayerTimeText {
         if (latin <= 0 || arabic <= 0) return
         val scale = (latin.toFloat() / arabic).coerceIn(1f, MAX_SCALE)
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, view.textSize * scale)
-        // The Arabic font's line box is taller than Roboto's and centres its digits higher («١٥» sat on the rewind ring):
-        // move them down (or up) to where the stock 0–9 sit. Centring padding moves text by half of it.
-        val shift = (latinCenter - glyphCenter(view.paint, AunFormat.digits(LATIN_DIGITS, locale), view.includeFontPadding)).roundToInt()
-        view.setPadding(
-            view.paddingLeft,
-            view.paddingTop + (2 * shift).coerceAtLeast(0),
-            view.paddingRight,
-            view.paddingBottom + (-2 * shift).coerceAtLeast(0)
-        )
+        // The Arabic font's line box is taller than Roboto's and holds its digits higher («١٥» sat on the rewind ring):
+        // move them down (or up) to where the stock 0–9 sit.
+        val center = digitCenter(view, AunFormat.digits(LATIN_DIGITS, locale))
+        if (view.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM) {
+            // The seek amounts hang from the bottom of their ring, so the bottom padding alone places them.
+            val down = (center.fromBottom - latinCenter.fromBottom).roundToInt()
+            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, (view.paddingBottom - down).coerceAtLeast(0))
+        } else {
+            // The time is centred: padding on one side moves it by half of that padding.
+            val down = (latinCenter.fromMiddle - center.fromMiddle).roundToInt()
+            view.setPadding(
+                view.paddingLeft,
+                view.paddingTop + (2 * down).coerceAtLeast(0),
+                view.paddingRight,
+                view.paddingBottom + (-2 * down).coerceAtLeast(0)
+            )
+        }
     }
 
+    /** The middle of some digits' ink in their line box: below the box's middle, and above its bottom, in px. */
+    private class DigitCenter(val fromMiddle: Float, val fromBottom: Float)
+
     /**
-     * Where the middle of [text]'s ink sits, from the middle of the line box [paint] gives it (+ = lower). With font
-     * padding (the stock views keep it) the box runs from the font's top to its bottom, else from ascent to descent.
+     * Where [digits] sit in the line box [view] gives them. The box is laid out as the view does it (font padding, and the
+     * metrics of the fallback font that draws ٠–٩): the paint's own metrics are only those of its first font, Roboto.
      */
-    private fun glyphCenter(paint: Paint, text: String, fontPadding: Boolean): Float {
-        val bounds = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
-        val metrics = paint.fontMetrics
-        val box = if (fontPadding) metrics.top + metrics.bottom else metrics.ascent + metrics.descent
-        return (bounds.top + bounds.bottom) / 2f - box / 2f
+    private fun digitCenter(view: TextView, digits: String): DigitCenter {
+        val builder = StaticLayout.Builder.obtain(digits, 0, digits.length, view.paint, MEASURE_WIDTH)
+            .setIncludePad(view.includeFontPadding)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) builder.setUseLineSpacingFromFallbacks(view.isFallbackLineSpacing)
+        val layout = builder.build()
+        val bounds = Rect().also { view.paint.getTextBounds(digits, 0, digits.length, it) }
+        val middle = layout.getLineBaseline(0) + (bounds.top + bounds.bottom) / 2f
+        return DigitCenter(fromMiddle = middle - layout.height / 2f, fromBottom = layout.height - middle)
     }
 
     /**
@@ -148,6 +164,9 @@ internal object PlayerTimeText {
     internal const val LATIN_DIGITS = "0123456789"
     private const val BOLD_WEIGHT = 700
     private const val MAX_SCALE = 1.6f
+
+    /** Wide enough (px) that ten digits stay on one line. */
+    private const val MEASURE_WIDTH = 10_000
     private const val SECONDS_PER_UNIT = 60L
     private const val SEPARATOR = "/"
 }
