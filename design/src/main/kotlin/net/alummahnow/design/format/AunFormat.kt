@@ -9,6 +9,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -279,6 +280,10 @@ object AunFormat {
         val pattern = DateTimeFormatter.ofPattern("d MMMM y").withChronology(java.time.chrono.HijrahChronology.INSTANCE)
         return digits(hijri.format(dateFormatter(pattern, locale)), locale)
     }
+
+    /** A wall-clock time in the locale's short style ("2:47 PM" / «٢:٤٧ م»), with ٠–٩ in Arabic. */
+    fun clockTime(time: LocalTime, locale: Locale): String =
+        digits(time.format(dateFormatter(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT), locale)), locale)
 
     /** A date and time in the locale's styles, with ٠–٩ in Arabic. */
     fun dateTime(

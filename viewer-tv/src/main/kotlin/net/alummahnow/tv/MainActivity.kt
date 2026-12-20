@@ -7,13 +7,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +64,9 @@ import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
+import net.alummahnow.feature.viewer.islamic.IslamicExperience
+import net.alummahnow.feature.viewer.islamic.RamadanRail
+import net.alummahnow.feature.viewer.islamic.SalahOverlay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,7 +141,9 @@ internal fun TvApp(
     onToggleTelemetry: (() -> Unit)? = null,
     catalog: CatalogRepository? = null,
     live: LiveRepository? = null,
-    account: TvViewerAccount? = null
+    account: TvViewerAccount? = null,
+    /** The viewer's Islamic features (E21); null: none of them show. */
+    islamic: IslamicExperience? = null
 ) {
     var screen by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -242,6 +251,8 @@ internal fun TvApp(
                                     TvAction(stringResource(R.string.tv_subscriptions)) { screen = TvScreen.Subscriptions }
                                 }
                             }
+                            islamic?.let { TvPrayerStrip(it) { screen = TvScreen.Prayer } }
+                            islamic?.let { RamadanRail(it, onVideo = { id -> playVideo(id) }, cardWidth = 200.dp) }
                             if (live != null) {
                                 TvHomeFeed(catalog, Modifier.weight(1f)) { playVideo(it) }
                             }
@@ -249,9 +260,13 @@ internal fun TvApp(
                             TvAction(stringResource(R.string.settings), initialFocus = true) { screen = TvScreen.Settings }
                         }
                     }
-                    TvScreen.Settings -> {
+                    TvScreen.Settings -> Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(24.dp)
+                    ) {
                         Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)
                         TvAction(stringResource(R.string.support_links), initialFocus = true) { screen = TvScreen.Support }
+                        islamic?.let { TvIslamicSettings(it) }
                         if (onToggleTelemetry != null) {
                             val stateText = stringResource(
                                 if (telemetryEnabled) DesignR.string.aun_diagnostics_on else DesignR.string.aun_diagnostics_off
@@ -411,8 +426,12 @@ internal fun TvApp(
                         }
                     }
                     TvScreen.Video -> if (catalog != null) {
-                        videoId?.let { id -> TvSearchPlayback(catalog, id, live.takeIf { liveVideo }) }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            videoId?.let { id -> TvSearchPlayback(catalog, id, live.takeIf { liveVideo }) }
+                            SalahOverlay(islamic, large = true)
+                        }
                     }
+                    TvScreen.Prayer -> islamic?.let { TvPrayerScreen(it) { screen = TvScreen.Home } }
                 }
             }
         }
@@ -431,7 +450,8 @@ private enum class TvScreen {
     ManagePlaylists,
     ManagePlaylistVideos,
     Subscriptions,
-    Video
+    Video,
+    Prayer
 }
 
 private val ACCOUNT_SCREENS = setOf(TvScreen.ManagePlaylists, TvScreen.ManagePlaylistVideos, TvScreen.Subscriptions)

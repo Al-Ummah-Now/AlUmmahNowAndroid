@@ -107,6 +107,11 @@ import net.alummahnow.feature.viewer.comments.ComposerIdentity
 import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
+import net.alummahnow.feature.viewer.islamic.PrayerStrip
+import net.alummahnow.feature.viewer.islamic.PrayerTimesPage
+import net.alummahnow.feature.viewer.islamic.RamadanRail
+import net.alummahnow.feature.viewer.islamic.SalahOverlay
+import net.alummahnow.feature.viewer.islamic.fullDateWithHijri
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryHubViewModel
 import net.alummahnow.feature.viewer.library.LibraryList
@@ -322,6 +327,9 @@ object Routes {
     fun youList(list: LibraryList) = "you/${list.route}"
     const val PROFILE = "profile/edit"
     const val PRIVACY = "settings/privacy"
+
+    /** Today's prayer times, the Hijri date and the Qibla (E21), opened from Home's prayer strip. */
+    const val PRAYER = "prayer"
 }
 
 @Composable
@@ -729,6 +737,14 @@ internal fun ViewerNavHost(
                             onSignIn = account::signIn,
                             onOpenAccount = account::openSheet
                         )
+                    },
+                    topStrip = container.islamic?.let { islamic ->
+                        @Composable { PrayerStrip(islamic, onOpen = { nav.navigate(Routes.PRAYER) { launchSingleTop = true } }) }
+                    },
+                    seasonRail = container.islamic?.let { islamic ->
+                        @Composable { width: androidx.compose.ui.unit.Dp ->
+                            RamadanRail(islamic, onVideo = { nav.navigate(Routes.watch(it)) }, cardWidth = width)
+                        }
                     }
                 )
             }
@@ -842,7 +858,11 @@ internal fun ViewerNavHost(
                     captionDownload = captionDownload,
                     // "Report a problem" is the in-app report, so only a signed-in viewer gets it (the website's rule).
                     onReportProblem = safety.onReportVideo.takeIf { signedIn && viewerRepo != null },
-                    onOpenUrl = openPage
+                    onOpenUrl = openPage,
+                    fullDate = container.islamic?.let { islamic ->
+                        @Composable { date: java.time.LocalDate -> fullDateWithHijri(islamic, date) }
+                    },
+                    playerOverlay = container.islamic?.let { islamic -> @Composable { SalahOverlay(islamic) } }
                 ),
                 actions = watchActions,
                 playlist = listId?.let { list ->
@@ -859,6 +879,16 @@ internal fun ViewerNavHost(
                 },
                 onRetryRelated = vm::retryRelated
             )
+        }
+        composable(Routes.PRAYER) {
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(stringResource(ViewerR.string.islamic_prayer_times))
+                    container.islamic?.let { islamic ->
+                        PrayerTimesPage(islamic, showCompass = true, onOpenCredit = { openPage("https://aladhan.com/") })
+                    }
+                }
+            }
         }
         composable(Routes.LIVE_LIST) {
             val vm: LiveListViewModel = viewModel(factory = LiveListViewModel.Factory(container.live))
@@ -1107,7 +1137,8 @@ internal fun ViewerNavHost(
             onOpenBlockedList = {
                 settingsOpen = false
                 blockedListOpen = true
-            }
+            },
+            islamic = container.islamic
         )
     }
     val accountDestinations = mutableListOf(

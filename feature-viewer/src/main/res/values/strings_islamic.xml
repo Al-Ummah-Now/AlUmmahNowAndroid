@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Islamic features (E21): the viewer's switch in Settings and what it turns on -->
+    <string name="islamic_title">Islamic features</string>
+    <string name="islamic_subtitle">Prayer times, Qibla and the Hijri date</string>
+    <string name="islamic_city">City</string>
+    <string name="islamic_city_change">Change</string>
+    <string name="islamic_use_location">Use my location</string>
+    <string name="islamic_location_note">Your location stays on this device. We only save the city.</string>
+    <string name="islamic_method">Calculation method</string>
+    <string name="islamic_method_automatic">Automatic (%1$s)</string>
+    <string name="islamic_asr">Asr time</string>
+    <string name="islamic_asr_standard">Standard</string>
+    <string name="islamic_asr_hanafi">Hanafi</string>
+    <string name="islamic_reminders">Prayer reminders</string>
+    <plurals name="islamic_reminders_before">
+        <item quantity="one">%1$s minute before, on this device</item>
+        <item quantity="other">%1$s minutes before, on this device</item>
+    </plurals>
+    <string name="islamic_pause">Pause videos at prayer time</string>
+    <string name="islamic_pause_note">Once per prayer, on this device. Videos never resume by themselves.</string>
+    <string name="islamic_qibla">Qibla</string>
+    <string name="islamic_qibla_note">Direction from your city</string>
+    <string name="islamic_hijri">Hijri date</string>
+    <string name="islamic_hijri_note">Shown next to full dates</string>
+    <string name="islamic_hijri_shift">Adjust by days</string>
+    <string name="islamic_ramadan">Ramadan mode</string>
+    <string name="islamic_ramadan_note">Shows during Ramadan</string>
+    <string name="islamic_on">On</string>
+    <string name="islamic_off">Off</string>
+    <string name="islamic_row_value">%1$s: %2$s</string>
+
+    <string name="islamic_prayer_fajr">Fajr</string>
+    <string name="islamic_prayer_sunrise">Sunrise</string>
+    <string name="islamic_prayer_dhuhr">Dhuhr</string>
+    <string name="islamic_prayer_asr">Asr</string>
+    <string name="islamic_prayer_maghrib">Maghrib</string>
+    <string name="islamic_prayer_isha">Isha</string>
+
+    <string name="islamic_prayer_times">Prayer times</string>
+    <string name="islamic_open_prayer_times">Open prayer times</string>
+    <string name="islamic_next">Next</string>
+    <plurals name="islamic_in_minutes">
+        <item quantity="one">in %1$s min</item>
+        <item quantity="other">in %1$s min</item>
+    </plurals>
+    <string name="islamic_in_hours">in %1$d h %2$d min</string>
+    <string name="islamic_method_line">Method: %1$s</string>
+    <string name="islamic_asr_line">Asr: %1$s</string>
+    <string name="islamic_credit">Times by AlAdhan</string>
+    <string name="islamic_calculated_note">Calculated times. Your local mosque may differ by a few minutes.</string>
+    <string name="islamic_hijri_ah">%1$s AH</string>
+    <string name="islamic_qibla_degrees">%1$d°</string>
+    <string name="islamic_qibla_from_north">from true north</string>
+    <string name="islamic_qibla_from_city">Qibla from %1$s</string>
+    <string name="islamic_show_compass">Show compass</string>
+
+    <string name="islamic_time_for">Time for %1$s</string>
+    <string name="islamic_video_paused">Video paused</string>
+    <string name="islamic_resume_later">Resume later</string>
+    <string name="islamic_dismiss">Dismiss</string>
+
+    <string name="islamic_ramadan_rail">Ramadan</string>
+    <string name="islamic_iftar">Iftar %1$s</string>
+    <string name="islamic_suhoor">Suhoor until %1$s</string>
+</resources>

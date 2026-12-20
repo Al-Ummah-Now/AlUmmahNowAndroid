@@ -92,6 +92,7 @@ import net.alummahnow.design.components.VIDEO_CARD_TAG
 import net.alummahnow.design.components.VerifiedBadge
 import net.alummahnow.design.components.VideoPoster
 import net.alummahnow.design.components.WatchActionPill
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
@@ -165,7 +166,11 @@ class WatchPlayback(
     val credits: Boolean = true,
     val captionDownload: Boolean = false,
     val onReportProblem: ((VideoDetail) -> Unit)? = null,
-    val onOpenUrl: ((String) -> Unit)? = null
+    val onOpenUrl: ((String) -> Unit)? = null,
+    /** A full date with its secondary (Hijri) date, or null for the plain date (E21 21.2). Drawn under "Published on". */
+    val fullDate: (@Composable (java.time.LocalDate) -> String?)? = null,
+    /** Drawn over the player, e.g. the "Time for salah" card on the paused video (E21 21.1). */
+    val playerOverlay: (@Composable () -> Unit)? = null
 )
 
 /**
@@ -260,7 +265,8 @@ fun WatchScreen(
                             onToggleFullscreen,
                             controls = !isInPictureInPicture,
                             modifier = m,
-                            extras = if (isInPictureInPicture) PlayerExtras() else extras
+                            extras = if (isInPictureInPicture) PlayerExtras() else extras,
+                            overlay = playback.playerOverlay.takeUnless { isInPictureInPicture }
                         )
                     }
                     when {
@@ -269,7 +275,7 @@ fun WatchScreen(
                             state.copy(related = upNext.ordered),
                             player,
                             playerBox,
-                            WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated)
+                            WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated, playback.fullDate)
                         )
                     }
                 }
@@ -408,7 +414,8 @@ private fun PlayerArea(
     onToggleFullscreen: () -> Unit,
     controls: Boolean,
     modifier: Modifier,
-    extras: PlayerExtras
+    extras: PlayerExtras,
+    overlay: (@Composable () -> Unit)? = null
 ) {
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (player == null) {
@@ -426,6 +433,7 @@ private fun PlayerArea(
                 extras = extras
             )
         }
+        overlay?.invoke()
     }
 }
 
@@ -437,7 +445,8 @@ private class WatchLayoutHooks(
     val onChannelClick: ((String) -> Unit)?,
     val actions: WatchActions?,
     val playlist: WatchPlaylist?,
-    val onRetryRelated: () -> Unit
+    val onRetryRelated: () -> Unit,
+    val fullDate: (@Composable (java.time.LocalDate) -> String?)? = null
 )
 
 @Composable
@@ -615,7 +624,14 @@ private fun WatchDetailsHeader(page: WatchPage) {
                     .testTag("watch-download-error")
             )
         }
-        WatchDescription(video, page.locale, page.onSeek, hooks.actions?.onOpenUrl, Modifier.padding(top = FanousTokens.Spacing.md))
+        WatchDescription(
+            video,
+            page.locale,
+            page.onSeek,
+            hooks.actions?.onOpenUrl,
+            Modifier.padding(top = FanousTokens.Spacing.md),
+            fullDate = hooks.fullDate
+        )
     }
 }
 
@@ -812,7 +828,8 @@ private fun WatchDescription(
     locale: Locale,
     onSeek: (Long) -> Unit,
     onOpenUrl: ((String) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fullDate: (@Composable (java.time.LocalDate) -> String?)? = null
 ) {
     var expanded by rememberSaveable(video.id) { mutableStateOf(false) }
     val f = LocalFanous.current
@@ -857,6 +874,16 @@ private fun WatchDescription(
                 color = f.colors.textSecondary.color,
                 modifier = Modifier.testTag("watch-published")
             )
+            val published = AunFormat.parseInstant(summary.publishedAt)?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate()
+            val withHijri = published?.let { date -> fullDate?.invoke(date) }
+            if (withHijri != null) {
+                Text(
+                    withHijri,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                    color = f.colors.textSecondary.color,
+                    modifier = Modifier.testTag("watch-hijri-date")
+                )
+            }
             if (description.isNotBlank()) {
                 // Times in the text seek the player and web addresses open, as in comments.
                 LinkedText(

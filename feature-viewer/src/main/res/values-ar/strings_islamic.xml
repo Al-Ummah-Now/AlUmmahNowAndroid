@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="islamic_title">الميزات الإسلامية</string>
+    <string name="islamic_subtitle">مواقيت الصلاة والقبلة والتاريخ الهجري</string>
+    <string name="islamic_city">المدينة</string>
+    <string name="islamic_city_change">تغيير</string>
+    <string name="islamic_use_location">استخدام موقعي</string>
+    <string name="islamic_location_note">يبقى موقعك على هذا الجهاز، ونحفظ المدينة فقط.</string>
+    <string name="islamic_method">طريقة الحساب</string>
+    <string name="islamic_method_automatic">تلقائية (%1$s)</string>
+    <string name="islamic_asr">وقت العصر</string>
+    <string name="islamic_asr_standard">الجمهور</string>
+    <string name="islamic_asr_hanafi">الحنفي</string>
+    <string name="islamic_reminders">التذكير بالصلاة</string>
+    <plurals name="islamic_reminders_before">
+        <item quantity="zero">عند دخول الوقت، على هذا الجهاز</item>
+        <item quantity="one">قبل دقيقة واحدة، على هذا الجهاز</item>
+        <item quantity="two">قبل دقيقتين، على هذا الجهاز</item>
+        <item quantity="few">قبل %1$s دقائق، على هذا الجهاز</item>
+        <item quantity="many">قبل %1$s دقيقة، على هذا الجهاز</item>
+        <item quantity="other">قبل %1$s دقيقة، على هذا الجهاز</item>
+    </plurals>
+    <string name="islamic_pause">إيقاف المرئيات مؤقتًا وقت الصلاة</string>
+    <string name="islamic_pause_note">مرة واحدة لكل صلاة، على هذا الجهاز. لا يُستأنف التشغيل من تلقاء نفسه.</string>
+    <string name="islamic_qibla">القبلة</string>
+    <string name="islamic_qibla_note">الاتجاه من مدينتك</string>
+    <string name="islamic_hijri">التاريخ الهجري</string>
+    <string name="islamic_hijri_note">يظهر بجانب التواريخ الكاملة</string>
+    <string name="islamic_hijri_shift">تعديل بالأيام</string>
+    <string name="islamic_ramadan">وضع رمضان</string>
+    <string name="islamic_ramadan_note">يظهر في رمضان</string>
+    <string name="islamic_on">مفعّلة</string>
+    <string name="islamic_off">متوقفة</string>
+    <string name="islamic_row_value">%1$s: %2$s</string>
+
+    <string name="islamic_prayer_fajr">الفجر</string>
+    <string name="islamic_prayer_sunrise">الشروق</string>
+    <string name="islamic_prayer_dhuhr">الظهر</string>
+    <string name="islamic_prayer_asr">العصر</string>
+    <string name="islamic_prayer_maghrib">المغرب</string>
+    <string name="islamic_prayer_isha">العشاء</string>
+
+    <string name="islamic_prayer_times">مواقيت الصلاة</string>
+    <string name="islamic_open_prayer_times">فتح مواقيت الصلاة</string>
+    <string name="islamic_next">التالية</string>
+    <plurals name="islamic_in_minutes">
+        <item quantity="zero">الآن</item>
+        <item quantity="one">بعد دقيقة واحدة</item>
+        <item quantity="two">بعد دقيقتين</item>
+        <item quantity="few">بعد %1$s دقائق</item>
+        <item quantity="many">بعد %1$s دقيقة</item>
+        <item quantity="other">بعد %1$s دقيقة</item>
+    </plurals>
+    <string name="islamic_in_hours">بعد %1$d س و%2$d د</string>
+    <string name="islamic_method_line">طريقة الحساب: %1$s</string>
+    <string name="islamic_asr_line">العصر: %1$s</string>
+    <string name="islamic_credit">المواقيت من موقع الأذان</string>
+    <string name="islamic_calculated_note">مواقيت محسوبة، وقد يختلف مسجدك المحلي ببضع دقائق.</string>
+    <string name="islamic_hijri_ah">%1$s هـ</string>
+    <string name="islamic_qibla_degrees">%1$d°</string>
+    <string name="islamic_qibla_from_north">من الشمال الجغرافي</string>
+    <string name="islamic_qibla_from_city">القبلة من %1$s</string>
+    <string name="islamic_show_compass">عرض البوصلة</string>
+
+    <string name="islamic_time_for">حان وقت صلاة %1$s</string>
+    <string name="islamic_video_paused">أُوقف المرئي مؤقتًا</string>
+    <string name="islamic_resume_later">المتابعة لاحقًا</string>
+    <string name="islamic_dismiss">إغلاق</string>
+
+    <string name="islamic_ramadan_rail">رمضان</string>
+    <string name="islamic_iftar">الإفطار %1$s</string>
+    <string name="islamic_suhoor">السحور حتى %1$s</string>
+</resources>

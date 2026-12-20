@@ -13,6 +13,7 @@ import net.alummahnow.core.bridge.notifications.NotificationsPage
 import net.alummahnow.core.bridge.notifications.NotificationsRepository
 import net.alummahnow.core.bridge.notifications.QuietHoursPatch
 import net.alummahnow.core.bridge.viewer.ViewerRepository
+import net.alummahnow.feature.viewer.islamic.IslamicExperience
 
 @Composable
 internal fun DiscoveryFrameShell(
@@ -21,10 +22,13 @@ internal fun DiscoveryFrameShell(
     arabic: Boolean,
     viewer: ViewerRepository? = null,
     player: Player? = null,
-    autoplay: AutoplayPreference? = null
+    autoplay: AutoplayPreference? = null,
+    islamic: IslamicExperience? = null
 ) {
     val context = LocalContext.current
-    val container = remember(context, catalog, arabic, viewer, autoplay) { discoveryContainer(context, catalog, arabic, viewer, autoplay) }
+    val container = remember(context, catalog, arabic, viewer, autoplay, islamic) {
+        discoveryContainer(context, catalog, arabic, viewer, autoplay, islamic)
+    }
     val links = remember(route) { flowOf(route) }
     WithFixtureImages {
         ViewerNavHost(container, false, links, {}, {}, { false }, rememberPlayer = { player })
@@ -36,7 +40,8 @@ private fun discoveryContainer(
     catalog: CatalogRepository,
     arabic: Boolean,
     viewer: ViewerRepository?,
-    autoplay: AutoplayPreference?
+    autoplay: AutoplayPreference?,
+    islamic: IslamicExperience? = null
 ): ViewerContainer {
     val session = FakeAccountSession().apply {
         sign(FakeAccountSession.SALMA.let { if (arabic) it.copy(displayName = "سلمى حداد") else it })
@@ -46,6 +51,7 @@ private fun discoveryContainer(
         override val catalog = catalog
         override val viewer = viewer ?: local.viewer
         override val autoplay = autoplay
+        override val islamic = islamic
 
         // The app asks for the repository of the identity it acts as: answer with this frame's viewer
         override fun viewerFor(userId: String?, channelId: String?) = this.viewer

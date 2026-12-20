@@ -15,6 +15,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,8 @@ import net.alummahnow.core.bridge.SupportLinks
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.viewer.islamic.IslamicExperience
+import net.alummahnow.feature.viewer.islamic.IslamicSettingsSection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,9 +43,12 @@ fun DisplaySettingsSheet(
     onOpenBlockedList: (() -> Unit)? = null,
     webHost: String,
     telemetryEnabled: Boolean = false,
-    onTelemetryChanged: ((Boolean) -> Unit)? = null
+    onTelemetryChanged: ((Boolean) -> Unit)? = null,
+    /** The viewer's Islamic features switch and its rows (E21); null where the app has none. */
+    islamic: IslamicExperience? = null
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Settings is a long list (and longer with the Islamic features on): it opens at full height.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         DisplaySettingsSheetContent(
             theme = theme,
             language = language,
@@ -54,7 +60,8 @@ fun DisplaySettingsSheet(
             onOpenBlockedList = onOpenBlockedList,
             webHost = webHost,
             telemetryEnabled = telemetryEnabled,
-            onTelemetryChanged = onTelemetryChanged
+            onTelemetryChanged = onTelemetryChanged,
+            islamic = islamic
         )
     }
 }
@@ -71,7 +78,9 @@ internal fun DisplaySettingsSheetContent(
     onOpenBlockedList: (() -> Unit)? = null,
     webHost: String,
     telemetryEnabled: Boolean = false,
-    onTelemetryChanged: ((Boolean) -> Unit)? = null
+    onTelemetryChanged: ((Boolean) -> Unit)? = null,
+    /** The viewer's Islamic features switch and its rows (E21); null where the app has none. */
+    islamic: IslamicExperience? = null
 ) {
     val langCode = language ?: currentLocale().language
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -85,6 +94,10 @@ internal fun DisplaySettingsSheetContent(
             // Language names are shown in their own script so either speaker can find theirs.
             Option("العربية", language == "ar") { onLanguage("ar") }
             Option("English", language == "en") { onLanguage("en") }
+        }
+        if (islamic != null && islamic.switches.any) {
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            IslamicSettingsSection(islamic)
         }
         if (onTelemetryChanged != null) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

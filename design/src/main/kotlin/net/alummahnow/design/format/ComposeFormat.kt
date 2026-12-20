@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.FormatStyle
@@ -301,6 +302,14 @@ fun badgeCap9Label(count: Int): String? = AunFormat.badgeCap9(count, currentLoca
 
 @Composable
 fun minuteOfDayLabel(minute: Int): String = AunFormat.minuteOfDay(minute, currentLocale())
+
+/** A wall-clock time ("2:47 PM" / «٢:٤٧ م»); see [AunFormat.clockTime]. */
+@Composable
+fun clockTimeLabel(time: LocalTime): String = AunFormat.clockTime(time, currentLocale())
+
+/** The Hijri date of [date] ("3 Rajab 1448" / «٣ رجب ١٤٤٨»); see [AunFormat.hijriDate]. */
+@Composable
+fun hijriDateLabel(date: LocalDate): String = AunFormat.hijriDate(date, currentLocale())
 
 /** Numeric text assembled elsewhere (already in Arabic numerals 0–9) shown with the app's digits. */
 @Composable

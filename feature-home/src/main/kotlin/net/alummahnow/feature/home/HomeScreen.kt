@@ -93,7 +93,11 @@ fun HomeScreen(
     timeline: VideoFeedState? = null,
     timelineVideos: List<VideoSummary> = emptyList(),
     yourLibrary: (@Composable () -> Unit)? = null,
-    onOpenUpload: (() -> Unit)? = null
+    onOpenUpload: (() -> Unit)? = null,
+    /** Under the header: the next prayer (E21), drawn by the app. Draws nothing when the viewer has it off. */
+    topStrip: (@Composable () -> Unit)? = null,
+    /** After what is live: the active season's rail (E21 Ramadan mode). Draws nothing outside a season. */
+    seasonRail: (@Composable (cardWidth: Dp) -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
@@ -126,6 +130,7 @@ fun HomeScreen(
                                 onOpenUpload = onOpenUpload
                             )
                         }
+                        topStrip?.let { item(key = "home-top-strip") { it() } }
                         timelineVideos.firstOrNull()?.let { featured ->
                             item(key = "home-featured") {
                                 VideoCard(
@@ -137,6 +142,7 @@ fun HomeScreen(
                             }
                         }
                         item(key = "live") { liveRail(cardWidth) }
+                        seasonRail?.let { item(key = "season-rail") { it(cardWidth) } }
                         val noRailsOrLive = state.rails.isEmpty() && !hasLive
                         val showBlockedNotice = allBlocked && timelineVideos.isEmpty()
                         if (noRailsOrLive && (timeline == null || showBlockedNotice)) {

@@ -54,6 +54,7 @@ import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
+import net.alummahnow.feature.viewer.islamic.IslamicExperience
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.player.offline.DownloadAvailabilitySyncWorker
@@ -91,6 +92,9 @@ interface ViewerContainer {
 
     /** A guest's watch positions, kept on the device. Null in tests: nothing is resumed or kept. */
     val watchProgress: DeviceWatchProgress? get() = null
+
+    /** The viewer's Islamic features (E21): prayer times, Qibla, Hijri date, Ramadan. Null: the app shows none of them. */
+    val islamic: IslamicExperience? get() = null
 
     /** The Autoplay next switch. Null in tests: Autoplay is on and has no switch. */
     val autoplay: AutoplayPreference? get() = null
