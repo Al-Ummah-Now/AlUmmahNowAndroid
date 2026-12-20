@@ -12,7 +12,17 @@ import com.google.common.util.concurrent.ListenableFuture
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class FixedPlayer(private val positionMs: Long, private val durationMs: Long) : SimpleBasePlayer(Looper.getMainLooper()) {
     override fun getState(): State = State.Builder()
-        .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
+        .setAvailableCommands(
+            // Only what the controls read or show; anything else (a video surface, volume) has no handler here.
+            Player.Commands.Builder().addAll(
+                Player.COMMAND_PLAY_PAUSE,
+                Player.COMMAND_GET_TIMELINE,
+                Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_BACK,
+                Player.COMMAND_SEEK_FORWARD
+            ).build()
+        )
         .setPlaylist(
             listOf(
                 MediaItemData.Builder("fixture")
