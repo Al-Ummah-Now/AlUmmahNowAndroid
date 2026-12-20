@@ -13,7 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -116,9 +116,11 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
     fun hijriDate() {
         show(WatchChannelCatalog, Routes.watch(WatchChannelCatalog.MAIN_ID), IslamicFixture.experience(ar), player = paused())
         waitForTag("watch-channel")
-        compose.onNodeWithTag("watch-description").performScrollTo().performClick()
+        compose.onNodeWithTag("watch-description").performClick()
         waitForTag("watch-hijri-date")
-        compose.onNodeWithTag("watch-hijri-date").performScrollTo()
+        compose.onAllNodes(hasTestTag("watch-list") and hasAnyDescendant(hasTestTag("watch-description")))
+            .onFirst()
+            .performScrollToNode(hasTestTag("watch-description"))
         capture("06-video-hijri-date")
     }
 
