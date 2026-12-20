@@ -1,5 +1,6 @@
 package net.alummahnow.tv
 
+import android.app.Activity
 import android.os.Looper
 import android.widget.TextView
 import androidx.media3.common.util.UnstableApi
@@ -8,6 +9,7 @@ import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -40,14 +42,16 @@ class PlayerTimeTextTest {
     @androidx.annotation.OptIn(UnstableApi::class)
     @Test fun tvPlayerControlsShowArabicDigitsAndNoDotSeparator() {
         RuntimeEnvironment.setQualifiers("ar-ldrtl-w960dp-h540dp-land-television-xhdpi")
-        val context = RuntimeEnvironment.getApplication()
-        val view = tvPlayerView(context, FixedPlayer(positionMs = 300_000, durationMs = 2_710_000), ar)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val view = tvPlayerView(activity, FixedPlayer(positionMs = 300_000, durationMs = 2_710_000), ar)
+        // The controls fill in the time once they are attached to a window.
+        activity.setContentView(view)
         view.showController()
         shadowOf(Looper.getMainLooper()).idle()
         val position = view.findViewById<TextView>(androidx.media3.ui.R.id.exo_position)
         val duration = view.findViewById<TextView>(androidx.media3.ui.R.id.exo_duration)
-        assertEquals("٥:٠٠", shown(position))
-        assertEquals("٤٥:١٠", shown(duration))
+        assertEquals("position", "٥:٠٠", shown(position))
+        assertEquals("duration", "٤٥:١٠", shown(duration))
         val row = position.parent as android.view.ViewGroup
         val texts = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().map(::shown)
         assertEquals(listOf("٥:٠٠", "/", "٤٥:١٠"), texts)
