@@ -344,7 +344,8 @@ private fun SearchBox(state: ContentUiState, actions: ContentActions, modifier: 
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.fillMaxWidth().testTag("content-suggestions").semantics {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = resources.aunPlural(R.plurals.studio_suggestions_count, state.suggestions.size, state.suggestions.size)
+                    val count = state.suggestions.size
+                    contentDescription = resources.aunPlural(R.plurals.studio_suggestions_count, count, count)
                 }
             ) {
                 state.suggestions.forEachIndexed { i, s ->
