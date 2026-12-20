@@ -14,9 +14,11 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.ContentStatus
+import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.studio.analytics.AnalyticsScreen
@@ -135,6 +137,25 @@ class ManageTest {
         assertEquals(listOf("tafsir", "quran"), v.tags)
         assertTrue(vm.state.value.saved)
         assertFalse(vm.state.value.dirty)
+    }
+
+    @Test
+    fun `edit keeps long titles whole and refuses one over the cap`() = runTest(dispatcher) {
+        val repo = FakeRepository()
+        val vm = VideoEditViewModel(repo, "c1", "v1")
+        advanceUntilIdle()
+        vm.update { it.copy(title = "x".repeat(VideoTitle.MAX + 1)) }
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(TITLE_TOO_LONG, vm.state.value.error)
+        assertFalse(repo.videos.first { it.id == "v1" }.title.length > VideoTitle.MAX)
+        val long = "خطبة الجمعة: الصبرُ عند الصدمة الأولى، ".repeat(20).trim()
+        vm.update { it.copy(title = long) }
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(long, repo.videos.first { it.id == "v1" }.title)
+        assertTrue(vm.state.value.saved)
+        assertEquals(TITLE_TOO_LONG, StudioError.TitleTooLong().studioMessage())
     }
 
     @Test

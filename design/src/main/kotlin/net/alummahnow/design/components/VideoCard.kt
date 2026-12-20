@@ -37,6 +37,7 @@ import net.alummahnow.design.R
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.joinMeta
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
@@ -73,7 +74,7 @@ fun VideoCard(
         Thumbnail(data.thumbnailUrl, data.durationSeconds)
         Text(
             text = data.title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.ownDirection(),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

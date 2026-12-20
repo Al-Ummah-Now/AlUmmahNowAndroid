@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.CommentModeration
@@ -123,14 +124,34 @@ class UploadTest {
     }
 
     @Test
-    fun `titles over 100 characters are refused, not cut`() = runTest {
+    fun `long titles are kept whole, up to the 1,000-character cap`() = runTest {
+        val queue = FakeQueue()
+        val vm = UploadViewModel(queue, FakeRepo(), "c1", "C", { today }, { now }, { zone })
+        vm.addFiles(listOf(file("a.mp4"), file("b.mp4")))
+        val english = "x".repeat(101)
+        val words = "خطبة الجمعة: الصبرُ عند الصدمة الأولى، "
+        val arabic = words.repeat(VideoTitle.MAX / words.length)
+        vm.setTitle(0, english)
+        vm.setTitle(1, arabic)
+        vm.start()
+        assertNull(vm.state.value.error)
+        assertEquals(listOf(english, arabic), queue.drafts.single().map { it.title })
+    }
+
+    @Test
+    fun `a title over 1,000 characters is refused, not cut`() = runTest {
         val queue = FakeQueue()
         val vm = UploadViewModel(queue, FakeRepo(), "c1", "C", { today }, { now }, { zone })
         vm.addFiles(listOf(file("a.mp4")))
-        vm.setTitle(0, "x".repeat(101))
+        vm.setTitle(0, "x".repeat(VideoTitle.MAX))
+        vm.setTitle(0, "x".repeat(VideoTitle.MAX + 1))
         vm.start()
-        assertEquals(R.string.upload_error_title_long, vm.state.value.error)
+        assertEquals(UploadViewModel.TITLE_TOO_LONG, vm.state.value.error)
         assertTrue(queue.drafts.isEmpty())
+        vm.setTitle(0, "x".repeat(VideoTitle.MAX))
+        vm.start()
+        assertNull(vm.state.value.error)
+        assertEquals(VideoTitle.MAX, queue.drafts.single().single().title.length)
     }
 
     @Test

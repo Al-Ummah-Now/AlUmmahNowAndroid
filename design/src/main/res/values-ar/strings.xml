@@ -47,6 +47,15 @@
     <string name="aun_loading">جارٍ التحميل</string>
     <string name="aun_error_network">تعذّر الوصول إلى الأمة الآن. تحقّق من اتصالك.</string>
     <string name="aun_error_generic">حدث خطأ ما.</string>
+    <string name="aun_error_title_too_long">هذا العنوان طويل جدًا. الحد الأقصى للعنوان في كل لغة %1$s.</string>
+    <plurals name="aun_characters">
+        <item quantity="zero">%1$s حرف</item>
+        <item quantity="one">حرف واحد</item>
+        <item quantity="two">حرفان</item>
+        <item quantity="few">%1$s أحرف</item>
+        <item quantity="many">%1$s حرفًا</item>
+        <item quantity="other">%1$s حرف</item>
+    </plurals>
     <string name="aun_error_not_found">هذا المرئي غير متاح.</string>
     <string name="aun_duration_cd">المدة %1$s</string>
     <string name="aun_rail_continue">متابعة المشاهدة</string>

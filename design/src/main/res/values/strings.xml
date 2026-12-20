@@ -39,6 +39,11 @@
     <string name="aun_loading">Loading</string>
     <string name="aun_error_network">Can\'t reach Al Ummah Now. Check your connection.</string>
     <string name="aun_error_generic">Something went wrong.</string>
+    <string name="aun_error_title_too_long">This title is too long. A title can have up to %1$s in each language.</string>
+    <plurals name="aun_characters">
+        <item quantity="one">%1$s character</item>
+        <item quantity="other">%1$s characters</item>
+    </plurals>
     <string name="aun_error_not_found">This video isn\'t available.</string>
     <string name="aun_duration_cd">Duration %1$s</string>
     <string name="aun_rail_continue">Continue watching</string>

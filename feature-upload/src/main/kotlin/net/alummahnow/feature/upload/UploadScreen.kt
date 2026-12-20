@@ -39,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -76,6 +77,7 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.VideoCategories
@@ -97,7 +99,9 @@ import net.alummahnow.design.format.fileSizeLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.localizedDigits
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.percentLabel
+import net.alummahnow.design.format.titleTooLongText
 import net.alummahnow.design.theme.FanousTokens
 
 /** Callbacks of [UploadScreen]; [onPick] opens the system picker. */
@@ -246,11 +250,22 @@ private fun Form(state: UploadUiState, titles: List<String>, actions: UploadActi
                             Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_remove_file_cd, isolate(f.name)))
                         }
                     }
+                    val title = f.titleOverride ?: titles.getOrElse(i) { "" }
+                    val tooLong = VideoTitle.tooLong(title)
+                    // A long title wraps (a few lines, then it scrolls inside the field); a line break typed or pasted
+                    // becomes a space, as a title is one line everywhere it shows. Nothing is cut.
                     OutlinedTextField(
-                        value = f.titleOverride ?: titles.getOrElse(i) { "" },
-                        onValueChange = { actions.onTitle(i, it) },
+                        value = title,
+                        onValueChange = { actions.onTitle(i, it.replace('\n', ' ')) },
                         label = { Text(aunString(R.string.upload_title_n, i + 1)) },
-                        singleLine = true,
+                        textStyle = LocalTextStyle.current.ownDirection(),
+                        isError = tooLong,
+                        supportingText = if (tooLong) {
+                            { Text(titleTooLongText(VideoTitle.MAX), modifier = Modifier.testTag("upload-title-long-$i")) }
+                        } else {
+                            null
+                        },
+                        maxLines = TITLE_FIELD_LINES,
                         modifier = Modifier.fillMaxWidth().testTag("upload-title-$i")
                     )
                 }
@@ -477,7 +492,12 @@ private fun QueueRow(item: UploadItem, actions: UploadActions, termsRefused: Boo
         Column(Modifier.padding(FanousTokens.Spacing.md), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.titleSmall.ownDirection(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         if (item.isActive && item.totalBytes > 0) joinMeta(phase, percentText) else phase,
                         style = MaterialTheme.typography.bodySmall,
@@ -490,6 +510,14 @@ private fun QueueRow(item: UploadItem, actions: UploadActions, termsRefused: Boo
                         },
                         modifier = Modifier.testTag("upload-phase-${item.id}")
                     )
+                    if (item.isTitleTooLong) {
+                        Text(
+                            titleTooLongText(VideoTitle.MAX),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("upload-reason-${item.id}")
+                        )
+                    }
                     if (item.isRefused) {
                         Text(
                             stringResource(if (termsRefused) R.string.upload_refused_terms else R.string.upload_refused),
@@ -596,3 +624,6 @@ private fun phaseLabel(p: UploadPhase): Int = when (p) {
 }
 
 private val TWO_PANE_WIDTH = 840.dp
+
+/** Lines a title field grows to before it scrolls inside itself. */
+private const val TITLE_FIELD_LINES = 4

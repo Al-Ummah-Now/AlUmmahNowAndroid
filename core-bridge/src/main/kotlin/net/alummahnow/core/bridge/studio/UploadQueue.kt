@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge.studio
 
 import kotlinx.coroutines.flow.StateFlow
+import net.alummahnow.core.bridge.model.VideoTitle
 
 /** One file to upload with its video metadata ("set for all" values already applied). */
 data class UploadDraft(
@@ -49,6 +50,9 @@ data class UploadItem(
      * its error's `forbidden:` prefix; whether the Terms are why is asked of the server, never read from the text.
      */
     val isRefused: Boolean get() = phase == UploadPhase.FAILED && error?.startsWith("forbidden:") == true
+
+    /** Failed because a title is over the cap (the API's 400 `title_too_long`): the person shortens it, a retry won't help. */
+    val isTitleTooLong: Boolean get() = phase == UploadPhase.FAILED && error?.contains(VideoTitle.TOO_LONG) == true
     val isFinished: Boolean get() = phase in setOf(UploadPhase.DONE, UploadPhase.FAILED, UploadPhase.CANCELLED)
 }
 

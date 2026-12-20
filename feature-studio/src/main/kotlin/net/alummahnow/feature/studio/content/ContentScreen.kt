@@ -95,6 +95,7 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.localizedDigits
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
@@ -589,7 +590,8 @@ private fun VideoRow(
 
 @Composable
 private fun VideoTitle(title: String, id: String, lines: Int) {
-    val style = MaterialTheme.typography.titleSmall.copy(lineHeight = 18.sp, lineBreak = LineBreak.Heading)
+    // The title's own direction: an English title in the Arabic UI ends with its "…" on its own end.
+    val style = MaterialTheme.typography.titleSmall.copy(lineHeight = 18.sp, lineBreak = LineBreak.Heading).ownDirection()
     BoxWithConstraints {
         val displayTitle = if (lines == 2) keepLastTwoWordsTogether(title, style, constraints.maxWidth) else title
         Text(

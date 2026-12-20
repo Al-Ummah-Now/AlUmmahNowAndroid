@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadDraft
@@ -195,7 +196,7 @@ class UploadViewModel(
         return when {
             s.files.isEmpty() -> R.string.upload_error_no_files
             titles(s).any { it.isBlank() } -> R.string.upload_error_title
-            titles(s).any { TitlePattern.length(it) > TitlePattern.MAX_TITLE } -> R.string.upload_error_title_long
+            titles(s).any(VideoTitle::tooLong) -> TITLE_TOO_LONG
             schedule != null && Duration.between(now(), schedule) < MIN_SCHEDULE_AHEAD -> R.string.upload_error_schedule_soon
             schedule != null && Duration.between(now(), schedule) > MAX_SCHEDULE_AHEAD -> R.string.upload_error_schedule_far
             else -> null
@@ -218,6 +219,9 @@ class UploadViewModel(
     companion object {
         /** The web batch uploader's limit (`/upload/batch/initiate`). */
         const val MAX_FILES = 15
+
+        /** A title over [VideoTitle.MAX]: the shared message, the web's `title_too_long` text. */
+        val TITLE_TOO_LONG = net.alummahnow.design.R.string.aun_error_title_too_long
         private const val DEFAULT_HOUR = 9
         val MIN_SCHEDULE_AHEAD: Duration = Duration.ofMinutes(5)
         private val MAX_SCHEDULE_AHEAD: Duration = Duration.ofDays(365)
