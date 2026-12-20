@@ -9,10 +9,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.studio.TITLE_TOO_LONG
 import net.alummahnow.feature.studio.attempt
 import net.alummahnow.feature.studio.content.tags
 import net.alummahnow.feature.studio.studioMessage
@@ -79,8 +81,14 @@ class VideoEditViewModel(
         if (s.saving || s.loading || saveJob?.isActive == true) return
         val o = s.original ?: return
         val f = s.form
-        if (f.title.isBlank()) {
-            mutableState.update { it.copy(error = R.string.studio_title_required) }
+        // A blank title, or one over the cap, is refused, never cut (the field already says so).
+        val refused = when {
+            f.title.isBlank() -> R.string.studio_title_required
+            VideoTitle.tooLong(f.title) -> TITLE_TOO_LONG
+            else -> null
+        }
+        if (refused != null) {
+            mutableState.update { it.copy(error = refused) }
             return
         }
         // Only what changed is sent.

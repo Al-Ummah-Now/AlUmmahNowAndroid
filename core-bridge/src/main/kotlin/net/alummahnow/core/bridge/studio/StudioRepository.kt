@@ -76,6 +76,9 @@ sealed class StudioError(message: String) : Exception(message) {
     /** The Terms are newer than the version that was accepted (HTTP 409 `terms_version_changed`): show them again. */
     class TermsChanged : StudioError("terms changed")
 
+    /** A title is over the cap ([net.alummahnow.core.bridge.model.VideoTitle.MAX], HTTP 400 `title_too_long`). */
+    class TitleTooLong : StudioError("title too long")
+
     /** Validation error with the server's message. */
     class Invalid(val detail: String) : StudioError(detail)
 }

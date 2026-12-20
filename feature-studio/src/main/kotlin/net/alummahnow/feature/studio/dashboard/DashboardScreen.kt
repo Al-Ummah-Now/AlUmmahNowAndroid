@@ -51,6 +51,7 @@ import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.numberLabel
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -271,6 +272,7 @@ private fun DashboardVideoRow(v: StudioVideo, onOpenVideo: ((String) -> Unit)?) 
             // A tighter line height, so a title that wraps reads as one title.
             Text(
                 title,
+                style = LocalTextStyle.current.ownDirection(),
                 color = f.colors.textPrimary.color,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,

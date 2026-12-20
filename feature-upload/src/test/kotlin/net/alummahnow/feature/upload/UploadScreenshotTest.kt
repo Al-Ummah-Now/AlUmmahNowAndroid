@@ -7,6 +7,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.util.Locale
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -115,6 +116,67 @@ class UploadScreenshotTest {
 
     @Test fun refusedFont200ArLight() =
         shootRefused("upload_refused_font200_ar_light_phone", "ar-ldrtl-w411dp-h2400dp-port-xxhdpi", ThemeMode.LIGHT, fontScale = 2f)
+
+    private val longEn =
+        "Friday khutbah: patience at the first shock, gratitude in ease, and how the Companions held on through the " +
+            "year of sorrow, a full reading of the hadith with its chains, what scholars drew from it across the " +
+            "centuries, and the community's questions answered at the end"
+    private val longAr =
+        "خطبة الجمعة: الصبر عند الصدمة الأولى، والشكر في الرخاء، وكيف ثبت الصحابة في عام الحزن، قراءة كاملة للحديث " +
+            "بأسانيده، وما استنبطه العلماء منه عبر القرون، وأسئلة المجتمع مع أجوبتها في الختام"
+
+    /**
+     * Long titles (no 100-character limit): the first file's in the frame's language, the second in the other one, each
+     * in its own direction. With [overCap], the second is one character over the 1,000 cap: it says so in place and at
+     * Upload, and a queued upload the server refused with `title_too_long` says why.
+     */
+    private fun longTitles(arabic: Boolean, overCap: Boolean) = @Composable {
+        val (own, other) = if (arabic) longAr to longEn else longEn to longAr
+        val second = if (overCap) {
+            generateSequence { other }.joinToString(" ").let { it.substring(0, it.offsetByCodePoints(0, VideoTitle.MAX + 1)) }
+        } else {
+            other
+        }
+        val state = UploadUiState(
+            files = listOf(
+                PickedFile("u1", "khutbah-2026-12-18.mp4", 734_003_200, "video/mp4", titleOverride = own),
+                PickedFile("u2", "khutbah-2026-12-11.mp4", 512_000_000, "video/mp4", titleOverride = second)
+            ),
+            error = if (overCap) UploadViewModel.TITLE_TOO_LONG else null,
+            queue = listOf(
+                UploadItem("q1", own, UploadPhase.UPLOADING, 300_000_000, 700_000_000, null, null),
+                UploadItem("q2", other, UploadPhase.FAILED, 0, 400_000_000, null, if (overCap) "invalid: title_too_long" else "network")
+            )
+        )
+        UploadScreen(state, state.files.map { it.titleOverride.orEmpty() }, actions)
+    }
+
+    private fun shootLong(name: String, qualifiers: String, mode: ThemeMode, overCap: Boolean) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val screen = longTitles(arabic = qualifiers.startsWith("ar"), overCap = overCap)
+        captureRoboImage("src/test/screenshots/$name.png") { AunTheme(mode = mode) { screen() } }
+    }
+
+    @Test fun longEnDark() = shootLong("upload_long_title_en_dark_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, false)
+
+    @Test fun longEnLight() = shootLong("upload_long_title_en_light_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, false)
+
+    @Test fun longArDark() = shootLong("upload_long_title_ar_dark_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, false)
+
+    @Test fun longArLight() = shootLong("upload_long_title_ar_light_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, false)
+
+    @Test fun overCapEnDark() =
+        shootLong("upload_title_too_long_en_dark_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, true)
+
+    @Test fun overCapEnLight() =
+        shootLong("upload_title_too_long_en_light_phone", "en-ldltr-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, true)
+
+    @Test fun overCapArDark() =
+        shootLong("upload_title_too_long_ar_dark_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.DARK, true)
+
+    @Test fun overCapArLight() =
+        shootLong("upload_title_too_long_ar_light_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT, true)
 
     private fun shoot(name: String, qualifiers: String, mode: ThemeMode) {
         RuntimeEnvironment.setQualifiers(qualifiers)

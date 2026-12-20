@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import net.alummahnow.design.R
@@ -43,7 +44,8 @@ fun ConfirmDialog(
             .widthIn(max = 420.dp)
             .semantics { paneTitle = title }
             .testTag("confirm-dialog"),
-        title = { Text(title) },
+        // A title can carry a video's title (up to 1,000 characters): a few lines, then "…", so the buttons stay on screen.
+        title = { Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
         text = { Text(message) },
         dismissButton = {
             TextButton(
@@ -65,3 +67,6 @@ fun ConfirmDialog(
     )
     LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
 }
+
+/** Lines the dialog title gets before it ends with "…". */
+private const val TITLE_LINES = 4

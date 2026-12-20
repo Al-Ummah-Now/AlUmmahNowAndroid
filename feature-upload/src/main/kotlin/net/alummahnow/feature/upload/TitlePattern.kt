@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.design.format.AunFormat
 
 /**
@@ -16,11 +17,10 @@ import net.alummahnow.design.format.AunFormat
  * «التفسير ٠١», as the pad-numbers hint shows («٠١، ٠٢ …»); English keeps "Tafsir 01". Digits people type stay as typed.
  * - `{channel}`: the channel's name
  * Nothing else is touched: no trimming, no normalisation. Unknown `{…}` text stays as typed.
- * A title over [MAX_TITLE] characters is refused, not cut.
+ * A title over [VideoTitle.MAX] characters is refused, not cut.
  */
 object TitlePattern {
     const val DEFAULT = "{filename}"
-    const val MAX_TITLE = 100
     val TOKENS = listOf("{n}", "{filename}", "{date}", "{channel}")
 
     private val token = Regex("""\{(n|filename|date|channel|title)\}""")
@@ -59,9 +59,6 @@ object TitlePattern {
         day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(if (locale.language == "ar") locale else Locale.UK)),
         locale
     )
-
-    /** Characters (code points), the way the server counts the limit. */
-    fun length(text: String): Int = text.codePointCount(0, text.length)
 
     /** Tags typed as "a, b ،c" → unique, trimmed, ≤ 30 tags of ≤ 50 chars. */
     fun tags(text: String): List<String> =

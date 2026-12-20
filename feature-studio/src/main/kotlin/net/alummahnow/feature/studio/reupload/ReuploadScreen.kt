@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.fileSizeLabel
 import net.alummahnow.design.format.isolate
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
@@ -168,7 +170,9 @@ fun ReuploadScreen(state: ReuploadUiState, actions: ReuploadActions, modifier: M
                     val title = state.video.titleLocalized[language]?.takeIf { it.isNotBlank() } ?: state.video.title
                     Text(
                         title,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.ownDirection(),
+                        maxLines = HEADING_LINES,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() }
                     )
                     when {
@@ -411,3 +415,6 @@ private fun Progress(state: ReuploadUiState, actions: ReuploadActions) {
         )
     }
 }
+
+/** Lines a video title gets as this screen's heading before it ends with "…". */
+private const val HEADING_LINES = 4

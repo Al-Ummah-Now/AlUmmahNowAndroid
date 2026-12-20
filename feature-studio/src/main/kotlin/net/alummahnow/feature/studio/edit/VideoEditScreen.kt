@@ -23,6 +23,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -56,9 +58,12 @@ import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.format.StudioLabels
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.percentLabel
+import net.alummahnow.design.format.titleTooLongText
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.studio.TITLE_TOO_LONG
 import net.alummahnow.feature.studio.studioText
 
 /** Single-video edit. Leaving with unsaved changes asks first (Cancel focused). */
@@ -163,12 +168,26 @@ private fun UploadAgainBanner(video: StudioVideo, upload: UploadItem?, onUploadA
 @Composable
 private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -> Unit, onSave: () -> Unit, canEdit: Boolean) {
     val f = state.form
+    val tooLong = VideoTitle.tooLong(f.title)
+    // A long title wraps (a few lines, then it scrolls inside the field); a line break typed or pasted becomes a space,
+    // as a title is one line everywhere it shows. Over the cap it says so here, as it is typed; nothing is cut.
     OutlinedTextField(
         value = f.title,
-        onValueChange = { v -> onChange { it.copy(title = v) } },
+        onValueChange = { v -> onChange { it.copy(title = v.replace('\n', ' ')) } },
         label = { Text(stringResource(R.string.studio_field_title)) },
-        isError = f.title.isBlank(),
-        singleLine = true,
+        textStyle = LocalTextStyle.current.ownDirection(),
+        isError = f.title.isBlank() || tooLong,
+        supportingText = if (tooLong) {
+            {
+                Text(
+                    titleTooLongText(VideoTitle.MAX),
+                    modifier = Modifier.testTag("edit-title-long").semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        } else {
+            null
+        },
+        maxLines = TITLE_FIELD_LINES,
         modifier = Modifier.fillMaxWidth().testTag("edit-title")
     )
     OutlinedTextField(
@@ -203,7 +222,8 @@ private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("edit-tags")
     )
-    state.error?.let {
+    // The cap's message already shows under the title field: not twice.
+    state.error?.takeUnless { it == TITLE_TOO_LONG && tooLong }?.let {
         Text(
             studioText(it),
             color = MaterialTheme.colorScheme.error,
@@ -259,3 +279,6 @@ private fun Choice(
         }
     }
 }
+
+/** Lines the title field grows to before it scrolls inside itself. */
+private const val TITLE_FIELD_LINES = 4

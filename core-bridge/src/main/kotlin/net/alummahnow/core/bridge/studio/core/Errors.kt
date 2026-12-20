@@ -4,6 +4,7 @@ import java.io.IOException
 import net.alummahnow.core.AunException
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
+import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.StudioError
 
 /** Maps aun-core errors to the bridge's error types the UI understands. */
@@ -13,10 +14,14 @@ internal fun mapCoreError(e: Throwable): Throwable = when (e) {
     is AunException.Unauthorized -> CoreError.NotSignedIn()
     is AunException.Forbidden -> StudioError.Forbidden()
     is AunException.NotFound -> if (isFeatureOff(e)) StudioError.FeatureOff() else CoreError.NotFound(e.detail)
-    is AunException.InvalidInput -> StudioError.Invalid(e.detail)
+    is AunException.InvalidInput -> if (isTitleTooLong(e)) StudioError.TitleTooLong() else StudioError.Invalid(e.detail)
     is AunException.Conflict -> CoreError.Http(HTTP_CONFLICT)
     is AunException.RateLimited -> CoreError.Http(HTTP_TOO_MANY)
-    is AunException.Api -> if (e.body.code == FEATURE_OFF) StudioError.FeatureOff() else CoreError.Http(e.status.toInt())
+    is AunException.Api -> when (e.body.code) {
+        FEATURE_OFF -> StudioError.FeatureOff()
+        VideoTitle.TOO_LONG -> StudioError.TitleTooLong()
+        else -> CoreError.Http(e.status.toInt())
+    }
     is AunException.Http -> mapHttp(e)
     is AunException -> CoreError.Http(0).also { it.initCause(e) }
     else -> e
@@ -25,7 +30,7 @@ internal fun mapCoreError(e: Throwable): Throwable = when (e) {
 private fun mapHttp(e: AunException.Http): Throwable = when (e.status.toInt()) {
     HTTP_PAYMENT_REQUIRED -> StudioError.UpgradeRequired(e.code)
     HTTP_GONE -> StudioError.RestoreExpired()
-    HTTP_UNPROCESSABLE, HTTP_BAD_REQUEST -> StudioError.Invalid(e.detail)
+    HTTP_UNPROCESSABLE, HTTP_BAD_REQUEST -> if (isTitleTooLong(e)) StudioError.TitleTooLong() else StudioError.Invalid(e.detail)
     else -> CoreError.Http(e.status.toInt())
 }
 
@@ -41,6 +46,14 @@ internal fun isFeatureOff(e: Throwable): Boolean = when (e) {
 }
 
 internal const val FEATURE_OFF = "feature_off"
+
+/** True for the API's 400 `title_too_long` (a title over [VideoTitle.MAX]); the code, or the message when no code is kept. */
+internal fun isTitleTooLong(e: Throwable): Boolean = when (e) {
+    is AunException.InvalidInput -> e.code == VideoTitle.TOO_LONG || e.detail.contains(VideoTitle.TOO_LONG)
+    is AunException.Http -> e.code == VideoTitle.TOO_LONG || e.detail.contains(VideoTitle.TOO_LONG)
+    is AunException.Api -> e.body.code == VideoTitle.TOO_LONG
+    else -> false
+}
 
 /** Runs [block], rethrowing aun-core errors as bridge errors. */
 internal inline fun <T> coreCall(block: () -> T): T = try {

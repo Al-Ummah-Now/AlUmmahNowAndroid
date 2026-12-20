@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.numberLabel
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
@@ -181,6 +183,7 @@ private fun TopVideos(data: ChannelAnalytics, modifier: Modifier) {
                 )
                 Text(
                     title,
+                    style = LocalTextStyle.current.ownDirection(),
                     color = f.colors.textPrimary.color,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
