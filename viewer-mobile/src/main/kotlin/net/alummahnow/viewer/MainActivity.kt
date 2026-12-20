@@ -111,7 +111,7 @@ import net.alummahnow.feature.viewer.islamic.PrayerStrip
 import net.alummahnow.feature.viewer.islamic.PrayerTimesPage
 import net.alummahnow.feature.viewer.islamic.RamadanRail
 import net.alummahnow.feature.viewer.islamic.SalahOverlay
-import net.alummahnow.feature.viewer.islamic.fullDateWithHijri
+import net.alummahnow.feature.viewer.islamic.hijriSecondaryDate
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryHubViewModel
 import net.alummahnow.feature.viewer.library.LibraryList
@@ -859,8 +859,8 @@ internal fun ViewerNavHost(
                     // "Report a problem" is the in-app report, so only a signed-in viewer gets it (the website's rule).
                     onReportProblem = safety.onReportVideo.takeIf { signedIn && viewerRepo != null },
                     onOpenUrl = openPage,
-                    fullDate = container.islamic?.let { islamic ->
-                        @Composable { date: java.time.LocalDate -> fullDateWithHijri(islamic, date) }
+                    secondaryDate = container.islamic?.let { islamic ->
+                        @Composable { date: java.time.LocalDate -> hijriSecondaryDate(islamic, date) }
                     },
                     playerOverlay = container.islamic?.let { islamic -> @Composable { SalahOverlay(islamic) } }
                 ),

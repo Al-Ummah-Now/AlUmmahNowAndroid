@@ -57,6 +57,7 @@ import net.alummahnow.feature.viewer.islamic.countdownLabel
 import net.alummahnow.feature.viewer.islamic.hijriLabel
 import net.alummahnow.feature.viewer.islamic.methodLabel
 import net.alummahnow.feature.viewer.islamic.next
+import net.alummahnow.feature.viewer.islamic.nextPrayerHighlight
 import net.alummahnow.feature.viewer.islamic.nextPrayerLine
 import net.alummahnow.feature.viewer.islamic.prayerName
 import net.alummahnow.feature.viewer.islamic.shiftLabel
@@ -119,7 +120,8 @@ internal fun TvPrayerScreen(experience: IslamicExperience, onBack: () -> Unit) {
             Column(
                 Modifier
                     .weight(1f)
-                    .fanousMaterial(if (countdown != null) FanousMaterialKind.Selected else FanousMaterialKind.Card, TileShape)
+                    .fanousMaterial(FanousMaterialKind.Card, TileShape)
+                    .then(if (countdown != null) Modifier.nextPrayerHighlight(TileShape) else Modifier)
                     .padding(16.dp)
                     .testTag("tv-prayer-${prayer.name.lowercase()}"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -127,11 +129,12 @@ internal fun TvPrayerScreen(experience: IslamicExperience, onBack: () -> Unit) {
                 val ink = if (prayer.isPrayer) f.colors.textPrimary.color else f.colors.textSecondary.color
                 Text(prayerName(prayer), style = MaterialTheme.typography.titleMedium, color = ink)
                 Text(clockTimeLabel(time), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = ink)
+                // "Next" over the countdown; every tile keeps two lines so the row stays one height.
                 Text(
-                    countdown?.let { joinMeta(stringResource(ViewerR.string.islamic_next), countdownLabel(it)) }.orEmpty(),
+                    countdown?.let { listOf(stringResource(ViewerR.string.islamic_next), countdownLabel(it)).joinToString("\n") }.orEmpty(),
                     style = MaterialTheme.typography.labelLarge,
                     color = f.colors.accent.color,
-                    maxLines = 1
+                    minLines = 2
                 )
             }
         }

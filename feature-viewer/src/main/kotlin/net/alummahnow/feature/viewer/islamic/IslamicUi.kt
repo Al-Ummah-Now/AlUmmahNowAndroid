@@ -1,6 +1,7 @@
 package net.alummahnow.feature.viewer.islamic
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,7 +67,6 @@ import net.alummahnow.design.format.dateLabel
 import net.alummahnow.design.format.hijriDateLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
-import net.alummahnow.design.format.joinWatchMeta
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
@@ -73,7 +74,9 @@ import net.alummahnow.design.theme.color
 import net.alummahnow.feature.viewer.R
 
 private const val MINUTES_PER_HOUR = 60L
-private const val SCRIM_ALPHA = 0.6f
+private const val SCRIM_ALPHA = 0.8f
+private const val NEXT_TINT_ALPHA = 0.14f
+private const val NEXT_BORDER_ALPHA = 0.6f
 private val StripShape = RoundedCornerShape(FanousTokens.Radius.lg)
 
 @Composable
@@ -102,15 +105,15 @@ fun hijriLabel(date: LocalDate, shift: Int): String =
     aunString(R.string.islamic_hijri_ah, hijriDateLabel(date.plusDays(shift.toLong())))
 
 /**
- * A full date with the Hijri date as its secondary date ("December 12, 2026 · 3 Rajab 1448 AH"), or null when the
- * viewer has no Hijri date on. Gregorian stays the stored value and the sort key (E21 §4, 21.2).
+ * The Hijri date shown beside a video's full date ("Published on December 15, 2026 · 6 Rajab 1448 AH"), or null when
+ * the viewer has no Hijri date on. Gregorian stays the stored value and the sort key (E21 §4, 21.2).
  */
 @Composable
-fun fullDateWithHijri(experience: IslamicExperience?, date: LocalDate): String? {
+fun hijriSecondaryDate(experience: IslamicExperience?, date: LocalDate): String? {
     experience ?: return null
     val prefs by experience.prefs.collectAsState()
     if (!experience.visibility(prefs).hijri) return null
-    return joinWatchMeta(dateLabel(date, FormatStyle.LONG), hijriLabel(date, prefs.hijriShift))
+    return hijriLabel(date, prefs.hijriShift)
 }
 
 /** "Asr 2:47 PM · in 47 min" for the next prayer, or null when the strip does not show. */
@@ -134,7 +137,7 @@ fun PrayerStrip(experience: IslamicExperience, onOpen: () -> Unit, modifier: Mod
         modifier
             .fillMaxWidth()
             .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.xs)
-            .fanousMaterial(FanousMaterialKind.Raised, StripShape)
+            .fanousMaterial(FanousMaterialKind.Card, StripShape)
             .clip(StripShape)
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.islamic_open_prayer_times), onClick = onOpen)
             .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md)
@@ -166,7 +169,7 @@ fun PrayerTimesPage(
     val prefs by experience.prefs.collectAsState()
     val vis = experience.visibility(prefs)
     val day = experience.day ?: return
-    BoxWithConstraints(modifier.fillMaxSize().testTag("islamic-prayer-page")) {
+    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("islamic-prayer-page")) {
         val wide = maxWidth >= 600.dp
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(FanousTokens.Spacing.lg),
@@ -225,6 +228,15 @@ private fun PrayerTimesCard(experience: IslamicExperience, day: PrayerDay, prefs
     }
 }
 
+/** The next prayer's mark: an accent tint with an accent edge, so its accent label keeps its contrast in every theme. */
+@Composable
+fun Modifier.nextPrayerHighlight(shape: Shape): Modifier {
+    val accent = LocalFanous.current.colors.accent.color
+    return clip(shape)
+        .background(accent.copy(alpha = NEXT_TINT_ALPHA))
+        .border(1.dp, accent.copy(alpha = NEXT_BORDER_ALPHA), shape)
+}
+
 @Composable
 private fun PrayerRow(prayer: Prayer, time: LocalTime, countdown: Long?) {
     val f = LocalFanous.current
@@ -237,7 +249,7 @@ private fun PrayerRow(prayer: Prayer, time: LocalTime, countdown: Long?) {
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (isNext) Modifier.fanousMaterial(FanousMaterialKind.Selected, shape) else Modifier)
+            .then(if (isNext) Modifier.nextPrayerHighlight(shape) else Modifier)
             .padding(horizontal = FanousTokens.Spacing.md, vertical = 10.dp)
             .testTag("islamic-prayer-${prayer.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -342,28 +354,40 @@ fun TimeForSalahCard(
     modifier: Modifier = Modifier,
     large: Boolean = false
 ) {
+    val f = LocalFanous.current
+    val shape = RoundedCornerShape(FanousTokens.Radius.lg)
     Box(
         modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA)).padding(FanousTokens.Spacing.md),
         contentAlignment = Alignment.Center
     ) {
-        FanousCard(
-            Modifier.widthIn(max = if (large) 640.dp else 420.dp).fillMaxWidth().testTag("islamic-salah-card"),
-            actions = {
-                FanousButton(stringResource(R.string.islamic_dismiss), onDismiss, kind = FanousButtonKind.Ghost)
-                Spacer(Modifier.size(FanousTokens.Spacing.sm))
-                FanousButton(stringResource(R.string.islamic_resume_later), onResumeLater, kind = FanousButtonKind.Primary)
-            }
+        Column(
+            Modifier
+                .widthIn(max = if (large) 640.dp else 420.dp)
+                .fillMaxWidth()
+                .fanousMaterial(FanousMaterialKind.Card, shape)
+                .padding(if (large) FanousTokens.Spacing.xl else FanousTokens.Spacing.md)
+                .testTag("islamic-salah-card"),
+            verticalArrangement = Arrangement.spacedBy(if (large) FanousTokens.Spacing.sm else FanousTokens.Spacing.xs)
         ) {
             Text(
                 aunString(R.string.islamic_time_for, prayerName(prayer)),
-                style = if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
+                style = if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = f.colors.textPrimary.color
             )
             Text(
                 joinMeta(time?.let { clockTimeLabel(it) }, stringResource(R.string.islamic_video_paused)),
-                style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-                color = LocalFanous.current.colors.textSecondary.color
+                style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodySmall,
+                color = f.colors.textSecondary.color
             )
+            Row(
+                Modifier.fillMaxWidth().padding(top = if (large) FanousTokens.Spacing.md else FanousTokens.Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FanousButton(stringResource(R.string.islamic_dismiss), onDismiss, kind = FanousButtonKind.Ghost, small = !large)
+                FanousButton(stringResource(R.string.islamic_resume_later), onResumeLater, kind = FanousButtonKind.Primary, small = !large)
+            }
         }
     }
 }

@@ -167,8 +167,8 @@ class WatchPlayback(
     val captionDownload: Boolean = false,
     val onReportProblem: ((VideoDetail) -> Unit)? = null,
     val onOpenUrl: ((String) -> Unit)? = null,
-    /** A full date with its secondary (Hijri) date, or null for the plain date (E21 21.2). Drawn under "Published on". */
-    val fullDate: (@Composable (java.time.LocalDate) -> String?)? = null,
+    /** A secondary (Hijri) date for a published date, or null for none (E21 21.2). Joined to the "Published on" line. */
+    val secondaryDate: (@Composable (java.time.LocalDate) -> String?)? = null,
     /** Drawn over the player, e.g. the "Time for salah" card on the paused video (E21 21.1). */
     val playerOverlay: (@Composable () -> Unit)? = null
 )
@@ -275,7 +275,7 @@ fun WatchScreen(
                             state.copy(related = upNext.ordered),
                             player,
                             playerBox,
-                            WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated, playback.fullDate)
+                            WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated, playback.secondaryDate)
                         )
                     }
                 }
@@ -446,7 +446,7 @@ private class WatchLayoutHooks(
     val actions: WatchActions?,
     val playlist: WatchPlaylist?,
     val onRetryRelated: () -> Unit,
-    val fullDate: (@Composable (java.time.LocalDate) -> String?)? = null
+    val secondaryDate: (@Composable (java.time.LocalDate) -> String?)? = null
 )
 
 @Composable
@@ -630,7 +630,7 @@ private fun WatchDetailsHeader(page: WatchPage) {
             page.onSeek,
             hooks.actions?.onOpenUrl,
             Modifier.padding(top = FanousTokens.Spacing.md),
-            fullDate = hooks.fullDate
+            secondaryDate = hooks.secondaryDate
         )
     }
 }
@@ -829,7 +829,7 @@ private fun WatchDescription(
     onSeek: (Long) -> Unit,
     onOpenUrl: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
-    fullDate: (@Composable (java.time.LocalDate) -> String?)? = null
+    secondaryDate: (@Composable (java.time.LocalDate) -> String?)? = null
 ) {
     var expanded by rememberSaveable(video.id) { mutableStateOf(false) }
     val f = LocalFanous.current
@@ -868,22 +868,14 @@ private fun WatchDescription(
         )
         if (expanded) {
             val exact = exactDateTimeLabel(summary.publishedAt)?.let { aunString(R.string.watch_published_on, it) }
+            val published = AunFormat.parseInstant(summary.publishedAt)?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate()
+            val secondary = published?.let { date -> secondaryDate?.invoke(date) }
             Text(
-                joinWatchMeta(viewsExactLabel(summary.views), exact),
+                joinWatchMeta(viewsExactLabel(summary.views), exact, secondary),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
                 color = f.colors.textSecondary.color,
                 modifier = Modifier.testTag("watch-published")
             )
-            val published = AunFormat.parseInstant(summary.publishedAt)?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate()
-            val withHijri = published?.let { date -> fullDate?.invoke(date) }
-            if (withHijri != null) {
-                Text(
-                    withHijri,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                    color = f.colors.textSecondary.color,
-                    modifier = Modifier.testTag("watch-hijri-date")
-                )
-            }
             if (description.isNotBlank()) {
                 // Times in the text seek the player and web addresses open, as in comments.
                 LinkedText(

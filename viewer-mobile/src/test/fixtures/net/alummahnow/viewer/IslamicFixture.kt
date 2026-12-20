@@ -46,13 +46,16 @@ object IslamicFixture {
         ramadan = true
     )
 
-    fun experience(arabic: Boolean, enabled: Boolean = true, salah: Prayer? = null) = IslamicExperience(
-        initial = if (enabled) on else IslamicPrefs(),
+    /** The season's rail: the Ramadan video first, then the channel's other uploads. */
+    private val rail = listOf(BrandChannel.ramadan) + BrandChannel.published.filterNot { it == BrandChannel.ramadan }
+
+    fun experience(arabic: Boolean, enabled: Boolean = true, salah: Prayer? = null, ramadan: Boolean = true) = IslamicExperience(
+        initial = if (enabled) on.copy(ramadan = ramadan) else IslamicPrefs(),
         switches = IslamicSwitches.ALL_ON,
         day = day,
         now = { DATE.atTime(CLOCK) },
         seasonActive = true,
-        seasonRail = BrandChannel.published.map { BrandChannel.summary(it, arabic) },
+        seasonRail = rail.map { BrandChannel.summary(it, arabic) },
         salahDue = salah
     )
 }

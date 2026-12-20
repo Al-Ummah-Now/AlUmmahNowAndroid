@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -89,7 +87,8 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
 
     @Test
     fun homeStrip() {
-        show(BrandCatalog(ar), Routes.HOME, IslamicFixture.experience(ar))
+        // Ramadan mode off: the strip alone (frame 07 shows the rail).
+        show(BrandCatalog(ar), Routes.HOME, IslamicFixture.experience(ar, ramadan = false))
         waitForText(kahf)
         waitForTag("islamic-prayer-strip")
         capture("03-home-prayer-strip")
@@ -117,7 +116,7 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
         show(WatchChannelCatalog, Routes.watch(WatchChannelCatalog.MAIN_ID), IslamicFixture.experience(ar), player = paused())
         waitForTag("watch-channel")
         compose.onNodeWithTag("watch-description").performClick()
-        waitForTag("watch-hijri-date")
+        waitForTag("watch-published")
         compose.onAllNodes(hasTestTag("watch-list") and hasAnyDescendant(hasTestTag("watch-description")))
             .onFirst()
             .performScrollToNode(hasTestTag("watch-description"))
@@ -129,8 +128,7 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
         show(BrandCatalog(ar), Routes.HOME, IslamicFixture.experience(ar))
         waitForText(kahf)
         waitForTag("islamic-prayer-strip")
-        compose.onNode(hasScrollToKeyAction() and hasAnyDescendant(hasTestTag("islamic-prayer-strip")))
-            .performScrollToKey("season-rail")
+        // The rail sits right under the strip on this Home (no featured or live item).
         waitForTag("islamic-ramadan-rail")
         capture("07-home-ramadan-rail")
     }
@@ -195,7 +193,7 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
         private const val DURATION_MS = 2_710_000L
         private const val RESUME_MS = 300_000L
         private const val SETTLE_PX = 8f
-        private val NOW = Instant.parse("2026-12-12T12:00:00Z").toEpochMilli()
+        private val NOW = Instant.parse("2026-12-18T12:00:00Z").toEpochMilli()
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "ar={0}_tablet={1}")
