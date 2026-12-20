@@ -34,6 +34,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -311,9 +315,20 @@ internal fun AccountAvatar(name: String, avatarUrl: String?, size: Dp) {
     ) {
         val url = avatarUrl?.takeIf { it.startsWith("https://") }
         if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+            var shown by remember(url) { mutableStateOf(false) }
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { shown = true },
+                modifier = Modifier.size(size).then(if (shown) Modifier.testTag("account-avatar-photo") else Modifier)
+            )
         } else {
-            Text(avatarInitial(name).ifEmpty { "?" }, color = MaterialTheme.colorScheme.onTertiary)
+            Text(
+                avatarInitial(name).ifEmpty { "?" },
+                color = MaterialTheme.colorScheme.onTertiary,
+                modifier = Modifier.testTag("account-avatar-initial")
+            )
         }
     }
 }
