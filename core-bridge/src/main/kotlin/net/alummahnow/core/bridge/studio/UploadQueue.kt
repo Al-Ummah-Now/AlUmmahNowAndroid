@@ -30,6 +30,12 @@ data class UploadDraft(
     val reuploadVideoId: String? = null
 )
 
+/**
+ * Not enough free space on the device to keep a copy of the videos until they are uploaded: what they need (their size
+ * plus [net.alummahnow.core.bridge.studio.core.StagingSpace.MARGIN_BYTES]) and what is free.
+ */
+data class SpaceShortfall(val neededBytes: Long, val freeBytes: Long)
+
 enum class UploadPhase { PREPARING, QUEUED, WAITING, UPLOADING, FINISHING, PAUSED, DONE, FAILED, CANCELLED }
 
 data class UploadItem(
@@ -39,7 +45,9 @@ data class UploadItem(
     val sentBytes: Long,
     val totalBytes: Long,
     val videoId: String?,
-    val error: String?
+    val error: String?,
+    /** Failed before it started: no room on the device for its copy. Retry tries again once there is. */
+    val noRoom: SpaceShortfall? = null
 ) {
     val fraction: Float get() = if (totalBytes <= 0) 0f else (sentBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
     val isActive: Boolean get() = phase in

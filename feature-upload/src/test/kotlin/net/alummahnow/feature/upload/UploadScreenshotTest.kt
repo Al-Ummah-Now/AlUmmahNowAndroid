@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.util.Locale
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -116,6 +117,42 @@ class UploadScreenshotTest {
 
     @Test fun refusedFont200ArLight() =
         shootRefused("upload_refused_font200_ar_light_phone", "ar-ldrtl-w411dp-h2400dp-port-xxhdpi", ThemeMode.LIGHT, fontScale = 2f)
+
+    /**
+     * No room on the device: the batch is refused with how much its copies need and how much is free, and a queued video
+     * that had no room when its turn came fails with the same numbers and a Retry.
+     */
+    private fun noRoom(arabic: Boolean) = @Composable {
+        val (first, second) = if (arabic) "مقدمة-التفسير.mp4" to "أسباب-النزول.mp4" else "tafsir-01.mp4" to "tafsir-02.mp4"
+        val queued = if (arabic) "السيرة: غزوة أحد" else "Seerah: the Battle of Uhud"
+        val shortfall = SpaceShortfall(40_500_000_000, 3_100_000_000)
+        val state = UploadUiState(
+            files = listOf(
+                PickedFile("u1", first, 24_000_000_000, "video/mp4"),
+                PickedFile("u2", second, 16_000_000_000, "video/mp4")
+            ),
+            noRoom = NoRoom(shortfall, 2),
+            queue = listOf(
+                UploadItem("q1", queued, UploadPhase.FAILED, 0, 12_000_000_000, null, null, SpaceShortfall(12_500_000_000, 3_100_000_000))
+            )
+        )
+        UploadScreen(state, state.files.map { it.name.substringBeforeLast('.') }, actions)
+    }
+
+    private fun shootNoRoom(name: String, qualifiers: String, mode: ThemeMode) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val screen = noRoom(arabic = qualifiers.startsWith("ar"))
+        captureRoboImage("src/test/screenshots/$name.png") { AunTheme(mode = mode) { screen() } }
+    }
+
+    @Test fun noRoomEnDark() = shootNoRoom("upload_no_room_en_dark_phone", "en-ldltr-w411dp-h1800dp-port-xxhdpi", ThemeMode.DARK)
+
+    @Test fun noRoomEnLight() = shootNoRoom("upload_no_room_en_light_phone", "en-ldltr-w411dp-h1800dp-port-xxhdpi", ThemeMode.LIGHT)
+
+    @Test fun noRoomArDark() = shootNoRoom("upload_no_room_ar_dark_phone", "ar-ldrtl-w411dp-h1800dp-port-xxhdpi", ThemeMode.DARK)
+
+    @Test fun noRoomArLight() = shootNoRoom("upload_no_room_ar_light_phone", "ar-ldrtl-w411dp-h1800dp-port-xxhdpi", ThemeMode.LIGHT)
 
     private val longEn =
         "Friday khutbah: patience at the first shock, gratitude in ease, and how the Companions held on through the " +

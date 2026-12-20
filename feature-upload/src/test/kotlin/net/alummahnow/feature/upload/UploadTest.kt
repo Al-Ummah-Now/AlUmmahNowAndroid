@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.BulkChanges
@@ -18,6 +19,7 @@ import net.alummahnow.core.bridge.studio.CommentModeration
 import net.alummahnow.core.bridge.studio.CommentReportReason
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.HeldComment
+import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadDraft
@@ -210,14 +212,40 @@ class UploadTest {
         assertEquals(4, calls)
     }
 
+    @Test
+    fun `a batch with no room on the device says how much it needs and keeps the files`() = runTest {
+        val queue = FakeQueue()
+        val shortfall = SpaceShortfall(40_500_000_000, 3_100_000_000)
+        queue.refusal = CoreError.NotEnoughSpace(shortfall, 2)
+        val vm = UploadViewModel(queue, FakeRepo(), "c1", "Seerah", { today }, { now }, { zone })
+        vm.addFiles(listOf(file("a.mp4"), file("b.mp4")))
+        vm.start()
+        val state = vm.state.value
+        assertEquals(NoRoom(shortfall, 2), state.noRoom)
+        assertNull(state.error)
+        assertEquals(false, state.submitting)
+        assertEquals(2, state.files.size)
+        assertTrue(queue.drafts.isEmpty())
+
+        // Picking again (a smaller video, or after freeing space) clears it.
+        vm.removeFile(1)
+        assertNull(vm.state.value.noRoom)
+        queue.refusal = null
+        vm.start()
+        assertNull(vm.state.value.noRoom)
+        assertEquals(1, queue.drafts.single().size)
+    }
+
     private fun file(name: String) = PickedFile("content://media/$name", name, 1_000_000, "video/mp4")
 }
 
 private class FakeQueue : UploadQueue {
     override val items = MutableStateFlow<List<UploadItem>>(emptyList())
     val drafts = mutableListOf<List<UploadDraft>>()
+    var refusal: Throwable? = null
     override fun refresh(): List<UploadItem> = items.value
     override suspend fun enqueue(drafts: List<UploadDraft>) {
+        refusal?.let { throw it }
         this.drafts += drafts
     }
     override fun pause(id: String) = Unit

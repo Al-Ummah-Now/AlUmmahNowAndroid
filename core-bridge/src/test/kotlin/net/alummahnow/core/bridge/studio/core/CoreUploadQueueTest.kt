@@ -56,7 +56,9 @@ class CoreUploadQueueTest {
             engines.getOrPut(userId) { FakeEngine() }.also { it.open() }
         },
         holdTimeoutMs = 1_500,
-        blocked = isBlocked
+        blocked = isBlocked,
+        // Room for everything: CoreUploadQueueSpaceTest fills the disk.
+        freeBytes = { Long.MAX_VALUE / 2 }
     )
 
     private fun draft() = UploadDraft(source.path, "talk.mp4", 5, "video/mp4", "Talk", channelId = "c1")
@@ -620,83 +622,85 @@ class CoreUploadQueueTest {
     }
 
     /** aun-upload's engine as the queue uses it; its uploads end as [next] says. */
-    private class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = linkedMapOf()) :
-        UploadEngineInterface by unusedEngine() {
-        var next: Pair<UploadState, String?> = UploadState.QUEUED to null
-        var onEnqueue: () -> Unit = {}
-        var stopped = false
-        val requests = mutableListOf<UploadRequest>()
-        val actions = mutableListOf<String>()
+}
 
-        fun finishAll(videoId: String? = null) = uploads.keys.toList().forEach {
-            uploads[it] = uploads.getValue(it).copy(state = UploadState.DONE, videoId = videoId ?: uploads.getValue(it).videoId)
-        }
+/** An upload engine in memory: each upload ends as [next] once the queue polls it. */
+internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = linkedMapOf()) :
+    UploadEngineInterface by unusedEngine() {
+    var next: Pair<UploadState, String?> = UploadState.QUEUED to null
+    var onEnqueue: () -> Unit = {}
+    var stopped = false
+    val requests = mutableListOf<UploadRequest>()
+    val actions = mutableListOf<String>()
 
-        /** What ends, in this order, while the store is tried again after a shutdown: nothing opens before. */
-        val requestsOut = ArrayDeque<() -> Unit>()
-        var pauseFails = false
-        var afterShutdown: () -> Unit = {}
+    fun finishAll(videoId: String? = null) = uploads.keys.toList().forEach {
+        uploads[it] = uploads.getValue(it).copy(state = UploadState.DONE, videoId = videoId ?: uploads.getValue(it).videoId)
+    }
 
-        fun set(id: String, state: UploadState) {
-            uploads[id] = uploads.getValue(id).copy(state = state)
-        }
-        override fun pause(id: String) {
-            actions += "pause $id"
-            check(!pauseFails) { "no such upload" }
-            set(id, UploadState.PAUSED)
-        }
-        override fun resume(id: String) {
-            actions += "resume $id"
-            set(id, UploadState.UPLOADING)
-        }
-        override suspend fun cancel(id: String) = set(id, UploadState.CANCELLED)
-        override fun shutdown() {
-            stopped = true
-            afterShutdown()
-        }
+    /** What ends, in this order, while the store is tried again after a shutdown: nothing opens before. */
+    val requestsOut = ArrayDeque<() -> Unit>()
+    var pauseFails = false
+    var afterShutdown: () -> Unit = {}
 
-        /** As the core opens its store: not while a request of the old engine is out, and what ran is queued. */
-        fun open() {
-            if (stopped) {
-                requestsOut.removeFirstOrNull()?.let {
-                    it()
-                    error("in use")
-                }
-                uploads.values.filter { it.state in LOADED_QUEUED }.forEach { set(it.id, UploadState.QUEUED) }
+    fun set(id: String, state: UploadState) {
+        uploads[id] = uploads.getValue(id).copy(state = state)
+    }
+    override fun pause(id: String) {
+        actions += "pause $id"
+        check(!pauseFails) { "no such upload" }
+        set(id, UploadState.PAUSED)
+    }
+    override fun resume(id: String) {
+        actions += "resume $id"
+        set(id, UploadState.UPLOADING)
+    }
+    override suspend fun cancel(id: String) = set(id, UploadState.CANCELLED)
+    override fun shutdown() {
+        stopped = true
+        afterShutdown()
+    }
+
+    /** As the core opens its store: not while a request of the old engine is out, and what ran is queued. */
+    fun open() {
+        if (stopped) {
+            requestsOut.removeFirstOrNull()?.let {
+                it()
+                error("in use")
             }
-            stopped = false
+            uploads.values.filter { it.state in LOADED_QUEUED }.forEach { set(it.id, UploadState.QUEUED) }
         }
+        stopped = false
+    }
 
-        override fun enqueue(request: UploadRequest): String {
-            onEnqueue()
-            requests += request
-            val id = "up-${requests.size}"
-            uploads[id] = UploadInfo(
-                id = id,
-                filePath = request.filePath,
-                title = request.title,
-                state = next.first,
-                sentBytes = 0u,
-                totalBytes = 5u,
-                videoId = null,
-                sha256 = null,
-                lastError = next.second,
-                lastErrorKind = null,
-                lastErrorCode = null,
-                priority = 0,
-                createdAtMs = 0,
-                updatedAtMs = 0
-            )
-            return id
-        }
-        override fun list() = uploads.values.toList()
-        override fun get(id: String) = uploads[id]
-        override fun retry(id: String) {
-            uploads[id] = uploads.getValue(id).copy(state = UploadState.QUEUED)
-        }
-        override fun remove(id: String) {
-            uploads.remove(id)
-        }
+    override fun enqueue(request: UploadRequest): String {
+        onEnqueue()
+        requests += request
+        val id = "up-${requests.size}"
+        uploads[id] = UploadInfo(
+            id = id,
+            filePath = request.filePath,
+            title = request.title,
+            state = next.first,
+            sentBytes = 0u,
+            totalBytes = 5u,
+            videoId = null,
+            sha256 = null,
+            lastError = next.second,
+            lastErrorKind = null,
+            lastErrorCode = null,
+            priority = 0,
+            createdAtMs = 0,
+            updatedAtMs = 0
+        )
+        return id
+    }
+    override fun list() = uploads.values.toList()
+    override fun get(id: String) = uploads[id]
+    override fun retry(id: String) {
+        uploads[id] = uploads.getValue(id).copy(state = UploadState.QUEUED)
+    }
+    override fun remove(id: String) {
+        uploads.remove(id)
     }
 }
 

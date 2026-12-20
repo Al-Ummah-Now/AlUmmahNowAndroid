@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.studio.ReuploadMatchReason
+import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
@@ -185,6 +186,13 @@ fun ReuploadScreen(state: ReuploadUiState, actions: ReuploadActions, modifier: M
                             stringResource(it),
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }.testTag("reupload-error")
+                        )
+                    }
+                    state.noRoom?.let {
+                        Text(
+                            noRoomText(it),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }.testTag("reupload-no-room")
                         )
                     }
                 }
@@ -367,7 +375,10 @@ private fun Progress(state: ReuploadUiState, actions: ReuploadActions) {
         state.picked?.let { NameText(it.name, isFileName = true) }
         when (upload?.phase) {
             UploadPhase.DONE -> Text(stringResource(R.string.studio_reupload_done))
-            UploadPhase.FAILED -> Text(stringResource(R.string.studio_reupload_failed), color = MaterialTheme.colorScheme.error)
+            UploadPhase.FAILED -> Text(
+                upload.noRoom?.let { noRoomText(it) } ?: stringResource(R.string.studio_reupload_failed),
+                color = MaterialTheme.colorScheme.error
+            )
             null, UploadPhase.PREPARING -> {
                 Text(stringResource(R.string.studio_reupload_preparing))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -418,3 +429,8 @@ private fun Progress(state: ReuploadUiState, actions: ReuploadActions) {
 
 /** Lines a video title gets as this screen's heading before it ends with "…". */
 private const val HEADING_LINES = 4
+
+/** No room on the device for the copy of the file: how much it needs and how much is free. */
+@Composable
+private fun noRoomText(shortfall: SpaceShortfall): String =
+    aunString(R.string.studio_reupload_no_room, fileSizeLabel(shortfall.neededBytes), fileSizeLabel(shortfall.freeBytes))

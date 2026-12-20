@@ -311,4 +311,5 @@
     <string name="studio_reupload_error_queue">Couldn\'t add the file to Upload. Try again.</string>
     <string name="studio_reupload_unreadable">Couldn\'t read that file. Choose another.</string>
     <string name="studio_edit_reupload_banner">This video\'s file didn\'t finish uploading. Upload it again to publish it.</string>
+    <string name="studio_reupload_no_room">Not enough space on this device: this video needs %1$s of free space to get ready for upload, and %2$s is free. Free up space, then try again.</string>
 </resources>

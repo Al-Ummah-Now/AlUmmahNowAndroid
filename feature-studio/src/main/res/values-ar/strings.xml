@@ -350,4 +350,5 @@
     <string name="studio_reupload_error_queue">تعذّرت إضافة الملف إلى الرفع. حاول مرة أخرى.</string>
     <string name="studio_reupload_unreadable">تعذّرت قراءة هذا الملف. اختر ملفًا آخر.</string>
     <string name="studio_edit_reupload_banner">لم يكتمل رفع ملف هذا المرئي. ارفعه مرة أخرى لنشره.</string>
+    <string name="studio_reupload_no_room">لا توجد مساحة كافية على هذا الجهاز: يحتاج هذا المرئي إلى %1$s من المساحة الفارغة لتجهيزه للرفع، والمتاح %2$s فقط. أفرغ بعض المساحة ثم حاول مرة أخرى.</string>
 </resources>

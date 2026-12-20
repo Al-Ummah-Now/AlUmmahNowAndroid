@@ -348,6 +348,13 @@ private fun SetForAllSection(state: UploadUiState, actions: UploadActions) {
                 modifier = Modifier.testTag("upload-error").semantics { liveRegion = LiveRegionMode.Assertive }
             )
         }
+        state.noRoom?.let {
+            Text(
+                noRoomText(it),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("upload-no-room").semantics { liveRegion = LiveRegionMode.Assertive }
+            )
+        }
         FanousButton(
             if (state.files.isEmpty()) {
                 stringResource(R.string.upload_start_none)
@@ -510,6 +517,14 @@ private fun QueueRow(item: UploadItem, actions: UploadActions, termsRefused: Boo
                         },
                         modifier = Modifier.testTag("upload-phase-${item.id}")
                     )
+                    item.noRoom?.let {
+                        Text(
+                            noRoomRowText(it),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("upload-reason-${item.id}")
+                        )
+                    }
                     if (item.isTitleTooLong) {
                         Text(
                             titleTooLongText(VideoTitle.MAX),

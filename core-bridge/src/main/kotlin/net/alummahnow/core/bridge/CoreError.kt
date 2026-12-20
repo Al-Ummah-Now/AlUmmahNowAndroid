@@ -18,4 +18,8 @@ sealed class CoreError(message: String, cause: Throwable? = null) : Exception(me
 
     /** The feature depends on a backend piece that is not live yet (e.g. native OAuth client, Epic 9.1). */
     class Unavailable(val reason: String) : CoreError("unavailable: $reason")
+
+    /** The device has no room for the copy of [videos] picked videos that an upload keeps until it is sent. */
+    class NotEnoughSpace(val shortfall: net.alummahnow.core.bridge.studio.SpaceShortfall, val videos: Int) :
+        CoreError("not enough space")
 }
