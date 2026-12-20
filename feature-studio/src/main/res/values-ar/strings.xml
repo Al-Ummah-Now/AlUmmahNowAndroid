@@ -40,7 +40,14 @@
     <string name="studio_status_deleted">المحذوفة مؤخرًا</string>
     <string name="studio_search_hint">ابحث في مرئياتك</string>
     <string name="studio_search_clear_cd">مسح البحث</string>
-    <string name="studio_suggestions_count">%1$d اقتراحات</string>
+    <plurals name="studio_suggestions_count">
+        <item quantity="zero">لا اقتراحات</item>
+        <item quantity="one">اقتراح واحد</item>
+        <item quantity="two">اقتراحان</item>
+        <item quantity="few">%1$d اقتراحات</item>
+        <item quantity="many">%1$d اقتراحًا</item>
+        <item quantity="other">%1$d اقتراح</item>
+    </plurals>
     <string name="studio_content_empty">لا توجد مرئيات هنا بعد.</string>
     <string name="studio_content_empty_search">لا توجد مرئيات تطابق «%1$s».</string>
     <string name="studio_select_all">تحديد الكل</string>
