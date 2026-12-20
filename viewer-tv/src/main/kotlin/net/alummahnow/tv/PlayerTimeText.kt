@@ -70,17 +70,17 @@ internal object PlayerTimeText {
     }
 
     /**
-     * Stock Media3 sets these views bold with `textStyle`, which the Arabic fallback font does not pick up, and ٠–٩ are
-     * shorter than 0–9 at one text size: «٥:٠٠» drew about half the size of "05:00", in a thin weight. The view gets the
-     * weight the way Compose asks for it (a numeric weight on the default family, so the phone player's Arabic and this
-     * match), and its text size is raised until its ٠–٩ are as tall as 0–9 are at the stock size.
+     * Stock Media3 asks for bold with `textStyle`, which did not reach the Arabic glyphs (they drew at weight 400), and
+     * ٠–٩ are shorter than 0–9 at one text size: «٥:٠٠» drew about half the size of "05:00", and thin. The view gets bold
+     * the way Compose asks for it (a numeric weight on the default family, as the phone player's text does), and its text
+     * size is raised until its ٠–٩ are as tall as 0–9 are at the stock size.
      */
     private fun matchLatinDigits(view: TextView, locale: Locale) {
-        val bold = view.typeface?.isBold == true
+        // Every one of these is bold in Media3's styles (ExoStyledControls.TimeText, …Button.Center.*WithAmount).
         view.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            Typeface.create(Typeface.DEFAULT, if (bold) BOLD_WEIGHT else NORMAL_WEIGHT, false)
+            Typeface.create(Typeface.DEFAULT, BOLD_WEIGHT, false)
         } else {
-            Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            Typeface.DEFAULT_BOLD
         }
         val latin = digitHeight(view.paint, LATIN_DIGITS)
         val arabic = digitHeight(view.paint, AunFormat.digits(LATIN_DIGITS, locale))
@@ -114,7 +114,6 @@ internal object PlayerTimeText {
 
     internal const val LATIN_DIGITS = "0123456789"
     private const val BOLD_WEIGHT = 700
-    private const val NORMAL_WEIGHT = 400
     private const val MAX_SCALE = 1.6f
     private const val SECONDS_PER_UNIT = 60L
     private const val SEPARATOR = "/"
