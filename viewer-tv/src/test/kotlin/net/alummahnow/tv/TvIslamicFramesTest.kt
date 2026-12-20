@@ -107,6 +107,8 @@ class TvIslamicFramesTest(private val ar: Boolean) {
         waitForTag("islamic-ramadan-rail")
         compose.onAllNodes(hasTestTag(VIDEO_CARD_TAG)).onFirst().performClick()
         waitForTag("islamic-salah-card")
+        // In use the card appears mid-playback and takes focus from the player; here both appear in one frame.
+        compose.onNodeWithTag("islamic-resume-later").performSemanticsAction(SemanticsActions.RequestFocus)
         capture("05-player-time-for-salah")
     }
 
