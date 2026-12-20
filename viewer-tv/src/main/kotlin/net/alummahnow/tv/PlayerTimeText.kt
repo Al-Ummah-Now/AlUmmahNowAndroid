@@ -17,7 +17,10 @@ import net.alummahnow.design.format.AunFormat
  * ("0:42" / «٠:٤٢», never grouped), and the separator becomes the «/» the phone player shows.
  */
 internal object PlayerTimeText {
-    /** Media3's "mm:ss" / "h:mm:ss" (with "-" for a negative time) as the app's clock text in [locale]. */
+    /**
+     * Media3's "mm:ss" / "h:mm:ss" (with "-" for a negative time) as the app's clock text in [locale]; any other text
+     * (a seek amount such as "15") keeps its shape and gets the UI language's digits.
+     */
     fun render(stock: CharSequence, locale: Locale): String {
         val text = AunFormat.normalizeDigits(stock.toString().trim())
         val negative = text.startsWith("-")
@@ -29,13 +32,20 @@ internal object PlayerTimeText {
         return if (negative) "-$clock" else clock
     }
 
-    /** Puts [render] on the position and duration of [view]'s controls, and «/» between them. */
+    /**
+     * Puts [render] on the position, duration and seek amounts of [view]'s controls, and «/» between position and
+     * duration. The settings menu's speeds come from `exo_controls_playback_speeds`, overridden in `values-ar`.
+     */
     fun localize(view: PlayerView, locale: Locale) {
         val position = view.findViewById<TextView>(androidx.media3.ui.R.id.exo_position) ?: return
         val duration = view.findViewById<TextView>(androidx.media3.ui.R.id.exo_duration) ?: return
         val method = Method(locale)
         position.transformationMethod = method
         duration.transformationMethod = method
+        // The rewind / fast-forward buttons write their seconds ("5", "15") with String.valueOf.
+        listOf(androidx.media3.ui.R.id.exo_rew_with_amount, androidx.media3.ui.R.id.exo_ffwd_with_amount).forEach { id ->
+            view.findViewById<TextView>(id)?.transformationMethod = method
+        }
         separator(position, duration)?.text = SEPARATOR
     }
 

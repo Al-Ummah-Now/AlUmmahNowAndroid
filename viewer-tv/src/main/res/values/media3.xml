@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Overrides Media3's playback-speed menu (PlayerControlView.PLAYBACK_SPEEDS: 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2) with the
+         phone player's labels. Media3 shows these strings as they are, with no formatter hook, so the numbers are written
+         out here; PlayerTimeTextTest checks them against AunFormat.number. -->
+    <string-array name="exo_controls_playback_speeds">
+        <item>0.25×</item>
+        <item>0.5×</item>
+        <item>0.75×</item>
+        <item>Normal</item>
+        <item>1.25×</item>
+        <item>1.5×</item>
+        <item>2×</item>
+    </string-array>
+</resources>

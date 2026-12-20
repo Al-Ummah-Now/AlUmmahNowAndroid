@@ -6,6 +6,7 @@ import android.widget.TextView
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Locale
+import net.alummahnow.design.format.AunFormat
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +56,23 @@ class PlayerTimeTextTest {
         val row = position.parent as android.view.ViewGroup
         val texts = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().map(::shown)
         assertEquals(listOf("٥:٠٠", "/", "٤٥:١٠"), texts)
+        assertEquals("٥", shown(view.findViewById(androidx.media3.ui.R.id.exo_rew_with_amount)))
+        assertEquals("١٥", shown(view.findViewById(androidx.media3.ui.R.id.exo_ffwd_with_amount)))
     }
+
+    @Test fun speedMenuUsesTheAppNumbers() {
+        RuntimeEnvironment.setQualifiers("ar-ldrtl")
+        assertEquals(speeds(ar, "عادية"), speedMenu())
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        assertEquals(speeds(Locale.ENGLISH, "Normal"), speedMenu())
+    }
+
+    private fun speedMenu(): List<String> =
+        RuntimeEnvironment.getApplication().resources.getStringArray(androidx.media3.ui.R.array.exo_controls_playback_speeds).toList()
+
+    /** Media3's PlayerControlView.PLAYBACK_SPEEDS, labelled the way the phone player labels them. */
+    private fun speeds(locale: Locale, normal: String): List<String> =
+        listOf(0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0).map { if (it == 1.0) normal else AunFormat.number(it, locale, maxFraction = 2) + "×" }
 
     private fun shown(view: TextView): String =
         (view.transformationMethod?.getTransformation(view.text, view) ?: view.text).toString()
