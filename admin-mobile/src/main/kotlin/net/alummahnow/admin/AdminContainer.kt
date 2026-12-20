@@ -12,6 +12,7 @@ import net.alummahnow.core.bridge.admin.PushRegistrar
 import net.alummahnow.core.bridge.admin.ReviewService
 import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
+import net.alummahnow.core.bridge.coreTenant
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
 import net.alummahnow.core.bridge.studio.core.KeystoreSecureStorage
@@ -64,7 +65,10 @@ class AdminContainer(context: Context, private val brand: AdminBrand, private va
         PrivateHttp.aunClient = AunClient.value("admin", BuildConfig.VERSION_NAME)
     }
 
+    private val tenant = coreTenant(id = brand.id, auth = brand.authIssuer, api = brand.apiBaseUrl, adminApi = brand.adminApiBaseUrl)
+
     override val session: AccountSession = CoreAccountSession(
+        tenant,
         OAuthClientSettings(issuer = brand.authIssuer, clientId = brand.authClientId, redirectUri = REDIRECT_URI),
         // Its own key store, separate from Studio's and from the other brands': signing out of one never touches another.
         KeystoreSecureStorage(context, name = brand.storageName("aun_admin_secure"))
@@ -90,12 +94,13 @@ class AdminContainer(context: Context, private val brand: AdminBrand, private va
     override val lock = AppLock()
     override val stepUp = StepUp()
     override val telemetry: TelemetryService = CoreTelemetryService.createOrNull(
+        tenant = { tenant },
         appVersion = BuildConfig.VERSION_NAME,
         deviceClass = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
         videosApiBaseUrl = brand.apiBaseUrl,
         userAgent = USER_AGENT,
         clientHeader = AunClient.value("admin", BuildConfig.VERSION_NAME),
-        bufferPath = File(context.applicationContext.noBackupFilesDir, brand.storageName("admin-telemetry-buffer") + ".json").absolutePath,
+        bufferPath = File(context.applicationContext.noBackupFilesDir, "admin-telemetry-buffer.json").absolutePath,
         initialEnabled = prefs.telemetryEnabled
     )
 

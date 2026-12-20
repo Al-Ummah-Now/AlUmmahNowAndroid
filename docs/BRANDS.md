@@ -51,23 +51,12 @@ and calls `openBrand`. With one brand in `brands.json` it must not appear.
 
 ## Core
 
-The apps pass their hosts to `aun-core` themselves, and each brand is its own app with its own storage. Core releases up
-to 0.4.0-rc.22 know nothing of tenants, so they do not refuse another brand's token. AlUmmahNowCore #101 adds that. Once
-it is released, raise `aunCore` and change these four calls:
+Each app builds a Core `Tenant` from its brand (`coreTenant` in `:core-bridge`) and passes it to sign-in, API clients, the
+upload queue and telemetry. The Core then sends tokens to that brand's hosts only, and refuses another brand's with
+`Unauthorized`, code `wrong_tenant`. The sign-in issuer must equal `tenant.authUrl()`.
 
-| Where | Now | Then |
-|---|---|---|
-| `CoreAccountSession` | `AuthManager(config, storage)` | `AuthManager.forTenant(tenant, config, storage)`; the issuer must equal `tenant.authUrl()` |
-| `viewer-mobile` `AppContainer.guestClient` | `ApiClient(config, tokens)` | `ApiClient.forTenant(tenant, config, tokens)` |
-| `CoreUploadQueue` | `UploadEngine(…)` | `UploadEngine.openForTenant(tenant, …)` |
-| `CoreTelemetryService.createOrNull` | `TelemetryClient(config)` | `TelemetryClient.forTenant(tenant, config)` |
-
-`tenant` is `Tenant(TenantConfig(id, auth, api, adminApi, web, shortLinks))` from `BuildConfig`, or from the open
-`AdminBrand`. Pass the same paths for every brand: Core moves another brand's under `aun-tenants/<id>/` and leaves Al
-Ummah Now's alone. `CoreUploadQueue` also reads its upload folder itself, so it must take that folder from
-`tenant.path(…)`. A token of another brand fails with `Unauthorized`, code `wrong_tenant`.
-
-No brand but Al Ummah Now may ship before that change.
+Pass the same paths for every brand: the Core keeps another brand's under `aun-tenants/<id>/` and leaves Al Ummah Now's
+where they are. Code that reads such a folder itself takes it from `tenant.path(…)`, as `CoreUploadQueue` does.
 
 ## Adding a brand
 

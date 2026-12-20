@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import net.alummahnow.core.ApiClient
 import net.alummahnow.core.ApiClientConfig
+import net.alummahnow.core.Tenant
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.CoreError
@@ -21,6 +22,7 @@ import net.alummahnow.core.bridge.auth.AuthState
 import net.alummahnow.core.bridge.auth.SessionAuthBridge
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
+import net.alummahnow.core.bridge.coreTenant
 import net.alummahnow.core.bridge.downloads.HttpDownloadsApi
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
@@ -136,7 +138,9 @@ class AppContainer(context: Context) : ViewerContainer {
 
     override val catalog: CatalogRepository = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
     override val live: LiveRepository = HttpLiveRepository(BuildConfig.API_BASE_URL)
+    private val tenant = buildTenant()
     private val coreSession = CoreAccountSession(
+        tenant,
         OAuthClientSettings(issuer = BuildConfig.AUTH_ISSUER, clientId = BuildConfig.AUTH_CLIENT_ID, redirectUri = REDIRECT_URI),
         KeystoreSecureStorage(context)
     )
@@ -174,7 +178,7 @@ class AppContainer(context: Context) : ViewerContainer {
     override val duplicates: DuplicatesRepository = CoreDuplicatesRepository(::activeClient)
 
     /** A visitor's client: public reads (comments, posts, live chat state) without a token, as on the website. */
-    private val guestClient: ApiClient by lazy { ApiClient(apiConfig(), GuestTokens) }
+    private val guestClient: ApiClient by lazy { ApiClient.forTenant(tenant, apiConfig(), GuestTokens) }
 
     /** Play Integrity proofs for videos API writes; off until the videos admin turns Android attestation on. */
     private val proofs = PlayIntegrityProofProvider(
@@ -246,6 +250,7 @@ class AppContainer(context: Context) : ViewerContainer {
         appContext.getSharedPreferences("aun_viewer_blocks", Context.MODE_PRIVATE)
     )
     override val telemetry: TelemetryService = CoreTelemetryService.createOrNull(
+        tenant = { tenant },
         appVersion = BuildConfig.VERSION_NAME,
         deviceClass = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
         videosApiBaseUrl = BuildConfig.API_BASE_URL,
@@ -297,3 +302,13 @@ class AppContainer(context: Context) : ViewerContainer {
         private val USER_AGENT = "${BuildBrand.userAgent}-Viewer-Android/${BuildConfig.VERSION_NAME}"
     }
 }
+
+/** The build's brand, for the Core. */
+private fun buildTenant(): Tenant = coreTenant(
+    id = BuildConfig.BRAND_ID,
+    auth = BuildConfig.AUTH_ISSUER,
+    api = BuildConfig.API_BASE_URL,
+    adminApi = BuildConfig.ADMIN_API_BASE_URL,
+    web = BuildConfig.WEB_BASE_URL,
+    shortLinks = BuildConfig.SHORT_LINK_HOST
+)

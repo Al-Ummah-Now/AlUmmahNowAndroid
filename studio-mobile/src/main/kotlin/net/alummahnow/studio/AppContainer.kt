@@ -10,11 +10,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.ApiClient
 import net.alummahnow.core.ApiClientConfig
+import net.alummahnow.core.Tenant
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
+import net.alummahnow.core.bridge.coreTenant
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.notifications.CoreNotificationsRepository
@@ -48,7 +50,9 @@ import net.alummahnow.push.FirebasePushTokens
 
 /** Manual DI for Studio. Everything network- or token-related goes through aun-core. */
 class AppContainer(context: Context) : StudioContainer {
+    private val tenant = buildTenant()
     private val coreSession = CoreAccountSession(
+        tenant,
         OAuthClientSettings(issuer = BuildConfig.AUTH_ISSUER, clientId = BuildConfig.AUTH_CLIENT_ID, redirectUri = REDIRECT_URI),
         KeystoreSecureStorage(context)
     )
@@ -118,6 +122,7 @@ class AppContainer(context: Context) : StudioContainer {
     private val telemetryPrefs = context.applicationContext.getSharedPreferences("aun_studio_telemetry", Context.MODE_PRIVATE)
 
     override val telemetry: TelemetryService = CoreTelemetryService.createOrNull(
+        tenant = { tenant },
         appVersion = BuildConfig.VERSION_NAME,
         deviceClass = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
         videosApiBaseUrl = BuildConfig.API_BASE_URL,
@@ -161,6 +166,7 @@ class AppContainer(context: Context) : StudioContainer {
 
     override val uploads: CoreUploadQueue = CoreUploadQueue(
         context = context,
+        tenant = tenant,
         activeUserId = { session.active.value?.userId },
         clientFor = ::clientFor,
         repositoryFor = ::repositoryFor,
@@ -207,3 +213,13 @@ class AppContainer(context: Context) : StudioContainer {
         private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"
     }
 }
+
+/** The build's brand, for the Core. */
+private fun buildTenant(): Tenant = coreTenant(
+    id = BuildConfig.BRAND_ID,
+    auth = BuildConfig.AUTH_ISSUER,
+    api = BuildConfig.API_BASE_URL,
+    adminApi = BuildConfig.ADMIN_API_BASE_URL,
+    web = BuildConfig.WEB_BASE_URL,
+    shortLinks = BuildConfig.SHORT_LINK_HOST
+)

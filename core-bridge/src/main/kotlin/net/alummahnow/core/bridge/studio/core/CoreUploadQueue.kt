@@ -22,6 +22,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import net.alummahnow.core.ApiClient
 import net.alummahnow.core.AunException
+import net.alummahnow.core.Tenant
 import net.alummahnow.core.UploadEngine
 import net.alummahnow.core.UploadEngineInterface
 import net.alummahnow.core.UploadInfo
@@ -59,6 +60,8 @@ class CoreUploadQueue(
     private val repositoryFor: (userId: String) -> StudioRepository,
     /** Schedules processing of the durable queue. */
     private val onWorkNeeded: () -> Unit,
+    /** The brand the queue belongs to; null only in tests, which bring their own [newEngine]. */
+    tenant: Tenant? = null,
     newEngine: ((userId: String, dir: File) -> UploadEngineInterface)? = null,
     private val holdTimeoutMs: Long = HOLD_TIMEOUT_MS,
     /** The account may be deleted (the answer to its deletion is missing): nothing of it starts until that is known. */
@@ -67,9 +70,18 @@ class CoreUploadQueue(
 ) : UploadQueue {
     private val app = context.applicationContext
     private val newEngine = newEngine ?: { userId, dir ->
-        UploadEngine(clientFor(userId), dir.absolutePath, userId, uploadConfigDefault(), AndroidConnectivity(app, transfersAllowed))
+        UploadEngine.openForTenant(
+            requireNotNull(tenant),
+            clientFor(userId),
+            dir.absolutePath,
+            userId,
+            uploadConfigDefault(),
+            AndroidConnectivity(app, transfersAllowed)
+        )
     }
-    private val root = File(app.filesDir, "uploads").apply { mkdirs() }
+
+    /** Where the Core keeps the brand's queue: `files/uploads` for Al Ummah Now. */
+    private val root = File(app.filesDir, "uploads").let { tenant?.path(it.absolutePath)?.let(::File) ?: it }.apply { mkdirs() }
     private val staged = File(app.filesDir, "upload-staging").apply { mkdirs() }
     private val stateFile = File(root, "queue.json")
     private val engines = mutableMapOf<String, UploadEngineInterface>()

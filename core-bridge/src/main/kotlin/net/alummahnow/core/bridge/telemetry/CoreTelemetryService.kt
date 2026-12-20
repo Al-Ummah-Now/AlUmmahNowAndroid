@@ -11,6 +11,7 @@ import net.alummahnow.core.TelemetryClient
 import net.alummahnow.core.TelemetryClientConfig
 import net.alummahnow.core.TelemetryConsentState
 import net.alummahnow.core.TelemetryCrashReport
+import net.alummahnow.core.Tenant
 import net.alummahnow.core.bridge.AunLog
 
 /**
@@ -87,6 +88,7 @@ class CoreTelemetryService internal constructor(private val client: TelemetryCli
         /** The app's telemetry, or [NullTelemetryService] where the native library cannot load. */
         @Suppress("LongParameterList")
         fun createOrNull(
+            tenant: () -> Tenant,
             appVersion: String,
             deviceClass: String,
             videosApiBaseUrl: String?,
@@ -96,7 +98,8 @@ class CoreTelemetryService internal constructor(private val client: TelemetryCli
             initialEnabled: Boolean,
             locale: String = Locale.getDefault().language.ifBlank { "en" }
         ): TelemetryService = try {
-            val client = TelemetryClient(
+            val client = TelemetryClient.forTenant(
+                tenant(),
                 TelemetryClientConfig(
                     app = TelemetryAppInfo(
                         platform = "android",
