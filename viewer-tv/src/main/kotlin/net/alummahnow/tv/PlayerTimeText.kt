@@ -73,7 +73,7 @@ internal object PlayerTimeText {
      * Stock Media3 asks for bold with `textStyle`, which did not reach the Arabic glyphs (they drew at weight 400), and
      * ٠–٩ are shorter than 0–9 at one text size: «٥:٠٠» drew about half the size of "05:00", and thin. The view gets bold
      * the way Compose asks for it (a numeric weight on the default family, as the phone player's text does), and its text
-     * size is raised until its ٠–٩ are as tall as 0–9 are at the stock size.
+     * size is raised until its ٠–٩ look as tall as 0–9 do at the stock size ([digitHeight]).
      */
     private fun matchLatinDigits(view: TextView, locale: Locale) {
         // Every one of these is bold in Media3's styles (ExoStyledControls.TimeText, …Button.Center.*WithAmount).
@@ -89,7 +89,18 @@ internal object PlayerTimeText {
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, view.textSize * scale)
     }
 
-    internal fun digitHeight(paint: Paint, text: String): Int = Rect().also { paint.getTextBounds(text, 0, text.length, it) }.height()
+    /**
+     * How tall the digits in [digits] look: the median height of each one alone. The bounds of the whole run would follow
+     * its tallest stroke, and «٥:٠٠» is mostly short digits.
+     */
+    internal fun digitHeight(paint: Paint, digits: String): Int {
+        val bounds = Rect()
+        val heights = digits.map { digit ->
+            paint.getTextBounds(digit.toString(), 0, 1, bounds)
+            bounds.height()
+        }.sorted()
+        return heights[heights.size / 2]
+    }
 
     /** The id-less «·» text view Media3 puts between the position and the duration (layout `exo_player_control_view`). */
     private fun separator(position: TextView, duration: TextView): TextView? {
