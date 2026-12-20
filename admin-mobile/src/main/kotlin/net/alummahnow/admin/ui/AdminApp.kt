@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import net.alummahnow.core.bridge.admin.ReviewError
 import net.alummahnow.core.bridge.admin.ReviewItem
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
+import net.alummahnow.design.format.LocalBrandText
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.design.theme.rememberSiteTheme
@@ -105,20 +107,22 @@ fun AdminApp(
     val systemDark = isSystemInDarkTheme()
     val isDark = dark ?: systemDark
     AunTheme(mode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT, site = rememberSiteTheme(services.siteTheme)) {
-        AdminContent(
-            services, redirects, openTargets, captures, deviceSecure, openInBrowser, requestUnlock, clock,
-            dark = isDark,
-            onDark = {
-                services.prefs.dark = it
-                dark = it
-            },
-            onLanguage = {
-                if (it != services.prefs.language) {
-                    services.prefs.language = it
-                    onLanguageChanged()
+        CompositionLocalProvider(LocalBrandText provides services.brandText(services.prefs.language)) {
+            AdminContent(
+                services, redirects, openTargets, captures, deviceSecure, openInBrowser, requestUnlock, clock,
+                dark = isDark,
+                onDark = {
+                    services.prefs.dark = it
+                    dark = it
+                },
+                onLanguage = {
+                    if (it != services.prefs.language) {
+                        services.prefs.language = it
+                        onLanguageChanged()
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
 
@@ -174,7 +178,7 @@ private fun AdminContent(
     val signOut: () -> Unit = {
         scope.launch {
             // The push device first (it needs the token), then the session.
-            AdminPush.unregister(appContext, services.push, services.prefs.installId)
+            AdminPush.unregister(appContext, services.push, services.prefs.installId, keepToken = services.othersSignedIn())
             session.signOut()?.let { openInBrowser(it) }
         }
     }
@@ -288,7 +292,7 @@ private fun StaffHome(
     val target by openTargets.collectAsStateWithLifecycle()
     LaunchedEffect(target) {
         target?.let {
-            AdminNotifications.clear(context, it.reviewId)
+            AdminNotifications.clear(context, services.brandId, it.reviewId)
             openId = it.reviewId
             openTargets.value = null
         }
@@ -450,7 +454,9 @@ private fun ReviewRoute(
 ) {
     val context = LocalContext.current
     val vm: ReviewViewModel = viewModel(key = "review-$id") {
-        ReviewViewModel(services.review, id, profile.userId, onClaimed = { AdminNotifications.clear(context.applicationContext, it) })
+        ReviewViewModel(services.review, id, profile.userId, onClaimed = {
+            AdminNotifications.clear(context.applicationContext, services.brandId, it)
+        })
     }
     val state by vm.state.collectAsStateWithLifecycle()
     var lastTouch by remember { mutableLongStateOf(System.currentTimeMillis()) }

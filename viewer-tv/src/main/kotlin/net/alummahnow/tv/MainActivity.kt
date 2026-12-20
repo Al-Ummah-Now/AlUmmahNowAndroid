@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
@@ -71,7 +72,7 @@ class MainActivity : ComponentActivity() {
             appVersion = BuildConfig.VERSION_NAME,
             deviceClass = "tv",
             videosApiBaseUrl = BuildConfig.API_BASE_URL,
-            userAgent = "AlUmmahNow-TV-Android/${BuildConfig.VERSION_NAME}",
+            userAgent = "${BuildBrand.userAgent}-TV-Android/${BuildConfig.VERSION_NAME}",
             clientHeader = AunClient.value("tv", BuildConfig.VERSION_NAME),
             bufferPath = File(applicationContext.noBackupFilesDir, "tv-telemetry-buffer.json").absolutePath,
             initialEnabled = initialEnabled
@@ -79,8 +80,11 @@ class MainActivity : ComponentActivity() {
         CoreTelemetryService.installUncaughtExceptionHandler(telemetry)
         val catalog = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
         // The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`)
-        val siteTheme =
-            SiteThemeStore(HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme, PrefsSiteThemeCache(applicationContext))
+        val siteTheme = SiteThemeStore(
+            HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme,
+            PrefsSiteThemeCache(applicationContext),
+            brandTheme = FanousThemeId.fromSite(BuildBrand.siteTheme)
+        )
         val account = runCatching { CoreTvViewerAccount(applicationContext, catalog) }
             .onFailure { AunLog.w("tv-account", "account storage unavailable", "error" to it.javaClass.simpleName) }
             .getOrNull()

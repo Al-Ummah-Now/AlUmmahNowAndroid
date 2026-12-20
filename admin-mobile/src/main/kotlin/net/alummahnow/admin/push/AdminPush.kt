@@ -30,11 +30,11 @@ object AdminPush {
             })
     }
 
-    /** Signing out removes this install from the registry and drops the FCM token. */
-    suspend fun unregister(context: Context, registrar: PushRegistrar, installId: String) {
+    /** Signing out removes this install from the registry and drops the FCM token, unless another brand needs it ([keepToken]). */
+    suspend fun unregister(context: Context, registrar: PushRegistrar, installId: String, keepToken: Boolean) {
         if (!available(context)) return
         runCatching { registrar.unregister(installId) }.onFailure { AunLog.e("push", "unregister failed", it) }
-        runCatching { FirebaseMessaging.getInstance().deleteToken() }
+        if (!keepToken) runCatching { FirebaseMessaging.getInstance().deleteToken() }
     }
 
     private suspend fun fcmToken(): String? = suspendCancellableCoroutine { cont ->

@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.auth.passkey.PasskeyError
+import net.alummahnow.design.format.aunString
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import org.junit.After
@@ -103,7 +104,9 @@ class PasskeyUiTest {
         val vm = PasskeyViewModel(FakeSession())
         compose.setContent { SignIn(vm, auth) { browser++ } }
         compose.onNodeWithTag("signin-passkey").performClick()
-        compose.onNodeWithText(res.getString(R.string.passkey_none)).assertIsDisplayed()
+        compose.onNodeWithText(
+            res.aunString(R.string.passkey_none, res.getString(net.alummahnow.design.R.string.aun_brand_for))
+        ).assertIsDisplayed()
         compose.onNodeWithTag("passkey-dialog-confirm").performClick()
         assertEquals(1, browser)
         compose.onNodeWithTag("passkey-dialog").assertDoesNotExist()

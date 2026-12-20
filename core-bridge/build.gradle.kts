@@ -3,7 +3,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-android { namespace = "net.alummahnow.core.bridge" }
+android {
+    namespace = "net.alummahnow.core.bridge"
+    buildFeatures { buildConfig = true }
+    // The build's brand (docs/BRANDS.md), read by `BuildBrand`.
+    defaultConfig { buildConfigField("String", "BRAND", javaLiteral(activeBrand().runtimeJson())) }
+}
 
 // `-PaunCoreAar=/path/aun-core-release.aar` builds against a local or CI-artifact AAR (for example
 // an AlUmmahNowCore PR build) instead of the released one. Local only: never commit it.

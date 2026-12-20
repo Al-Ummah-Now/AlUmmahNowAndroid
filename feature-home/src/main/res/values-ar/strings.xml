@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_brand">الأمة الآن</string>
     <string name="home_settings">إعدادات العرض</string>
     <string name="home_library_cd">مرئياتك وقوائم تشغيلك</string>
     <string name="home_empty">لا توجد مرئيات لعرضها الآن.</string>

@@ -22,6 +22,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21   # macOS (brew install openjdk@21
 of aun-core) · `design` (Fanous theme) · `player` (Media3) · `feature-*` · apps `viewer-mobile`,
 `viewer-tv` (store flavours google/amazon), `studio-mobile`, `admin-mobile` (staff-only Admin app: Play internal
 testing only, never a public APK; owner media rule: nothing cached or downloaded, FLAG_SECURE everywhere). Every app has `env` flavours `qa` / `prod`.
+`brands/`: what each brand (tenant) changes. Al Ummah Now is the default; `-Paun.brand=<id>` builds another (`docs/BRANDS.md`).
 
 ## Rules
 
@@ -35,6 +36,9 @@ testing only, never a public APK; owner media rule: nothing cached or downloaded
   `aunString`, `aunPlural`, `numberLabel` …). Arabic shows Eastern Arabic (Hindi) numerals ٠–٩ everywhere, whatever the
   device region; English keeps Arabic numerals 0–9. No digits typed into localized strings: use placeholders.
   `scripts/check-display-format.py` (CI) rejects platform formatters and `stringResource(id, args)` elsewhere.
+- **No brand is hard-coded.** Text that names the brand goes in `src/main/brand/values*/` with `{brand}` (`{brand_li}` for
+  Arabic «لـ»); hosts, schemes and IDs come from `brands/` through `BuildConfig` or `BuildBrand`. CI runs
+  `scripts/check-brand-names.py`, and builds the made-up test brand. See `docs/BRANDS.md`.
 - **No TODO comments.** Implement it now, or open a GitHub issue labelled `queue` and reference it.
 - **Never call the backend directly from features.** Go through `:core-bridge` interfaces; they will be
   backed by the Rust core (UniFFI AAR).

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">{brand}</string>
+    <string name="launcher_name">{brand_short}</string>
+    <string name="account_sign_out_body">ستخرج من {brand} في هذا التطبيق وفي متصفحك. وتُحذف من هذا الجهاز المرئيات التي حفظتها للمشاهدة دون اتصال. يمكنك تسجيل الدخول مجددًا في أي وقت.</string>
+</resources>

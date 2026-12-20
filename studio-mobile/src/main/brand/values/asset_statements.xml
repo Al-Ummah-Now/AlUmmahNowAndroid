@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Digital Asset Links, app → site: the build trusts its brand's passkey relying party (see docs/PASSKEYS.md). -->
+<resources>
+    <string name="asset_statements" translatable="false">{asset_statements}</string>
+</resources>

@@ -4,11 +4,11 @@ import android.content.Context
 import java.util.UUID
 
 /**
- * Small per-device settings: the explicit Light/Dark choice, the app language and the push install id. No media, no
- * URLs and no review content are ever written here (or anywhere else on disk).
+ * Small per-device settings, each brand with its own: the explicit Light/Dark choice, the app language and the push
+ * install id. No media, no URLs and no review content are ever written here (or anywhere else on disk).
  */
-class AdminPrefs(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+class AdminPrefs(context: Context, brand: AdminBrand? = null) {
+    private val prefs = context.applicationContext.getSharedPreferences(brand?.storageName(NAME) ?: NAME, Context.MODE_PRIVATE)
 
     /** `true` dark, `false` light, `null` until the first explicit choice (then the device's setting applies). */
     var dark: Boolean?

@@ -34,7 +34,7 @@
                 <data android:pathPrefix="/video/" />
                 <data android:pathPrefix="/shorts/" />
             </intent-filter>
-            <!-- Play Instant App Links on `alummahnow.link` (`E22-D8`). -->
+            <!-- Play Instant App Links on the short link host (`E22-D8`). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -45,7 +45,6 @@
     <string name="aun_verified">موثّق</string>
     <string name="aun_retry">إعادة المحاولة</string>
     <string name="aun_loading">جارٍ التحميل</string>
-    <string name="aun_error_network">تعذّر الوصول إلى الأمة الآن. تحقّق من اتصالك.</string>
     <string name="aun_error_generic">حدث خطأ ما.</string>
     <string name="aun_error_title_too_long">هذا العنوان طويل جدًا. الحد الأقصى للعنوان في كل لغة %1$s.</string>
     <plurals name="aun_characters">

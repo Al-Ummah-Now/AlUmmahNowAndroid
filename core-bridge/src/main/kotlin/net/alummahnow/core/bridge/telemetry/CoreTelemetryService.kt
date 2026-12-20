@@ -119,11 +119,14 @@ class CoreTelemetryService internal constructor(private val client: TelemetryCli
         }
 
         /** Records uncaught exceptions, then hands them to the handler that was there before. */
-        fun installUncaughtExceptionHandler(service: TelemetryService) {
+        fun installUncaughtExceptionHandler(service: TelemetryService) = installUncaughtExceptionHandler { service }
+
+        /** [service] is asked when the crash happens: the Admin app's open brand may have changed by then. */
+        fun installUncaughtExceptionHandler(service: () -> TelemetryService) {
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
                 runCatching {
-                    service.reportCrash(
+                    service().reportCrash(
                         kind = throwable.javaClass.name,
                         message = throwable.message ?: throwable.javaClass.simpleName,
                         stack = throwable.stackTraceToString()

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewer_privacy_account_body">Your email, password and sign-in sessions are kept by the {brand} account service. Manage that account there, or close it with Delete account.</string>
+</resources>

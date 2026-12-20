@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Display formatting goes through design/format (Eastern Arabic numerals in Arabic)
         run: python3 scripts/check-display-format.py
+      - name: No brand name or domain is hard-coded (docs/BRANDS.md)
+        run: python3 scripts/check-brand-names.py --self-test && python3 scripts/check-brand-names.py
       - name: Play data safety forms match store/play/data-safety.csv
         run: python3 scripts/play-data-safety.py --check
       - name: Release script tests (app-release.mjs)
@@ -38,6 +40,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Fanous registry matches fanous.lock
         run: scripts/sync-fanous.sh --check
+      - name: Brand file matches brands.lock
+        run: scripts/sync-brands.sh --check
       - run: ./gradlew ktlintCheck detekt lint checkStoreListings --continue
       - name: Build-logic unit tests (store listing rules)
         run: ./gradlew -p build-logic :convention:test
@@ -103,6 +107,16 @@ jobs:
           done
           ./gradlew :viewer-mobile:processQaDebugMainManifest --max-workers=3
           if grep -q 'com.google.android.gms.car.application' "$m"; then echo "car metadata leaked into the default build"; exit 1; fi
+      - name: Another brand builds, with nothing of Al Ummah Now's in it (docs/BRANDS.md)
+        # One debug APK per app for the made-up test brand. Its output is in build/brand-testbrand, so no artifact has it.
+        run: |
+          ./gradlew -Paun.brand=testbrand :viewer-mobile:assembleQaDebug :viewer-instant:assembleQaDebug \
+            :viewer-tv:assembleQaGoogleDebug :studio-mobile:assembleQaDebug --max-workers=3
+          python3 scripts/check-brand-apk.py \
+            viewer-mobile/build/brand-testbrand/outputs/apk/qa/debug/viewer-mobile-qa-debug.apk \
+            viewer-instant/build/brand-testbrand/outputs/apk/qa/debug/viewer-instant-qa-debug.apk \
+            viewer-tv/build/brand-testbrand/outputs/apk/qaGoogle/debug/viewer-tv-qa-google-debug.apk \
+            studio-mobile/build/brand-testbrand/outputs/apk/qa/debug/studio-mobile-qa-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: debug-apks

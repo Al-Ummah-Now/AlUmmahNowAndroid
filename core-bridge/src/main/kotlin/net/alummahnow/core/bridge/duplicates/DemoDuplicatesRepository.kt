@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.duplicates
 
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import net.alummahnow.core.bridge.BuildBrand
 
 /**
  * In-memory fixture implementation of [DuplicatesRepository] matching the `AUN-DUPLICATES` API contract.
@@ -394,7 +395,7 @@ class DemoDuplicatesRepository(
         private const val THUMBS = "fixture:thumbs/"
 
         fun defaultGroups(): List<DuplicateGroup> {
-            val ch = DuplicateChannelRef("c1", "Al Ummah Now", "Al Ummah Now", "الأمة الآن")
+            val ch = DuplicateChannelRef("c1", BuildBrand.name.en, BuildBrand.name.en, BuildBrand.name.ar)
             return listOf(exactDemoGroup(ch), likelyDemoGroup(ch), possibleDemoGroup(ch))
         }
 
@@ -538,7 +539,7 @@ class DemoDuplicatesRepository(
         }
 
         fun defaultTrash(): List<DuplicateTrashItem> {
-            val ch = DuplicateChannelRef("c1", "Al Ummah Now", "Al Ummah Now", "الأمة الآن")
+            val ch = DuplicateChannelRef("c1", BuildBrand.name.en, BuildBrand.name.en, BuildBrand.name.ar)
             val removed = DuplicateVideoSummary(
                 id = "v5-dup",
                 title = "Friday khutbah: patience (copy)",

@@ -5,14 +5,12 @@ plugins {
     alias(libs.plugins.play.publisher)
 }
 
-val firebaseConfigured = listOf("google-services.json", "src/qa/google-services.json", "src/prod/google-services.json")
-    .any { file(it).exists() }
+val firebaseConfigured = firebaseConfigured("studio")
 if (firebaseConfigured) apply(plugin = "com.google.gms.google-services")
 
 android {
     namespace = "net.alummahnow.studio"
     defaultConfig {
-        applicationId = "net.alummahnow.studio"
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
@@ -23,17 +21,6 @@ android {
     androidResources { generateLocaleConfig = true }
     // The brand channel's screenshot fixtures: one source of videos, views and dates for every module that draws them.
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
-    // Public native OAuth clients ("Studio (iOS / Android)", PKCE required). Client ids are not secrets.
-    productFlavors {
-        getByName("qa") {
-            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.qa.alummahnow.net\"")
-            buildConfigField("String", "AUTH_CLIENT_ID", "\"45364a42-21f4-4359-a76c-0a1e6615fd7b\"")
-        }
-        getByName("prod") {
-            buildConfigField("String", "AUTH_ISSUER", "\"https://auth.alummahnow.net\"")
-            buildConfigField("String", "AUTH_CLIENT_ID", "\"6f8073c6-754b-4d63-bf80-0546214e0d62\"")
-        }
-    }
 }
 
 play {

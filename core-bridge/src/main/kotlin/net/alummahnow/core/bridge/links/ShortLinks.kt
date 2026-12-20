@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.links
 
 import java.net.URI
 import java.net.URISyntaxException
+import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.SafeInput
 
 object ShortLinks {
@@ -26,27 +27,15 @@ object ShortLinks {
 
     private val idPattern = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
     private val handlePattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{1,28}[A-Za-z0-9]")
-    private val previewLabel = Regex("pr-?\\d+")
 
+    /** The short link origin of the environment [siteHostOrOrigin] belongs to; null for a host the brand does not list. */
     fun shortLinkOriginFor(siteHostOrOrigin: String): String? {
         val host = try {
             if ("://" in siteHostOrOrigin) URI(siteHostOrOrigin).host.orEmpty() else siteHostOrOrigin.substringBefore(':')
         } catch (_: URISyntaxException) {
             ""
         }.trim().lowercase()
-        return when {
-            !SafeInput.isSafeHostname(host) -> null
-            host == "alummahnow.link" || host.endsWith(".alummahnow.link") -> "https://$host"
-            host != "alummahnow.net" && !host.endsWith(".alummahnow.net") -> null
-            else -> shortLinkForNetLabels(host.split('.'))
-        }
-    }
-
-    private fun shortLinkForNetLabels(labels: List<String>): String? = when {
-        "qa" in labels -> "https://qa.alummahnow.link"
-        "stage" in labels -> "https://stage.alummahnow.link"
-        labels.any { it == "preview" || it == "dev" || previewLabel.matches(it) } -> null
-        else -> "https://alummahnow.link"
+        return if (SafeInput.isSafeHostname(host)) BuildBrand.siteOf(host)?.shortLinks?.let { "https://$it" } else null
     }
 
     fun shareUrl(

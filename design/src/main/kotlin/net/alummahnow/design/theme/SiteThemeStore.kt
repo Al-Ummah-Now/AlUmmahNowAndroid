@@ -16,7 +16,7 @@ interface SiteThemeCache {
 
 /** [SiteThemeCache] in the app's own preferences. */
 class PrefsSiteThemeCache(private val prefs: SharedPreferences) : SiteThemeCache {
-    constructor(context: Context) : this(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+    constructor(context: Context, name: String = PREFS) : this(context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE))
 
     override fun read(): String? = prefs.getString(KEY, null)
 
@@ -24,9 +24,9 @@ class PrefsSiteThemeCache(private val prefs: SharedPreferences) : SiteThemeCache
         prefs.edit().putString(KEY, id).apply()
     }
 
-    private companion object {
+    companion object {
         const val PREFS = "aun_site_theme"
-        const val KEY = "site_theme"
+        private const val KEY = "site_theme"
     }
 }
 
@@ -39,6 +39,7 @@ class PrefsSiteThemeCache(private val prefs: SharedPreferences) : SiteThemeCache
  * theme package made in the admin, whose CSS only a browser can render) is Fawanees. A failed read keeps what shows.
  *
  * @param read the endpoint (`HttpSiteThemeService::siteTheme`); null reads nothing (tests, fixtures).
+ * @param brandTheme the brand's own default, for a brand whose site default is not Fawanees.
  * @param minIntervalMs reads at most this often, like the web's 30-second setting cache.
  * @param onReadFailed told of a read that failed (the app logs it); the theme showing stays.
  */
@@ -46,11 +47,12 @@ class SiteThemeStore(
     private val read: (suspend () -> String)?,
     private val cache: SiteThemeCache,
     private val pinned: String? = null,
+    private val brandTheme: FanousThemeId = FanousThemeId.FALLBACK,
     private val minIntervalMs: Long = MIN_INTERVAL_MS,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val onReadFailed: (Exception) -> Unit = {}
 ) {
-    private val current = MutableStateFlow(FanousThemeId.fromSite(pinned ?: runCatching { cache.read() }.getOrNull()))
+    private val current = MutableStateFlow(known(pinned ?: runCatching { cache.read() }.getOrNull()))
 
     /** The theme the windows draw. */
     val id: StateFlow<FanousThemeId> = current.asStateFlow()
@@ -76,10 +78,12 @@ class SiteThemeStore(
             return
         }
         lastReadAt = now
-        val resolved = FanousThemeId.fromSite(answer)
+        val resolved = known(answer)
         runCatching { cache.write(resolved.wire) }
         current.value = resolved
     }
+
+    private fun known(id: String?): FanousThemeId = FanousThemeId.entries.firstOrNull { it.wire == id } ?: brandTheme
 
     companion object {
         /** The web reads the setting at most every 30 s (`TTL_SECONDS`); a foreground return reads no more often. */

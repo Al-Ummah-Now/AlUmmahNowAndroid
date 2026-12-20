@@ -2,36 +2,22 @@ package net.alummahnow.core.bridge
 
 /**
  * Public help, contact, privacy, terms and guidelines URLs opened from Viewer and Studio apps
- * (Play UGC and User Data policies; App Store 1.2 and 5.1.1(i)).
+ * (Play UGC and User Data policies; App Store 1.2 and 5.1.1(i)). They are the build's brand's own pages.
  */
 object SupportLinks {
-    private fun locale(language: String): String = if (language.lowercase().startsWith("ar")) "ar" else "en"
-
-    /** The build's own web host. There is no default one: a build with no `videos.` host is a bug. */
-    private fun videosHost(webHost: String): String {
-        require(SafeInput.isSafeHostname(webHost) && webHost.startsWith(VIDEOS) && webHost.length > VIDEOS.length) {
-            "not a videos host"
-        }
-        return webHost
+    /** There is no default site: a build whose videos host is not its brand's is a bug. */
+    private fun link(page: String, language: String, webHost: String): String {
+        val site = requireNotNull(BuildBrand.siteOfWeb(webHost)) { "not a videos host" }
+        return site.links.getValue(page).replace("{lang}", if (language.lowercase().startsWith("ar")) "ar" else "en")
     }
 
-    /** The www host of the same environment. */
-    private fun wwwHost(webHost: String): String = "www." + videosHost(webHost).removePrefix(VIDEOS)
+    fun helpUrl(language: String, webHost: String): String = link("help", language, webHost)
 
-    private const val VIDEOS = "videos."
+    fun contactUrl(language: String, webHost: String): String = link("contact", language, webHost)
 
-    fun helpUrl(language: String, webHost: String): String =
-        "https://${videosHost(webHost)}/${locale(language)}/help"
+    fun communityGuidelinesUrl(language: String, webHost: String): String = link("guidelines", language, webHost)
 
-    fun contactUrl(language: String, webHost: String): String =
-        "https://${videosHost(webHost)}/${locale(language)}/contact"
+    fun privacyUrl(language: String, webHost: String): String = link("privacy", language, webHost)
 
-    fun communityGuidelinesUrl(language: String, webHost: String): String =
-        "https://${videosHost(webHost)}/${locale(language)}/community-guidelines"
-
-    fun privacyUrl(language: String, webHost: String): String =
-        "https://${wwwHost(webHost)}/${locale(language)}/privacy/"
-
-    fun termsUrl(language: String, webHost: String): String =
-        "https://${wwwHost(webHost)}/${locale(language)}/terms/"
+    fun termsUrl(language: String, webHost: String): String = link("terms", language, webHost)
 }

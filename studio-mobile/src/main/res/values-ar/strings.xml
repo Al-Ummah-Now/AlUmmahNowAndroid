@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">استوديو الأمة الآن</string>
     <string name="studio_tab_dashboard">لوحة التحكم</string>
     <string name="launcher_name">الاستوديو</string>
     <string name="studio_upload_refused_terms">رُفض رفع أحد المرئيات: افتح «رفع» للموافقة على الشروط.</string>

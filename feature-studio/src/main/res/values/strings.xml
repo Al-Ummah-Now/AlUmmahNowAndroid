@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="studio_signin_title">Al Ummah Now Studio</string>
     <string name="studio_signin_body">Upload videos, manage your channel and see how your videos are doing.</string>
     <string name="studio_signin_button">Sign in</string>
     <string name="studio_signin_continue">Continue</string>
@@ -14,9 +13,7 @@
     <string name="studio_sign_out">Sign out</string>
     <string name="studio_sign_out_cd">Sign out of %1$s</string>
     <string name="studio_sign_out_title">Sign out of %1$s?</string>
-    <string name="studio_sign_out_body">Uploads for this account stop on this device, and you\'re signed out of Al Ummah Now in your browser too. You can sign in again any time.</string>
     <string name="studio_channels_title">Choose a channel</string>
-    <string name="studio_channels_empty">This account has no channels yet. Create one on the Al Ummah Now website.</string>
     <string name="studio_role_owner">Owner</string>
     <string name="studio_role_admin">Admin</string>
     <string name="studio_role_editor">Editor</string>

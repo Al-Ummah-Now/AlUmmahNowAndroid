@@ -75,7 +75,7 @@ assetlinks file. Never list a debug fingerprint in the **prod** file.
 
 To turn a SHA-256 into the origin: `python3 -c "import base64,sys;print('android:apk-key-hash:'+base64.urlsafe_b64encode(bytes.fromhex(sys.argv[1].replace(':',''))).decode().rstrip('='))" <SHA-256>`.
 
-The apps also carry the reverse link (`asset_statements` in the manifest, per flavour in `src/qa` and `src/prod`)
+The apps also carry the reverse link (`asset_statements` in the manifest, per brand and flavour from `brands/<id>/android.json`)
 pointing at the same file.
 
 ## When a provider refuses

@@ -272,7 +272,6 @@
     <string name="viewer_privacy_erase_done">Your data has been deleted. To close your sign-in account too, use Delete account below.</string>
     <string name="viewer_privacy_erase_failed">Some of your data couldn\'t be deleted. Try again, or contact us if it keeps happening.</string>
     <string name="viewer_privacy_account_title">Your sign-in account</string>
-    <string name="viewer_privacy_account_body">Your email, password and sign-in sessions are kept by the Al Ummah Now account service. Manage that account there, or close it with Delete account.</string>
     <string name="viewer_privacy_account_settings">Open account settings</string>
     <string name="viewer_privacy_delete_account">Delete account</string>
     <string name="viewer_privacy_retention_title">How long we keep data</string>

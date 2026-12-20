@@ -24,7 +24,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 
 class MainActivity : ComponentActivity() {
-    /** OAuth redirects (`alummahnow-admin://auth/callback?...`), delivered once each. */
+    /** OAuth redirects (`<scheme>://auth/callback?...`), delivered once each. */
     private val redirects = Channel<String>(Channel.BUFFERED)
 
     /** An item to open from a notification (after the device unlock). */
@@ -34,14 +34,17 @@ class MainActivity : ComponentActivity() {
     private val captures = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var captureCallback: Any? = null
 
-    private val container get() = (application as AdminApplication).container
+    private val app get() = application as AdminApplication
+
+    /** One brand for the life of the activity: opening another starts over ([openBrand]). */
+    private val container by lazy { app.container }
 
     private val confirmCredential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) container.lock.unlocked()
     }
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AdminLocale.wrap(newBase, AdminPrefs(newBase).language))
+        super.attachBaseContext(AdminLocale.wrap(newBase, AdminPrefs(newBase, AdminBrands(newBase).open).language))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,8 +96,28 @@ class MainActivity : ComponentActivity() {
             return
         }
         intent.getStringExtra(AdminNotifications.EXTRA_REVIEW_ID)?.takeIf(SafeInput::isSafeId)?.let { id ->
+            // An alert of another brand opens that brand first.
+            val brand = intent.getStringExtra(AdminNotifications.EXTRA_BRAND) ?: AdminBrand.DEFAULT_ID
+            if (brand != container.brandId) {
+                openBrand(brand, intent.extras)
+                return
+            }
             openTargets.value = OpenTarget(id, claim = intent.getBooleanExtra(AdminNotifications.EXTRA_CLAIM, false))
         }
+    }
+
+    /**
+     * Opens another brand in a new task, so no screen, open item or saved state of the one being left is carried over.
+     * The brand chooser (its design is not approved yet, docs/BRANDS.md) and alerts of another brand call this.
+     */
+    internal fun openBrand(id: String, extras: Bundle? = null) {
+        if (!app.openBrand(id)) {
+            AunLog.w("brand", "unknown brand")
+            return
+        }
+        val start = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        extras?.let(start::putExtras)
+        startActivity(start)
     }
 
     private fun isAuthCallback(data: Uri?): Boolean {
@@ -111,7 +134,7 @@ class MainActivity : ComponentActivity() {
         if (launch != null) confirmCredential.launch(launch)
     }
 
-    /** Opens [url] in a Custom Tab (the browser's Al Ummah Now session). False when there is no browser. */
+    /** Opens [url] in a Custom Tab (the browser's session). False when there is no browser. */
     private fun openInCustomTab(url: String): Boolean {
         if (!SafeInput.isSafeBrowserUrl(url)) {
             AunLog.w("auth", "refused unsafe custom tab url")
