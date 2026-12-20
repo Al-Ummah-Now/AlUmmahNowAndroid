@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Media3's own Arabic list writes Latin digits («أسرع بـ 0.25 مرة»). See values/media3.xml. -->
+    <string-array name="exo_controls_playback_speeds">
+        <item>٠٫٢٥×</item>
+        <item>٠٫٥×</item>
+        <item>٠٫٧٥×</item>
+        <item>عادية</item>
+        <item>١٫٢٥×</item>
+        <item>١٫٥×</item>
+        <item>٢×</item>
+    </string-array>
+</resources>
