@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -430,6 +431,8 @@ private fun Modifier.tvFocusRing(on: Boolean): Modifier {
     return onFocusChanged { focused = it.hasFocus }
         .border(3.dp, if (focused) ring else Color.Transparent, CircleShape)
         .padding(3.dp)
+        // Focusable even in touch mode, as the other TV controls are: a plain clickable is not.
+        .focusProperties { canFocus = true }
 }
 
 /**
