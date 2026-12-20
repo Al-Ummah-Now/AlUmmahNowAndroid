@@ -41,7 +41,8 @@ class PlayerTimeTextTest {
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
-    @Test fun tvPlayerControlsShowArabicDigitsAndNoDotSeparator() {
+    @Test
+    fun tvPlayerControlsShowArabicDigitsAndNoDotSeparator() {
         RuntimeEnvironment.setQualifiers("ar-ldrtl-w960dp-h540dp-land-television-xhdpi")
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val view = tvPlayerView(activity, FixedPlayer(positionMs = 300_000, durationMs = 2_710_000), ar)
