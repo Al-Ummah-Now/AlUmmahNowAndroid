@@ -31,6 +31,7 @@ import net.alummahnow.core.UploadState
 import net.alummahnow.core.Visibility as CoreVisibility
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
@@ -45,6 +46,9 @@ import net.alummahnow.core.uploadConfigDefault
  * `files/uploads/<account>`). A picked `content://` video is staged into app storage first because
  * the engine reads files by path and must find them again after the process restarts; the staged
  * copy is deleted when the upload is done, cancelled or removed. A failed upload keeps it: the person can retry.
+ * The copy needs the video's size plus [StagingSpace.MARGIN_BYTES] free: [enqueue] refuses a batch that doesn't fit
+ * with [CoreError.NotEnoughSpace], and a file that no longer fits when its turn comes (or fills the disk while it is
+ * copied) stays in the queue as failed with [UploadItem.noRoom], its partial copy deleted.
  *
  * After the engine finishes, the values `upload/initiate` does not take are applied: language
  * (`PUT /api/videos/{id}`), playlists (`/api/playlists/upload-adds`) and the schedule
@@ -66,7 +70,11 @@ class CoreUploadQueue(
     private val holdTimeoutMs: Long = HOLD_TIMEOUT_MS,
     /** The account may be deleted (the answer to its deletion is missing): nothing of it starts until that is known. */
     private val blocked: (userId: String) -> Boolean = { false },
-    transfersAllowed: () -> Boolean = { true }
+    transfersAllowed: () -> Boolean = { true },
+    /** Free bytes on a folder's volume; tests fill the disk. */
+    private val freeBytes: (File) -> Long = StagingSpace::freeBytes,
+    /** Opens a staged copy for writing; tests fill the disk part way. */
+    private val openTarget: (File) -> java.io.OutputStream = { it.outputStream() }
 ) : UploadQueue {
     private val app = context.applicationContext
     private val newEngine = newEngine ?: { userId, dir ->
@@ -126,8 +134,17 @@ class CoreUploadQueue(
         val visibility: Visibility? = null,
         val titleLocalized: Map<String, String> = emptyMap(),
         val descriptionLocalized: Map<String, String> = emptyMap(),
-        val reuploadVideoId: String? = null
-    )
+        val reuploadVideoId: String? = null,
+        val sizeBytes: Long = 0,
+        /** Set when there was no room for its copy: what it needs and what was free. It waits for Retry. */
+        val noRoomNeeded: Long? = null,
+        val noRoomFree: Long? = null
+    ) {
+        val noRoom: SpaceShortfall? get() = noRoomNeeded?.let { SpaceShortfall(it, noRoomFree ?: 0) }
+
+        /** Staged when its turn comes: not waiting for Retry after a full disk. */
+        val stages: Boolean get() = noRoomNeeded == null
+    }
 
     /** What to do after an engine upload finishes (keyed by engine upload id). */
     @Serializable
@@ -193,6 +210,13 @@ class CoreUploadQueue(
         mutex.withLock {
             withContext(Dispatchers.IO) {
                 val s = load()
+                // Every file waiting to be copied, of every account, shares this device's space.
+                val waiting = s.pending.filter { it.stages }.sumOf { it.sizeBytes.coerceAtLeast(0) }
+                val adding = drafts.sumOf { it.sizeBytes.coerceAtLeast(0) }
+                StagingSpace.shortfall(waiting + adding, freeBytes(staged))?.let {
+                    AunLog.w("upload", "not enough space to queue", "count" to drafts.size)
+                    throw CoreError.NotEnoughSpace(it, drafts.size)
+                }
                 val added = drafts.mapIndexed { i, d ->
                     val uri = Uri.parse(d.source)
                     if (uri.scheme == "content") {
@@ -223,7 +247,8 @@ class CoreUploadQueue(
                         visibility = effectiveVisibility,
                         titleLocalized = d.titleLocalized,
                         descriptionLocalized = d.descriptionLocalized,
-                        reuploadVideoId = d.reuploadVideoId?.trim()?.ifEmpty { null }
+                        reuploadVideoId = d.reuploadVideoId?.trim()?.ifEmpty { null },
+                        sizeBytes = d.sizeBytes.coerceAtLeast(0)
                     )
                 }
                 // Signed in and uploading: the account is live (again).
@@ -253,7 +278,7 @@ class CoreUploadQueue(
                 userId != selected && !isHeld(userId) && runCatching { engine.list().any { it.state in RUNNING } }.getOrDefault(false)
             }
             val selectedTransfers = now.any { it.isActive && it.phase != UploadPhase.PREPARING }
-            if (!otherTransfers && !selectedTransfers && load().pending.none { !isHeld(it.userId) }) {
+            if (!otherTransfers && !selectedTransfers && !waitsToStage(load())) {
                 // A transfer can finish after the first settling pass and before the last activity check.
                 applyFollowUps()
                 break
@@ -270,15 +295,36 @@ class CoreUploadQueue(
             val state = runCatching { engine(f.draft.userId).get(f.uploadId)?.state }.getOrNull()
             return state == UploadState.PAUSED || state == UploadState.FAILED
         }
-        return s.pending.any { !isHeld(it.userId) } ||
+        return waitsToStage(s) ||
             s.followUps.any { !it.applied && !isHeld(it.draft.userId) && !waitsForUser(it) } ||
             refresh().any { it.isActive && it.phase != UploadPhase.PREPARING }
+    }
+
+    /** A file is waiting for its copy, in an account whose uploads go on. */
+    private fun waitsToStage(s: State): Boolean = s.pending.any { it.stages && !isHeld(it.userId) }
+
+    /**
+     * The queue after [next] was staged: gone when handed on or refused, kept when its account is held, and kept as
+     * failed when there was no room for its copy (the person frees space and taps Retry, or removes it).
+     */
+    private fun pendingAfter(s: State, next: Pending, result: Result<FollowUp?>, gone: Boolean): List<Pending> {
+        val noRoom = (result.exceptionOrNull() as? CoreError.NotEnoughSpace)?.shortfall
+        return when {
+            gone -> s.pending.filterNot { it.localId == next.localId }
+            noRoom != null -> s.pending.map {
+                if (it.localId == next.localId) it.copy(noRoomNeeded = noRoom.neededBytes, noRoomFree = noRoom.freeBytes) else it
+            }
+            result.isSuccess && result.getOrNull() == null -> s.pending
+            else -> s.pending.filterNot { it.localId == next.localId }
+        }
     }
 
     private suspend fun stagePending() = withContext(Dispatchers.IO) {
         while (true) {
             ensureActive()
-            val next = mutex.withLock { load().pending.firstOrNull { !isPurged(it.userId) && !isHeld(it.userId) } } ?: break
+            val next = mutex.withLock {
+                load().pending.firstOrNull { it.stages && !isPurged(it.userId) && !isHeld(it.userId) }
+            } ?: break
             val result = runCatching { stage(next) }
             if (result.exceptionOrNull() is CancellationException) result.getOrThrow()
             // Once the engine has accepted a file, persist its mapping even if the job is stopping.
@@ -288,9 +334,7 @@ class CoreUploadQueue(
                     // Purged while it was copied: nothing of it is written back.
                     val gone = isPurged(next.userId)
                     val followUps = result.getOrNull()?.takeUnless { gone }?.let { s.followUps + it } ?: s.followUps
-                    val waits = result.isSuccess && result.getOrNull() == null && !gone
-                    val pending = if (waits) s.pending else s.pending.filterNot { it.localId == next.localId }
-                    save(s.copy(pending = pending, followUps = followUps))
+                    save(s.copy(pending = pendingAfter(s, next, result, gone), followUps = followUps))
                     gone
                 }
                 if (purged) {
@@ -308,7 +352,7 @@ class CoreUploadQueue(
         val target = File(staged, p.localId + ext)
         var queued = false
         val id = try {
-            copySource(p.source, target)
+            copyWithRoom(p, target)
             currentCoroutineContext().ensureActive()
             val coreVisibility = when (p.visibility) {
                 Visibility.PUBLIC -> CoreVisibility.PUBLIC
@@ -341,6 +385,30 @@ class CoreUploadQueue(
         return id?.let { FollowUp(it, target.absolutePath, p) }
     }
 
+    /**
+     * Copies [p]'s file to [target] when it fits with [StagingSpace.MARGIN_BYTES] to spare: space may have gone since
+     * it was queued (other apps, other uploads). Throws [CoreError.NotEnoughSpace] when it doesn't fit, or when the
+     * disk fills during the copy; then what was copied is deleted and the message says what is free after that.
+     */
+    private suspend fun copyWithRoom(p: Pending, target: File) {
+        val size = p.sizeBytes.takeIf { it > 0 } ?: sourceSize(p.source)
+        val shortfall = StagingSpace.shortfall(size, freeBytes(staged)) ?: try {
+            copySource(p.source, target)
+            null
+        } catch (e: java.io.IOException) {
+            if (!StagingSpace.isOutOfSpace(e)) throw e
+            target.delete()
+            SpaceShortfall(size + StagingSpace.MARGIN_BYTES, freeBytes(staged))
+        }
+        shortfall?.let { throw CoreError.NotEnoughSpace(it, 1) }
+    }
+
+    /** The picked file's size, 0 when it can't be read. */
+    private fun sourceSize(path: String): Long = runCatching {
+        val uri = Uri.parse(path)
+        if (uri.scheme == "content") app.describeDocument(uri).second else File(uri.path ?: path).length()
+    }.getOrDefault(0L)
+
     private suspend fun copySource(path: String, target: File) {
         val uri = Uri.parse(path)
         val source = if (uri.scheme == "content") {
@@ -349,7 +417,7 @@ class CoreUploadQueue(
             File(uri.path ?: path).inputStream()
         }
         source.use { input ->
-            target.outputStream().use { output ->
+            openTarget(target).use { output ->
                 val buffer = ByteArray(COPY_BUFFER)
                 while (true) {
                     currentCoroutineContext().ensureActive()
@@ -410,8 +478,13 @@ class CoreUploadQueue(
         val userId = activeUserId()
         val s = load()
         val preparing = s.pending.filter { it.userId == userId }.map {
-            // A file going back into its video says so from the start: Studio's row shows its progress.
-            UploadItem(it.localId, it.title, UploadPhase.PREPARING, 0, 0, it.reuploadVideoId, null)
+            val noRoom = it.noRoom
+            if (noRoom != null) {
+                UploadItem(it.localId, it.title, UploadPhase.FAILED, 0, it.sizeBytes, it.reuploadVideoId, null, noRoom)
+            } else {
+                // A file going back into its video says so from the start: Studio's row shows its progress.
+                UploadItem(it.localId, it.title, UploadPhase.PREPARING, 0, 0, it.reuploadVideoId, null)
+            }
         }
         val fromEngine = if (userId == null) {
             emptyList()
@@ -453,6 +526,8 @@ class CoreUploadQueue(
 
     override fun remove(id: String) {
         val userId = activeUserId() ?: return
+        // One that never started (no room for its copy): only the queue knows it.
+        if (dropPending(id)) return
         withEngine { remove(id) }
         // The engine forgot it, so nothing will retry it: its staged copy and its row go too.
         if (mutableItems.value.none { it.id == id }) {
@@ -537,9 +612,31 @@ class CoreUploadQueue(
 
     private fun UploadEngineInterface.goOn(id: String) = if (get(id)?.state == UploadState.FAILED) retry(id) else resume(id)
 
+    /** Drops [id] when it never reached the engine; false when it isn't waiting here. */
+    private fun dropPending(id: String): Boolean {
+        val s = load()
+        if (s.pending.none { it.localId == id }) return false
+        save(s.copy(pending = s.pending.filterNot { it.localId == id }))
+        refresh()
+        return true
+    }
+
+    /** Lets a file that had no room for its copy be staged again; false when [id] isn't one. */
+    private fun clearNoRoom(id: String): Boolean {
+        val s = load()
+        if (s.pending.none { it.localId == id && !it.stages }) return false
+        save(s.copy(pending = s.pending.map { if (it.localId == id) it.copy(noRoomNeeded = null, noRoomFree = null) else it }))
+        return true
+    }
+
     /** Starts [id] again, or later when its account's uploads are held. */
     private fun startAgain(id: String) {
         val userId = activeUserId() ?: return
+        if (clearNoRoom(id)) {
+            refresh()
+            onWorkNeeded()
+            return
+        }
         synchronized(held) {
             if (isHeld(userId)) {
                 held.getOrPut(userId) { mutableSetOf() }.add(id)

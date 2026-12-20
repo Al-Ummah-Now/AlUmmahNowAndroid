@@ -6,8 +6,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.ReuploadMatchReason
+import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
@@ -32,9 +34,11 @@ class ReuploadViewModelTest {
         val retried = mutableListOf<String>()
         val resumed = mutableListOf<String>()
         var fail = false
+        var refusal: Throwable? = null
         override fun refresh() = items.value
         override suspend fun enqueue(drafts: List<UploadDraft>) {
             if (fail) error("no space")
+            refusal?.let { throw it }
             queued += drafts
             items.value =
                 items.value +
@@ -160,5 +164,18 @@ class ReuploadViewModelTest {
         vm.upload()
         assertEquals(R.string.studio_reupload_error_queue, vm.state.value.error)
         assertFalse(vm.state.value.queuing)
+    }
+
+    @Test fun aFileWithNoRoomOnTheDeviceSaysHowMuchItNeeds() {
+        val vm = ReuploadViewModel(queue, video, "c1", "en")
+        val shortfall = SpaceShortfall(1_234_003_200, 300_000_000)
+        queue.refusal = CoreError.NotEnoughSpace(shortfall, 1)
+        vm.picked(ReuploadPick("content://p/1", "khutbah-2024-12-06.mp4", 734_003_200, null))
+        vm.upload()
+        assertEquals(shortfall, vm.state.value.noRoom)
+        assertNull(vm.state.value.error)
+        assertFalse(vm.state.value.queuing)
+        vm.chooseAnother()
+        assertNull(vm.state.value.noRoom)
     }
 }

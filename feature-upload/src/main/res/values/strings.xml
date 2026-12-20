@@ -74,4 +74,9 @@
     <string name="upload_pad_numbers">Pad {n} with zeros (%1$s, %2$s …)</string>
     <string name="upload_refused_terms">Refused because the Terms weren\'t accepted. Once you\'ve agreed, tap Retry.</string>
     <string name="upload_refused">The server refused this upload. Check that you\'ve agreed to the Terms and can upload to this channel, then tap Retry.</string>
+    <plurals name="upload_no_room">
+        <item quantity="one">Not enough space on this device. This video needs %2$s of free space to get ready for upload, and %3$s is free. Free up space, then try again.</item>
+        <item quantity="other">Not enough space on this device. These %1$d videos need %2$s of free space to get ready for upload, and %3$s is free. Free up space, then try again.</item>
+    </plurals>
+    <string name="upload_no_room_row">Not enough space on this device: it needs %1$s of free space, and %2$s is free. Free up space, then tap Retry.</string>
 </resources>

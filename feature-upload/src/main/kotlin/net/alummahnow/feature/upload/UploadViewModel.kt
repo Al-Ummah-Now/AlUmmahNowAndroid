@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadDraft
@@ -51,8 +53,13 @@ data class UploadUiState(
     val submitting: Boolean = false,
     @param:StringRes val error: Int? = null,
     /** Shown once after a batch was queued. */
-    val queuedCount: Int = 0
+    val queuedCount: Int = 0,
+    /** The batch was refused: the device has no room for the copies its videos need. */
+    val noRoom: NoRoom? = null
 )
+
+/** [videos] picked videos need [shortfall]'s bytes free (with the margin) and the device has less. */
+data class NoRoom(val shortfall: SpaceShortfall, val videos: Int)
 
 class UploadViewModel(
     private val queue: UploadQueue,
@@ -114,10 +121,14 @@ class UploadViewModel(
 
     fun addFiles(files: List<PickedFile>) = mutableState.update { s ->
         val all = (s.files + files).distinctBy { it.uri }
-        s.copy(files = all.take(MAX_FILES), error = if (all.size > MAX_FILES) R.string.upload_error_too_many else null)
+        s.copy(
+            files = all.take(MAX_FILES),
+            error = if (all.size > MAX_FILES) R.string.upload_error_too_many else null,
+            noRoom = null
+        )
     }
 
-    fun removeFile(index: Int) = mutableState.update { s -> s.copy(files = s.files.filterIndexed { i, _ -> i != index }) }
+    fun removeFile(index: Int) = mutableState.update { s -> s.copy(files = s.files.filterIndexed { i, _ -> i != index }, noRoom = null) }
 
     fun setTitle(index: Int, title: String) = mutableState.update { s ->
         s.copy(files = s.files.mapIndexed { i, f -> if (i == index) f.copy(titleOverride = title) else f })
@@ -144,7 +155,7 @@ class UploadViewModel(
         val s = mutableState.value
         val error = validate(s)
         if (error != null) {
-            mutableState.update { it.copy(error = error) }
+            mutableState.update { it.copy(error = error, noRoom = null) }
             return
         }
         val titles = titles(s)
@@ -168,7 +179,7 @@ class UploadViewModel(
                 timezone = schedule?.zone?.id
             )
         }
-        mutableState.update { it.copy(submitting = true, error = null, queuedCount = 0) }
+        mutableState.update { it.copy(submitting = true, error = null, queuedCount = 0, noRoom = null) }
         viewModelScope.launch {
             runCatching { queue.enqueue(drafts) }.fold(
                 onSuccess = {
@@ -184,6 +195,10 @@ class UploadViewModel(
                 },
                 onFailure = { e ->
                     if (e is CancellationException) throw e
+                    if (e is CoreError.NotEnoughSpace) {
+                        mutableState.update { it.copy(submitting = false, noRoom = NoRoom(e.shortfall, e.videos)) }
+                        return@fold
+                    }
                     AunLog.e("upload", "queue failed", e)
                     mutableState.update { it.copy(submitting = false, error = R.string.upload_error_queue) }
                 }

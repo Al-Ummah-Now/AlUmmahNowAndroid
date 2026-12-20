@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.ReuploadCheck
 import net.alummahnow.core.bridge.studio.ReuploadMatcher
+import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
@@ -35,6 +37,8 @@ data class ReuploadUiState(
     /** The queue's row for this video's file, once it is in the queue (also one left from before). */
     val upload: UploadItem? = null,
     @param:StringRes val error: Int? = null,
+    /** Refused: the device has no room for the copy the upload keeps until it is sent. */
+    val noRoom: SpaceShortfall? = null,
     /** After a stopped upload, the person chose to pick another file. */
     val choosingAgain: Boolean = false
 ) {
@@ -87,7 +91,9 @@ class ReuploadViewModel(
     }
 
     /** Back to choosing a file. */
-    fun chooseAnother() = mutableState.update { it.copy(picked = null, check = null, error = null, choosingAgain = it.upload != null) }
+    fun chooseAnother() = mutableState.update {
+        it.copy(picked = null, check = null, error = null, noRoom = null, choosingAgain = it.upload != null)
+    }
 
     /** Queues the picked file into the video, with the video's own details. */
     fun upload() {
@@ -111,7 +117,7 @@ class ReuploadViewModel(
             descriptionLocalized = v.descriptionLocalized.filterValues { it.isNotBlank() },
             reuploadVideoId = v.id
         )
-        mutableState.update { it.copy(queuing = true, error = null) }
+        mutableState.update { it.copy(queuing = true, error = null, noRoom = null) }
         viewModelScope.launch {
             runCatching { queue.enqueue(listOf(draft)) }.fold(
                 onSuccess = {
@@ -128,6 +134,10 @@ class ReuploadViewModel(
                 },
                 onFailure = { e ->
                     if (e is CancellationException) throw e
+                    if (e is CoreError.NotEnoughSpace) {
+                        mutableState.update { it.copy(queuing = false, noRoom = e.shortfall) }
+                        return@fold
+                    }
                     AunLog.e("reupload", "queue failed", e)
                     mutableState.update { it.copy(queuing = false, error = R.string.studio_reupload_error_queue) }
                 }
