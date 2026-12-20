@@ -40,7 +40,10 @@
     <string name="studio_status_deleted">Recently deleted</string>
     <string name="studio_search_hint">Search your videos</string>
     <string name="studio_search_clear_cd">Clear search</string>
-    <string name="studio_suggestions_count">%1$d suggestions</string>
+    <plurals name="studio_suggestions_count">
+        <item quantity="one">%1$d suggestion</item>
+        <item quantity="other">%1$d suggestions</item>
+    </plurals>
     <string name="studio_content_empty">No videos here yet.</string>
     <string name="studio_content_empty_search">No videos match “%1$s”.</string>
     <string name="studio_select_all">Select all</string>
