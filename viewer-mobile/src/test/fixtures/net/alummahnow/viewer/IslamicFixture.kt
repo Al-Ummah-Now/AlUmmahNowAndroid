@@ -12,8 +12,8 @@ import net.alummahnow.feature.viewer.islamic.PrayerDay
 import net.alummahnow.fixtures.BrandChannel
 
 /**
- * The E21 design fixture (review-shots/islamic-features-design/BRIEF.md): Cairo (Qibla 136°), the Egyptian General
- * Authority of Survey, one fixed day and a clock pinned at 2:00 PM, so Asr (2:47 PM) is next "in 47 min". The Ramadan
+ * The E21 design fixture (review-shots/islamic-features-design/BRIEF.md, UNIFY.md): Cairo (Qibla 136°), the Egyptian
+ * General Authority, one fixed day and a clock pinned at 2:00 PM, so Asr (2:47 PM) is next "in 47 min". The Ramadan
  * season is forced on so its rail can be shown out of season.
  */
 object IslamicFixture {
@@ -32,7 +32,7 @@ object IslamicFixture {
             Prayer.MAGHRIB to LocalTime.of(17, 1),
             Prayer.ISHA to LocalTime.of(18, 25)
         ),
-        LocalizedText("Egyptian General Authority of Survey", mapOf("ar" to "الهيئة المصرية العامة للمساحة"))
+        LocalizedText("Egyptian General Authority", mapOf("ar" to "الهيئة المصرية العامة للمساحة"))
     )
 
     /** The section switched on: Cairo chosen, reminders for Fajr and Maghrib, pause, Qibla, Hijri and Ramadan on. */

@@ -67,7 +67,8 @@ data class IslamicPrefs(
     val hijri: Boolean = true,
     /** Days added to the provider's Hijri date, −2…+2 (local moon sighting). */
     val hijriShift: Int = 0,
-    val ramadan: Boolean = false
+    /** On once the master switch is on (UNIFY §2); the rail itself only shows in season. */
+    val ramadan: Boolean = true
 ) {
     companion object {
         const val DEFAULT_REMINDER_MINUTES = 10

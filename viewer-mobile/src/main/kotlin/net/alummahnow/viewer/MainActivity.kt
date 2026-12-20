@@ -108,6 +108,7 @@ import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.islamic.PrayerStrip
+import net.alummahnow.feature.viewer.islamic.IslamicSettingsPage
 import net.alummahnow.feature.viewer.islamic.PrayerTimesPage
 import net.alummahnow.feature.viewer.islamic.RamadanRail
 import net.alummahnow.feature.viewer.islamic.SalahOverlay
@@ -330,6 +331,7 @@ object Routes {
 
     /** Today's prayer times, the Hijri date and the Qibla (E21), opened from Home's prayer strip. */
     const val PRAYER = "prayer"
+    const val ISLAMIC_SETTINGS = "settings/islamic"
 }
 
 @Composable
@@ -862,7 +864,12 @@ internal fun ViewerNavHost(
                     secondaryDate = container.islamic?.let { islamic ->
                         @Composable { date: java.time.LocalDate -> hijriSecondaryDate(islamic, date) }
                     },
-                    playerOverlay = container.islamic?.let { islamic -> @Composable { SalahOverlay(islamic) } }
+                    playerOverlay = container.islamic?.let { islamic ->
+                        @Composable { player: androidx.media3.common.Player? ->
+                            // Resume later: stays paused (the place is saved as on any pause); Keep watching: plays now.
+                            SalahOverlay(islamic, onResumeLater = { player?.pause() }, onKeepWatching = { player?.play() })
+                        }
+                    }
                 ),
                 actions = watchActions,
                 playlist = listId?.let { list ->
@@ -887,6 +894,14 @@ internal fun ViewerNavHost(
                     container.islamic?.let { islamic ->
                         PrayerTimesPage(islamic, showCompass = true, onOpenCredit = { openPage("https://aladhan.com/") })
                     }
+                }
+            }
+        }
+        composable(Routes.ISLAMIC_SETTINGS) {
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(stringResource(ViewerR.string.islamic_title))
+                    container.islamic?.let { islamic -> IslamicSettingsPage(islamic) }
                 }
             }
         }
@@ -1138,7 +1153,11 @@ internal fun ViewerNavHost(
                 settingsOpen = false
                 blockedListOpen = true
             },
-            islamic = container.islamic
+            islamic = container.islamic,
+            onOpenIslamic = {
+                settingsOpen = false
+                nav.navigate(Routes.ISLAMIC_SETTINGS) { launchSingleTop = true }
+            }
         )
     }
     val accountDestinations = mutableListOf(

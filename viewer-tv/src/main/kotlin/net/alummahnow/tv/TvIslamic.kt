@@ -49,7 +49,9 @@ import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.islamic.AsrMethod
 import net.alummahnow.feature.viewer.islamic.IslamicExperience
+import net.alummahnow.feature.viewer.islamic.IslamicPrefs
 import net.alummahnow.feature.viewer.islamic.Prayer
 import net.alummahnow.feature.viewer.islamic.PrayerMethodCard
 import net.alummahnow.feature.viewer.islamic.asrLabel
@@ -68,7 +70,7 @@ private val TileShape = RoundedCornerShape(FanousTokens.Radius.lg)
 /** Home's prayer strip on TV: one focusable card (the D-pad lands on it like a button) that opens the prayer page. */
 @Composable
 internal fun TvPrayerStrip(experience: IslamicExperience, onOpen: () -> Unit) {
-    val (line, city) = nextPrayerLine(experience) ?: return
+    val line = nextPrayerLine(experience) ?: return
     val f = LocalFanous.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -87,7 +89,6 @@ internal fun TvPrayerStrip(experience: IslamicExperience, onOpen: () -> Unit) {
     ) {
         Icon(Icons.Filled.AccessTime, contentDescription = null, tint = f.colors.accent.color)
         Text(line, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text(city, style = MaterialTheme.typography.titleMedium, color = f.colors.textSecondary.color)
     }
 }
 
@@ -168,13 +169,31 @@ internal fun TvPrayerScreen(experience: IslamicExperience, onBack: () -> Unit) {
     }
 }
 
+/** The one "Islamic features" row in TV Settings (UNIFY §1): "Islamic features: On" with its subtitle; opens the page. */
+@Composable
+internal fun TvIslamicSettingsRow(experience: IslamicExperience, onOpen: () -> Unit) {
+    if (!experience.switches.any) return
+    val prefs by experience.prefs.collectAsState()
+    val title = stringResource(ViewerR.string.islamic_title)
+    val state = stringResource(if (prefs.enabled) ViewerR.string.islamic_on else ViewerR.string.islamic_off)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TvAction(AunFormat.format(stringResource(ViewerR.string.islamic_row_value), currentLocale(), title, state), Modifier.testTag("tv-islamic-row"), onClick = onOpen)
+        Text(
+            stringResource(ViewerR.string.islamic_subtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 /**
- * The Islamic features in TV Settings: the master switch, then its rows as focusable buttons in a wrapping grid. A TV
- * has no location and no notifications, so "Use my location" and reminders are phone and tablet only.
+ * The Islamic features page on TV: Back, the master switch at the top, then its rows as focusable buttons in a
+ * wrapping grid. Choices cycle on each press (Asr, the Hijri shift). A TV has no location and no notifications, so
+ * "Use my location" and reminders are phone and tablet only.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TvIslamicSettings(experience: IslamicExperience) {
+internal fun TvIslamicSettings(experience: IslamicExperience, onBack: () -> Unit) {
     val s = experience.switches
     if (!s.any) return
     val prefs by experience.prefs.collectAsState()
@@ -184,8 +203,12 @@ internal fun TvIslamicSettings(experience: IslamicExperience) {
     val pattern = stringResource(ViewerR.string.islamic_row_value)
     fun state(value: Boolean) = if (value) on else off
     fun row(title: String, value: String) = AunFormat.format(pattern, locale, title, value)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.testTag("tv-islamic-settings")) {
-        TvAction(row(stringResource(ViewerR.string.islamic_title), state(prefs.enabled)), Modifier.testTag("tv-islamic-master")) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.testTag("tv-islamic-settings")) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            TvAction(stringResource(ViewerR.string.discovery_back), onClick = onBack)
+            Text(stringResource(ViewerR.string.islamic_title), style = MaterialTheme.typography.headlineLarge)
+        }
+        TvAction(row(stringResource(ViewerR.string.islamic_title), state(prefs.enabled)), Modifier.testTag("tv-islamic-master"), initialFocus = true) {
             experience.update { it.copy(enabled = !it.enabled) }
         }
         Text(
@@ -200,7 +223,9 @@ internal fun TvIslamicSettings(experience: IslamicExperience) {
                 }
                 if (s.prayerTimes) {
                     TvAction(row(stringResource(ViewerR.string.islamic_method), methodLabel(experience.day, prefs))) {}
-                    TvAction(row(stringResource(ViewerR.string.islamic_asr), asrLabel(prefs.asr))) {}
+                    TvAction(row(stringResource(ViewerR.string.islamic_asr), asrLabel(prefs.asr)), Modifier.testTag("tv-islamic-asr")) {
+                        experience.update { it.copy(asr = AsrMethod.entries[(it.asr.ordinal + 1) % AsrMethod.entries.size]) }
+                    }
                     TvAction(row(stringResource(ViewerR.string.islamic_pause), state(prefs.pauseAtPrayer))) {
                         experience.update { it.copy(pauseAtPrayer = !it.pauseAtPrayer) }
                     }
@@ -210,7 +235,11 @@ internal fun TvIslamicSettings(experience: IslamicExperience) {
                 }
                 if (s.hijriCalendar) {
                     TvAction(row(stringResource(ViewerR.string.islamic_hijri), state(prefs.hijri))) { experience.update { it.copy(hijri = !it.hijri) } }
-                    if (prefs.hijri) TvAction(row(stringResource(ViewerR.string.islamic_hijri_shift), shiftLabel(prefs.hijriShift))) {}
+                    if (prefs.hijri) {
+                        TvAction(row(stringResource(ViewerR.string.islamic_hijri_shift), shiftLabel(prefs.hijriShift))) {
+                            experience.update { it.copy(hijriShift = nextShift(it.hijriShift)) }
+                        }
+                    }
                 }
                 if (s.ramadanMode && s.prayerTimes && s.hijriCalendar) {
                     TvAction(row(stringResource(ViewerR.string.islamic_ramadan), state(prefs.ramadan))) {
@@ -218,6 +247,17 @@ internal fun TvIslamicSettings(experience: IslamicExperience) {
                     }
                 }
             }
+            if (s.prayerTimes) {
+                Text(
+                    stringResource(ViewerR.string.islamic_asr_helper),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
+
+/** −2 … +2, then back to −2. */
+private fun nextShift(shift: Int): Int =
+    IslamicPrefs.HIJRI_SHIFTS.let { if (shift >= it.last) it.first else shift + 1 }

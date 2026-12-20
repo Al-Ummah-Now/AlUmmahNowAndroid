@@ -169,8 +169,8 @@ class WatchPlayback(
     val onOpenUrl: ((String) -> Unit)? = null,
     /** A secondary (Hijri) date for a published date, or null for none (E21 21.2). Joined to the "Published on" line. */
     val secondaryDate: (@Composable (java.time.LocalDate) -> String?)? = null,
-    /** Drawn over the player, e.g. the "Time for salah" card on the paused video (E21 21.1). */
-    val playerOverlay: (@Composable () -> Unit)? = null
+    /** Drawn over the player with the player (null until connected), e.g. the "Time for salah" card (E21 21.1). */
+    val playerOverlay: (@Composable (Player?) -> Unit)? = null
 )
 
 /**
@@ -415,7 +415,7 @@ private fun PlayerArea(
     controls: Boolean,
     modifier: Modifier,
     extras: PlayerExtras,
-    overlay: (@Composable () -> Unit)? = null
+    overlay: (@Composable (Player?) -> Unit)? = null
 ) {
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (player == null) {
@@ -433,7 +433,7 @@ private fun PlayerArea(
                 extras = extras
             )
         }
-        overlay?.invoke()
+        overlay?.invoke(player)
     }
 }
 

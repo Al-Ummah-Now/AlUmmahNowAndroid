@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import net.alummahnow.core.bridge.CoreError
@@ -98,14 +99,24 @@ internal fun rememberTvSiteOpener(): (String, String) -> Unit {
 
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: LiveRepository? = null) {
+internal fun TvSearchPlayback(
+    repository: CatalogRepository,
+    id: String,
+    live: LiveRepository? = null,
+    /** The player while it lives (null once released), for controls drawn over the screen such as the salah card. */
+    onPlayer: (Player?) -> Unit = {}
+) {
     val context = LocalContext.current
     val locale = currentLocale()
     val player = remember(id) { ExoPlayer.Builder(context).build() }
     var failed by remember(id) { mutableStateOf(false) }
     var attempt by remember(id) { mutableIntStateOf(0) }
     DisposableEffect(player) {
-        onDispose { player.release() }
+        onPlayer(player)
+        onDispose {
+            onPlayer(null)
+            player.release()
+        }
     }
     LaunchedEffect(player, attempt) {
         failed = false

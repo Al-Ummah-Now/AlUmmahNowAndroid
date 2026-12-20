@@ -3,7 +3,6 @@ package net.alummahnow.viewer
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -13,7 +12,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.time.Instant
@@ -74,10 +72,23 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
     }
 
     @Test
+    fun settingsRow() {
+        show(BrandCatalog(ar), Routes.HOME, IslamicFixture.experience(ar, enabled = false))
+        waitForText(kahf)
+        openSettingsSheet()
+        compose.onNode(hasScrollAction() and hasAnyDescendant(hasTestTag("islamic-settings-row")))
+            .performScrollToNode(hasTestTag("islamic-settings-row"))
+        capture("00-settings-row")
+    }
+
+    @Test
     fun settingsOff() = settings("01-settings-off", IslamicFixture.experience(ar, enabled = false), ThemeMode.DARK)
 
     @Test
     fun settingsOn() = settings("02-settings-on", IslamicFixture.experience(ar), ThemeMode.DARK)
+
+    @Test
+    fun settingsOnEnd() = settings("02-settings-on-end", IslamicFixture.experience(ar), ThemeMode.DARK, toEnd = true)
 
     @Test
     fun settingsOnLight() {
@@ -113,7 +124,8 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
 
     @Test
     fun hijriDate() {
-        show(WatchChannelCatalog, Routes.watch(WatchChannelCatalog.MAIN_ID), IslamicFixture.experience(ar), player = paused())
+        // The Hijri date follows the video's own date (UNIFY §8): this video is from 17 November 2026.
+        show(HijriWatchCatalog, Routes.watch(WatchChannelCatalog.MAIN_ID), IslamicFixture.experience(ar), player = paused())
         waitForTag("watch-channel")
         compose.onNodeWithTag("watch-description").performClick()
         waitForTag("watch-published")
@@ -133,19 +145,24 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
         capture("07-home-ramadan-rail")
     }
 
-    private fun settings(name: String, islamic: IslamicExperience, mode: ThemeMode, light: Boolean = false) {
-        show(BrandCatalog(ar), Routes.HOME, islamic, mode)
-        waitForText(kahf)
+    private fun openSettingsSheet() {
         compose.onAllNodes(hasText(app.getString(R.string.browse_more))).onFirst().performClick()
         waitForText(app.getString(R.string.browse_settings))
         compose.onAllNodes(hasText(app.getString(R.string.browse_settings))).onFirst().performClick()
+        waitForTag("islamic-settings-row")
+    }
+
+    /** Settings → the "Islamic features" row → its own page (UNIFY §1); [toEnd] scrolls the page to its last row. */
+    private fun settings(name: String, islamic: IslamicExperience, mode: ThemeMode, light: Boolean = false, toEnd: Boolean = false) {
+        show(BrandCatalog(ar), Routes.HOME, islamic, mode)
+        waitForText(kahf)
+        openSettingsSheet()
+        compose.onNodeWithTag("islamic-settings-row").performClick()
+        waitForTag("islamic-settings-page")
         waitForTag("islamic-master")
-        // The section at the top of the sheet: the master switch first, then as many of its rows as fit.
-        val list = compose.onNode(hasScrollAction() and hasAnyDescendant(hasTestTag("islamic-master")))
-        val top = list.fetchSemanticsNode().boundsInRoot.top
-        val master = compose.onNodeWithTag("islamic-master").fetchSemanticsNode().boundsInRoot.top
-        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, master - top - SETTLE_PX) }
-        compose.waitForIdle()
+        if (toEnd) {
+            compose.onNodeWithTag("islamic-settings-page").performScrollToNode(hasTestTag("islamic-ramadan"))
+        }
         capture(name, light)
     }
 
@@ -192,11 +209,17 @@ class IslamicFramesTest(private val ar: Boolean, private val tablet: Boolean) {
         private const val TIMEOUT_MS = 10_000L
         private const val DURATION_MS = 2_710_000L
         private const val RESUME_MS = 300_000L
-        private const val SETTLE_PX = 8f
         private val NOW = Instant.parse("2026-12-18T12:00:00Z").toEpochMilli()
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "ar={0}_tablet={1}")
         fun params(): List<Array<Any>> = listOf(false, true).flatMap { ar -> listOf(false, true).map { arrayOf<Any>(ar, it) } }
+    }
+}
+
+/** [WatchChannelCatalog] with its main video published on 17 November 2026 (Cairo), for the Hijri frame. */
+private object HijriWatchCatalog : CatalogRepository by WatchChannelCatalog {
+    override suspend fun video(id: String) = WatchChannelCatalog.video(id).let { detail ->
+        if (id == WatchChannelCatalog.MAIN_ID) detail.copy(summary = detail.summary.copy(publishedAt = "2026-11-17T08:30:00Z")) else detail
     }
 }

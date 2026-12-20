@@ -12,6 +12,7 @@
     <string name="islamic_asr">Asr time</string>
     <string name="islamic_asr_standard">Standard</string>
     <string name="islamic_asr_hanafi">Hanafi</string>
+    <string name="islamic_asr_helper">Standard: Shafi\'i, Maliki and Hanbali</string>
     <string name="islamic_reminders">Prayer reminders</string>
     <plurals name="islamic_reminders_before">
         <item quantity="one">%1$s minute before, on this device</item>
@@ -58,9 +59,9 @@
     <string name="islamic_time_for">Time for %1$s</string>
     <string name="islamic_video_paused">Video paused</string>
     <string name="islamic_resume_later">Resume later</string>
-    <string name="islamic_dismiss">Dismiss</string>
+    <string name="islamic_keep_watching">Keep watching</string>
 
     <string name="islamic_ramadan_rail">Ramadan</string>
     <string name="islamic_iftar">Iftar %1$s</string>
-    <string name="islamic_suhoor">Suhoor until %1$s</string>
+    <string name="islamic_suhoor">Suhoor ends %1$s</string>
 </resources>

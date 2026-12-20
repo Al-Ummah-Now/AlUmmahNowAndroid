@@ -70,6 +70,14 @@ class TvIslamicFramesTest(private val ar: Boolean) {
     fun restore() = TimeZone.setDefault(zone)
 
     @Test
+    fun settingsRow() {
+        show(IslamicFixture.experience(ar, enabled = false))
+        openSettings()
+        compose.onNodeWithTag("tv-islamic-row").performSemanticsAction(SemanticsActions.RequestFocus)
+        capture("00-settings-row")
+    }
+
+    @Test
     fun settingsOff() = settings("01-settings-off", IslamicFixture.experience(ar, enabled = false))
 
     @Test
@@ -104,10 +112,16 @@ class TvIslamicFramesTest(private val ar: Boolean) {
 
     private fun settings(name: String, islamic: IslamicExperience) {
         show(islamic)
-        compose.onAllNodes(hasText(app.getString(R.string.settings))).onFirst().performClick()
+        openSettings()
+        compose.onNodeWithTag("tv-islamic-row").performClick()
         waitForTag("tv-islamic-master")
         compose.onNodeWithTag("tv-islamic-master").performSemanticsAction(SemanticsActions.RequestFocus)
         capture(name)
+    }
+
+    private fun openSettings() {
+        compose.onAllNodes(hasText(app.getString(R.string.settings))).onFirst().performClick()
+        waitForTag("tv-islamic-row")
     }
 
     private fun show(islamic: IslamicExperience) {

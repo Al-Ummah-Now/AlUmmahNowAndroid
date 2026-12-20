@@ -33,11 +33,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
@@ -116,22 +120,25 @@ fun hijriSecondaryDate(experience: IslamicExperience?, date: LocalDate): String?
     return hijriLabel(date, prefs.hijriShift)
 }
 
-/** "Asr 2:47 PM · in 47 min" for the next prayer, or null when the strip does not show. */
+/**
+ * "Asr 2:47 PM · in 47 min · Cairo" for the next prayer, prayer name first (UNIFY §7); null when the strip does not
+ * show. Arabic joins with the shared formatter's «،».
+ */
 @Composable
-fun nextPrayerLine(experience: IslamicExperience): Pair<String, String>? {
+fun nextPrayerLine(experience: IslamicExperience): String? {
     val prefs by experience.prefs.collectAsState()
     val day = experience.day
     if (!experience.visibility(prefs).prayerTimes || day == null) return null
     val (prayer, minutes) = day.next(experience.now()) ?: return null
     val time = day.times[prayer]?.let { clockTimeLabel(it) }
-    val city = prefs.city?.name?.resolve(currentLocale()).orEmpty()
-    return joinMeta(listOfNotNull(prayerName(prayer), time).joinToString(" "), countdownLabel(minutes)) to city
+    val city = prefs.city?.name?.resolve(currentLocale())
+    return joinMeta(listOfNotNull(prayerName(prayer), time).joinToString(" "), countdownLabel(minutes), city)
 }
 
-/** Home's compact prayer strip (master switch on, a city chosen): the next prayer, its time, the countdown and the city. */
+/** Home's compact prayer strip (master switch on, a city chosen): one line, opening the prayer page. */
 @Composable
 fun PrayerStrip(experience: IslamicExperience, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val (line, city) = nextPrayerLine(experience) ?: return
+    val line = nextPrayerLine(experience) ?: return
     val f = LocalFanous.current
     Row(
         modifier
@@ -146,10 +153,13 @@ fun PrayerStrip(experience: IslamicExperience, onOpen: () -> Unit, modifier: Mod
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
     ) {
         Icon(Icons.Filled.AccessTime, contentDescription = null, tint = f.colors.accent.color, modifier = Modifier.size(22.dp))
-        Column(Modifier.weight(1f)) {
-            Text(line, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = f.colors.textPrimary.color)
-            Text(city, style = MaterialTheme.typography.bodySmall, color = f.colors.textSecondary.color)
-        }
+        Text(
+            line,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = f.colors.textPrimary.color,
+            modifier = Modifier.weight(1f)
+        )
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = f.colors.textSecondary.color)
     }
 }
@@ -342,19 +352,22 @@ fun asrLabel(asr: AsrMethod): String =
     stringResource(if (asr == AsrMethod.HANAFI) R.string.islamic_asr_hanafi else R.string.islamic_asr_standard)
 
 /**
- * "Time for Maghrib" over the paused player (E21 §4, 21.1): shown once per prayer where auto-pause is on. It never
- * plays adhan audio and the video never resumes by itself.
+ * "Time for Maghrib" over the paused player (E21 §4, 21.1, UNIFY §4): shown once per prayer where auto-pause is on, with
+ * no adhan audio. "Resume later" keeps the video paused at its saved place; "Keep watching" closes the card and plays.
+ * On TV ([large]) the card covers the whole screen and takes focus on "Resume later".
  */
 @Composable
 fun TimeForSalahCard(
     prayer: Prayer,
     time: LocalTime?,
     onResumeLater: () -> Unit,
-    onDismiss: () -> Unit,
+    onKeepWatching: () -> Unit,
     modifier: Modifier = Modifier,
     large: Boolean = false
 ) {
     val f = LocalFanous.current
+    val primary = remember { FocusRequester() }
+    if (large) LaunchedEffect(Unit) { primary.requestFocus() }
     val shape = RoundedCornerShape(FanousTokens.Radius.lg)
     Box(
         modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA)).padding(FanousTokens.Spacing.md),
@@ -385,16 +398,36 @@ fun TimeForSalahCard(
                 horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FanousButton(stringResource(R.string.islamic_dismiss), onDismiss, kind = FanousButtonKind.Ghost, small = !large)
-                FanousButton(stringResource(R.string.islamic_resume_later), onResumeLater, kind = FanousButtonKind.Primary, small = !large)
+                FanousButton(
+                    stringResource(R.string.islamic_keep_watching),
+                    onKeepWatching,
+                    Modifier.testTag("islamic-keep-watching"),
+                    kind = FanousButtonKind.Secondary,
+                    small = !large
+                )
+                FanousButton(
+                    stringResource(R.string.islamic_resume_later),
+                    onResumeLater,
+                    Modifier.focusRequester(primary).testTag("islamic-resume-later"),
+                    kind = FanousButtonKind.Primary,
+                    small = !large
+                )
             }
         }
     }
 }
 
-/** The salah card for [experience], when a prayer's time has come and auto-pause is on; nothing otherwise. */
+/**
+ * The salah card for [experience], when a prayer's time has come and auto-pause is on; nothing otherwise.
+ * [onResumeLater] keeps the player paused (its place is saved as on any pause); [onKeepWatching] plays at once.
+ */
 @Composable
-fun SalahOverlay(experience: IslamicExperience?, onResumeLater: () -> Unit = {}, large: Boolean = false) {
+fun SalahOverlay(
+    experience: IslamicExperience?,
+    onResumeLater: () -> Unit = {},
+    onKeepWatching: () -> Unit = {},
+    large: Boolean = false
+) {
     experience ?: return
     val prefs by experience.prefs.collectAsState()
     val due by experience.salah.collectAsState()
@@ -407,7 +440,10 @@ fun SalahOverlay(experience: IslamicExperience?, onResumeLater: () -> Unit = {},
             experience.dismissSalah()
             onResumeLater()
         },
-        onDismiss = experience::dismissSalah,
+        onKeepWatching = {
+            experience.dismissSalah()
+            onKeepWatching()
+        },
         large = large
     )
 }
@@ -459,6 +495,54 @@ private fun VideoSummary.card(locale: java.util.Locale) = VideoCardData(
     channelName = localizedChannelName?.resolve(locale) ?: channelName,
     views = views
 )
+
+/**
+ * The one "Islamic features" row in Settings (UNIFY §1): title, subtitle and On/Off, opening [IslamicSettingsPage].
+ * Nothing when every admin switch is off.
+ */
+@Composable
+fun IslamicSettingsRow(experience: IslamicExperience, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    if (!experience.switches.any) return
+    val prefs by experience.prefs.collectAsState()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+            .testTag("islamic-settings-row"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.islamic_title), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                stringResource(R.string.islamic_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            stringResource(if (prefs.enabled) R.string.islamic_on else R.string.islamic_off),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The "Islamic features" page: the master switch at the top and its rows under it, scrolling on the page background. */
+@Composable
+fun IslamicSettingsPage(experience: IslamicExperience, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = FanousTokens.Spacing.sm)
+            .testTag("islamic-settings-page")
+    ) {
+        IslamicSettingsSection(experience)
+    }
+}
 
 /** The Settings section: the master switch, and under it the rows whose admin switches are on (E21 §6). */
 @Composable
@@ -530,6 +614,7 @@ fun IslamicSettingsSection(
                     FanousChip(asrLabel(asr), prefs.asr == asr, { experience.update { it.copy(asr = asr) } })
                 }
             }
+            Note(stringResource(R.string.islamic_asr_helper))
             Label(
                 stringResource(R.string.islamic_reminders),
                 aunPlural(R.plurals.islamic_reminders_before, prefs.reminderMinutes, prefs.reminderMinutes)

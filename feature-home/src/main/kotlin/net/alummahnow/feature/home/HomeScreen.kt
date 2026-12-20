@@ -141,8 +141,9 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        item(key = "live") { liveRail(cardWidth) }
+                        // The season's rail sits right under the hero (E21, UNIFY §9).
                         seasonRail?.let { item(key = "season-rail") { it(cardWidth) } }
+                        item(key = "live") { liveRail(cardWidth) }
                         val noRailsOrLive = state.rails.isEmpty() && !hasLive
                         val showBlockedNotice = allBlocked && timelineVideos.isEmpty()
                         if (noRailsOrLive && (timeline == null || showBlockedNotice)) {

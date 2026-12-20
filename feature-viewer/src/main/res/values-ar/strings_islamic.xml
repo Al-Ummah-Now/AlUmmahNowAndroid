@@ -11,6 +11,7 @@
     <string name="islamic_asr">وقت العصر</string>
     <string name="islamic_asr_standard">الجمهور</string>
     <string name="islamic_asr_hanafi">الحنفي</string>
+    <string name="islamic_asr_helper">الجمهور: الشافعي والمالكي والحنبلي</string>
     <string name="islamic_reminders">التذكير بالصلاة</string>
     <plurals name="islamic_reminders_before">
         <item quantity="zero">عند دخول الوقت، على هذا الجهاز</item>
@@ -57,17 +58,17 @@
     <string name="islamic_credit">المواقيت من موقع الأذان</string>
     <string name="islamic_calculated_note">مواقيت محسوبة، وقد يختلف مسجدك المحلي ببضع دقائق.</string>
     <string name="islamic_hijri_ah">%1$s هـ</string>
-    <string name="islamic_qibla_degrees">%1$d°</string>
-    <string name="islamic_qibla_from_north">من الشمال الجغرافي</string>
+    <string name="islamic_qibla_degrees">%1$d درجة</string>
+    <string name="islamic_qibla_from_north">من الشمال الحقيقي</string>
     <string name="islamic_qibla_from_city">القبلة من %1$s</string>
     <string name="islamic_show_compass">عرض البوصلة</string>
 
-    <string name="islamic_time_for">حان وقت صلاة %1$s</string>
+    <string name="islamic_time_for">حان وقت %1$s</string>
     <string name="islamic_video_paused">أُوقف المرئي مؤقتًا</string>
-    <string name="islamic_resume_later">المتابعة لاحقًا</string>
-    <string name="islamic_dismiss">إغلاق</string>
+    <string name="islamic_resume_later">أكمل لاحقًا</string>
+    <string name="islamic_keep_watching">متابعة المشاهدة</string>
 
     <string name="islamic_ramadan_rail">رمضان</string>
     <string name="islamic_iftar">الإفطار %1$s</string>
-    <string name="islamic_suhoor">السحور حتى %1$s</string>
+    <string name="islamic_suhoor">ينتهي السحور %1$s</string>
 </resources>
