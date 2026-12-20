@@ -1,6 +1,7 @@
 package net.alummahnow.tv
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
@@ -24,8 +25,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import java.util.Locale
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.live.LiveRepository
@@ -129,13 +132,14 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
         Button(onClick = { attempt++ }) { Text(stringResource(R.string.tv_retry_video)) }
     } else {
         AndroidView(
-            factory = { viewContext ->
-                PlayerView(viewContext).apply {
-                    this.player = player
-                    requestFocus()
-                }
-            },
+            factory = { viewContext -> tvPlayerView(viewContext, player, locale).apply { requestFocus() } },
             modifier = Modifier.fillMaxSize()
         )
     }
 }
+
+/** The TV player: Media3's stock controls. */
+internal fun tvPlayerView(context: Context, player: Player, locale: Locale): PlayerView =
+    PlayerView(context).apply {
+        this.player = player
+    }
