@@ -3,11 +3,17 @@ package net.alummahnow.tv
 import android.app.Activity
 import android.os.Looper
 import android.widget.TextView
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.DefaultTrackNameProvider
+import androidx.media3.ui.PlayerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Locale
 import net.alummahnow.design.format.AunFormat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -59,6 +65,50 @@ class PlayerTimeTextTest {
         assertEquals(listOf("٥:٠٠", "/", "٤٥:١٠"), texts)
         assertEquals("٥", shown(view.findViewById(androidx.media3.ui.R.id.exo_rew_with_amount)))
         assertEquals("١٥", shown(view.findViewById(androidx.media3.ui.R.id.exo_ffwd_with_amount)))
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test
+    fun arabicTimeIsAsTallAndAsBoldAsTheEnglish() {
+        val english = attached("en-ldltr", Locale.ENGLISH)
+        val arabic = attached("ar-ldrtl", ar)
+        listOf(androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_duration, androidx.media3.ui.R.id.exo_ffwd_with_amount)
+            .forEach { id ->
+                val en = english.findViewById<TextView>(id)
+                val arView = arabic.findViewById<TextView>(id)
+                val latin = PlayerTimeText.digitHeight(en.paint, PlayerTimeText.LATIN_DIGITS)
+                val eastern = PlayerTimeText.digitHeight(arView.paint, AunFormat.digits(PlayerTimeText.LATIN_DIGITS, ar))
+                assertTrue("٠–٩ $eastern px vs 0–9 $latin px", eastern >= latin * 0.9)
+                assertEquals(700, arView.typeface.weight)
+                assertEquals(en.currentTextColor, arView.currentTextColor)
+            }
+        assertTrue(
+            "the duration stays dimmer than the position",
+            arabic.findViewById<TextView>(androidx.media3.ui.R.id.exo_duration).currentTextColor !=
+                arabic.findViewById<TextView>(androidx.media3.ui.R.id.exo_position).currentTextColor
+        )
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test
+    fun audioTrackBitrateUsesArabicDigits() {
+        val view = attached("ar-ldrtl", ar)
+        val audio = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setChannelCount(2).setAverageBitrate(128_000).build()
+        // PlayerControlView builds exactly this provider from its own resources.
+        val name = DefaultTrackNameProvider(view.resources).getTrackName(audio)
+        assertTrue(name, name.contains("٠٫١٣"))
+        assertFalse(name, name.any { it in '0'..'9' })
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun attached(qualifier: String, locale: Locale): PlayerView {
+        RuntimeEnvironment.setQualifiers("$qualifier-w960dp-h540dp-land-television-xhdpi")
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val view = tvPlayerView(activity, FixedPlayer(positionMs = 300_000, durationMs = 2_710_000), locale)
+        activity.setContentView(view)
+        view.showController()
+        shadowOf(Looper.getMainLooper()).idle()
+        return view
     }
 
     @Test fun speedMenuUsesTheAppNumbers() {

@@ -1,7 +1,14 @@
 package net.alummahnow.tv
 
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.os.Build
 import android.text.method.TransformationMethod
+import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -40,14 +47,49 @@ internal object PlayerTimeText {
         val position = view.findViewById<TextView>(androidx.media3.ui.R.id.exo_position) ?: return
         val duration = view.findViewById<TextView>(androidx.media3.ui.R.id.exo_duration) ?: return
         val method = Method(locale)
-        position.transformationMethod = method
-        duration.transformationMethod = method
         // The rewind / fast-forward buttons write their seconds ("5", "15") with String.valueOf.
-        listOf(androidx.media3.ui.R.id.exo_rew_with_amount, androidx.media3.ui.R.id.exo_ffwd_with_amount).forEach { id ->
-            view.findViewById<TextView>(id)?.transformationMethod = method
+        val amounts = listOf(androidx.media3.ui.R.id.exo_rew_with_amount, androidx.media3.ui.R.id.exo_ffwd_with_amount)
+            .mapNotNull { view.findViewById<TextView>(it) }
+        (listOf(position, duration) + amounts).forEach { text ->
+            text.transformationMethod = method
+            if (AunFormat.isArabic(locale)) matchLatinDigits(text, locale)
         }
         separator(position, duration)?.text = SEPARATOR
     }
+
+    /**
+     * The context to build the [PlayerView] on: in Arabic its resources use [AunFormat.numberingLocale] (`ar-u-nu-arab`).
+     * Media3 formats the rest of its numbers with `Resources.getString(id, args)` in the resources' locale (the audio
+     * track names' bitrate, `exo_track_bitrate`, from a `DefaultTrackNameProvider` that `PlayerControlView` builds itself
+     * and offers no setter for), so they come out in ٠–٩ with «٫», like [AunFormat.number].
+     */
+    fun numberingContext(context: Context, locale: Locale): Context {
+        if (!AunFormat.isArabic(locale)) return context
+        val config = Configuration(context.resources.configuration).apply { setLocale(AunFormat.numberingLocale(locale)) }
+        return ContextThemeWrapper(context, context.theme).apply { applyOverrideConfiguration(config) }
+    }
+
+    /**
+     * Stock Media3 sets these views bold with `textStyle`, which the Arabic fallback font does not pick up, and ٠–٩ are
+     * shorter than 0–9 at one text size: «٥:٠٠» drew about half the size of "05:00", in a thin weight. The view gets the
+     * weight the way Compose asks for it (a numeric weight on the default family, so the phone player's Arabic and this
+     * match), and its text size is raised until its ٠–٩ are as tall as 0–9 are at the stock size.
+     */
+    private fun matchLatinDigits(view: TextView, locale: Locale) {
+        val bold = view.typeface?.isBold == true
+        view.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.create(Typeface.DEFAULT, if (bold) BOLD_WEIGHT else NORMAL_WEIGHT, false)
+        } else {
+            Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        val latin = digitHeight(view.paint, LATIN_DIGITS)
+        val arabic = digitHeight(view.paint, AunFormat.digits(LATIN_DIGITS, locale))
+        if (latin <= 0 || arabic <= 0) return
+        val scale = (latin.toFloat() / arabic).coerceIn(1f, MAX_SCALE)
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, view.textSize * scale)
+    }
+
+    internal fun digitHeight(paint: Paint, text: String): Int = Rect().also { paint.getTextBounds(text, 0, text.length, it) }.height()
 
     /** The id-less «·» text view Media3 puts between the position and the duration (layout `exo_player_control_view`). */
     private fun separator(position: TextView, duration: TextView): TextView? {
@@ -70,6 +112,10 @@ internal object PlayerTimeText {
         ) = Unit
     }
 
+    internal const val LATIN_DIGITS = "0123456789"
+    private const val BOLD_WEIGHT = 700
+    private const val NORMAL_WEIGHT = 400
+    private const val MAX_SCALE = 1.6f
     private const val SECONDS_PER_UNIT = 60L
     private const val SEPARATOR = "/"
 }

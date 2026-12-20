@@ -140,7 +140,7 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
 
 /** The TV player: Media3's stock controls, with the time text in the app's digits ([PlayerTimeText]). */
 internal fun tvPlayerView(context: Context, player: Player, locale: Locale): PlayerView =
-    PlayerView(context).apply {
+    PlayerView(PlayerTimeText.numberingContext(context, locale)).apply {
         this.player = player
         PlayerTimeText.localize(this, locale)
     }
