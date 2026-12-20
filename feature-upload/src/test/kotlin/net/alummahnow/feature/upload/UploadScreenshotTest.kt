@@ -133,7 +133,15 @@ class UploadScreenshotTest {
     private fun longTitles(arabic: Boolean, overCap: Boolean) = @Composable {
         val (own, other) = if (arabic) longAr to longEn else longEn to longAr
         val second = if (overCap) {
-            generateSequence { other }.joinToString(" ").let { it.substring(0, it.offsetByCodePoints(0, VideoTitle.MAX + 1)) }
+            List(VideoTitle.MAX / other.length + 2) { other }.joinToString(" ").let {
+                it.substring(
+                    0,
+                    it.offsetByCodePoints(
+                        0,
+                        VideoTitle.MAX + 1
+                    )
+                )
+            }
         } else {
             other
         }

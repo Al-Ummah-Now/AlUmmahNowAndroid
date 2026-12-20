@@ -82,7 +82,7 @@ class TitleLimitShotsTest {
 
     /** One character over the cap. */
     private fun overCap(base: String): String {
-        val text = generateSequence { base }.joinToString(" ").take(VideoTitle.MAX * 2)
+        val text = List(VideoTitle.MAX / base.length + 2) { base }.joinToString(" ")
         return text.substring(0, text.offsetByCodePoints(0, VideoTitle.MAX + 1))
     }
 
