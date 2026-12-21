@@ -55,6 +55,7 @@ import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.fanous.FanousThemeId
+import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.home.rememberVideoFeed
 import net.alummahnow.feature.home.videoFeed
 import net.alummahnow.feature.viewer.R as ViewerR
@@ -222,6 +223,7 @@ internal fun TvApp(
         }
     }
     AunTheme(mode = mode, site = site) {
+        ProfilePrompt(activeAccount, accountContent?.profileSetup)
         Surface(Modifier.fillMaxSize()) {
             Column(
                 Modifier.safeDrawingPadding().padding(horizontal = 48.dp, vertical = 32.dp),

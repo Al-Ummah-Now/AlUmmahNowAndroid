@@ -3,6 +3,10 @@ package net.alummahnow.viewer
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -13,9 +17,16 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.io.IOException
 import kotlinx.coroutines.flow.MutableSharedFlow
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.StudioAccount
+import net.alummahnow.core.bridge.viewer.ProfileSetup
+import net.alummahnow.core.bridge.viewer.ViewerProfile
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.account.profile.ProfilePrompt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -67,6 +78,50 @@ class ViewerSignInTest {
 
     private fun waitForText(text: String) =
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun guestsExistingAndUnavailableProfilesStayOutOfOnboarding() {
+        val user = FakeAccountSession.SALMA
+        val active = mutableStateOf<StudioAccount?>(null)
+        var checks = 0
+        var failure: Exception? = null
+        val setup = object : ProfileSetup {
+            override suspend fun profile(): ViewerProfile {
+                checks++
+                failure?.let { throw it }
+                return ViewerProfile(user.userId, "Salma", null, null, null, null, null, null)
+            }
+
+            override suspend fun createProfile(displayName: String) = error("unexpected creation")
+        }
+        compose.setContent {
+            AunTheme {
+                Surface(Modifier.fillMaxSize()) { ProfilePrompt(active.value, setup) }
+            }
+        }
+        compose.runOnIdle { assertEquals(0, checks) }
+        active.value = user.copy(needsReauth = true)
+        compose.runOnIdle { assertEquals(0, checks) }
+        active.value = user
+        compose.runOnIdle { assertEquals(1, checks) }
+        compose.onNodeWithText("Create your profile").assertDoesNotExist()
+        val errors = listOf(
+            ViewerRejected("videos_banned", 403),
+            ViewerRejected("videos_account_pending_deletion", 403),
+            CoreError.NotSignedIn(),
+            CoreError.Network(IOException()),
+            CoreError.Http(503)
+        )
+        errors.forEachIndexed { index, error ->
+            failure = error
+            active.value = user.copy(userId = "other-$index")
+            compose.runOnIdle { assertEquals(index + 2, checks) }
+            compose.onNodeWithText("Create your profile").assertDoesNotExist()
+        }
+        active.value = user
+        compose.runOnIdle { assertEquals(errors.size + 1, checks) }
+        compose.onNodeWithText("Create your profile").assertDoesNotExist()
+    }
 
     @Test
     fun aGuestSignsInInTheBrowserAndComesBackSignedIn() {

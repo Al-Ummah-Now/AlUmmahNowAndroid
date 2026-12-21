@@ -17,6 +17,7 @@ import net.alummahnow.core.bridge.studio.core.DeviceSignInPrompt
 import net.alummahnow.core.bridge.studio.core.KeystoreSecureStorage
 import net.alummahnow.core.bridge.studio.core.OAuthClientSettings
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
+import net.alummahnow.core.bridge.viewer.ProfileSetup
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 
 internal interface TvViewerAccount {
@@ -31,6 +32,7 @@ internal class TvAccountContent(
     val viewer: ViewerRepository,
     val duplicates: DuplicatesRepository,
     val features: suspend () -> UserFeatures,
+    val profileSetup: ProfileSetup? = null,
     val close: () -> Unit = {}
 )
 
@@ -68,8 +70,10 @@ internal class CoreTvViewerAccount(context: Context, private val catalog: Catalo
             client = AunClient.value("tv", BuildConfig.VERSION_NAME)
         )
         val client = session.manager.apiClient(config, userId)
+        val viewer = CoreViewerRepository(client = { client })
         return TvAccountContent(
-            viewer = CoreViewerRepository(client = { client }),
+            viewer = viewer,
+            profileSetup = viewer,
             duplicates = CoreDuplicatesRepository { client },
             features = {
                 val token = session.accessToken()

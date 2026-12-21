@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.viewer
 
 import java.io.IOException
 import java.time.Instant
+import java.util.TimeZone
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -55,7 +56,7 @@ class CoreViewerRepository(
     private val signedIn: () -> Boolean = { true },
     override val actingChannelId: String? = null,
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
-) : ViewerRepository {
+) : ViewerRepository, ProfileSetup {
     private val json = Json { ignoreUnknownKeys = true }
 
     private suspend fun call(
@@ -723,6 +724,16 @@ class CoreViewerRepository(
     }
 
     // --- Profile and privacy ---
+
+    override suspend fun createProfile(displayName: String) {
+        val name = displayName.trim()
+        require(name.isNotEmpty())
+        val body = buildJsonObject {
+            put("displayName", name)
+            put("timezone", TimeZone.getDefault().id)
+        }
+        call("POST", "/api/profiles", body = body)
+    }
 
     override suspend fun profile(): ViewerProfile = profileOf(call("GET", "/api/profile"))
 
