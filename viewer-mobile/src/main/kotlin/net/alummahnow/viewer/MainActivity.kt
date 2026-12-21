@@ -459,6 +459,8 @@ internal fun ViewerNavHost(
                 creatorNavigation = viewerRepo.creatorNavigation()
             } catch (_: net.alummahnow.core.bridge.CoreError) {
                 creatorNavigation = ViewerCreatorNavigation()
+            } catch (_: net.alummahnow.core.bridge.viewer.ViewerRejected) {
+                creatorNavigation = ViewerCreatorNavigation()
             }
         }
     }
@@ -584,7 +586,12 @@ internal fun ViewerNavHost(
                             container.blockStore.isChannelBlocked(channelId, name)
                         },
                         viewer = viewerRepo.takeIf { signedIn },
-                        onSignIn = account::signIn
+                        onSignIn = account::signIn,
+                        isOwnChannel = { channelId, ownerUserId ->
+                            (userId != null && userId == ownerUserId) ||
+                                channelId in community.ownChannels ||
+                                channelId == viewerRepo?.actingChannelId
+                        }
                     )
                 }
             }
@@ -625,7 +632,12 @@ internal fun ViewerNavHost(
                         onOpen = openDiscoveryItem,
                         isBlocked = container.blockStore::isChannelBlocked,
                         viewer = viewerRepo.takeIf { signedIn },
-                        onSignIn = account::signIn
+                        onSignIn = account::signIn,
+                        isOwnChannel = { channelId, ownerUserId ->
+                            (userId != null && userId == ownerUserId) ||
+                                channelId in community.ownChannels ||
+                                channelId == viewerRepo?.actingChannelId
+                        }
                     )
                 }
             }

@@ -129,12 +129,16 @@ class CoreViewerRepository(
                 call("GET", "/api/channels/access").array("data").mapNotNull { (it as? JsonObject)?.str("id") }.toSet()
             } catch (_: CoreError) {
                 emptySet()
+            } catch (_: ViewerRejected) {
+                emptySet()
             }
         }
         val invites = async {
             try {
                 call("GET", "/api/channel-invites").result().array("invites").size
             } catch (_: CoreError) {
+                0
+            } catch (_: ViewerRejected) {
                 0
             }
         }

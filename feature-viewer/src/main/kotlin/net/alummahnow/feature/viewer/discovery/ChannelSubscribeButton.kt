@@ -15,22 +15,27 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.viewer.SubscriptionState
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.ViewerNotice
+import net.alummahnow.feature.viewer.noticeFor
 
 @Composable
 internal fun ChannelSubscribeButton(channelId: String, viewer: ViewerRepository?, onSignIn: (() -> Unit)?) {
-    if (viewer == null && onSignIn == null) return
+    if ((viewer == null && onSignIn == null) || viewer?.actingChannelId == channelId) return
     val scope = rememberCoroutineScope()
     var subscription by remember(channelId, viewer) { mutableStateOf<SubscriptionState?>(null) }
     var saving by remember(channelId, viewer) { mutableStateOf(false) }
-    var failed by remember(channelId, viewer) { mutableStateOf(false) }
+    var errorText by remember(channelId, viewer) { mutableStateOf<Int?>(null) }
     LaunchedEffect(channelId, viewer) {
         if (viewer != null) {
-            try {
-                subscription = viewer.subscription(channelId)
+            subscription = try {
+                viewer.subscription(channelId)
             } catch (_: CoreError) {
-                subscription = null
+                null
+            } catch (_: ViewerRejected) {
+                null
             }
         }
     }
@@ -40,13 +45,18 @@ internal fun ChannelSubscribeButton(channelId: String, viewer: ViewerRepository?
                 onSignIn?.invoke()
             } else {
                 saving = true
-                failed = false
+                errorText = null
                 scope.launch {
                     try {
                         val before = subscription ?: viewer.subscription(channelId)
                         subscription = viewer.setSubscribed(channelId, !before.subscribed)
-                    } catch (_: CoreError) {
-                        failed = true
+                    } catch (e: CoreError) {
+                        when (val notice = noticeFor(e, "subscribe")) {
+                            ViewerNotice.SignInNeeded -> onSignIn?.invoke() ?: run { errorText = notice.text }
+                            is ViewerNotice.Plain -> errorText = notice.text
+                        }
+                    } catch (e: ViewerRejected) {
+                        errorText = noticeFor(e, "subscribe").text
                     } finally {
                         saving = false
                     }
@@ -56,6 +66,6 @@ internal fun ChannelSubscribeButton(channelId: String, viewer: ViewerRepository?
             val label = if (subscription?.subscribed == true) R.string.collection_subscribed else R.string.collection_subscribe
             Text(stringResource(label))
         }
-        if (failed) Text(stringResource(R.string.discovery_retry), color = MaterialTheme.colorScheme.error)
+        errorText?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
     }
 }

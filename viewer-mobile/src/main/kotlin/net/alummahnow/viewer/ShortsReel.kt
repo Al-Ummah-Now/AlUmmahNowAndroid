@@ -183,7 +183,7 @@ private fun ShortOverlay(
             null
         }
     }
-    val vm: EngagementViewModel = viewModel(key = "shorts-${clip.id}-${userId.orEmpty()}") {
+    val vm: EngagementViewModel = viewModel(key = "shorts-${clip.id}-${viewerIdentityKey(userId, viewer?.actingChannelId)}") {
         EngagementViewModel(viewer.takeIf { userId != null }, userId, clip.id, channelId, clip.likes, clip.ownerUserId)
     }
     val engagement by vm.state.collectAsStateWithLifecycle()

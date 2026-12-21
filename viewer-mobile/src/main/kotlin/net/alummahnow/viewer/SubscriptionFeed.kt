@@ -29,6 +29,7 @@ import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.viewer.SubscribedChannel
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.feature.home.rememberVideoFeed
@@ -55,6 +56,8 @@ internal fun SubscriptionFeed(
         value = try {
             repository.subscriptions(1)
         } catch (_: CoreError) {
+            emptyList()
+        } catch (_: ViewerRejected) {
             emptyList()
         }
     }
