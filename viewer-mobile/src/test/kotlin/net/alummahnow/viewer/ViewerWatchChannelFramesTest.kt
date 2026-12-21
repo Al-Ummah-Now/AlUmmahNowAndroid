@@ -3,12 +3,14 @@ package net.alummahnow.viewer
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.time.Instant
@@ -95,7 +97,8 @@ class ViewerWatchChannelFramesTest(private val look: ViewerEngagementFramesTest.
     @Test
     fun descriptionExpanded() {
         show()
-        compose.onNodeWithTag("watch-description").performClick()
+        // Trigger the click without a touch ripple that can persist into the screenshot.
+        compose.onNodeWithTag("watch-description").performSemanticsAction(SemanticsActions.OnClick)
         waitForTag("watch-published")
         capture("watch_channel_description")
     }

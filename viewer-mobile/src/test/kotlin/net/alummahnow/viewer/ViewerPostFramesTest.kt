@@ -3,10 +3,11 @@ package net.alummahnow.viewer
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -86,7 +87,8 @@ class ViewerPostFramesTest(private val look: ViewerEngagementFramesTest.Look, pr
     @Test
     fun pollVoted() {
         show("post-poll")
-        compose.onNodeWithTag("poll-option-1").performClick()
+        // Trigger the click without a touch ripple that can persist into the screenshot.
+        compose.onNodeWithTag("poll-option-1").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag("poll-vote")).fetchSemanticsNodes().isEmpty() }
         compose.mainClock.advanceTimeBy(SETTLE_MS)
         capture("viewer_post_poll_voted")
