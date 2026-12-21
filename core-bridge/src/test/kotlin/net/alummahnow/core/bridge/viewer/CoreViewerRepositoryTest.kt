@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.viewer
 
+import java.util.TimeZone
 import kotlinx.coroutines.test.runTest
 import net.alummahnow.core.AunException
 import net.alummahnow.core.PathCall
@@ -19,6 +20,18 @@ class CoreViewerRepositoryTest {
         calls += call
         answer(call)
     })
+
+    @Test
+    fun `profile setup uses authenticated personal routes and only name and device timezone`() = runTest {
+        val repo = repository { "{}" }
+        repo.profile()
+        assertTrue(runCatching { repo.createProfile("   ") }.exceptionOrNull() is IllegalArgumentException)
+        repo.createProfile("  سلمى  ")
+        assertEquals(listOf("GET", "POST"), calls.map { it.method })
+        assertEquals(listOf("/api/profile", "/api/profiles"), calls.map { it.pathTemplate })
+        assertTrue(calls.all { it.authRequired && "channelId" !in it.headers })
+        assertEquals("""{"displayName":"سلمى","timezone":"${TimeZone.getDefault().id}"}""", calls.last().bodyJson)
+    }
 
     @Test
     fun `channel requests keep the actor separate from the target`() = runTest {

@@ -30,6 +30,7 @@ play {
 
 dependencies {
     implementation(project(":core-bridge"))
+    implementation(project(":feature-account"))
     implementation(project(":feature-viewer"))
     implementation(project(":integrity-play"))
     implementation(project(":design"))

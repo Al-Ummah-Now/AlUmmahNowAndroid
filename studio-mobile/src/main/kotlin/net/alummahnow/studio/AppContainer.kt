@@ -40,6 +40,7 @@ import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
+import net.alummahnow.core.bridge.viewer.CoreViewerRepository
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
@@ -93,6 +94,8 @@ class AppContainer(context: Context) : StudioContainer {
     )
 
     override val repository: StudioRepository = CoreStudioRepository(::activeClient, proofs)
+
+    fun profileSetupFor(userId: String) = CoreViewerRepository({ clientFor(userId) }, proofs)
 
     override fun repositoryFor(userId: String): StudioRepository = CoreStudioRepository({ clientFor(userId) }, proofs)
 

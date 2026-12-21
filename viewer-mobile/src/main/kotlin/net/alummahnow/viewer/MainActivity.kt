@@ -90,6 +90,7 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.rememberSiteTheme
+import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
@@ -150,6 +151,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { container.displayPrefs.adoptDeviceMode(deviceDark) }
             val site = rememberSiteTheme(container.siteTheme)
             AunTheme(mode = theme, site = site) {
+                val active by container.session.active.collectAsStateWithLifecycle()
+                val profileSetup = remember(active?.userId) { active?.userId?.let(container::profileSetupFor) }
+                ProfilePrompt(active, profileSetup)
                 ViewerNavHost(
                     container,
                     inPip.value,

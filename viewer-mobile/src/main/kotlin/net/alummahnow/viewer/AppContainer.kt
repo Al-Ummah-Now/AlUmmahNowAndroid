@@ -190,6 +190,8 @@ class AppContainer(context: Context) : ViewerContainer {
     private val studio = CoreStudioRepository(::activeClient)
     override suspend fun accessibleChannels() = studio.channels().filterNot { it.isSuspended }
 
+    fun profileSetupFor(userId: String) = CoreViewerRepository({ clientFor(userId) }, proofs)
+
     override fun viewerFor(userId: String?, channelId: String?): ViewerRepository = CoreViewerRepository(
         client = { userId?.let(::clientFor) ?: guestClient },
         actingChannelId = channelId,

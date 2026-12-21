@@ -9,7 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -20,6 +23,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.rememberSiteTheme
+import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.push.AppPushNotifications
 
@@ -38,6 +42,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Fanous brand colours only: no Material You dynamic colour. The site theme is the one the websites show.
             AunTheme(site = rememberSiteTheme(container.siteTheme)) {
+                val active by container.session.active.collectAsStateWithLifecycle()
+                val profileSetup = remember(active?.userId) { active?.userId?.let(container::profileSetupFor) }
+                ProfilePrompt(active, profileSetup)
                 StudioApp(
                     container = container,
                     redirects = redirects.receiveAsFlow(),

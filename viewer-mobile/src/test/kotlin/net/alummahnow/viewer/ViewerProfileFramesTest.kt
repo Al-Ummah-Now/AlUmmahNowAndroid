@@ -4,20 +4,33 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.flow.MutableSharedFlow
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.viewer.ProfileImage
+import net.alummahnow.core.bridge.viewer.ProfileSetup
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.viewer.profile.CropScreen
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -85,6 +98,38 @@ class ViewerProfileFramesTest(private val look: ViewerEngagementFramesTest.Look,
     private fun capture(name: String) {
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/${name}_$suffix.png")
+    }
+
+    @Test
+    fun createProfile() {
+        val user = FakeAccountSession.SALMA
+        val account = if (tablet) user.copy(displayName = user.email) else user
+        var submitted: String? = null
+        val setup = object : ProfileSetup {
+            override suspend fun profile() = throw CoreError.NotFound("profile")
+            override suspend fun createProfile(displayName: String) {
+                submitted = displayName
+            }
+        }
+        compose.setContent {
+            AunTheme(mode = look.mode) {
+                Surface(Modifier.fillMaxSize()) { ProfilePrompt(account, setup) }
+            }
+        }
+        val title = compose.onNodeWithText(if (look.ar) "إنشاء ملفك الشخصي" else "Create your profile")
+        title.assertExists()
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        val field = compose.onNode(hasSetTextAction())
+        field.assertTextContains(if (tablet) "" else "Salma Haddad")
+        compose.onNodeWithText(if (look.ar) "اسم العرض" else "Display name").assertExists()
+        capture("viewer_create_profile")
+        val submit = compose.onNodeWithText(if (look.ar) "إنشاء الملف الشخصي" else "Create profile")
+        field.performTextReplacement("   ")
+        submit.assertIsNotEnabled()
+        field.performTextReplacement("  سلمى  ")
+        submit.performClick()
+        title.assertDoesNotExist()
+        assertEquals("سلمى", submitted)
     }
 
     @Test
