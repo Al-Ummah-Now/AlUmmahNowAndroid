@@ -60,7 +60,8 @@ class EngagementViewModel(
             signedIn = repository != null && userId != null,
             channelId = channelId?.takeIf { it.isNotBlank() },
             likes = likes,
-            ownChannel = userId != null && userId == ownerUserId
+            ownChannel = (userId != null && userId == ownerUserId) ||
+                (!channelId.isNullOrBlank() && channelId == repository?.actingChannelId)
         )
     )
     val state: StateFlow<EngagementState> = mutableState.asStateFlow()

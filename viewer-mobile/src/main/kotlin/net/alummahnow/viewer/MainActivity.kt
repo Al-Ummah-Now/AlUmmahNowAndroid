@@ -77,6 +77,7 @@ import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
+import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
@@ -459,12 +460,17 @@ internal fun ViewerNavHost(
                 creatorNavigation = viewerRepo.creatorNavigation()
             } catch (_: net.alummahnow.core.bridge.CoreError) {
                 creatorNavigation = ViewerCreatorNavigation()
+            } catch (_: net.alummahnow.core.bridge.viewer.ViewerRejected) {
+                creatorNavigation = ViewerCreatorNavigation()
             }
         }
     }
     // What the account's channels (the "Acting as" ones and any other it manages) wrote is its own: no Report or Block
     SideEffect {
         community.ownChannels = if (userId != null) creatorNavigation.channelIds + channels.map { it.id } else emptySet()
+    }
+    val ownedChannelIds = remember(channels) {
+        channels.filter { it.role == ChannelRole.OWNER }.mapTo(mutableSetOf()) { it.id }
     }
     var playerCredits by remember { mutableStateOf(true) }
     var captionDownload by remember(userId) { mutableStateOf(false) }
@@ -584,7 +590,12 @@ internal fun ViewerNavHost(
                             container.blockStore.isChannelBlocked(channelId, name)
                         },
                         viewer = viewerRepo.takeIf { signedIn },
-                        onSignIn = account::signIn
+                        onSignIn = account::signIn,
+                        isOwnChannel = { channelId, ownerUserId ->
+                            (userId != null && userId == ownerUserId) ||
+                                channelId in ownedChannelIds ||
+                                channelId == viewerRepo?.actingChannelId
+                        }
                     )
                 }
             }
@@ -625,7 +636,12 @@ internal fun ViewerNavHost(
                         onOpen = openDiscoveryItem,
                         isBlocked = container.blockStore::isChannelBlocked,
                         viewer = viewerRepo.takeIf { signedIn },
-                        onSignIn = account::signIn
+                        onSignIn = account::signIn,
+                        isOwnChannel = { channelId, ownerUserId ->
+                            (userId != null && userId == ownerUserId) ||
+                                channelId in ownedChannelIds ||
+                                channelId == viewerRepo?.actingChannelId
+                        }
                     )
                 }
             }

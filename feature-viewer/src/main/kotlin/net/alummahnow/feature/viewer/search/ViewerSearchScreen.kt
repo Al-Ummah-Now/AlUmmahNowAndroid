@@ -78,7 +78,8 @@ fun ViewerSearchScreen(
     focusInput: Boolean = false,
     isBlocked: (String?, String?) -> Boolean = { _, _ -> false },
     viewer: ViewerRepository? = null,
-    onSignIn: (() -> Unit)? = null
+    onSignIn: (() -> Unit)? = null,
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean = { _, _ -> false }
 ) {
     val context = LocalContext.current
     val history = remember(context) { SearchHistory(context) }
@@ -241,7 +242,7 @@ fun ViewerSearchScreen(
                         }) { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     }
                 }
-                else -> SearchResults(repository, query, onOpen, isBlocked, viewer, onSignIn)
+                else -> SearchResults(repository, query, onOpen, isBlocked, viewer, onSignIn, isOwnChannel)
             }
         }
     }
@@ -440,7 +441,8 @@ private fun SearchResults(
     onOpen: (String, String) -> Unit,
     isBlocked: (String?, String?) -> Boolean,
     viewer: ViewerRepository?,
-    onSignIn: (() -> Unit)?
+    onSignIn: (() -> Unit)?,
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean
 ) {
     var hits by remember(query) { mutableStateOf(emptyList<DiscoveryHit>()) }
     var cursor by remember(query) { mutableStateOf<String?>(null) }
@@ -479,7 +481,9 @@ private fun SearchResults(
             val kind = if (entity.isShort) "short" else hit.type
             Column {
                 DiscoveryCard(entity, kind, hit.channel) { onOpen(kind, hit.id) }
-                if (kind == "channel") ChannelSubscribeButton(hit.id, viewer, onSignIn)
+                if (kind == "channel" && !isOwnChannel(hit.id, entity.userId)) {
+                    ChannelSubscribeButton(hit.id, viewer, onSignIn)
+                }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {

@@ -71,7 +71,8 @@ fun PublicChannelScreen(
     modifier: Modifier = Modifier,
     isBlocked: (String?, String?) -> Boolean = { _, _ -> false },
     viewer: ViewerRepository? = null,
-    onSignIn: (() -> Unit)? = null
+    onSignIn: (() -> Unit)? = null,
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean = { _, _ -> false }
 ) {
     var attempt by remember(id, byHandle) { mutableIntStateOf(0) }
     val state by produceState<Result<PublicChannel>?>(null, repository, id, byHandle, attempt) {
@@ -87,7 +88,7 @@ fun PublicChannelScreen(
                 stringResource(R.string.collection_channel_hidden),
                 Modifier.padding(16.dp)
             )
-            else -> ChannelBody(channel, repository, onOpen, isBlocked, viewer, onSignIn)
+            else -> ChannelBody(channel, repository, onOpen, isBlocked, viewer, onSignIn, isOwnChannel)
         }
     }
 }
@@ -99,13 +100,14 @@ private fun ChannelBody(
     onOpen: (String, String) -> Unit,
     isBlocked: (String?, String?) -> Boolean,
     viewer: ViewerRepository?,
-    onSignIn: (() -> Unit)?
+    onSignIn: (() -> Unit)?,
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean
 ) {
     val language = currentLocale().language
     val header = channel.channel
     var selection by rememberSaveable(header.id) { mutableStateOf(channel.defaultTab) }
     val active = selection.takeIf { id -> channel.tabs.any { it.id == id } } ?: channel.tabs.firstOrNull()?.id ?: "home"
-    ChannelIdentity(header, viewer, onSignIn)
+    ChannelIdentity(header, viewer, onSignIn, showSubscribe = !isOwnChannel(header.id, header.userId))
     ChannelTabs(channel.tabs, active, language, choose = { selection = it })
     val populated = channel.sections.filter { section -> section.populatedContent?.hasItems() == true }
     when {
@@ -130,7 +132,7 @@ private fun ChannelBody(
 }
 
 @Composable
-private fun ChannelIdentity(header: DiscoveryEntity, viewer: ViewerRepository?, onSignIn: (() -> Unit)?) {
+private fun ChannelIdentity(header: DiscoveryEntity, viewer: ViewerRepository?, onSignIn: (() -> Unit)?, showSubscribe: Boolean) {
     val language = currentLocale().language
     val name = header.label(language)
     val contentColor = MaterialTheme.colorScheme.onBackground
@@ -168,7 +170,7 @@ private fun ChannelIdentity(header: DiscoveryEntity, viewer: ViewerRepository?, 
         (header.descriptionLocalized[language] ?: header.description)?.takeIf { it.isNotBlank() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = contentColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        ChannelSubscribeButton(header.id, viewer, onSignIn)
+        if (showSubscribe) ChannelSubscribeButton(header.id, viewer, onSignIn)
     }
 }
 

@@ -348,7 +348,11 @@ internal fun TvApp(
                                     onOpen = ::openItem,
                                     modifier = Modifier.weight(1f),
                                     viewer = accountContent?.viewer,
-                                    onSignIn = discoverySignIn
+                                    onSignIn = discoverySignIn,
+                                    isOwnChannel = { channelId, ownerUserId ->
+                                        (currentUser != null && currentUser == ownerUserId) ||
+                                            channelId == accountContent?.viewer?.actingChannelId
+                                    }
                                 )
                             } else {
                                 PublicPlaylistScreen(catalog, id, onVideo = { playVideo(it) }, modifier = Modifier.weight(1f))

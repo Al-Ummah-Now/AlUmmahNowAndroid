@@ -170,4 +170,14 @@ class ViewerViewModelsTest {
         val vm = LibraryViewModel(FakeViewerRepository(), LibraryList.LIKED)
         assertTrue(vm.state.value.isEmpty)
     }
+
+    @Test
+    fun `acting as a channel hides subscribe on that same channel`() = runTest {
+        val repo = FakeViewerRepository().apply {
+            commentAuthor = commentAuthor.copy(channelId = BrandChannel.CHANNEL_ID)
+        }
+        val vm = EngagementViewModel(repo, "u1", video, BrandChannel.CHANNEL_ID, likes = 10, ownerUserId = "other-owner")
+        assertTrue(vm.state.value.ownChannel)
+        assertFalse(vm.state.value.canSubscribe)
+    }
 }

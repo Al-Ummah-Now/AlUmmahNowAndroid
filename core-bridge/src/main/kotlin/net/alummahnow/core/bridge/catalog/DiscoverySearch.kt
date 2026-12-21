@@ -79,7 +79,8 @@ data class DiscoveryEntity(
     val subscribersCount: Long? = null,
     val dateCreated: String? = null,
     val channelAvatarUrl: String? = null,
-    val cover: DiscoveryCover? = null
+    val cover: DiscoveryCover? = null,
+    val userId: String? = null
 ) {
     fun label(language: String): String =
         titleLocalized[language] ?: nameLocalized[language] ?: title ?: name ?: content.orEmpty()

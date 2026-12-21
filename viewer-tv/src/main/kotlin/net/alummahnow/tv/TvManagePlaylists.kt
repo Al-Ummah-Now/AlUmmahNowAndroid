@@ -41,6 +41,7 @@ import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
@@ -65,6 +66,8 @@ internal fun TvManagePlaylists(
         try {
             playlists = account.viewer.playlists().filter { it.channelId == null }
         } catch (_: CoreError) {
+            failed = true
+        } catch (_: ViewerRejected) {
             failed = true
         }
     }
@@ -159,6 +162,8 @@ private fun collectionPreview(account: TvAccountContent, id: String?, fetch: Boo
                 CollectionPreview(account.viewer.personalPlaylistVideos(id).videos.firstOrNull()?.thumbnailUrl)
             }
         } catch (_: CoreError) {
+            CollectionPreview()
+        } catch (_: ViewerRejected) {
             CollectionPreview()
         }
     }
