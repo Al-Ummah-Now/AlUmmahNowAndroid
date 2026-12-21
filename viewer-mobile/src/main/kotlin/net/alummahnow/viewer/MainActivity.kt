@@ -77,6 +77,7 @@ import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
+import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
@@ -468,6 +469,9 @@ internal fun ViewerNavHost(
     SideEffect {
         community.ownChannels = if (userId != null) creatorNavigation.channelIds + channels.map { it.id } else emptySet()
     }
+    val ownedChannelIds = remember(channels) {
+        channels.filter { it.role == ChannelRole.OWNER }.mapTo(mutableSetOf()) { it.id }
+    }
     var playerCredits by remember { mutableStateOf(true) }
     var captionDownload by remember(userId) { mutableStateOf(false) }
     var offlineDownloads by remember(userId) { mutableStateOf(false) }
@@ -589,7 +593,7 @@ internal fun ViewerNavHost(
                         onSignIn = account::signIn,
                         isOwnChannel = { channelId, ownerUserId ->
                             (userId != null && userId == ownerUserId) ||
-                                channelId in community.ownChannels ||
+                                channelId in ownedChannelIds ||
                                 channelId == viewerRepo?.actingChannelId
                         }
                     )
@@ -635,7 +639,7 @@ internal fun ViewerNavHost(
                         onSignIn = account::signIn,
                         isOwnChannel = { channelId, ownerUserId ->
                             (userId != null && userId == ownerUserId) ||
-                                channelId in community.ownChannels ||
+                                channelId in ownedChannelIds ||
                                 channelId == viewerRepo?.actingChannelId
                         }
                     )
