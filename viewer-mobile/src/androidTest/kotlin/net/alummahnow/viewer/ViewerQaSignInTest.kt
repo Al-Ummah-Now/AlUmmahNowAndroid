@@ -1,5 +1,10 @@
 package net.alummahnow.viewer
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -65,9 +70,12 @@ class ViewerQaSignInTest {
     }
 
     private fun signIn(email: String, password: String) {
-        compose.waitUntil(TIMEOUT_MS) { has("signin-button") || has("account-button") }
+        // Home replaces the loading header with a new header in its lazy list. A tap on the
+        // loading button can be cancelled mid-gesture when the feed arrives.
+        val signInButton = hasTestTag("signin-button") and hasAnyAncestor(hasScrollAction())
+        compose.waitUntil(TIMEOUT_MS) { has("account-button") || compose.onAllNodes(signInButton).fetchSemanticsNodes().isNotEmpty() }
         if (has("account-button")) return
-        compose.onNodeWithTag("signin-button").performClick()
+        compose.onNode(signInButton).assertIsDisplayed().assertIsEnabled().performClick()
         // The auth form in a Chrome Custom Tab. A fresh emulator's Chrome may first ask about terms, sign-in or
         // notifications; the browser may also already be signed in (then it returns at once).
         val deadline = System.currentTimeMillis() + SIGN_IN_TIMEOUT_MS
