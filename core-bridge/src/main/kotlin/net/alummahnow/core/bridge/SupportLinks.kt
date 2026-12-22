@@ -19,5 +19,9 @@ object SupportLinks {
 
     fun privacyUrl(language: String, webHost: String): String = link("privacy", language, webHost)
 
+    /** The site's own upgrade page. Only while the server says it is on ([net.alummahnow.core.bridge.studio.UpgradeMode]). */
+    fun upgradeUrl(language: String, webHost: String): String =
+        "https://$webHost/${if (language.lowercase().startsWith("ar")) "ar" else "en"}/upgrade"
+
     fun termsUrl(language: String, webHost: String): String = link("terms", language, webHost)
 }

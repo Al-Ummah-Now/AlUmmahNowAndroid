@@ -10,7 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -44,12 +46,14 @@ class MainActivity : ComponentActivity() {
             AunTheme(site = rememberSiteTheme(container.siteTheme)) {
                 val active by container.session.active.collectAsStateWithLifecycle()
                 val profileSetup = remember(active?.userId) { active?.userId?.let(container::profileSetupFor) }
-                ProfilePrompt(active, profileSetup)
+                var profileAsked by remember(active?.userId) { mutableIntStateOf(0) }
+                ProfilePrompt(active, profileSetup, asked = profileAsked)
                 StudioApp(
                     container = container,
                     redirects = redirects.receiveAsFlow(),
                     links = links.receiveAsFlow(),
-                    openInBrowser = ::openInCustomTab
+                    openInBrowser = ::openInCustomTab,
+                    onCreateProfile = { profileAsked++ }
                 )
             }
         }

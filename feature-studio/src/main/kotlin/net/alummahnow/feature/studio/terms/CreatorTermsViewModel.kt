@@ -94,6 +94,14 @@ class CreatorTermsViewModel(private val repository: StudioRepository) : ViewMode
         }
     }
 
+    /** The server just refused something because the Terms are not accepted: what was known no longer counts. */
+    fun recheck() {
+        val current = mutableState.value
+        if (current is CreatorTermsUiState.Required && current.saving) return
+        mutableState.value = CreatorTermsUiState.Loading
+        load()
+    }
+
     /** Re-checks on resume so a server-side version bump or acceptance on another device takes effect. */
     fun refresh() {
         val current = mutableState.value

@@ -25,7 +25,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.ChannelRefusal
 import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -94,6 +96,55 @@ class StudioAppTest {
         compose.onNodeWithTag("account-$id").performClick()
         compose.waitUntil(TIMEOUT_MS) { session.active.value?.userId == id }
         waitFor("tab-upload")
+    }
+
+    @Test
+    fun firstChannelAsksForTheTermsThenOpensItsStudio() {
+        repoA.withoutChannel = true
+        repoA.termsAccepted = false
+        show(until = "first-channel-name")
+        compose.onNodeWithTag("first-channel-name").performTextInput("My channel")
+        compose.onNodeWithTag("first-channel-create").performClick()
+        waitFor("creator-terms-checkbox")
+        assertTrue(repoA.created.isEmpty())
+        compose.onNodeWithTag("creator-terms-checkbox").performClick()
+        compose.onNodeWithTag("creator-terms-agree").performClick()
+        waitFor("tab-upload")
+        assertEquals(listOf("My channel"), repoA.created)
+        assertEquals(1, repoA.accepts)
+    }
+
+    @Test
+    fun termsRefusedByTheServerAreShownAlthoughTheyWereThoughtAccepted() {
+        repoA.withoutChannel = true
+        show(until = "first-channel-name")
+        repoA.termsAccepted = false
+        repoA.termsVersion = "v2"
+        compose.onNodeWithTag("first-channel-name").performTextInput("My channel")
+        compose.onNodeWithTag("first-channel-create").performClick()
+        waitFor("creator-terms-checkbox")
+        assertEquals(1, repoA.created.size)
+        compose.onNodeWithTag("creator-terms-checkbox").performClick()
+        compose.onNodeWithTag("creator-terms-agree").performClick()
+        waitFor("tab-upload")
+        assertEquals(2, repoA.created.size)
+        assertEquals(listOf("v2"), repoA.acceptedVersions)
+    }
+
+    @Test
+    fun missingProfileIsOfferedFromTheFirstChannelPage() {
+        repoA.withoutChannel = true
+        repoA.createError = StudioError.ChannelRefused(ChannelRefusal.NO_PROFILE)
+        var asked = 0
+        compose.setContent {
+            AunTheme { StudioApp(container, redirects, openInBrowser = { opened.add(it) }, links = links, onCreateProfile = { asked++ }) }
+        }
+        waitFor("first-channel-name")
+        compose.onNodeWithTag("first-channel-name").performTextInput("My channel")
+        compose.onNodeWithTag("first-channel-create").performClick()
+        waitFor("first-channel-profile")
+        compose.onNodeWithTag("first-channel-profile").performClick()
+        compose.runOnIdle { assertEquals(1, asked) }
     }
 
     @Test

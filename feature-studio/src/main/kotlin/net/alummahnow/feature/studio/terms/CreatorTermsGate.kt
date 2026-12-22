@@ -50,7 +50,7 @@ import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.studio.R
 
 /**
- * Terms of Service and Community Guidelines agreement shown once per account before the first upload
+ * Terms of Service and Community Guidelines agreement shown once per account before the first upload or channel
  * (Google Play UGC policy, AlUmmahNowAndroid#65).
  */
 @Composable
@@ -64,7 +64,9 @@ fun CreatorTermsGate(
     initialChecked: Boolean = false,
     uploadRefused: Boolean = false,
     /** What a tick is for (the version shown): one for anything else doesn't count, also after process death. */
-    agreement: String = ""
+    agreement: String = "",
+    title: String = stringResource(R.string.studio_terms_title),
+    body: String = stringResource(R.string.studio_terms_body)
 ) {
     var agreedTo by rememberSaveable { mutableStateOf(if (initialChecked) agreement else null) }
     val checked = agreedTo == agreement
@@ -87,7 +89,7 @@ fun CreatorTermsGate(
             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             Text(
-                stringResource(R.string.studio_terms_title),
+                title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() }
@@ -101,7 +103,7 @@ fun CreatorTermsGate(
                 )
             }
             Text(
-                stringResource(R.string.studio_terms_body),
+                body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

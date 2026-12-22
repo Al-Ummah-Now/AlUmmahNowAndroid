@@ -2,5 +2,5 @@
 <resources>
     <string name="studio_signin_title">{brand} Studio</string>
     <string name="studio_sign_out_body">Uploads for this account stop on this device, and you\'re signed out of {brand} in your browser too. You can sign in again any time.</string>
-    <string name="studio_channels_empty">This account has no channels yet. Create one on the {brand} website.</string>
+    <string name="studio_first_suspended_title">Your account is banned on {brand} videos</string>
 </resources>

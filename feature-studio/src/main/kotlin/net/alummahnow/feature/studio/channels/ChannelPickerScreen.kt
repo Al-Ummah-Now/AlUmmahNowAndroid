@@ -52,6 +52,8 @@ fun ChannelPickerScreen(
     state: ChannelsUiState,
     onSelect: (String) -> Unit,
     onRetry: () -> Unit,
+    /** The page of an account without a channel. */
+    noChannel: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {}
 ) {
@@ -62,9 +64,7 @@ fun ChannelPickerScreen(
                 ChannelsUiState.Loading -> FullScreenLoading()
                 is ChannelsUiState.Error -> ErrorState(studioText(state.message), onRetry)
                 is ChannelsUiState.Content -> if (state.channels.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(FanousTokens.Spacing.xl), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.studio_channels_empty), style = MaterialTheme.typography.bodyLarge)
-                    }
+                    noChannel()
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().testTag("channel-list"),

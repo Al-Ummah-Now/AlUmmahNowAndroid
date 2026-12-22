@@ -73,6 +73,14 @@ class ChannelsViewModel(
         }
     }
 
+    /** Channels found or created since [load] said there were none; [openId] opens at once. */
+    fun show(channels: List<StudioChannel>, openId: String?) {
+        if (accountUserId != null && session.active.value?.userId != accountUserId) return
+        loadJob?.cancel()
+        mutableState.value = ChannelsUiState.Content(channels, null)
+        if (openId != null) select(openId)
+    }
+
     fun select(channelId: String) {
         if (accountUserId != null && session.active.value?.userId != accountUserId) return
         val s = mutableState.value as? ChannelsUiState.Content ?: return

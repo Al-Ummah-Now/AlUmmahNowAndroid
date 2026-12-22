@@ -8,6 +8,18 @@ interface StudioRepository {
     suspend fun channels(): List<StudioChannel>
     suspend fun creatorAccess(): CreatorAccess
 
+    /**
+     * Creates a channel the active account owns (`POST /api/channels`) and returns it. A refusal the person can do
+     * something about, or should be told of, is a [StudioError.ChannelRefused].
+     */
+    suspend fun createChannel(name: String): StudioChannel
+
+    /**
+     * Whether the videos site restricts this account (`GET /api/profile`). Creator access does not say that an account
+     * is suspended. Throws when it can't be read.
+     */
+    suspend fun accountStanding(): AccountStanding
+
     /** What this person sees, evaluated against [channelId]'s owner tier when given (`GET /api/me/features`). */
     suspend fun features(channelId: String?): UserFeatures
     suspend fun content(query: ContentQuery): ContentPage
@@ -65,10 +77,13 @@ sealed class StudioError(message: String) : Exception(message) {
     class FeatureOff : StudioError("feature off")
 
     /** 403 for this channel or video. */
-    class Forbidden : StudioError("forbidden")
+    class Forbidden(val code: String? = null) : StudioError("forbidden")
 
     /** The plan does not allow it (HTTP 402 `upgrade_required`). The UI hides the entry point, no text. */
     class UpgradeRequired(val entitlement: String?) : StudioError("upgrade required")
+
+    /** The server did not create the channel, and said why. */
+    class ChannelRefused(val reason: ChannelRefusal) : StudioError("channel refused: $reason")
 
     /** The restore window (30 days) has passed (HTTP 410). */
     class RestoreExpired : StudioError("restore expired")

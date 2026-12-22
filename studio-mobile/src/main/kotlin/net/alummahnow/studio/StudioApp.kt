@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -128,6 +129,8 @@ import net.alummahnow.feature.studio.channels.ChannelAvatar
 import net.alummahnow.feature.studio.channels.ChannelPickerScreen
 import net.alummahnow.feature.studio.channels.ChannelsUiState
 import net.alummahnow.feature.studio.channels.ChannelsViewModel
+import net.alummahnow.feature.studio.channels.FirstChannelRoute
+import net.alummahnow.feature.studio.channels.FirstChannelViewModel
 import net.alummahnow.feature.studio.content.ContentRoute
 import net.alummahnow.feature.studio.content.ContentViewModel
 import net.alummahnow.feature.studio.dashboard.DashboardScreen
@@ -159,7 +162,9 @@ fun StudioApp(
     container: StudioContainer,
     redirects: Flow<String>,
     openInBrowser: (String) -> Boolean,
-    links: Flow<String> = emptyFlow()
+    links: Flow<String> = emptyFlow(),
+    /** Creating a channel needs a profile, and this account has none: offers to create it. */
+    onCreateProfile: () -> Unit = {}
 ) {
     val session = container.session
     val active by session.active.collectAsStateWithLifecycle()
@@ -497,7 +502,25 @@ fun StudioApp(
             val body = Modifier.fillMaxWidth().weight(1f)
             val reuploadVideo = reuploading?.takeIf { onUploadAgain != null }
             if (channelScope == null) {
-                ChannelPickerScreen(channelsState, onSelect = channels::select, onRetry = channels::load, modifier = body)
+                ChannelPickerScreen(
+                    channelsState,
+                    onSelect = channels::select,
+                    onRetry = channels::load,
+                    noChannel = {
+                        val firstChannel: FirstChannelViewModel =
+                            viewModel(viewModelStoreOwner = accountStoreOwner, key = "first-channel-${current.userId}") {
+                                FirstChannelViewModel(session, pinnedRepo, current.userId, channels::show, termsModel::recheck)
+                            }
+                        FirstChannelRoute(
+                            firstChannel,
+                            termsModel,
+                            onOpenUrl = ::openExternalLink,
+                            onCreateProfile = onCreateProfile,
+                            webHost = BuildConfig.WEB_HOST
+                        )
+                    },
+                    modifier = body.consumeWindowInsets(padding)
+                )
             } else if (reuploadVideo != null) {
                 val language = currentLocale().language
                 val reupload: ReuploadViewModel = viewModel(

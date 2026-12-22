@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.AccountStanding
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.AttentionReason
 import net.alummahnow.core.bridge.studio.BulkChanges
@@ -29,6 +30,7 @@ import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioSuggestion
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.UpgradeMode
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.VideoReview
@@ -163,12 +165,32 @@ class FakeRepository : StudioRepository {
         creatorAccessError?.let { throw it }
         return CreatorAccess(
             canUpload = canUpload,
-            canCreateChannel = false,
+            canCreateChannel = canCreateChannel,
             tierName = "Creator",
             termsAccepted = termsAccepted,
-            termsVersion = termsVersion
+            termsVersion = termsVersion,
+            tierHasChannels = canCreateChannel || tierHasChannels,
+            upgradeMode = upgradeMode,
+            pendingDeletion = pendingDeletion
         )
     }
+
+    var canCreateChannel = false
+    var tierHasChannels = false
+    var upgradeMode: UpgradeMode? = null
+    var pendingDeletion = false
+    var standing: suspend () -> AccountStanding = { AccountStanding.GOOD }
+    val created = mutableListOf<String>()
+
+    /** Answers a new channel, or throws. */
+    var createAnswer: suspend (String) -> StudioChannel = { StudioChannel("new", it) }
+
+    override suspend fun createChannel(name: String): StudioChannel {
+        created += name
+        return createAnswer(name)
+    }
+
+    override suspend fun accountStanding() = standing()
 
     override suspend fun acceptCreatorTerms(version: String) {
         acceptTermsCalls++
