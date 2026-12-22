@@ -7,6 +7,7 @@ import net.alummahnow.core.bridge.ServerFailure
 import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.ChannelRefusal
+import net.alummahnow.core.bridge.studio.LiveRefusal
 import net.alummahnow.core.bridge.studio.StudioError
 
 /** Maps aun-core errors to the bridge's error types the UI understands. */
@@ -88,11 +89,24 @@ internal fun isTitleTooLong(e: Throwable): Boolean = when (e) {
     else -> false
 }
 
+/** [mapCoreError] for the live routes, whose refusals the page explains one by one. */
+internal fun mapLiveError(e: Throwable): Throwable {
+    val refusal = when (e) {
+        is AunException.Forbidden -> LiveRefusal.from(e.code, e.detail)
+        is AunException.Conflict -> LiveRefusal.from(e.code, e.detail)
+        is AunException.InvalidInput -> LiveRefusal.from(e.code, e.detail)
+        is AunException.Http -> LiveRefusal.from(e.code, e.detail)
+        is AunException.Api -> LiveRefusal.from(e.body.code, null)
+        else -> null
+    }
+    return refusal?.let { StudioError.LiveRefused(it) } ?: mapCoreError(e)
+}
+
 /** Runs [block], rethrowing aun-core errors as bridge errors. */
-internal inline fun <T> coreCall(block: () -> T): T = try {
+internal inline fun <T> coreCall(mapError: (Throwable) -> Throwable = ::mapCoreError, block: () -> T): T = try {
     block()
 } catch (e: AunException) {
-    throw mapCoreError(e)
+    throw mapError(e)
 }
 
 private const val HTTP_BAD_REQUEST = 400

@@ -41,11 +41,17 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.HeldComment
-import net.alummahnow.core.bridge.studio.LiveBroadcastService
+import net.alummahnow.core.bridge.studio.LiveChatLine
+import net.alummahnow.core.bridge.studio.LiveChatPage
 import net.alummahnow.core.bridge.studio.LiveIngest
+import net.alummahnow.core.bridge.studio.LiveStreamDraft
 import net.alummahnow.core.bridge.studio.LiveStreamKey
+import net.alummahnow.core.bridge.studio.LiveStreamStatus
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioError
+import net.alummahnow.core.bridge.studio.StudioLiveRepository
+import net.alummahnow.core.bridge.studio.StudioLiveState
+import net.alummahnow.core.bridge.studio.StudioLiveStream
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioSuggestion
@@ -70,7 +76,7 @@ class CoreStudioRepository(
     private val proofs: NativeProofProvider = NoNativeProof,
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
 ) : StudioRepository,
-    LiveBroadcastService {
+    StudioLiveRepository {
 
     private suspend fun call(
         method: String,
@@ -79,11 +85,12 @@ class CoreStudioRepository(
         query: Map<String, String> = emptyMap(),
         body: JsonObject? = null,
         channelId: String? = null,
-        idempotent: Boolean = false
+        idempotent: Boolean = false,
+        mapError: (Throwable) -> Throwable = ::mapCoreError
     ): String = withContext(Dispatchers.IO) {
         // One idempotency key per logical call, so a retry with a fresh attestation proof is the same write.
         val idempotencyKey = if (idempotent) UUID.randomUUID().toString() else null
-        coreCall {
+        coreCall(mapError) {
             withNativeProof(proofs, method, ::isNativeProofRequired) { proofHeaders ->
                 executePath(
                     PathCall(
@@ -500,16 +507,24 @@ class CoreStudioRepository(
         emptyMap()
     }
 
-    override suspend fun liveIngest(streamId: String, channelId: String?): LiveIngest? {
-        val safeId = SafeInput.requirePathSegment(streamId, "streamId")
-        val body = call(
-            method = "GET",
-            path = "/api/live-streams/{id}/ingest",
-            params = mapOf("id" to safeId),
-            query = mapOf("protocol" to LiveIngest.HTTPS_HLS),
-            channelId = channelId
-        )
-        val ingest = J.parse(body).unwrap().obj()?.o("ingest") ?: return null
+    /** A route of one stream, `/api/live-streams/{id}[suffix]`. */
+    private suspend fun liveCall(
+        method: String,
+        streamId: String,
+        suffix: String = "",
+        channelId: String? = null,
+        query: Map<String, String> = emptyMap(),
+        body: JsonObject? = null,
+        idempotent: Boolean = false
+    ): JsonObject? {
+        val id = SafeInput.requirePathSegment(streamId, "streamId")
+        val path = "/api/live-streams/{id}$suffix"
+        val answer = call(method, path, mapOf("id" to id), query, body, channelId, idempotent, ::mapLiveError)
+        return answer.takeIf { it.isNotBlank() }?.let { J.parse(it).unwrap().obj() }
+    }
+
+    private suspend fun ingest(streamId: String, channelId: String?, query: Map<String, String>): LiveIngest? {
+        val ingest = liveCall("GET", streamId, "/ingest", channelId, query)?.o("ingest") ?: return null
         return LiveIngest(
             transport = ingest.s("protocol").orEmpty(),
             url = ingest.s("url").orEmpty(),
@@ -517,18 +532,113 @@ class CoreStudioRepository(
         )
     }
 
+    override suspend fun liveIngest(streamId: String, channelId: String?): LiveIngest? =
+        ingest(streamId, channelId, mapOf("protocol" to LiveIngest.HTTPS_HLS))
+
+    // Without `protocol`: asking for https-hls moves the stream to a server that takes no encoder.
+    override suspend fun encoderIngest(streamId: String, channelId: String): LiveIngest? = ingest(streamId, channelId, emptyMap())
+
+    override suspend fun startLiveStream(streamId: String, channelId: String) {
+        liveCall("POST", streamId, "/start", channelId)
+    }
+
     override suspend fun endLiveStream(streamId: String, channelId: String?) {
-        val safeId = SafeInput.requirePathSegment(streamId, "streamId")
-        call(
-            method = "POST",
-            path = "/api/live-streams/{id}/end",
-            params = mapOf("id" to safeId),
-            channelId = channelId
+        liveCall("POST", streamId, "/end", channelId)
+    }
+
+    override suspend fun liveStreams(channelId: String): List<StudioLiveStream> {
+        val query = mapOf("channelId" to channelId, "kind" to "live", "limit" to LIVE_PAGE.toString())
+        val body = call("GET", "/api/live-streams", query = query, channelId = channelId, mapError = ::mapLiveError)
+        val root = J.parse(body).unwrap()
+        val rows = root.arr() ?: root.obj()?.a("data")
+        return rows.orEmpty().mapNotNull { it.obj()?.let(::liveStreamOf) }
+    }
+
+    override suspend fun liveStream(streamId: String, channelId: String): StudioLiveStream =
+        liveCall("GET", streamId, channelId = channelId)?.o("stream")?.let(::liveStreamOf) ?: throw CoreError.NotFound(streamId)
+
+    override suspend fun createLiveStream(channelId: String, draft: LiveStreamDraft): StudioLiveStream {
+        val body = call(
+            "POST",
+            "/api/live-streams",
+            body = draft.json(),
+            channelId = channelId,
+            idempotent = true,
+            mapError = ::mapLiveError
         )
+        return J.parse(body).unwrap().obj()?.o("stream")?.let(::liveStreamOf) ?: throw CoreError.Http(0)
+    }
+
+    override suspend fun updateLiveStream(streamId: String, channelId: String, draft: LiveStreamDraft) {
+        liveCall("PATCH", streamId, channelId = channelId, body = draft.json())
+    }
+
+    override suspend fun deleteLiveStream(streamId: String, channelId: String) {
+        liveCall("DELETE", streamId, channelId = channelId)
+    }
+
+    private fun LiveStreamDraft.json(): JsonObject = buildJsonObject {
+        put("title", title.trim())
+        put("isPrivate", isPrivate)
+        put("allowChat", allowChat)
+    }
+
+    private fun liveStreamOf(o: JsonObject): StudioLiveStream? {
+        val id = o.s("id") ?: return null
+        return StudioLiveStream(
+            id = id,
+            title = o.s("title").orEmpty(),
+            status = LiveStreamStatus.from(o.s("status")),
+            isPrivate = o.b("isPrivate") == true,
+            allowChat = o.b("allowChat") != false,
+            createdAt = o.s("dateCreated"),
+            scheduledStartAt = o.s("scheduledStartTime"),
+            startedAt = o.s("actualStartTime"),
+            endedAt = o.s("actualEndTime"),
+            thumbnailUrl = o.s("thumbnailUrl")?.ifEmpty { null },
+            views = o.l("views"),
+            peakViewers = o.l("peakViewers"),
+            hasRecording = !o.s("vodUrl").isNullOrEmpty()
+        )
+    }
+
+    override suspend fun liveState(streamId: String, channelId: String): StudioLiveState {
+        val state = liveCall("GET", streamId, "/state", channelId) ?: throw CoreError.Http(0)
+        val chat = state.o("chat")
+        return StudioLiveState(
+            status = LiveStreamStatus.from(state.s("status")),
+            isReceiving = state.b("receiving") == true,
+            viewers = state.d("viewers")?.toLong(),
+            hasRecording = !state.s("vodUrl").isNullOrEmpty(),
+            isChatOpen = chat?.b("enabled") == true,
+            canWriteChat = chat?.b("canPost") == true,
+            pollAfterMs = state.l("pollAfterMs").takeIf { it > 0 }
+        )
+    }
+
+    override suspend fun liveChat(streamId: String, channelId: String, afterId: String?): LiveChatPage {
+        val query = buildMap {
+            put("limit", LIVE_CHAT_PAGE.toString())
+            afterId?.let { put("afterId", it) }
+        }
+        val page = liveCall("GET", streamId, "/chat", channelId, query) ?: return LiveChatPage(emptyList())
+        return LiveChatPage(page.a("messages").mapNotNull { it.obj()?.let(::chatLineOf) }, restart = page.b("resync") == true)
+    }
+
+    override suspend fun sendLiveChat(streamId: String, channelId: String, text: String): LiveChatLine? {
+        val body = buildJsonObject { put("text", text.trim()) }
+        return liveCall("POST", streamId, "/chat", channelId, body = body, idempotent = true)?.o("message")?.let(::chatLineOf)
+    }
+
+    private fun chatLineOf(o: JsonObject): LiveChatLine? {
+        val id = o.s("id") ?: return null
+        return LiveChatLine(id, o.s("authorName").orEmpty(), o.strMap("authorNameLocalized"), o.s("text").orEmpty())
     }
 
     private companion object {
         const val SUGGESTION_LIMIT = 6
+        const val LIVE_PAGE = 30
+        const val LIVE_CHAT_PAGE = 50
 
         /** The summary count of videos with an open duplicate group (the Has duplicates filter). */
         const val DUPLICATES_COUNT = "duplicates"
