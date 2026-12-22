@@ -1,5 +1,7 @@
 package net.alummahnow.design.format
 
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -25,5 +27,16 @@ class AunFormatE22Test {
         assertEquals("٢٢:٠٠", AunFormat.minuteOfDay(1320, ar))
         assertEquals("06:05", AunFormat.minuteOfDay(365, en))
         assertEquals("٠٦:٠٥", AunFormat.minuteOfDay(365, ar))
+    }
+
+    @Test fun `short dates for list rows, with the year only when it is another one`() {
+        val now = ZonedDateTime.of(2026, 12, 22, 9, 0, 0, 0, ZoneOffset.UTC)
+        val at = ZonedDateTime.of(2026, 12, 25, 13, 0, 0, 0, ZoneOffset.UTC)
+        assertEquals("Dec 25", AunFormat.shortDate(at, now, en))
+        assertEquals("٢٥ ديسمبر", AunFormat.shortDate(at, now, ar))
+        assertEquals("Dec 25, 1:00 PM", AunFormat.shortDateTime(at, now, en))
+        assertEquals("٢٥ ديسمبر، ١:٠٠ م", AunFormat.shortDateTime(at, now, ar))
+        assertEquals("Dec 25, 2025", AunFormat.shortDate(at.minusYears(1), now, en))
+        assertEquals("٢٥ ديسمبر ٢٠٢٥", AunFormat.shortDate(at.minusYears(1), now, ar))
     }
 }

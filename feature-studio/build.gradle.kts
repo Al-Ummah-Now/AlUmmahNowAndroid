@@ -20,6 +20,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.okhttp)
     implementation(libs.coil.compose)

@@ -321,6 +321,22 @@ object AunFormat {
         return digits(day + (if (isArabic(locale)) "\u060C " else ", ") + time, locale)
     }
 
+    /** "Dec 18" / «١٨ ديسمبر» for a list row; with its year ("Dec 18, 2025") when that is not [now]'s. */
+    fun shortDate(at: ZonedDateTime, now: ZonedDateTime, locale: Locale): String {
+        val isThisYear = at.year == now.year
+        val pattern = when {
+            isArabic(locale) -> if (isThisYear) "d MMMM" else "d MMMM y"
+            else -> if (isThisYear) "MMM d" else "MMM d, y"
+        }
+        return digits(at.format(dateFormatter(DateTimeFormatter.ofPattern(pattern), locale)), locale)
+    }
+
+    /** [shortDate] and the time: "Dec 25, 1:00 PM" / «٢٥ ديسمبر، ١:٠٠ م». */
+    fun shortDateTime(at: ZonedDateTime, now: ZonedDateTime, locale: Locale): String {
+        val time = at.format(dateFormatter(DateTimeFormatter.ofPattern("h:mm a"), locale))
+        return shortDate(at, now, locale) + (if (isArabic(locale)) "\u060C " else ", ") + digits(time, locale)
+    }
+
     private val AGO_UNITS = listOf(
         RelativeDateTimeFormatter.RelativeUnit.YEARS to 365L * 24 * 3600,
         RelativeDateTimeFormatter.RelativeUnit.MONTHS to 30L * 24 * 3600,
