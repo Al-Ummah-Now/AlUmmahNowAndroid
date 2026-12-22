@@ -11,6 +11,7 @@ dependencies {
     api(libs.compose.foundation)
     api(libs.compose.material.icons)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.coroutines.core)
