@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -253,13 +254,24 @@ private fun EndButton(
     }
 }
 
-/** The error screen: the message, Try again and, where offered, "Report a problem". */
+/** The error screen: the message, Try again and, where offered, "Report a problem"; the message alone without [showActions]. */
 @Composable
-internal fun PlayerErrorScreen(onRetry: () -> Unit, onReport: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun PlayerErrorScreen(
+    onRetry: () -> Unit,
+    onReport: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    showActions: Boolean = true
+) {
     Box(modifier.fillMaxSize().background(Color.Black).padding(16.dp).testTag("player-error"), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Filled.ErrorOutline, null, Modifier.size(32.dp), tint = Color.White.copy(alpha = 0.8f))
-            Text(stringResource(R.string.aun_player_error), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.aun_player_error),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+            if (!showActions) return@Column
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EndButton(
                     stringResource(R.string.aun_player_retry),

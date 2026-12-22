@@ -68,7 +68,6 @@ class ViewerChatFramesTest(private val look: ViewerEngagementFramesTest.Look, pr
                         container,
                         inPip = false,
                         links = links,
-                        onPipEligible = {},
                         onFullscreen = {},
                         openInBrowser = { true },
                         rememberPlayer = { null }

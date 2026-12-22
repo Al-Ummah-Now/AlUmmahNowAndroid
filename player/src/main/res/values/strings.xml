@@ -7,6 +7,7 @@
     <string name="aun_player_settings">Playback settings</string>
     <string name="aun_player_fullscreen">Full screen</string>
     <string name="aun_player_exit_fullscreen">Exit full screen</string>
+    <string name="aun_player_pip">Picture-in-picture</string>
     <string name="aun_player_quality">Quality</string>
     <string name="aun_player_quality_auto">Auto</string>
     <string name="aun_player_quality_p">%1$dp</string>

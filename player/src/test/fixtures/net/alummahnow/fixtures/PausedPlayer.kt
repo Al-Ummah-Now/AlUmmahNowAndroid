@@ -2,6 +2,7 @@ package net.alummahnow.fixtures
 
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -33,7 +34,9 @@ internal class PausedPlayer(
     /** The renditions, audio and caption tracks the stream offers (the settings sheet lists them). */
     tracks: Tracks = Tracks.EMPTY,
     /** The rendition playing now (Quality shows "Auto (720p)" for a 720-line one); unknown by default. */
-    private val videoSize: VideoSize = VideoSize.UNKNOWN
+    private val videoSize: VideoSize = VideoSize.UNKNOWN,
+    /** The video plays on a Chromecast: this device draws no picture. */
+    private val casting: Boolean = false
 ) :
     SimpleBasePlayer(Looper.getMainLooper()) {
     var lastSeekMs: Long? = null
@@ -86,6 +89,9 @@ internal class PausedPlayer(
         )
         .setCurrentCues(cueGroup)
         .setVideoSize(videoSize)
+        .setDeviceInfo(
+            DeviceInfo.Builder(if (casting) DeviceInfo.PLAYBACK_TYPE_REMOTE else DeviceInfo.PLAYBACK_TYPE_LOCAL).build()
+        )
         .setPlaylist(listOf(item))
         .setCurrentMediaItemIndex(0)
         .setPlaybackState(

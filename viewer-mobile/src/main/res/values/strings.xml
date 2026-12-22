@@ -31,6 +31,9 @@
     <string name="account_sign_out_title">Sign out of %1$s?</string>
     <string name="account_sign_in_body">Sign in to like videos, subscribe to channels, save to playlists and keep your watch history, as on the website.</string>
     <string name="account_notice_ok">OK</string>
+    <!-- Shown when the system refuses the small window after its button is pressed. -->
+    <string name="pip_turned_off">Picture-in-picture is turned off for this app. You can turn it on in your device settings.</string>
+    <string name="pip_unavailable">Picture-in-picture isn\'t available right now.</string>
     <string name="shorts_share">Share</string>
     <string name="account_act_as">Acting as</string>
     <string name="account_identity_personal">Personal</string>

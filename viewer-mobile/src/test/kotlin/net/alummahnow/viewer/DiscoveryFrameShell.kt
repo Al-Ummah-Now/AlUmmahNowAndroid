@@ -21,13 +21,15 @@ internal fun DiscoveryFrameShell(
     arabic: Boolean,
     viewer: ViewerRepository? = null,
     player: Player? = null,
-    autoplay: AutoplayPreference? = null
+    autoplay: AutoplayPreference? = null,
+    pip: ViewerPictureInPicture? = null,
+    inPip: Boolean = false
 ) {
     val context = LocalContext.current
     val container = remember(context, catalog, arabic, viewer, autoplay) { discoveryContainer(context, catalog, arabic, viewer, autoplay) }
     val links = remember(route) { flowOf(route) }
     WithFixtureImages {
-        ViewerNavHost(container, false, links, {}, {}, { false }, rememberPlayer = { player })
+        ViewerNavHost(container, inPip, links, {}, { false }, rememberPlayer = { player }, pip = pip)
     }
 }
 

@@ -30,6 +30,9 @@
     <string name="account_sign_out_title">تسجيل الخروج من %1$s؟</string>
     <string name="account_sign_in_body">سجّل الدخول لتُعجب بالمرئيات، وتشترك في القنوات، وتحفظ في قوائم التشغيل، ويُحفظ سجل مشاهدتك، كما في الموقع.</string>
     <string name="account_notice_ok">حسنًا</string>
+    <!-- Shown when the system refuses the small window after its button is pressed. -->
+    <string name="pip_turned_off">ميزة «صورة داخل صورة» متوقفة لهذا التطبيق. يمكنك تشغيلها من إعدادات جهازك.</string>
+    <string name="pip_unavailable">ميزة «صورة داخل صورة» غير متاحة الآن.</string>
     <string name="shorts_share">مشاركة</string>
     <string name="account_act_as">تتصرّف باسم</string>
     <string name="account_identity_personal">حساب شخصي</string>

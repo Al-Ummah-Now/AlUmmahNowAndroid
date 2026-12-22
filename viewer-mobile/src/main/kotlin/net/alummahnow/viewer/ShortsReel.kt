@@ -66,6 +66,7 @@ import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.comments.CommentThread
 import net.alummahnow.feature.viewer.engage.EngagementViewModel
 import net.alummahnow.player.MediaItems
+import net.alummahnow.player.ui.PlayerPictureInPicture
 import net.alummahnow.player.ui.ShortVideoSurface
 
 @Composable
@@ -79,7 +80,9 @@ internal fun ShortsReel(
     viewer: ViewerRepository? = null,
     userId: String? = null,
     community: CommunityHooks? = null,
-    onSignIn: () -> Unit = {}
+    onSignIn: () -> Unit = {},
+    inPip: Boolean = false,
+    pip: PlayerPictureInPicture? = null
 ) {
     val feed = rememberVideoFeed(repository to startId) { cursor -> repository.publicShorts(cursor ?: startId) }
     val ids = (listOfNotNull(startId) + feed.videos.filterNot { blocked(it.channelId, it.channelName) }.map { it.id }).distinct()
@@ -116,6 +119,11 @@ internal fun ShortsReel(
         if (feed.cursor != null && pager.settledPage >= (ids.size - 2).coerceAtLeast(0)) feed.loadMore()
     }
 
+    // The small window shows the clip alone; the reel stays where it was for the way back.
+    if (inPip && player != null && active != null) {
+        ShortVideoSurface(player, active.summary.thumbnailUrl, Modifier.fillMaxSize(), pip)
+        return
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
             BrowsingHeader(onBack, onSearch, title = stringResource(ViewerR.string.collection_shorts))
@@ -137,7 +145,7 @@ internal fun ShortsReel(
                                 player != null && active != null -> Box(
                                     Modifier.aspectRatio(9f / 16f, matchHeightConstraintsFirst = true)
                                 ) {
-                                    ShortVideoSurface(player, active.summary.thumbnailUrl, Modifier.fillMaxSize())
+                                    ShortVideoSurface(player, active.summary.thumbnailUrl, Modifier.fillMaxSize(), pip)
                                     ShortOverlay(
                                         active,
                                         repository,

@@ -2,7 +2,6 @@ package net.alummahnow.viewer
 
 import android.Manifest
 import android.app.Activity
-import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -12,7 +11,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -48,9 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -126,9 +122,7 @@ import net.alummahnow.player.ui.rememberMediaController
 import net.alummahnow.push.AppPushNotifications
 
 class MainActivity : ComponentActivity() {
-    /** True while a video is playing on the watch page, so leaving the app enters picture-in-picture. */
-    private var pipEligible = false
-    private val inPip = mutableStateOf(false)
+    private lateinit var pip: ViewerPictureInPicture
 
     /** Routes opened from a link (App Links or `<scheme>://watch/{id}`), delivered once each. */
     private val links = Channel<String>(Channel.BUFFERED)
@@ -141,8 +135,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setFullscreen(false)
-        val pipListener = Consumer<PictureInPictureModeChangedInfo> { inPip.value = it.isInPictureInPictureMode }
-        addOnPictureInPictureModeChangedListener(pipListener)
+        pip = ViewerPictureInPicture(this)
         val container = (application as AunViewerApp).container
         if (savedInstanceState == null) handle(intent)
         setContent {
@@ -156,13 +149,13 @@ class MainActivity : ComponentActivity() {
                 ProfilePrompt(active, profileSetup)
                 ViewerNavHost(
                     container,
-                    inPip.value,
+                    pip.isActive,
                     links.receiveAsFlow(),
-                    onPipEligible = ::setPipEligible,
                     onFullscreen = ::setFullscreen,
                     openInBrowser = ::openInBrowser,
                     redirects = redirects.receiveAsFlow(),
-                    openSignIn = ::openInCustomTab
+                    openSignIn = ::openInCustomTab,
+                    pip = pip
                 )
             }
         }
@@ -258,21 +251,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setPipEligible(eligible: Boolean) {
-        pipEligible = eligible
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            setPictureInPictureParams(
-                PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).setAutoEnterEnabled(eligible).build()
-            )
-        }
-    }
-
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Android 12+ auto-enters via params; older versions need an explicit call.
-        if (pipEligible && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
-        }
+        pip.onUserLeaveHint()
     }
 }
 
@@ -368,12 +349,12 @@ internal fun ViewerNavHost(
     container: ViewerContainer,
     inPip: Boolean,
     links: Flow<String>,
-    onPipEligible: (Boolean) -> Unit,
     onFullscreen: (Boolean) -> Unit,
     openInBrowser: (String) -> Boolean,
     rememberPlayer: @Composable () -> Player? = { rememberMediaController().value },
     redirects: Flow<String> = emptyFlow(),
-    openSignIn: (String) -> Boolean = openInBrowser
+    openSignIn: (String) -> Boolean = openInBrowser,
+    pip: ViewerPictureInPicture? = null
 ) {
     val nav = rememberNavController()
     LaunchedEffect(nav) {
@@ -676,17 +657,20 @@ internal fun ViewerNavHost(
                 }
             )
         ) { entry ->
+            val player = rememberPlayer()
             ShortsReel(
                 repository = container.catalog,
                 startId = entry.arguments?.getString("start"),
-                player = rememberPlayer(),
+                player = player,
                 onBack = { nav.popBackStack() },
                 onSearch = openSearch,
                 blocked = container.blockStore::isChannelBlocked,
                 viewer = viewerRepo,
                 userId = userId,
                 community = community,
-                onSignIn = account::signIn
+                onSignIn = account::signIn,
+                inPip = inPip,
+                pip = rememberPlayerPictureInPicture(pip, player)
             )
         }
         composable(Routes.HOME) {
@@ -791,7 +775,6 @@ internal fun ViewerNavHost(
             }
             val player = rememberPlayer()
             var fullscreen by rememberFullscreen(inPip, onFullscreen)
-            PipEligibility(player, onPipEligible)
             if (currentVideo != null && !isChannelBlocked) {
                 RecordWatchProgress(
                     viewerRepo,
@@ -821,7 +804,7 @@ internal fun ViewerNavHost(
                     isOwn = { video -> ViewerOwnership(userId, community.ownChannels).ownsChannel(video.summary.channelId) }
                 )
             }
-            val reportFor = reportVideo
+            val reportFor = reportVideo.takeUnless { inPip }
             if (reportFor != null && viewerRepo != null && signedIn) {
                 VideoReportSheet(viewerRepo, reportFor, context) { reportVideo = null }
             }
@@ -877,7 +860,8 @@ internal fun ViewerNavHost(
                         }
                     )
                 },
-                onRetryRelated = vm::retryRelated
+                onRetryRelated = vm::retryRelated,
+                pip = rememberPlayerPictureInPicture(pip, player)
             )
         }
         composable(Routes.LIVE_LIST) {
@@ -904,7 +888,7 @@ internal fun ViewerNavHost(
                 container = container,
                 id = entry.arguments?.getString("id").orEmpty(),
                 inPip = inPip,
-                onPipEligible = onPipEligible,
+                pip = pip,
                 onFullscreen = onFullscreen,
                 openPage = openPage,
                 rememberPlayer = rememberPlayer,
@@ -1204,7 +1188,7 @@ private fun LiveWatchRoute(
     container: ViewerContainer,
     id: String,
     inPip: Boolean,
-    onPipEligible: (Boolean) -> Unit,
+    pip: ViewerPictureInPicture?,
     onFullscreen: (Boolean) -> Unit,
     openPage: (String) -> Unit,
     rememberPlayer: @Composable () -> Player?,
@@ -1236,7 +1220,6 @@ private fun LiveWatchRoute(
     val player = rememberPlayer()
     var fullscreen by rememberFullscreen(inPip, onFullscreen)
     val locale = currentLocale()
-    PipEligibility(player, onPipEligible)
 
     RunLive(vm, player)
     var reportMessage by remember { mutableStateOf<LiveChatMessage?>(null) }
@@ -1287,24 +1270,9 @@ private fun LiveWatchRoute(
         safety = safety,
         isChannelBlocked = isChannelBlocked,
         onUnblockChannel = currentStream?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
-        chatControls = chatControls
+        chatControls = chatControls,
+        pip = rememberPlayerPictureInPicture(pip, player)
     )
-}
-
-/** Keeps PiP eligibility in sync with playback while the watch page is shown. */
-@Composable
-private fun PipEligibility(player: Player?, onPipEligible: (Boolean) -> Unit) {
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) = onPipEligible(isPlaying)
-        }
-        player?.addListener(listener)
-        onPipEligible(player?.isPlaying == true)
-        onDispose {
-            player?.removeListener(listener)
-            onPipEligible(false)
-        }
-    }
 }
 
 private const val MILLIS_PER_SECOND = 1_000L

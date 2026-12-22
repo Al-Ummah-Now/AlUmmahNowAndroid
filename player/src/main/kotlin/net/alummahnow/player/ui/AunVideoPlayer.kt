@@ -2,6 +2,7 @@ package net.alummahnow.player.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Rect
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
@@ -45,6 +47,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -53,8 +57,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.media3.cast.MediaRouteButton
 import androidx.media3.cast.rememberMediaRouteButtonState
 import androidx.media3.common.Player
@@ -79,7 +85,9 @@ import net.alummahnow.player.TouchRules
  * Phone/tablet player: video, subtitles drawn in Compose (so Arabic cues get RTL alignment), and an
  * auto-hiding chrome. [poster] shows until the first frame is drawn. As on the website: double tap on the left/right third
  * seeks ∓10 s and in the middle third plays or pauses; a long press steps the speed; in full screen a vertical swipe sets
- * the volume. [extras] adds the watch page's parts (Next, chapters, resume, end and error screens).
+ * the volume. [extras] adds the watch page's parts (Next, chapters, resume, end and error screens). [pip] adds the
+ * picture-in-picture button; in the small window itself ([isInPictureInPicture]) only the video and its captions show:
+ * Android draws the controls and passes no touches on.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -92,7 +100,9 @@ fun AunVideoPlayer(
     controlsInitiallyVisible: Boolean = true,
     poster: String? = null,
     onOpenCaptionCredit: (Context, String) -> Unit = ::openQuranCredit,
-    extras: PlayerExtras = PlayerExtras()
+    extras: PlayerExtras = PlayerExtras(),
+    pip: PlayerPictureInPicture? = null,
+    isInPictureInPicture: Boolean = false
 ) {
     val ui = rememberPlayerUiState(player)
     val captionStyle = rememberCaptionStyleState()
@@ -118,9 +128,10 @@ fun AunVideoPlayer(
         }
     }
 
-    val showChrome = controlsVisible || !ui.isPlaying
+    val showChrome = !isInPictureInPicture && (controlsVisible || !ui.isPlaying)
     BoxWithConstraints(
         modifier = modifier
+            .reportBounds(pip)
             .background(Color.Black)
             .pointerInput(player) {
                 detectTapGestures(
@@ -174,33 +185,40 @@ fun AunVideoPlayer(
         ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
         val isTv = LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
         val credits = extras.credits
-        val cues = remember(ui.cues, isTv, credits) {
+        // Where a link cannot be pressed (a TV, the small window) the credit stays a line of the caption.
+        val plainCredits = isTv || isInPictureInPicture
+        val cues = remember(ui.cues, plainCredits, credits) {
             ui.cues.mapNotNull { it.text?.toString() }.map {
                 // With `playerCredits` off the credit line is left out of the caption, as the website does.
                 val split = splitQuranCredit(it)
                 when {
                     !credits -> QuranCaptionCredit(split.text)
-                    isTv -> QuranCaptionCredit(it)
+                    plainCredits -> QuranCaptionCredit(it)
                     else -> split
                 }
             }
         }
         val linkCredits = cues.any { it.credited }
-        CueOverlay(
-            cues = cues,
-            linkCredits = linkCredits,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            bottomPadding = if (controlsVisible) 104.dp else 16.dp,
-            creditBottomPadding = if (showChrome) 104.dp else 16.dp,
-            onOpenCredit = onOpenCaptionCredit,
-            style = captionStyle.style
-        )
+        // The small window is a scaled-down player, captions included.
+        val captionScale = if (isInPictureInPicture) (maxWidth / FULL_CAPTION_WIDTH).coerceIn(MIN_CAPTION_SCALE, 1f) else 1f
+        CompositionLocalProvider(LocalDensity provides Density(density.density * captionScale, density.fontScale)) {
+            CueOverlay(
+                cues = cues,
+                linkCredits = linkCredits,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                bottomPadding = if (controlsVisible && !isInPictureInPicture) 104.dp else 16.dp,
+                creditBottomPadding = if (showChrome) 104.dp else 16.dp,
+                onOpenCredit = onOpenCaptionCredit,
+                style = captionStyle.style
+            )
+        }
         if (!ui.hasEnded && !ui.hasError) {
             ChapterToast(extras.chapters, ui.positionMs, Modifier.align(Alignment.TopStart).padding(12.dp))
         }
         val endScreen = extras.endScreen
         val resumedAt = extras.resumedAtMs
-        val startOver = resumedAt != null &&
+        val startOver = !isInPictureInPicture &&
+            resumedAt != null &&
             !ui.hasEnded &&
             !ui.hasError &&
             ResumeRules.startOverStillRelevant(resumedAt / MS_PER_SECOND, ui.positionMs / MS_PER_SECOND)
@@ -210,7 +228,8 @@ fun AunVideoPlayer(
                     player.prepare()
                     player.play()
                 },
-                onReport = extras.onReportProblem
+                onReport = extras.onReportProblem,
+                showActions = !isInPictureInPicture
             )
 
             ui.hasEnded && endScreen != null -> EndScreen(endScreen)
@@ -226,7 +245,8 @@ fun AunVideoPlayer(
                     onToggleFullscreen = onToggleFullscreen,
                     onOpenSettings = { settingsOpen = true },
                     extras = extras,
-                    onStartOver = if (startOver) ({ player.seekTo(0) }) else null
+                    onStartOver = if (startOver) ({ player.seekTo(0) }) else null,
+                    onEnterPip = pip?.onEnter?.takeIf { ui.hasPicture }
                 )
             }
         }
@@ -236,7 +256,7 @@ fun AunVideoPlayer(
         }
         feedback?.let { GestureFeedback(it.text, Modifier.align(it.alignment).padding(horizontal = 32.dp)) }
     }
-    if (settingsOpen) {
+    if (settingsOpen && !isInPictureInPicture) {
         PlayerSettingsSheet(
             player = player,
             ui = ui,
@@ -250,6 +270,20 @@ fun AunVideoPlayer(
 private class Feedback(val text: String, val alignment: Alignment)
 
 private const val FEEDBACK_MS = 900L
+
+/** The narrowest phone's player width: captions keep their size down to it, and shrink with the small window below it. */
+private val FULL_CAPTION_WIDTH = 360.dp
+private const val MIN_CAPTION_SCALE = 0.4f
+
+/** Tells [pip] where the player is in the app window: the small window grows out of it. */
+private fun Modifier.reportBounds(pip: PlayerPictureInPicture?): Modifier = if (pip == null) {
+    this
+} else {
+    onGloballyPositioned { place ->
+        val at = place.positionInWindow().round()
+        pip.onPlayerBounds(Rect(at.x, at.y, at.x + place.size.width, at.y + place.size.height))
+    }
+}
 
 /** The chapter that starts, shown for a few seconds over the video's top corner. */
 @Composable
@@ -279,10 +313,10 @@ private const val CHAPTER_TOAST_MS = 3_000L
 
 @OptIn(UnstableApi::class)
 @Composable
-fun ShortVideoSurface(player: Player, poster: String?, modifier: Modifier = Modifier) {
+fun ShortVideoSurface(player: Player, poster: String?, modifier: Modifier = Modifier, pip: PlayerPictureInPicture? = null) {
     ContentFrame(
         player = player,
-        modifier = modifier.background(Color.Black).pointerInput(player) {
+        modifier = modifier.reportBounds(pip).background(Color.Black).pointerInput(player) {
             detectTapGestures(onTap = { if (player.isPlaying) player.pause() else player.play() })
         },
         shutter = { Shutter(poster) }
@@ -307,7 +341,8 @@ private fun Chrome(
     onToggleFullscreen: () -> Unit,
     onOpenSettings: () -> Unit,
     extras: PlayerExtras,
-    onStartOver: (() -> Unit)?
+    onStartOver: (() -> Unit)?,
+    onEnterPip: (() -> Unit)?
 ) {
     val locale = currentLocale()
     Box(
@@ -321,6 +356,11 @@ private fun Chrome(
             extras.autoplay?.let { AutoplaySwitch(it) }
             if (showCast) {
                 MediaRouteButton(modifier = Modifier.size(48.dp), state = rememberMediaRouteButtonState())
+            }
+            onEnterPip?.let { enter ->
+                IconButton(onClick = enter, modifier = Modifier.size(48.dp).testTag("player-pip")) {
+                    Icon(Icons.Filled.PictureInPictureAlt, contentDescription = stringResource(R.string.aun_player_pip), tint = Color.White)
+                }
             }
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.aun_player_settings), tint = Color.White)

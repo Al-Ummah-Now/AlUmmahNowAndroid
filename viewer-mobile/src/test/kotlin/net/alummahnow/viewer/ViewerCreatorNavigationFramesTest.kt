@@ -59,7 +59,7 @@ class ViewerCreatorNavigationFramesTest(private val look: ViewerEngagementFrames
             AunTheme(mode = look.mode) {
                 // The Home rails behind the account menu show their thumbnails, not empty placeholders.
                 WithFixtureImages {
-                    ViewerNavHost(container, false, emptyFlow(), {}, {}, { true }, rememberPlayer = { null })
+                    ViewerNavHost(container, false, emptyFlow(), {}, { true }, rememberPlayer = { null })
                 }
             }
         }

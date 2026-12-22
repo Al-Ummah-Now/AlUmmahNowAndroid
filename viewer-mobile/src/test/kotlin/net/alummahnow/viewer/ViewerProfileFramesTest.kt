@@ -74,7 +74,6 @@ class ViewerProfileFramesTest(private val look: ViewerEngagementFramesTest.Look,
                         container,
                         inPip = false,
                         links = links,
-                        onPipEligible = {},
                         onFullscreen = {},
                         openInBrowser = { true },
                         rememberPlayer = { null }
