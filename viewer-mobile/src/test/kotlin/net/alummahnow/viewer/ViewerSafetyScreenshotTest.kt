@@ -164,7 +164,8 @@ class ViewerSafetyScreenshotTest {
             ) {
                 DisplaySettingsSheetContent(
                     theme = look.mode,
-                    language = if (look.ar) "ar" else "en",
+                    language = null,
+                    deviceLanguage = if (look.ar) "ar" else "en",
                     languageSwitchSupported = true,
                     onTheme = {},
                     onLanguage = {},

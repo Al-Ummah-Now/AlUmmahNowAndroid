@@ -344,7 +344,9 @@ class CoreViewerRepository(
                 thumbnailUrl = o.str("thumbnailUrl") ?: o.str("thumbnail"),
                 durationSeconds = o.long("duration") ?: o.long("durationSeconds"),
                 channelName = o.str("channelName") ?: o.obj("channel")?.str("name"),
-                atMs = (o.str("likedAt") ?: o.str("addedAt"))?.let(::epochMs)
+                atMs = (o.str("likedAt") ?: o.str("addedAt"))?.let(::epochMs),
+                views = o.long("views"),
+                publishedAt = o.str("publishedAt")?.takeIf { it.isNotBlank() } ?: o.str("dateCreated")
             )
         }
         return LibraryPage(items, r.str("nextCursor"), r.long("total")?.toInt())

@@ -107,6 +107,12 @@ fun ViewerSearchScreen(
         }
     }
 
+    fun resetFilters(category: String = "") {
+        filters = arrayListOf("", "", "", category, "", "", "")
+        type = if (category.isEmpty()) "" else "video"
+        channelLabel = ""
+    }
+
     fun submit(text: String) {
         input = text.take(MAX_QUERY)
         submitted = input.trim()
@@ -184,11 +190,7 @@ fun ViewerSearchScreen(
                 onFilters = { filtersOpen = !filtersOpen }
             )
             if (filtersOpen) {
-                TextButton(onClick = {
-                    filters = ArrayList(List(7) { "" })
-                    type = ""
-                    channelLabel = ""
-                }) { Text(stringResource(R.string.discovery_reset_filters)) }
+                TextButton(onClick = { resetFilters() }) { Text(stringResource(R.string.discovery_reset_filters)) }
             }
             when {
                 filtersOpen -> LazyColumn(Modifier.weight(1f)) {
@@ -242,7 +244,22 @@ fun ViewerSearchScreen(
                         }) { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     }
                 }
-                else -> SearchResults(repository, query, onOpen, isBlocked, viewer, onSignIn, isOwnChannel)
+                else -> SearchResults(repository, query, onOpen, isBlocked, viewer, onSignIn, isOwnChannel) {
+                    EmptySearch(
+                        repository = repository,
+                        query = submitted,
+                        // The order (the last one) hides nothing, so on its own it is not a filter to clear.
+                        filtered = type.isNotEmpty() || filters.dropLast(1).any { it.isNotEmpty() },
+                        isBlocked = isBlocked,
+                        onResetFilters = { resetFilters() },
+                        onChannel = { onOpen("channel", it) },
+                        // What the topic opens from Explore: its videos, with no words and no other filter.
+                        onTopic = {
+                            resetFilters(category = it)
+                            submit("")
+                        }
+                    )
+                }
             }
         }
     }
@@ -442,7 +459,8 @@ private fun SearchResults(
     isBlocked: (String?, String?) -> Boolean,
     viewer: ViewerRepository?,
     onSignIn: (() -> Unit)?,
-    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean,
+    nothingFound: @Composable () -> Unit
 ) {
     var hits by remember(query) { mutableStateOf(emptyList<DiscoveryHit>()) }
     var cursor by remember(query) { mutableStateOf<String?>(null) }
@@ -469,6 +487,11 @@ private fun SearchResults(
         val channelName = if (hit.type == "channel") entity?.name else entity?.channelName ?: hit.channel?.name
         entity != null && !isBlocked(channelId, channelName)
     }
+    val finished = !loading && !failed && cursor == null
+    if (finished && visible.isEmpty()) {
+        nothingFound()
+        return
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(280.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -491,9 +514,6 @@ private fun SearchResults(
                 loading -> CircularProgressIndicator(Modifier.padding(16.dp))
                 failed -> Button(onClick = { attempt++ }) { Text(stringResource(R.string.discovery_retry)) }
                 cursor != null -> Button(onClick = { requestedCursor = cursor }) { Text(stringResource(R.string.discovery_more)) }
-            }
-            if (!loading && !failed && visible.isEmpty()) {
-                Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
             }
             Spacer(Modifier.size(16.dp))
         }

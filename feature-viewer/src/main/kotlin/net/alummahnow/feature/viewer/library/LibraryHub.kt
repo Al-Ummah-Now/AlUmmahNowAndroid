@@ -53,6 +53,7 @@ import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.numberLabel
+import net.alummahnow.design.format.videoCardMeta
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
 
@@ -314,7 +315,22 @@ private fun VideoTile(video: LibraryVideo, showProgress: Boolean, onClick: () ->
                 overflow = TextOverflow.Ellipsis
             )
         }
+        LibraryVideoMeta(video)
     }
+}
+
+/** "1.2K views · 3 days ago", as on every card; nothing for a history entry, which carries neither. */
+@Composable
+internal fun LibraryVideoMeta(video: LibraryVideo) {
+    val meta = videoCardMeta(video.views, video.publishedAt)
+    if (meta.isEmpty()) return
+    Text(
+        meta,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @Composable

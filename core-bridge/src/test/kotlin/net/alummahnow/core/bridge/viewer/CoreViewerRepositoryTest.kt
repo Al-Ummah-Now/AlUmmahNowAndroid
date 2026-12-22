@@ -109,6 +109,19 @@ class CoreViewerRepositoryTest {
     }
 
     @Test
+    fun `liked and watch later carry views and the publish date, or the upload date without one`() = runTest {
+        val repo = repository {
+            """{"success":true,"result":{"items":[
+            {"id":"v1","title":"One","views":1200,"dateCreated":"2026-12-01T10:00:00Z","publishedAt":"2026-12-02T10:00:00Z"},
+            {"id":"v2","title":"Two","views":0,"dateCreated":"2026-12-01T10:00:00Z","publishedAt":null},
+            {"id":"v3","title":"Three"}]}}"""
+        }
+        val expected = listOf(1200L to "2026-12-02T10:00:00Z", 0L to "2026-12-01T10:00:00Z", null to null)
+        assertEquals(expected, repo.liked(null).items.map { it.views to it.publishedAt })
+        assertEquals(expected, repo.watchLater(null).items.map { it.views to it.publishedAt })
+    }
+
+    @Test
     fun `saves to playlists and creates one with the video`() = runTest {
         val repo = repository { call ->
             when {

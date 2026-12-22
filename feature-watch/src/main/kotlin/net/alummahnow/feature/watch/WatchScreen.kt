@@ -104,8 +104,8 @@ import net.alummahnow.design.format.joinWatchMeta
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.format.relativeTimeLabel
 import net.alummahnow.design.format.subscribersLabel
+import net.alummahnow.design.format.viewerViewsLabel
 import net.alummahnow.design.format.viewsExactLabel
-import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -856,19 +856,23 @@ private fun WatchDescription(
     ) {
         val time = if (video.isLive) stringResource(R.string.watch_live_now) else relativeTimeLabel(summary.publishedAt)
         Text(
-            joinWatchMeta(viewsLabel(summary.views), time),
+            // Neither views nor a date: the box still says what a tap does.
+            joinWatchMeta(viewerViewsLabel(summary.views), time).ifEmpty { clickLabel },
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.testTag("watch-meta-summary")
         )
         if (expanded) {
             val exact = exactDateTimeLabel(summary.publishedAt)?.let { aunString(R.string.watch_published_on, it) }
-            Text(
-                joinWatchMeta(viewsExactLabel(summary.views), exact),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                color = f.colors.textSecondary.color,
-                modifier = Modifier.testTag("watch-published")
-            )
+            val published = joinWatchMeta(summary.views.takeIf { it > 0 }?.let { viewsExactLabel(it) }, exact)
+            if (published.isNotEmpty()) {
+                Text(
+                    published,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                    color = f.colors.textSecondary.color,
+                    modifier = Modifier.testTag("watch-published")
+                )
+            }
             if (description.isNotBlank()) {
                 // Times in the text seek the player and web addresses open, as in comments.
                 LinkedText(
@@ -1058,13 +1062,16 @@ internal fun RelatedVideoCard(
                         .testTag("related-channel")
                 )
             }
-            Text(
-                joinWatchMeta(viewsLabel(video.views), relativeTimeLabel(video.publishedAt)),
-                style = RELATED_SUB,
-                color = LocalFanous.current.colors.textSecondary.color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val meta = joinWatchMeta(viewerViewsLabel(video.views), relativeTimeLabel(video.publishedAt))
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    style = RELATED_SUB,
+                    color = LocalFanous.current.colors.textSecondary.color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
     val card = modifier

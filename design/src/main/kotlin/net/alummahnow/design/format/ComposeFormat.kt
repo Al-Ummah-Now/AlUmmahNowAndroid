@@ -3,7 +3,6 @@
 package net.alummahnow.design.format
 
 import android.content.res.Resources
-import android.icu.text.RelativeDateTimeFormatter
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -15,7 +14,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.FormatStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import net.alummahnow.design.R
 
@@ -66,29 +64,6 @@ fun percentLabel(fraction: Double): String = AunFormat.percent(fraction, current
 
 @Composable
 fun dateLabel(date: LocalDate, style: FormatStyle = FormatStyle.MEDIUM): String = AunFormat.date(date, currentLocale(), style)
-
-@Composable
-fun publicationAgeLabel(date: String?): String? {
-    val published = date?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-    val days = ChronoUnit.DAYS.between(published, Instant.now()).coerceAtLeast(0)
-    val formatter = RelativeDateTimeFormatter.getInstance(AunFormat.numberingLocale(currentLocale()))
-    val direction = RelativeDateTimeFormatter.Direction.LAST
-    val unit = when {
-        days >= 365 -> RelativeDateTimeFormatter.RelativeUnit.YEARS
-        days >= 30 -> RelativeDateTimeFormatter.RelativeUnit.MONTHS
-        else -> RelativeDateTimeFormatter.RelativeUnit.DAYS
-    }
-    val quantity = when (unit) {
-        RelativeDateTimeFormatter.RelativeUnit.YEARS -> days / 365
-        RelativeDateTimeFormatter.RelativeUnit.MONTHS -> days / 30
-        else -> days
-    }
-    return if (quantity == 0L) {
-        formatter.format(RelativeDateTimeFormatter.Direction.THIS, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
-    } else {
-        formatter.format(quantity.toDouble(), direction, unit)
-    }
-}
 
 @Composable
 fun dateTimeLabel(dateTime: ZonedDateTime): String = AunFormat.dateTime(dateTime, currentLocale())
@@ -199,10 +174,22 @@ private const val OTHER_QUANTITY = 100
  * "1.2K views" / «١٫٢ ألف مشاهدة». Small counts take the Arabic plural form of the full count («٥ مشاهدات»); a compact
  * count is counted by its scale word, so the noun stays singular («ألف مشاهدة», «٨ آلاف مشاهدة», «١٫٣ ألف مشاهدة»),
  * and exactly 2 takes the dual's construct form before the noun («ألفا مشاهدة»). Millions are «١٫٢ مليون مشاهدة».
- * Zero is a phrase, as on the website: "No views" / «لا توجد مشاهدات», never «٠ مشاهدة».
+ * Zero is a phrase, as on the website: "No views" / «لا توجد مشاهدات», never «٠ مشاهدة». For creators and staff (Studio,
+ * analytics, duplicates), who need the zero; what a viewer sees uses [viewerViewsLabel].
  */
 @Composable
 fun viewsLabel(views: Long): String = nounCount(views, VIEWS)
+
+/** [viewsLabel] where a viewer sees a video: null with 0 or unknown views, so the upload date stands alone. */
+@Composable
+fun viewerViewsLabel(views: Long?): String? = views?.takeIf { it > 0 }?.let { viewsLabel(it) }
+
+/**
+ * The line of a video card a viewer sees: "1.2K views · 3 days ago" / «١٫٢ ألف مشاهدة، قبل ٣ أيام», the date alone with no
+ * views, empty when neither is known.
+ */
+@Composable
+fun videoCardMeta(views: Long?, publishedAt: String?): String = joinMeta(viewerViewsLabel(views), relativeTimeLabel(publishedAt))
 
 /** "1.2K subscribers" / «١٫٢ ألف مشترك», "No subscribers" / «لا يوجد مشتركون»: the website's `formatSubscribers`. */
 @Composable

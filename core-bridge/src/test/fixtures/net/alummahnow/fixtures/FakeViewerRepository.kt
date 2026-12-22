@@ -85,9 +85,21 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
     override suspend fun personalPlaylistVideos(id: String) =
         VideoFeedPage(playlistMembers[id].orEmpty().map { BrandChannel.summary(it, arabic) })
     private val videos = BrandChannel.published.map { v ->
-        LibraryVideo(v.id, if (arabic) v.ar else v.en, v.thumbnailUrl, v.seconds, BrandChannel.name(arabic))
+        LibraryVideo(
+            v.id,
+            if (arabic) v.ar else v.en,
+            v.thumbnailUrl,
+            v.seconds,
+            BrandChannel.name(arabic),
+            views = v.views,
+            publishedAt = v.createdAt
+        )
     }
-    val historyItems = videos.mapIndexed { i, v -> v.copy(progress = listOf(1f, 0.42f, 0.8f, 0.15f, 1f, 0.6f)[i]) }.toMutableList()
+
+    /** As the API answers: a history entry carries how far they got, and neither views nor a date. */
+    val historyItems = videos.mapIndexed { i, v ->
+        v.copy(progress = listOf(1f, 0.42f, 0.8f, 0.15f, 1f, 0.6f)[i], views = null, publishedAt = null)
+    }.toMutableList()
 
     var commentSettings = CommentSettings.ON
 

@@ -316,7 +316,8 @@ fun VideoSummary.toCard(locale: Locale) = VideoCardData(
     thumbnailUrl = thumbnailUrl,
     durationSeconds = durationSeconds,
     channelName = localizedChannelName?.resolve(locale) ?: channelName,
-    views = views
+    views = views,
+    publishedAt = publishedAt
 )
 
 @Composable

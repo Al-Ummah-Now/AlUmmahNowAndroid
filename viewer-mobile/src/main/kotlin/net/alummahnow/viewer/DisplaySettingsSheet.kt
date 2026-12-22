@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.SupportLinks
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.language.AppLanguage
+import net.alummahnow.design.language.matchDeviceLabel
 import net.alummahnow.design.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,6 +34,7 @@ import net.alummahnow.design.theme.ThemeMode
 fun DisplaySettingsSheet(
     theme: ThemeMode?,
     language: String?,
+    deviceLanguage: String,
     languageSwitchSupported: Boolean,
     onTheme: (ThemeMode) -> Unit,
     onLanguage: (String?) -> Unit,
@@ -46,6 +49,7 @@ fun DisplaySettingsSheet(
         DisplaySettingsSheetContent(
             theme = theme,
             language = language,
+            deviceLanguage = deviceLanguage,
             languageSwitchSupported = languageSwitchSupported,
             onTheme = onTheme,
             onLanguage = onLanguage,
@@ -63,6 +67,7 @@ fun DisplaySettingsSheet(
 internal fun DisplaySettingsSheetContent(
     theme: ThemeMode?,
     language: String?,
+    deviceLanguage: String,
     languageSwitchSupported: Boolean,
     onTheme: (ThemeMode) -> Unit,
     onLanguage: (String?) -> Unit,
@@ -81,10 +86,10 @@ internal fun DisplaySettingsSheetContent(
         if (languageSwitchSupported) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Title(stringResource(R.string.settings_language))
-            Option(stringResource(R.string.settings_language_system), language == null) { onLanguage(null) }
+            Option(matchDeviceLabel(deviceLanguage), language == null) { onLanguage(null) }
             // Language names are shown in their own script so either speaker can find theirs.
-            Option("العربية", language == "ar") { onLanguage("ar") }
-            Option("English", language == "en") { onLanguage("en") }
+            Option("English", language == AppLanguage.ENGLISH) { onLanguage(AppLanguage.ENGLISH) }
+            Option("العربية", language == AppLanguage.ARABIC) { onLanguage(AppLanguage.ARABIC) }
         }
         if (onTelemetryChanged != null) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

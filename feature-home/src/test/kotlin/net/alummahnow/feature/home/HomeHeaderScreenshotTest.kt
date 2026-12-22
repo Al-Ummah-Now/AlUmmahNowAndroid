@@ -11,8 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -96,7 +97,8 @@ class HomeHeaderScreenshotTest {
         val brand = RuntimeEnvironment.getApplication().getString(R.string.home_brand)
         compose.setContent { AunTheme(mode = ThemeMode.LIGHT) { home(lang)() } }
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(brand).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        // The header's name: a card of the brand's own channel carries the same words.
+        compose.onNode(hasText(brand) and isHeading()).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
         assertEquals(1, layout.lineCount)
         assertFalse("the name is cut", layout.didOverflowWidth || layout.isLineEllipsized(0))

@@ -36,9 +36,8 @@ import coil3.compose.AsyncImage
 import net.alummahnow.design.R
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.durationLabel
-import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.ownDirection
-import net.alummahnow.design.format.viewsLabel
+import net.alummahnow.design.format.videoCardMeta
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -50,7 +49,10 @@ data class VideoCardData(
     val thumbnailUrl: String?,
     val durationSeconds: Long?,
     val channelName: String?,
-    val views: Long
+    /** Null when unknown; 0 and unknown show no count. */
+    val views: Long?,
+    /** When it was published (ISO 8601), shown as "3 days ago"; null when unknown. */
+    val publishedAt: String?
 )
 
 /** Test tag on every clickable video card (instrumented tests find cards without depending on locale). */
@@ -80,17 +82,21 @@ fun VideoCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = FanousTokens.Spacing.sm, start = FanousTokens.Spacing.xs, end = FanousTokens.Spacing.xs)
         )
-        val meta = joinMeta(data.channelName, viewsLabel(data.views))
-        Text(
-            text = meta,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = FanousTokens.Spacing.xs)
-        )
+        // The channel has its own line, as on the website, so a long name never cuts the views and the date.
+        data.channelName?.takeIf { it.isNotBlank() }?.let { CardLine(it) }
+        videoCardMeta(data.views, data.publishedAt).takeIf { it.isNotEmpty() }?.let { CardLine(it) }
     }
 }
+
+@Composable
+private fun CardLine(text: String) = Text(
+    text = text,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.padding(horizontal = FanousTokens.Spacing.xs)
+)
 
 /**
  * A video's thumbnail with its duration. Until the image loads, or when the video has none (or it fails), a designed

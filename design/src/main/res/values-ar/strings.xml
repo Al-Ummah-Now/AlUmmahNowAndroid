@@ -29,6 +29,9 @@
         <item quantity="other">%1$s مشاهدة</item>
     </plurals>
     <string name="aun_views_none">لا توجد مشاهدات</string>
+    <string name="aun_language_match_device">مطابقة الجهاز (%1$s)</string>
+    <string name="aun_language_english">الإنجليزية</string>
+    <string name="aun_language_arabic">العربية</string>
     <string name="aun_subscribers_none">لا يوجد مشتركون</string>
     <string name="aun_subscribers_compact">%1$s مشترك</string>
     <string name="aun_subscribers_thousand_dual">ألفا مشترك</string>

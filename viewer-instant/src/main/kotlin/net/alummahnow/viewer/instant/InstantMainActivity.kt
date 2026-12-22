@@ -1,5 +1,6 @@
 package net.alummahnow.viewer.instant
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -63,6 +64,7 @@ import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.player.MediaItems
@@ -113,6 +115,9 @@ sealed interface InstantState {
 
 class InstantMainActivity : ComponentActivity() {
     private val invocationState = mutableStateOf<InstantInvocation?>(null)
+
+    /** The device's main language; a link's own language still comes first ([LinkLanguage]). */
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

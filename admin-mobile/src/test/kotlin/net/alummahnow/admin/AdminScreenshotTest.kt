@@ -172,12 +172,13 @@ class AdminScreenshotTest {
             .use { it.readBytes() }
     }
 
-    /** Settings as the frame shows them: its own theme and language selected, alerts on (a release build with push set up). */
+    /** Settings as the frame shows them: its own theme, Match device (the default), alerts on (a release build with push). */
     private fun settings(lang: Lang, mode: ThemeMode, enabled: Boolean = false) = @Composable {
         SettingsContent(
             "Huda Karim".inLang(lang),
             dark = mode == ThemeMode.DARK,
-            language = if (lang == Lang.AR) "ar" else "en",
+            language = null,
+            deviceLanguage = if (lang == Lang.AR) "ar" else "en",
             push = PushState.ON,
             onDark = {},
             onLanguage = {},

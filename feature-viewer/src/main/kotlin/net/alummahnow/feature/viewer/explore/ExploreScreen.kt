@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalance
@@ -36,12 +37,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -116,46 +123,23 @@ fun ExploreScreen(
         if (explore?.isFailure == true) item { ExploreRetry { exploreAttempt++ } }
         val categories = data?.categories.orEmpty().filter { it.count > 0 }
         if (categories.isNotEmpty()) {
-            section(R.string.explore_categories) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    val columns = (maxWidth / 154.dp).toInt().coerceIn(2, 5)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        categories.chunked(columns).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { category ->
-                                    CategoryTile(category, locale.language, Modifier.weight(1f)) { onCategory(category.value) }
-                                }
-                                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
-            }
+            exploreSection(R.string.explore_categories) { ExploreTopics(categories, locale.language, onCategory) }
         }
         if (liveNow.isNotEmpty()) {
-            section(R.string.explore_live_now) {
+            exploreSection(R.string.explore_live_now) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(liveNow, key = { it.id }) { stream ->
-                        ExploreTile(stream.title, stream.channelName, stream.thumbnailUrl) { onLive(stream.id) }
+                        ExploreTile(stream.title, subtitle = stream.channelName, image = stream.thumbnailUrl) { onLive(stream.id) }
                     }
                 }
             }
         }
         val channels = data?.newChannels.orEmpty().filterNot { isBlocked(it.id, it.name) }
         if (channels.isNotEmpty()) {
-            section(R.string.explore_new_channels) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(channels, key = { it.id }) { channel ->
-                        ExploreTile(channel.label(locale.language), image = channel.avatarUrl) { onChannel(channel.id) }
-                    }
-                }
-            }
+            exploreSection(R.string.explore_new_channels) { ExploreChannels(channels, locale.language, onChannel) }
         }
         data?.seasonal.orEmpty().forEach { rail ->
             val videos = rail.videos.filterNot { isBlocked(it.channelId, it.channelName) }
@@ -189,16 +173,49 @@ private fun <T> exploreLoad(source: Any?, language: String?, attempt: Int, read:
         }
     }
 
-private fun LazyListScope.section(title: Int, content: @Composable () -> Unit) {
+/** A titled part of Explore; the empty search shows the same ones ([net.alummahnow.feature.viewer.search.EmptySearch]). */
+internal fun LazyListScope.exploreSection(title: Int, content: @Composable () -> Unit) {
     item(key = title) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(title),
-                Modifier.padding(horizontal = 16.dp),
+                Modifier.padding(horizontal = 16.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground
             )
             content()
+        }
+    }
+}
+
+/** The topics as tiles, two to five in a row by width. */
+@Composable
+internal fun ExploreTopics(topics: List<DiscoveryCategory>, language: String, onTopic: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val columns = (maxWidth / 154.dp).toInt().coerceIn(2, 5)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            topics.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { topic -> CategoryTile(topic, language, Modifier.weight(1f)) { onTopic(topic.value) } }
+                    repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** The channels in a row. A remote enters it on the first one, also in Arabic, then on the one it left. */
+@Composable
+internal fun ExploreChannels(channels: List<DiscoveryEntity>, language: String, onChannel: (String) -> Unit) {
+    val first = remember { FocusRequester() }
+    LazyRow(
+        modifier = Modifier.focusRestorer(first),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        itemsIndexed(channels, key = { _, channel -> channel.id }) { index, channel ->
+            val modifier = if (index == 0) Modifier.focusRequester(first) else Modifier
+            ExploreTile(channel.label(language), modifier, image = channel.avatarUrl) { onChannel(channel.id) }
         }
     }
 }
@@ -214,7 +231,8 @@ private fun ExploreVideos(title: String, videos: List<DiscoveryEntity>, language
                 thumbnailUrl = it.thumbnailUrl,
                 durationSeconds = it.duration?.toLong(),
                 channelName = it.channelNameLocalized[language] ?: it.channelName,
-                views = it.views ?: 0
+                views = it.views,
+                publishedAt = it.shownDate
             )
         },
         onItemClick = { onVideo(it.id) },
@@ -257,8 +275,14 @@ private fun CategoryTile(category: DiscoveryCategory, language: String, modifier
 }
 
 @Composable
-private fun ExploreTile(title: String, subtitle: String? = null, image: String? = null, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = Modifier.width(if (image == null) 172.dp else 216.dp)) {
+private fun ExploreTile(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    image: String? = null,
+    onClick: () -> Unit
+) {
+    OutlinedCard(onClick = onClick, modifier = modifier.width(if (image == null) 172.dp else 216.dp)) {
         image?.let { Thumbnail(it, durationSeconds = null) }
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)

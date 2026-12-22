@@ -78,12 +78,16 @@ data class DiscoveryEntity(
     val videosCount: Long? = null,
     val subscribersCount: Long? = null,
     val dateCreated: String? = null,
+    val publishedAt: String? = null,
     val channelAvatarUrl: String? = null,
     val cover: DiscoveryCover? = null,
     val userId: String? = null
 ) {
     fun label(language: String): String =
         titleLocalized[language] ?: nameLocalized[language] ?: title ?: name ?: content.orEmpty()
+
+    /** The date to show: when it was published, else when it was uploaded. */
+    val shownDate: String? get() = publishedAt?.takeIf { it.isNotBlank() } ?: dateCreated
 }
 
 @Serializable

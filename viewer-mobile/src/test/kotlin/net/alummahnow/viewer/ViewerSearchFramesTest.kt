@@ -67,6 +67,26 @@ class ViewerSearchFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         compose.onRoot().captureRoboImage("src/test/screenshots/viewer_search_filters_${look.file}_$size.png")
     }
 
+    /** Nothing found with a filter on: the title, the hint, Reset filters, then Explore's channels and topics. */
+    @Test
+    fun nothingFound() {
+        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
+        compose.setContent {
+            AunTheme(mode = look.mode) {
+                DiscoveryFrameShell(EmptySearchFixture(), Routes.search(), look.ar)
+            }
+        }
+        val input = compose.onNode(hasText(if (look.ar) "بحث" else "Search") and androidx.compose.ui.test.hasSetTextAction())
+        input.performTextInput(if (look.ar) "زخرفة نحاسية" else "zzqqxx")
+        input.performImeAction()
+        compose.onNodeWithText(if (look.ar) "مرئيات" else "Videos").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText(if (look.ar) "قنوات جديدة" else "New channels")).fetchSemanticsNodes().isNotEmpty()
+        }
+        val size = device.name.lowercase()
+        compose.onRoot().captureRoboImage("src/test/screenshots/viewer_search_empty_${look.file}_$size.png")
+    }
+
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}_{1}")

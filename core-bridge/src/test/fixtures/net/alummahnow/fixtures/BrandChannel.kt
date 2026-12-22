@@ -87,7 +87,7 @@ internal object BrandChannel {
         views = v.views,
         channelId = CHANNEL_ID,
         channelName = name(arabic),
-        publishedAt = null,
+        publishedAt = v.createdAt,
         category = v.category
     )
 
