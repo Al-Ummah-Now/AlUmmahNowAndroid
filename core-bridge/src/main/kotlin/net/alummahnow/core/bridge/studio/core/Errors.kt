@@ -3,8 +3,10 @@ package net.alummahnow.core.bridge.studio.core
 import java.io.IOException
 import net.alummahnow.core.AunException
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.ServerFailure
 import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.ChannelRefusal
 import net.alummahnow.core.bridge.studio.StudioError
 
 /** Maps aun-core errors to the bridge's error types the UI understands. */
@@ -12,7 +14,7 @@ internal fun mapCoreError(e: Throwable): Throwable = when (e) {
     is AunException.Network -> CoreError.Network(IOException(e.detail))
     is AunException.Offline -> CoreError.Network(IOException("offline"))
     is AunException.Unauthorized -> CoreError.NotSignedIn()
-    is AunException.Forbidden -> StudioError.Forbidden()
+    is AunException.Forbidden -> StudioError.Forbidden(e.code)
     is AunException.NotFound -> if (isFeatureOff(e)) StudioError.FeatureOff() else CoreError.NotFound(e.detail)
     is AunException.InvalidInput -> if (isTitleTooLong(e)) StudioError.TitleTooLong() else StudioError.Invalid(e.detail)
     is AunException.Conflict -> CoreError.Http(HTTP_CONFLICT)
@@ -20,12 +22,43 @@ internal fun mapCoreError(e: Throwable): Throwable = when (e) {
     is AunException.Api -> when (e.body.code) {
         FEATURE_OFF -> StudioError.FeatureOff()
         VideoTitle.TOO_LONG -> StudioError.TitleTooLong()
-        else -> CoreError.Http(e.status.toInt())
+        else -> CoreError.Http(e.status.toInt()).also { it.serverFailure = ServerFailure(e.status.toInt(), e.body.code, null) }
     }
     is AunException.Http -> mapHttp(e)
     is AunException -> CoreError.Http(0).also { it.initCause(e) }
     else -> e
 }
+
+/** The code of the server's refusal, from either form aun-core gives a 403 in; null for any other failure. */
+internal fun forbiddenCode(e: Throwable): String? = when (e) {
+    is StudioError.Forbidden -> e.code
+    is CoreError.Http -> e.serverFailure?.code?.takeIf { e.code == HTTP_FORBIDDEN }
+    else -> null
+}
+
+/** Why `POST /api/channels` failed, when it is one of the reasons the person is told; else the failure itself. */
+internal fun channelRefusal(e: Throwable): Throwable {
+    val reason = when (e) {
+        is StudioError.Invalid -> ChannelRefusal.NAME_INVALID
+        is CoreError.NotFound -> ChannelRefusal.NO_PROFILE
+        else -> if ((e as? CoreError.Http)?.code == HTTP_CONFLICT) {
+            ChannelRefusal.NAME_TAKEN
+        } else {
+            when (forbiddenCode(e)) {
+                "uploads_by_invitation" -> ChannelRefusal.NOT_ALLOWED
+                "channel_limit" -> ChannelRefusal.NO_MORE
+                "terms_required" -> ChannelRefusal.TERMS_REQUIRED
+                VIDEOS_BANNED -> ChannelRefusal.SUSPENDED
+                VIDEOS_PENDING_DELETION -> ChannelRefusal.PENDING_DELETION
+                else -> null
+            }
+        }
+    }
+    return reason?.let(StudioError::ChannelRefused) ?: e
+}
+
+internal const val VIDEOS_BANNED = "videos_banned"
+internal const val VIDEOS_PENDING_DELETION = "videos_account_pending_deletion"
 
 private fun mapHttp(e: AunException.Http): Throwable = when (e.status.toInt()) {
     HTTP_PAYMENT_REQUIRED -> StudioError.UpgradeRequired(e.code)
@@ -64,6 +97,7 @@ internal inline fun <T> coreCall(block: () -> T): T = try {
 
 private const val HTTP_BAD_REQUEST = 400
 private const val HTTP_PAYMENT_REQUIRED = 402
+private const val HTTP_FORBIDDEN = 403
 internal const val HTTP_CONFLICT = 409
 private const val HTTP_GONE = 410
 private const val HTTP_UNPROCESSABLE = 422

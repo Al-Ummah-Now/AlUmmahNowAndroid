@@ -18,6 +18,7 @@ import net.alummahnow.core.bridge.studio.ReviewStep
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.UpgradeMode
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoReview
 import net.alummahnow.core.bridge.studio.VideoStat
@@ -50,6 +51,12 @@ object StudioMappers {
         )
     }
 
+    /** `POST /api/channels` → the new channel. Its creator owns it; the answer has no role. */
+    fun createdChannel(body: String): StudioChannel? {
+        val result = J.parse(body).unwrap().obj() ?: return null
+        return (result.o("channel") ?: result).let(::channel)?.copy(role = ChannelRole.OWNER)
+    }
+
     fun channels(body: String): List<StudioChannel> {
         val root = J.parse(body)
         val list = root.unwrap().arr() ?: root.obj()?.a("data") ?: return emptyList()
@@ -68,7 +75,10 @@ object StudioMappers {
             canCreateChannel = r.b("canCreateChannel") == true,
             tierName = r.o("tier")?.s("name"),
             termsAccepted = termsAccepted,
-            termsVersion = (r["termsVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+            termsVersion = (r["termsVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null },
+            tierHasChannels = r.o("tier")?.b("channels") == true,
+            upgradeMode = UpgradeMode.from(r.s("upgradeMode")),
+            pendingDeletion = r.b("pendingDeletion") == true
         )
     }
 

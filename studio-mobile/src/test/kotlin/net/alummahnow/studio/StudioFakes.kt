@@ -12,6 +12,8 @@ import net.alummahnow.core.bridge.notifications.NotificationsRepository
 import net.alummahnow.core.bridge.playlistsuggest.DemoPlaylistSuggestRepository
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.AccountStanding
+import net.alummahnow.core.bridge.studio.ChannelRefusal
 import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentQuery
@@ -87,7 +89,20 @@ class FakeStudioRepository(private val channel: StudioChannel) : StudioRepositor
     var playlistsResult: List<StudioPlaylist> = emptyList()
     var reads = 0
     var accepts = 0
-    override suspend fun channels() = listOf(channel)
+
+    /** An account without a channel, until it creates one. */
+    var withoutChannel = false
+    var createError: Exception? = null
+    val created = mutableListOf<String>()
+    override suspend fun channels() = if (withoutChannel) emptyList() else listOf(channel)
+    override suspend fun accountStanding() = AccountStanding.GOOD
+    override suspend fun createChannel(name: String): StudioChannel {
+        created += name
+        createError?.let { throw it }
+        if (termsAccepted == false) throw StudioError.ChannelRefused(ChannelRefusal.TERMS_REQUIRED)
+        withoutChannel = false
+        return channel.copy(name = name)
+    }
     override suspend fun features(channelId: String?) = featuresResult
     override suspend fun playlists(channelId: String): List<StudioPlaylist> = playlistsResult
     override suspend fun counts(channelId: String): ContentCounts? =

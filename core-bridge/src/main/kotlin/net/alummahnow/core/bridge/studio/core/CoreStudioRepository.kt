@@ -25,6 +25,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.attestation.NativeProofProvider
 import net.alummahnow.core.bridge.attestation.NoNativeProof
 import net.alummahnow.core.bridge.attestation.withNativeProof
+import net.alummahnow.core.bridge.studio.AccountStanding
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.BulkResult
@@ -113,6 +114,38 @@ class CoreStudioRepository(
 
     override suspend fun creatorAccess(): CreatorAccess =
         StudioMappers.creatorAccess(call("GET", "/api/me/creator"))
+
+    override suspend fun createChannel(name: String): StudioChannel {
+        val body = orRefusal {
+            call("POST", "/api/channels", body = buildJsonObject { put("name", name.trim()) }, idempotent = true)
+        }
+        return StudioMappers.createdChannel(body) ?: throw CoreError.Decode(IllegalStateException("The new channel has no id"))
+    }
+
+    private inline fun <T> orRefusal(block: () -> T): T = try {
+        block()
+    } catch (e: CoreError) {
+        throw channelRefusal(e)
+    } catch (e: StudioError) {
+        throw channelRefusal(e)
+    }
+
+    override suspend fun accountStanding(): AccountStanding = try {
+        call("GET", "/api/profile")
+        AccountStanding.GOOD
+    } catch (e: CoreError.NotFound) {
+        AccountStanding.NO_PROFILE
+    } catch (e: CoreError) {
+        restriction(e) ?: throw e
+    } catch (e: StudioError) {
+        restriction(e) ?: throw e
+    }
+
+    private fun restriction(e: Throwable): AccountStanding? = when (forbiddenCode(e)) {
+        VIDEOS_BANNED -> AccountStanding.SUSPENDED
+        VIDEOS_PENDING_DELETION -> AccountStanding.PENDING_DELETION
+        else -> null
+    }
 
     override suspend fun acceptCreatorTerms(version: String) {
         try {

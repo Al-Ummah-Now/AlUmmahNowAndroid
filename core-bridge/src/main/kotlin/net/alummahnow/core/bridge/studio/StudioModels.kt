@@ -342,8 +342,47 @@ data class CreatorAccess(
     val tierName: String?,
     val termsAccepted: Boolean? = null,
     /** The version of the Terms to accept; null when the server gives none (the switch is off). */
-    val termsVersion: String? = null
+    val termsVersion: String? = null,
+    /** The tier includes channels, whether or not another one may be created now. */
+    val tierHasChannels: Boolean = canCreateChannel,
+    /** What the website's upgrade page offers; null when the server gives none, and then it is never mentioned. */
+    val upgradeMode: UpgradeMode? = null,
+    /** The account's videos data is scheduled for deletion: nothing can be created. */
+    val pendingDeletion: Boolean = false
 )
+
+/** What the website's upgrade page does (shared-types `UPGRADE_MODES`). Closed: the page is not there. */
+enum class UpgradeMode(val apiValue: String) {
+    REQUEST("request"),
+    PAY("pay"),
+    CLOSED("closed");
+
+    companion object {
+        fun from(value: String?): UpgradeMode? = entries.firstOrNull { it.apiValue == value }
+    }
+}
+
+/** Whether the videos site restricts an account. */
+enum class AccountStanding { GOOD, NO_PROFILE, SUSPENDED, PENDING_DELETION }
+
+/** Why the server did not create a channel. */
+enum class ChannelRefusal {
+    /** The account's tier has no channels (`uploads_by_invitation`). */
+    NOT_ALLOWED,
+
+    /** The account can't own another one (`channel_limit`). */
+    NO_MORE,
+    TERMS_REQUIRED,
+
+    /** The account already has a channel with this name (409). */
+    NAME_TAKEN,
+    NAME_INVALID,
+
+    /** The account has no videos profile yet (404). */
+    NO_PROFILE,
+    SUSPENDED,
+    PENDING_DELETION
+}
 
 /** Comments on the channel's videos and posts (`GET /api/channels/{id}/comments?tab=held`): what is waiting for review. */
 data class CommentsSummary(

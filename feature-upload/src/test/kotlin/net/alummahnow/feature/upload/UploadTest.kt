@@ -263,6 +263,8 @@ private class FakeRepo : StudioRepository {
         listOf(StudioPlaylist("p1", "Series", true, titleLocalized = mapOf("ar" to "السلسلة")))
     override suspend fun channels() = error("unused")
     override suspend fun creatorAccess() = error("unused")
+    override suspend fun createChannel(name: String) = error("unused")
+    override suspend fun accountStanding() = error("unused")
     override suspend fun acceptCreatorTerms(version: String) = error("unused")
     override suspend fun features(channelId: String?) = error("unused")
     override suspend fun content(query: ContentQuery) = error("unused")

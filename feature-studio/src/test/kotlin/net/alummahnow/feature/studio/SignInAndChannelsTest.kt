@@ -163,7 +163,7 @@ class SignInAndChannelsTest {
     fun `picker shows Arabic channel names in Arabic`() {
         RuntimeEnvironment.setQualifiers("ar-ldrtl")
         var picked: String? = null
-        compose.setContent { AunTheme { ChannelPickerScreen(ChannelsUiState.Content(sampleChannels, null), { picked = it }, {}) } }
+        compose.setContent { AunTheme { ChannelPickerScreen(ChannelsUiState.Content(sampleChannels, null), { picked = it }, {}, {}) } }
         compose.onNodeWithText("أناشيد").performClick()
         assertEquals("c2", picked)
     }
@@ -175,7 +175,9 @@ class SignInAndChannelsTest {
     private val signInError = @androidx.compose.runtime.Composable {
         SignInScreen(SignInUiState.Error(AccountR.string.studio_signin_failed), {}, null, null)
     }
-    private val picker = @androidx.compose.runtime.Composable { ChannelPickerScreen(ChannelsUiState.Content(sampleChannels, "c1"), {}, {}) }
+    private val picker = @androidx.compose.runtime.Composable {
+        ChannelPickerScreen(ChannelsUiState.Content(sampleChannels, "c1"), {}, {}, {})
+    }
     private val dashboard = @androidx.compose.runtime.Composable {
         DashboardScreen(
             DashboardUiState.Content(

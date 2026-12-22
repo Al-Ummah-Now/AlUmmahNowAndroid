@@ -26,14 +26,15 @@ import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.viewer.ProfileSetup
 import net.alummahnow.feature.account.R
 
+/** [asked] grows each time a screen needs the profile: one that was put off before is then offered again. */
 @Composable
-fun ProfilePrompt(account: StudioAccount?, setup: ProfileSetup?) {
+fun ProfilePrompt(account: StudioAccount?, setup: ProfileSetup?, asked: Int = 0) {
     val confirmed = remember { mutableSetOf<String>() }
     if (account == null || account.needsReauth || setup == null) return
     if (account.userId in confirmed) return
     key(account.userId, setup) {
         var missing by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
+        LaunchedEffect(asked) {
             try {
                 setup.profile()
                 confirmed.add(account.userId)
