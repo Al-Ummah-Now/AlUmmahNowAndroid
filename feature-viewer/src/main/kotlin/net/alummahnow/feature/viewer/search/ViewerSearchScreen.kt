@@ -1,5 +1,6 @@
 package net.alummahnow.feature.viewer.search
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,6 +97,8 @@ fun ViewerSearchScreen(
     var filters by rememberSaveable { mutableStateOf(arrayListOf("", "", "", initialCategory.orEmpty(), "", "", "")) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var channelLabel by rememberSaveable { mutableStateOf("") }
+    // The search a topic of the empty results replaced (words, type, channel, then the filters), for Back; empty when none.
+    var beforeTopic by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var categories by remember(repository) { mutableStateOf(emptyList<DiscoveryCategory>()) }
     LaunchedEffect(repository, filtersOpen) {
         if (filtersOpen && categories.isEmpty()) {
@@ -114,6 +117,7 @@ fun ViewerSearchScreen(
     }
 
     fun submit(text: String) {
+        beforeTopic = arrayListOf()
         input = text.take(MAX_QUERY)
         submitted = input.trim()
         if (submitted.isNotBlank()) {
@@ -122,6 +126,17 @@ fun ViewerSearchScreen(
         }
         focus.clearFocus()
     }
+
+    fun backFromTopic() {
+        val saved = beforeTopic
+        beforeTopic = arrayListOf()
+        input = saved[0]
+        submitted = saved[0]
+        type = saved[1]
+        channelLabel = saved[2]
+        filters = ArrayList(saved.drop(3))
+    }
+    BackHandler(enabled = beforeTopic.isNotEmpty()) { backFromTopic() }
 
     LaunchedEffect(voiceQuery) {
         voiceQuery?.takeIf { it.isNotBlank() }?.let { submit(it) }
@@ -158,7 +173,7 @@ fun ViewerSearchScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { if (beforeTopic.isEmpty()) onBack() else backFromTopic() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.discovery_back))
                     }
                 }
@@ -255,8 +270,10 @@ fun ViewerSearchScreen(
                         onChannel = { onOpen("channel", it) },
                         // What the topic opens from Explore: its videos, with no words and no other filter.
                         onTopic = {
+                            val searched = ArrayList(listOf(submitted, type, channelLabel) + filters)
                             resetFilters(category = it)
                             submit("")
+                            beforeTopic = searched
                         }
                     )
                 }

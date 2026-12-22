@@ -41,6 +41,7 @@ import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
@@ -51,6 +52,7 @@ import net.alummahnow.push.FirebasePushTokens
 
 /** Manual DI for Studio. Everything network- or token-related goes through aun-core. */
 class AppContainer(context: Context) : StudioContainer {
+    private val appContext = context.applicationContext
     private val tenant = buildTenant()
     private val coreSession = CoreAccountSession(
         tenant,
@@ -117,6 +119,9 @@ class AppContainer(context: Context) : StudioContainer {
         PrefsSiteThemeCache(context),
         brandTheme = FanousThemeId.fromSite(BuildBrand.siteTheme)
     )
+
+    /** The language the app shows, not the process default, which Android sets from the whole device list. */
+    override fun pushLocale(): String = AppLanguage.locale(appContext).toLanguageTag()
 
     override fun notificationsFor(userId: String) = CoreNotificationsRepository { clientFor(userId) }
 

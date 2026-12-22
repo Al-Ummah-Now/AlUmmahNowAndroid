@@ -1,6 +1,7 @@
 package net.alummahnow.studio
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.account.profile.ProfilePrompt
@@ -35,6 +37,9 @@ class MainActivity : ComponentActivity() {
 
     /** Studio pages opened from an App Link (`/app/studio/…`, `/{en,ar}/studio/…`), delivered once each. */
     private val links = Channel<String>(Channel.BUFFERED)
+
+    /** The device's main language, or the one picked for the app in Android's settings. */
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -57,7 +57,7 @@ class ViewerSearchFramesTest(private val look: ViewerEngagementFramesTest.Look, 
                 DiscoveryFrameShell(SearchFixture, Routes.search(), look.ar)
             }
         }
-        compose.onNodeWithText(if (look.ar) "الفلاتر" else "Filters").performClick()
+        compose.onNodeWithText(if (look.ar) "المرشحات" else "Filters").performClick()
         compose.onNodeWithText(if (look.ar) "القناة" else "Channel").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText(if (look.ar) "قناة القرآن" else "Quran channel")).fetchSemanticsNodes().isNotEmpty()
@@ -67,7 +67,7 @@ class ViewerSearchFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         compose.onRoot().captureRoboImage("src/test/screenshots/viewer_search_filters_${look.file}_$size.png")
     }
 
-    /** Nothing found with a filter on: the title, the hint, Reset filters, then Explore's channels and topics. */
+    /** Nothing found with a filter on: the title, the hint, Clear filters, then Explore's channels and topics. */
     @Test
     fun nothingFound() {
         RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
