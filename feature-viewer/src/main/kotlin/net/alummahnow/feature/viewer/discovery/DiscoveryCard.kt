@@ -29,8 +29,8 @@ import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.joinMeta
-import net.alummahnow.design.format.publicationAgeLabel
-import net.alummahnow.design.format.viewsLabel
+import net.alummahnow.design.format.relativeTimeLabel
+import net.alummahnow.design.format.viewerViewsLabel
 import net.alummahnow.feature.viewer.R
 
 @Composable
@@ -102,7 +102,7 @@ internal fun DiscoveryCard(
                             }
                         )
                     } else {
-                        joinMeta(channelName, entity.views?.let { viewsLabel(it) }, publicationAgeLabel(entity.dateCreated))
+                        joinMeta(channelName, viewerViewsLabel(entity.views), relativeTimeLabel(entity.shownDate))
                     }
                     if (details.isNotEmpty()) {
                         Text(

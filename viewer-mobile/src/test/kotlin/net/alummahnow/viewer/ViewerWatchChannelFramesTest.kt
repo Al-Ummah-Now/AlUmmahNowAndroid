@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -110,6 +111,9 @@ class ViewerWatchChannelFramesTest(private val look: ViewerEngagementFramesTest.
         val third = if (look.ar) "بناء مسجد في بلدة صغيرة" else "Building a masjid in a small town"
         val list = if (tablet) "watch-related-list" else "watch-list"
         compose.onNodeWithTag(list).performScrollToNode(hasText(third, substring = true))
+        listOf("No views", "لا توجد مشاهدات").forEach {
+            compose.onAllNodes(hasText(it, substring = true), useUnmergedTree = true).assertCountEquals(0)
+        }
         capture("watch_channel_upnext")
     }
 
@@ -139,7 +143,7 @@ class ViewerWatchChannelFramesTest(private val look: ViewerEngagementFramesTest.
 /**
  * One channel with an Arabic name («مجالس النور», "Majalis An-Nur") as the API sends it: the default name plus
  * `channelNameLocalized`, its logo and the verified flag. Up next mixes channels with and without Arabic names and
- * logos, and a video nobody has watched yet («لا توجد مشاهدات»).
+ * logos, and a video nobody has watched yet (its date alone).
  */
 internal object WatchChannelCatalog : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
     const val MAIN_ID = "kahf"

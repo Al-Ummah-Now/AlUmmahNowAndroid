@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.player.PlayerDependencies
 import net.alummahnow.player.offline.DownloadSyncExecutor
 import net.alummahnow.player.offline.OfflineDownloadStore
@@ -30,7 +31,7 @@ class AunViewerApp : Application(), PlayerDependencies {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
-        AppPushNotifications.ensureChannels(this)
+        AppPushNotifications.ensureChannels(AppLanguage.wrap(this))
         AunLog.enabled = BuildConfig.DEBUG || BuildConfig.ENV_NAME == "qa"
         container = AppContainer(this)
         CoreTelemetryService.installUncaughtExceptionHandler(container.telemetry)

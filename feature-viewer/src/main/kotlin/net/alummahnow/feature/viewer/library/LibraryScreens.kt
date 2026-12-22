@@ -260,6 +260,7 @@ private fun VideoRow(video: LibraryVideo, list: LibraryList, onClick: () -> Unit
             video.channelName?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
+            LibraryVideoMeta(video)
             video.progress?.let { p ->
                 Text(
                     if (p >=

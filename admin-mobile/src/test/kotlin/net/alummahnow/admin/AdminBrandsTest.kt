@@ -55,7 +55,7 @@ class AdminBrandsTest {
         before.telemetryEnabled = true
         assertEquals("the settings from before brands are Al Ummah Now's", "ar", AdminPrefs(context, ours).language)
         val other = AdminPrefs(context, second)
-        assertEquals("en", other.language)
+        assertNull("nothing picked: it matches the device", other.language)
         assertFalse(other.telemetryEnabled)
         assertNotEquals(before.installId, other.installId)
     }

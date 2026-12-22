@@ -35,7 +35,8 @@
     <string name="discovery_popular">الأكثر مشاهدة</string>
     <string name="discovery_retry">إعادة البحث</string>
     <string name="discovery_more">مزيد من النتائج</string>
-    <string name="discovery_empty">لم تُعثر على نتائج</string>
+    <string name="discovery_empty">لم يتم العثور على نتائج</string>
+    <string name="search_empty_hint">لا شيء يطابق «%1$s». تحقق من الإملاء أو جرّب كلمات أخرى.</string>
     <string name="discovery_more_types">المزيد</string>
     <string name="discovery_channel_filter">القناة</string>
     <string name="discovery_pick_channel">البحث عن قناة</string>

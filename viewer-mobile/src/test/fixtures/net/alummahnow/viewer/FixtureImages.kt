@@ -9,6 +9,8 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.asImage
 import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
+import java.time.Instant
+import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.format.currentLocale
 
 /**
@@ -17,6 +19,9 @@ import net.alummahnow.design.format.currentLocale
  * <name>.en.jpg the English one, so a frame only shows art in its own language.
  */
 internal const val FIXTURE_THUMBS = "fixture:thumbs/"
+
+/** Today in every frame, so "3 days ago" never drifts. */
+internal val FIXTURE_NOW: Instant = Instant.parse("2026-12-18T12:00:00Z")
 
 /** The resource for [data] in [language]: the English card unless the frame is Arabic. */
 private fun fixtureResource(data: Any?, language: String): String? {
@@ -47,5 +52,10 @@ private object FixtureImagesLoader
 internal fun WithFixtureImages(content: @Composable () -> Unit) {
     val language = currentLocale().language
     val handler = remember(language) { fixtureImages(language) }
-    CompositionLocalProvider(LocalInspectionMode provides true, LocalAsyncImagePreviewHandler provides handler, content = content)
+    CompositionLocalProvider(
+        LocalInspectionMode provides true,
+        LocalAsyncImagePreviewHandler provides handler,
+        LocalNowMs provides { FIXTURE_NOW.toEpochMilli() },
+        content = content
+    )
 }

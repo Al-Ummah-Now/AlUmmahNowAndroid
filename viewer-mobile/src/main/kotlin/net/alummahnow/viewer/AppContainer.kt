@@ -55,6 +55,7 @@ import net.alummahnow.core.bridge.viewer.CoreViewerRepository
 import net.alummahnow.core.bridge.viewer.GuestTokens
 import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
 import net.alummahnow.core.bridge.viewer.ViewerRepository
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
@@ -135,6 +136,9 @@ class AppContainer(context: Context) : ViewerContainer {
     override val appScope: CoroutineScope get() = scope
     override val watchProgress: DeviceWatchProgress by lazy { DeviceWatchProgress(appContext) }
     override val autoplay: AutoplayPreference by lazy { AutoplayPreference(appContext, scope) }
+
+    /** The language the app shows, not the process default, which Android sets from the whole device list. */
+    override fun pushLocale(): String = AppLanguage.locale(appContext).toLanguageTag()
 
     override val catalog: CatalogRepository = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
     override val live: LiveRepository = HttpLiveRepository(BuildConfig.API_BASE_URL)

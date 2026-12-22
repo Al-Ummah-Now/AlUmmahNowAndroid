@@ -58,6 +58,7 @@ import net.alummahnow.admin.security.AppLock
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.brandText
+import net.alummahnow.design.language.matchDeviceLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.passkey.PasskeySignInOptions
 import net.alummahnow.feature.passkey.R as PasskeyR
@@ -201,10 +202,11 @@ private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit, tag:
 fun SettingsSheet(
     name: String?,
     dark: Boolean,
-    language: String,
+    language: String?,
+    deviceLanguage: String,
     push: PushState?,
     onDark: (Boolean) -> Unit,
-    onLanguage: (String) -> Unit,
+    onLanguage: (String?) -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit,
     onAddPasskey: (() -> Unit)? = null,
@@ -212,7 +214,9 @@ fun SettingsSheet(
     onTelemetryChanged: ((Boolean) -> Unit)? = null
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        SettingsContent(name, dark, language, push, onDark, onLanguage, onSignOut, onAddPasskey, telemetryEnabled, onTelemetryChanged)
+        SettingsContent(
+            name, dark, language, deviceLanguage, push, onDark, onLanguage, onSignOut, onAddPasskey, telemetryEnabled, onTelemetryChanged
+        )
     }
 }
 
@@ -220,10 +224,11 @@ fun SettingsSheet(
 fun SettingsContent(
     name: String?,
     dark: Boolean,
-    language: String,
+    language: String?,
+    deviceLanguage: String,
     push: PushState?,
     onDark: (Boolean) -> Unit,
-    onLanguage: (String) -> Unit,
+    onLanguage: (String?) -> Unit,
     onSignOut: () -> Unit,
     onAddPasskey: (() -> Unit)? = null,
     telemetryEnabled: Boolean = false,
@@ -256,6 +261,7 @@ fun SettingsContent(
             }
         )
         Column(Modifier.selectableGroup()) {
+            RadioRow(matchDeviceLabel(deviceLanguage), language == null, { onLanguage(null) }, "lang-device")
             RadioRow(stringResource(R.string.settings_language_en), language == "en", { onLanguage("en") }, "lang-en")
             RadioRow(stringResource(R.string.settings_language_ar), language == "ar", { onLanguage("ar") }, "lang-ar")
         }

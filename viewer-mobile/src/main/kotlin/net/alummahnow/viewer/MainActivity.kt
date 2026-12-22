@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -83,6 +84,7 @@ import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.SystemBarsFollowTheme
 import net.alummahnow.design.theme.rememberSiteTheme
@@ -130,6 +132,9 @@ class MainActivity : ComponentActivity() {
 
     /** OAuth redirects (`<scheme>://auth/callback?...`), delivered once each. */
     private val redirects = Channel<String>(Channel.BUFFERED)
+
+    /** The picked language, else the device's main one (Android recreates the activity when either changes). */
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -1085,6 +1090,7 @@ internal fun ViewerNavHost(
         DisplaySettingsSheet(
             theme = theme,
             language = AppLanguage.current(context),
+            deviceLanguage = AppLanguage.device(context),
             languageSwitchSupported = AppLanguage.isSupported,
             onTheme = { scope.launch { container.displayPrefs.setTheme(it) } },
             onLanguage = { AppLanguage.set(context, it) },

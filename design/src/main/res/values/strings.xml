@@ -25,6 +25,9 @@
         <item quantity="other">%1$s views</item>
     </plurals>
     <string name="aun_views_none">No views</string>
+    <string name="aun_language_match_device">Match device (%1$s)</string>
+    <string name="aun_language_english">English</string>
+    <string name="aun_language_arabic">Arabic</string>
     <string name="aun_subscribers_none">No subscribers</string>
     <string name="aun_subscribers_compact">%1$s subscribers</string>
     <string name="aun_subscribers_thousand_dual">%1$sK subscribers</string>

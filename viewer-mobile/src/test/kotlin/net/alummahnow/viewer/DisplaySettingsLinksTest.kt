@@ -7,10 +7,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -42,6 +47,7 @@ class DisplaySettingsLinksTest {
                 DisplaySettingsSheetContent(
                     theme = ThemeMode.DARK,
                     language = "ar",
+                    deviceLanguage = "en",
                     languageSwitchSupported = true,
                     onTheme = {},
                     onLanguage = {},
@@ -67,6 +73,36 @@ class DisplaySettingsLinksTest {
         )
     }
 
+    @Test
+    fun `the three languages, with Match device first and named`() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        val picked = mutableListOf<String?>()
+        var language by mutableStateOf<String?>(null)
+        compose.setContent {
+            AunTheme {
+                DisplaySettingsSheetContent(
+                    theme = ThemeMode.DARK,
+                    language = language,
+                    deviceLanguage = "ar",
+                    languageSwitchSupported = true,
+                    onTheme = {},
+                    onLanguage = {
+                        picked += it
+                        language = it
+                    },
+                    onDismiss = {},
+                    webHost = "videos.qa.alummahnow.net"
+                )
+            }
+        }
+        val choices = listOf("Match device (Arabic)", "English", "العربية")
+        val tops = choices.map { compose.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
+        compose.onNodeWithText(choices[0]).assertIsSelected()
+        choices.reversed().forEach { compose.onNodeWithText(it).performScrollTo().performClick().assertIsSelected() }
+        assertEquals(listOf("ar", "en", null), picked)
+    }
+
     private fun shootSheet(name: String, lang: String, mode: ThemeMode, enabled: Boolean = false) {
         val dir = if (lang == "ar") "ar-ldrtl" else "en-ldltr"
         RuntimeEnvironment.setQualifiers("$dir-w411dp-h891dp-port-xxhdpi")
@@ -83,7 +119,8 @@ class DisplaySettingsLinksTest {
                     ) {
                         DisplaySettingsSheetContent(
                             theme = mode,
-                            language = lang,
+                            language = null,
+                            deviceLanguage = lang,
                             languageSwitchSupported = true,
                             onTheme = {},
                             onLanguage = {},

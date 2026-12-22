@@ -92,7 +92,10 @@ data class LibraryVideo(
     val channelName: String?,
     /** History only: how far they got, 0..1. */
     val progress: Float? = null,
-    val atMs: Long? = null
+    val atMs: Long? = null,
+    /** Liked and Watch later only (a history entry carries neither): lifetime views, and when it was published. */
+    val views: Long? = null,
+    val publishedAt: String? = null
 )
 
 data class LibraryPage(val items: List<LibraryVideo>, val nextCursor: String?, val total: Int? = null)

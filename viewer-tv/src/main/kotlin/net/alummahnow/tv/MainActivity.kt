@@ -49,6 +49,7 @@ import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
@@ -66,6 +67,9 @@ import net.alummahnow.feature.viewer.hideChannelSubscription
 import net.alummahnow.feature.viewer.rememberCreatorNavigation
 
 class MainActivity : ComponentActivity() {
+    /** The device's main language, or the one picked for the app in Android's settings. */
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -403,7 +407,7 @@ internal fun TvApp(
                                     page.items.map {
                                         VideoSummary(
                                             it.id, LocalizedText.of(it.title), it.thumbnailUrl, it.durationSeconds,
-                                            0, null, it.channelName, null, null
+                                            it.views ?: 0, null, it.channelName, it.publishedAt, null
                                         )
                                     },
                                     page.nextCursor

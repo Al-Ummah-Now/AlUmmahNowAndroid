@@ -1,6 +1,5 @@
 package net.alummahnow.viewer
 
-import java.time.Instant
 import java.time.temporal.ChronoUnit
 import net.alummahnow.core.bridge.catalog.DiscoveryCategory
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
@@ -21,7 +20,7 @@ internal object DiscoveryFixture {
             duration = video.seconds.toDouble(),
             thumbnailUrl = video.thumbnailUrl,
             views = video.views,
-            dateCreated = Instant.now().minus(34L + 9L * index, ChronoUnit.DAYS).toString(),
+            dateCreated = FIXTURE_NOW.minus(34L + 9L * index, ChronoUnit.DAYS).toString(),
             channelAvatarUrl = AVATAR,
             channelId = BrandChannel.CHANNEL_ID,
             channelName = BrandChannel.NAME_EN,

@@ -54,7 +54,10 @@ import kotlin.random.Random
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.joinWatchMeta
 import net.alummahnow.design.format.numberLabel
+import net.alummahnow.design.format.relativeTimeLabel
+import net.alummahnow.design.format.viewerViewsLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -301,6 +304,16 @@ private fun PaneList(load: PlaylistLoad.Ready, position: Int?, locale: Locale, p
                     v.channelLabel(locale.language)?.let {
                         Text(
                             it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = f.colors.textSecondary.color,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val meta = joinWatchMeta(viewerViewsLabel(v.views), relativeTimeLabel(v.publishedAt))
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            meta,
                             style = MaterialTheme.typography.bodySmall,
                             color = f.colors.textSecondary.color,
                             maxLines = 1,

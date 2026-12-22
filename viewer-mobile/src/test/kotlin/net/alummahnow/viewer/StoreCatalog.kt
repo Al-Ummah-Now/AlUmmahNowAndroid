@@ -1,6 +1,7 @@
 package net.alummahnow.viewer
 
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.live.LiveEventType
 import net.alummahnow.core.bridge.live.LiveKind
@@ -52,7 +53,7 @@ internal object StoreCatalog {
             views = views,
             channelId = channel.id,
             channelName = channel.name(arabic),
-            publishedAt = null,
+            publishedAt = FIXTURE_NOW.minus(seconds % 40 + 1, ChronoUnit.DAYS).toString(),
             category = category
         )
     }

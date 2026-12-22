@@ -36,6 +36,7 @@
     <string name="discovery_retry">Retry search</string>
     <string name="discovery_more">More results</string>
     <string name="discovery_empty">No results found</string>
+    <string name="search_empty_hint">Nothing matches “%1$s”. Check the spelling or try other words.</string>
     <string name="discovery_more_types">More</string>
     <string name="discovery_channel_filter">Channel</string>
     <string name="discovery_pick_channel">Find a channel</string>

@@ -435,7 +435,8 @@ private fun DiscoveryEntity.card(language: String) = VideoCardData(
     thumbnailUrl,
     duration?.toLong(),
     channelNameLocalized[language] ?: channelName,
-    views ?: 0
+    views,
+    shownDate
 )
 
 private fun sectionTitle(section: PublicChannelSection): Int = when (section.type) {

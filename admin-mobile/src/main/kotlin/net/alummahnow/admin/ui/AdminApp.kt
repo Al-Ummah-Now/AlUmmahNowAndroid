@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import net.alummahnow.admin.AdminLocale
 import net.alummahnow.admin.AdminServices
 import net.alummahnow.admin.R
 import net.alummahnow.admin.push.AdminNotifications
@@ -70,6 +71,8 @@ import net.alummahnow.core.bridge.admin.ReviewItem
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.format.LocalBrandText
+import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.SystemBarsFollowTheme
 import net.alummahnow.design.theme.ThemeMode
@@ -107,9 +110,10 @@ fun AdminApp(
     var dark by remember { mutableStateOf(services.prefs.dark) }
     val systemDark = isSystemInDarkTheme()
     val isDark = dark ?: systemDark
+    val context = LocalContext.current
     AunTheme(mode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT, site = rememberSiteTheme(services.siteTheme)) {
         SystemBarsFollowTheme()
-        CompositionLocalProvider(LocalBrandText provides services.brandText(services.prefs.language)) {
+        CompositionLocalProvider(LocalBrandText provides services.brandText(currentLocale().language)) {
             AdminContent(
                 services, redirects, openTargets, captures, deviceSecure, openInBrowser, requestUnlock, clock,
                 dark = isDark,
@@ -118,8 +122,8 @@ fun AdminApp(
                     dark = it
                 },
                 onLanguage = {
-                    if (it != services.prefs.language) {
-                        services.prefs.language = it
+                    if (it != AdminLocale.choice(context, services.prefs)) {
+                        AdminLocale.choose(context, services.prefs, it)
                         onLanguageChanged()
                     }
                 }
@@ -154,7 +158,7 @@ private fun AdminContent(
     clock: () -> Instant,
     dark: Boolean,
     onDark: (Boolean) -> Unit,
-    onLanguage: (String) -> Unit
+    onLanguage: (String?) -> Unit
 ) {
     val session: SessionViewModel = viewModel { SessionViewModel(services) }
     val signIn by session.signIn.collectAsStateWithLifecycle()
@@ -243,12 +247,13 @@ private fun StaffHome(
     clock: () -> Instant,
     dark: Boolean,
     onDark: (Boolean) -> Unit,
-    onLanguage: (String) -> Unit,
+    onLanguage: (String?) -> Unit,
     onSignOut: () -> Unit,
     requireStepUp: (Boolean, () -> Unit) -> Unit,
     onAddPasskey: (() -> Unit)?
 ) {
     val context = LocalContext.current
+    val language = currentLocale().language
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -269,7 +274,7 @@ private fun StaffHome(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         scope.launch {
             session.push.value = if (granted) {
-                AdminPush.register(context, services.push, services.prefs.installId, services.prefs.language)
+                AdminPush.register(context, services.push, services.prefs.installId, language)
             } else {
                 PushState.BLOCKED
             }
@@ -281,7 +286,7 @@ private fun StaffHome(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
                 permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> session.push.value = AdminPush.register(context, services.push, services.prefs.installId, services.prefs.language)
+            else -> session.push.value = AdminPush.register(context, services.push, services.prefs.installId, language)
         }
     }
     LaunchedEffect(notice) {
@@ -382,7 +387,8 @@ private fun StaffHome(
         SettingsSheet(
             name = profile.displayName ?: account?.displayName,
             dark = dark,
-            language = services.prefs.language,
+            language = AdminLocale.choice(context, services.prefs),
+            deviceLanguage = AppLanguage.device(context),
             push = push,
             onDark = onDark,
             onLanguage = onLanguage,

@@ -2,6 +2,7 @@ package net.alummahnow.admin
 
 import android.content.Context
 import java.util.UUID
+import net.alummahnow.design.language.AppLanguage
 
 /**
  * Small per-device settings, each brand with its own: the explicit Light/Dark choice, the app language and the push
@@ -17,11 +18,11 @@ class AdminPrefs(context: Context, brand: AdminBrand? = null) {
             prefs.edit().apply { if (value == null) remove(KEY_DARK) else putBoolean(KEY_DARK, value) }.apply()
         }
 
-    /** `en` (the default) or `ar`. */
-    var language: String
-        get() = prefs.getString(KEY_LANGUAGE, null)?.takeIf { it in LANGUAGES } ?: DEFAULT_LANGUAGE
+    /** `en` or `ar` once picked; null (the default) matches the device ([AdminLocale]). */
+    var language: String?
+        get() = prefs.getString(KEY_LANGUAGE, null)?.takeIf { it in LANGUAGES }
         set(value) {
-            prefs.edit().putString(KEY_LANGUAGE, value.takeIf { it in LANGUAGES } ?: DEFAULT_LANGUAGE).commit()
+            prefs.edit().apply { if (value in LANGUAGES) putString(KEY_LANGUAGE, value) else remove(KEY_LANGUAGE) }.commit()
         }
 
     /** This install's id for the push registry (`PUT /api/v1/devices/:installId`). Random; not tied to the person. */
@@ -41,7 +42,6 @@ class AdminPrefs(context: Context, brand: AdminBrand? = null) {
         private const val KEY_LANGUAGE = "language"
         private const val KEY_INSTALL = "install_id"
         private const val KEY_TELEMETRY = "telemetry_enabled"
-        const val DEFAULT_LANGUAGE = "en"
-        val LANGUAGES = setOf("en", "ar")
+        val LANGUAGES = setOf(AppLanguage.ENGLISH, AppLanguage.ARABIC)
     }
 }

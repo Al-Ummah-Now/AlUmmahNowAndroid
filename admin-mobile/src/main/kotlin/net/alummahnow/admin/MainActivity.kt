@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AdminLocale.wrap(newBase, AdminPrefs(newBase, AdminBrands(newBase).open).language))
+        super.attachBaseContext(AdminLocale.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

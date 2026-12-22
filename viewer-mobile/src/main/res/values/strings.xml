@@ -4,7 +4,6 @@
     <string name="settings_theme_dark">Night (dark)</string>
     <string name="settings_theme_light">Parchment (light)</string>
     <string name="settings_language">Language</string>
-    <string name="settings_language_system">Match device</string>
     <string name="settings_help">Help</string>
     <string name="settings_contact">Contact us</string>
     <string name="settings_privacy_policy">Privacy policy</string>

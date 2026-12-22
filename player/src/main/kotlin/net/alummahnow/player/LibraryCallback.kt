@@ -22,6 +22,7 @@ import net.alummahnow.core.bridge.catalog.AudioStreamRefusedException
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.player.offline.OfflineDownloadStore
 import net.alummahnow.player.offline.PlaybackResumeStore
 
@@ -48,15 +49,15 @@ internal class LibraryCallback(
 ) : MediaLibrarySession.Callback {
 
     private val tree =
-        BrowseTree(catalog, context.getString(R.string.aun_browse_root)) { kind -> context.getString(BrowseTree.titleRes(kind)) }
+        BrowseTree(catalog, text(R.string.aun_browse_root)) { kind -> text(BrowseTree.titleRes(kind)) }
 
     private val carTree = CarBrowseTree(
         catalog = catalog,
         downloadStore = downloadStore,
         activeUserId = activeUserId,
         accessToken = accessToken,
-        rootTitle = context.getString(R.string.aun_browse_root),
-        tabTitle = { tab -> context.getString(CarBrowseTree.titleRes(tab)) }
+        rootTitle = text(R.string.aun_browse_root),
+        tabTitle = { tab -> text(CarBrowseTree.titleRes(tab)) }
     )
 
     /** A verified car host, and the car surfaces are switched on for a signed-in account. */
@@ -192,7 +193,10 @@ internal class LibraryCallback(
     private fun errorCode(error: Throwable): Int =
         if (error is AudioStreamRefusedException) SessionError.ERROR_NOT_SUPPORTED else SessionError.ERROR_BAD_VALUE
 
-    private fun locale(): Locale = context.resources.configuration.locales[0]
+    /** Read each time: the service outlives a change of the app's or the device's language. */
+    private fun locale(): Locale = AppLanguage.locale(context)
+
+    private fun text(id: Int): String = AppLanguage.wrap(context).getString(id)
 }
 
 /**
