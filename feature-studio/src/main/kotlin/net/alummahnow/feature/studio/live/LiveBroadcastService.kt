@@ -9,6 +9,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import java.lang.ref.WeakReference
+import net.alummahnow.core.bridge.AunLog
 
 /**
  * Foreground service (`camera|microphone`) that keeps a live stream on air when the creator leaves the app,
@@ -125,14 +126,22 @@ internal object LiveBroadcastRegistry {
 class AndroidLiveForegroundController(context: Context) : LiveForegroundController {
     private val appContext = context.applicationContext
 
-    override fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState) {
+    override fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState): Boolean {
         LiveBroadcastRegistry.attach(broadcaster)
         LiveBroadcastNotifications.ensureChannel(appContext)
         val intent = Intent(appContext, LiveBroadcastService::class.java).apply {
             action = LiveBroadcastService.ACTION_START
             putExtra(LiveBroadcastService.EXTRA_TITLE, title)
         }
-        ContextCompat.startForegroundService(appContext, intent)
+        return try {
+            ContextCompat.startForegroundService(appContext, intent)
+            true
+        } catch (error: IllegalStateException) {
+            // Android 12 and up: not from the background
+            AunLog.w("studio.live", "foreground service not allowed", "type" to error.javaClass.simpleName)
+            LiveBroadcastRegistry.detach(broadcaster)
+            false
+        }
     }
 
     override fun update(title: String, state: LiveBroadcasterState) {

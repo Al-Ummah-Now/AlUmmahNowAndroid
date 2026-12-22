@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.LiveBroadcastService
 import net.alummahnow.core.bridge.studio.LiveIngest
 
@@ -69,13 +70,14 @@ sealed interface LiveBroadcasterState {
 
 /** Coordinates the Android foreground service while a stream is active. */
 interface LiveForegroundController {
-    fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState)
+    /** False when the system does not allow it now, such as when the app is no longer on the screen. */
+    fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState): Boolean
     fun update(title: String, state: LiveBroadcasterState)
     fun stop(broadcaster: LiveBroadcaster)
 }
 
 object NoOpLiveForegroundController : LiveForegroundController {
-    override fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState) = Unit
+    override fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState) = true
     override fun update(title: String, state: LiveBroadcasterState) = Unit
     override fun stop(broadcaster: LiveBroadcaster) = Unit
 }
@@ -243,6 +245,27 @@ class LiveBroadcaster internal constructor(
         }
     }
 
+    /** Reads the cameras and microphones again: a headset may have been plugged in or out. */
+    suspend fun refreshDevices() {
+        if (isCameraOpen) loadDevices()
+    }
+
+    /**
+     * Puts a stream that ended or failed behind, so a new one can start: back to the preview, or to idle with the
+     * camera closed. Does nothing on air.
+     */
+    fun reset() {
+        if (session != null || isStarting) return
+        val over = _state.value is LiveBroadcasterState.Ended || _state.value is LiveBroadcasterState.Failed
+        if (!over) return
+        unconfirmedEnd = null
+        _startedAtMs.value = null
+        _endedAtMs.value = null
+        _streamTitle.value = ""
+        _health.value = LiveHealth()
+        setState(if (isCameraOpen) LiveBroadcasterState.Previewing else LiveBroadcasterState.Idle)
+    }
+
     fun setMuted(muted: Boolean) {
         _isMuted.value = muted
         session?.encoder?.setMuted(muted)
@@ -348,7 +371,10 @@ class LiveBroadcaster internal constructor(
         _health.value = LiveHealth()
         senderStatus = LiveSenderStatus()
         setState(LiveBroadcasterState.Preparing)
-        startForeground()
+        if (!startForeground()) {
+            setState(LiveBroadcasterState.Failed(LiveFailure.AppNotOpen))
+            return
+        }
 
         val ingest = fetchIngest(streamId, channelId) ?: return
         when {
@@ -507,6 +533,8 @@ class LiveBroadcaster internal constructor(
         active.tasks.forEach { it.cancel() }
         scope.launch { active.encoder.finish() }
         _endedAtMs.value = nowMs()
+        // The server still shows the stream as live: [end] has to tell it, unless [goLive] goes on with it
+        if (finalState is LiveBroadcasterState.Failed) unconfirmedEnd = active.streamId to active.channelId
         setState(finalState)
         stopForeground()
     }
@@ -514,7 +542,7 @@ class LiveBroadcaster internal constructor(
     /**
      * Ends the stream: sends what is left, for at most 15 s, then tells the server. When the server does not confirm,
      * the state is [LiveBroadcasterState.Failed] with [LiveFailure.EndNotConfirmed], and calling [end] again retries
-     * confirmation.
+     * confirmation. After any other failure on air, [end] tells the server too.
      */
     suspend fun end() {
         val pending = unconfirmedEnd
@@ -584,6 +612,9 @@ class LiveBroadcaster internal constructor(
                 return true
             } catch (error: CancellationException) {
                 throw error
+            } catch (_: CoreError.NotFound) {
+                // Deleted in the meantime
+                return true
             } catch (error: Throwable) {
                 LiveSender.isTransientApiError(error)
             }
@@ -606,9 +637,9 @@ class LiveBroadcaster internal constructor(
         }
     }
 
-    private fun startForeground() {
-        foregroundActive = true
-        foreground.start(this, _streamTitle.value, _state.value)
+    private fun startForeground(): Boolean {
+        foregroundActive = foreground.start(this, _streamTitle.value, _state.value)
+        return foregroundActive
     }
 
     private fun stopForeground() {

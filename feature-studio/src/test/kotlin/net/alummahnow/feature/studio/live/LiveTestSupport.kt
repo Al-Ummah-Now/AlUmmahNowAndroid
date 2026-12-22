@@ -255,8 +255,11 @@ internal class FakeFrameSource(
 internal class RecordingForegroundController : LiveForegroundController {
     val events = CopyOnWriteArrayList<String>()
 
-    override fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState) {
-        events += "start:$title:${state.javaClass.simpleName}"
+    var isAllowed = true
+
+    override fun start(broadcaster: LiveBroadcaster, title: String, state: LiveBroadcasterState): Boolean {
+        if (isAllowed) events += "start:$title:${state.javaClass.simpleName}"
+        return isAllowed
     }
 
     override fun update(title: String, state: LiveBroadcasterState) {

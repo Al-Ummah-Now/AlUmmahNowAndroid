@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.LiveIngest
+import net.alummahnow.core.bridge.studio.StudioError
 
 /** Why a stream from this device stopped, or could not start. */
 sealed interface LiveFailure {
@@ -26,6 +27,9 @@ sealed interface LiveFailure {
 
     /** Capture permission or hardware failure. */
     data class Source(val failure: LiveSourceFailure) : LiveFailure
+
+    /** The system did not let the stream start, because the app was no longer on the screen. */
+    data object AppNotOpen : LiveFailure
 
     /** The device's encoder failed again and again. */
     data object Encoder : LiveFailure
@@ -363,6 +367,7 @@ internal class LiveSender private constructor(
         fun isTransientApiError(error: Throwable): Boolean = when (error) {
             is CoreError.Network -> true
             is CoreError.Http -> error.code == HTTP_TIMEOUT || error.code == HTTP_TOO_MANY || error.code >= 500
+            is StudioError.LiveRefused -> error.reason.isPassing
             is IOException -> true
             else -> false
         }

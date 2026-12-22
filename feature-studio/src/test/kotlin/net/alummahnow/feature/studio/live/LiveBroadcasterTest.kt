@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.LiveRefusal
 import net.alummahnow.core.bridge.studio.StudioError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -254,5 +255,63 @@ class LiveBroadcasterTest {
         assertEquals(LiveBroadcasterState.Failed(LiveFailure.EndNotConfirmed), live2.state.value)
         live2.end()
         assertEquals(LiveBroadcasterState.Ended(byCreator = true), live2.state.value)
+    }
+
+    @Test
+    fun `end after a failure on air tells the server the stream is over`() = runBlocking {
+        val service = FakeLiveBroadcastService()
+        val live = broadcaster(service)
+        goOnAir(live)
+        camera.emit(LiveSourceEvent.Failed(LiveSourceFailure.System(-1)))
+        assertTrue(eventually { live.state.value is LiveBroadcasterState.Failed })
+        assertEquals(0, service.ended.get())
+        live.end()
+        assertEquals(LiveBroadcasterState.Ended(byCreator = true), live.state.value)
+        assertEquals(1, service.ended.get())
+    }
+
+    @Test
+    fun `a stream deleted in the meantime counts as ended`() = runBlocking {
+        val live = broadcaster(FakeLiveBroadcastService(endErrors = listOf(CoreError.NotFound("s1"))))
+        goOnAir(live)
+        live.end()
+        assertEquals(LiveBroadcasterState.Ended(byCreator = true), live.state.value)
+    }
+
+    @Test
+    fun `after an ended stream reset goes back to the preview and a new stream starts from zero`() = runBlocking {
+        val live = broadcaster()
+        goOnAir(live)
+        live.reset()
+        assertEquals("nothing is reset on air", LiveBroadcasterState.Live, live.state.value)
+        live.end()
+        live.openCamera()
+        assertEquals(LiveBroadcasterState.Ended(byCreator = true), live.state.value)
+        live.reset()
+        assertEquals(LiveBroadcasterState.Previewing, live.state.value)
+        assertNull(live.startedAtMs.value)
+        goOnAir(live)
+        live.end()
+        live.closeCamera()
+        live.reset()
+        assertEquals(LiveBroadcasterState.Idle, live.state.value)
+    }
+
+    @Test
+    fun `a foreground service the system refuses is a failure and nothing is sent`() = runBlocking {
+        foreground.isAllowed = false
+        val service = FakeLiveBroadcastService()
+        val live = broadcaster(service)
+        live.goLive("s1")
+        assertEquals(LiveBroadcasterState.Failed(LiveFailure.AppNotOpen), live.state.value)
+        assertEquals(0, service.asked.get())
+        assertTrue(encoders.isEmpty())
+    }
+
+    @Test
+    fun `a busy live server is asked again, a refusal is not`() {
+        assertTrue(LiveSender.isTransientApiError(StudioError.LiveRefused(LiveRefusal.BUSY)))
+        assertTrue(LiveSender.isTransientApiError(StudioError.LiveRefused(LiveRefusal.PROVIDER)))
+        assertFalse(LiveSender.isTransientApiError(StudioError.LiveRefused(LiveRefusal.TERMS)))
     }
 }
