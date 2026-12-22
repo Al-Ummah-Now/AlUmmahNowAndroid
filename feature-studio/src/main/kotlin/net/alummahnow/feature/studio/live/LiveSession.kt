@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -50,6 +51,7 @@ class LiveSession internal constructor(
     private val cameraLock = Mutex()
     private var isPageShown = false
     private var starting: Job? = null
+    private var ending: Job? = null
     private var watching: Job? = null
     private var restoredFor: String? = null
 
@@ -60,13 +62,18 @@ class LiveSession internal constructor(
     private var isStreamOurs = false
     private var sentDraft: LiveStreamDraft? = null
 
-    /** Whoever opened the page, whatever account is active by now. */
+    /** Who sends each stream of this process: a late answer never goes out as another account. */
+    private val senders = mutableMapOf<String, String>()
+
+    /** Whoever started the stream, whatever account is active or page is open by now. */
     private inner class OwnersService : LiveBroadcastApi {
-        override suspend fun liveIngest(streamId: String, channelId: String?): LiveIngest? = repository().liveIngest(streamId, channelId)
-        override suspend fun endLiveStream(streamId: String, channelId: String?) = repository().endLiveStream(streamId, channelId)
+        override suspend fun liveIngest(streamId: String, channelId: String?): LiveIngest? =
+            repositoryOf(streamId).liveIngest(streamId, channelId)
+        override suspend fun endLiveStream(streamId: String, channelId: String?) =
+            repositoryOf(streamId).endLiveStream(streamId, channelId)
     }
 
-    private fun repository(): StudioLiveRepository = repositoryFor(state.value.owner?.userId ?: throw CoreError.NotSignedIn())
+    private fun repositoryOf(streamId: String): StudioLiveRepository = repositoryFor(senders[streamId] ?: throw CoreError.NotSignedIn())
 
     init {
         scope.launch { broadcaster.state.collect(::onBroadcaster) }
@@ -145,7 +152,16 @@ class LiveSession internal constructor(
     /** Before [userId] is signed out: their stream ends first, while their token still works. */
     suspend fun leave(userId: String) {
         val now = state.value
-        if (now.owner?.userId == userId && now.isOpen) withTimeoutOrNull(LEAVE_TIMEOUT_MS) { endNow() }
+        if (now.owner?.userId == userId && now.isOpen) {
+            end()
+            withTimeoutOrNull(LEAVE_TIMEOUT_MS) {
+                ending?.join()
+                // Or an end asked for in the notification
+                state.first { it.step != LiveStep.ENDING }
+            }
+            ending?.cancel()
+        }
+        senders.values.removeAll { it == userId }
         if (store.load()?.owner?.userId == userId) store.clear()
         if (now.owner?.userId != userId) return
         starting?.cancel()
@@ -298,6 +314,7 @@ class LiveSession internal constructor(
             return
         }
         store.save(LiveRecord(owner, streamId, now.draft.title.trim(), now.startedAtMs))
+        senders[streamId] = owner.userId
         cameraLock.withLock {
             // Cancelled or ended while the camera was still busy
             if (state.value.isCancelling || state.value.step != LiveStep.STARTING) return
@@ -367,12 +384,14 @@ class LiveSession internal constructor(
     /** Ends the stream, or asks the server again when it has not confirmed. */
     fun end() {
         if (!state.value.isOpen || state.value.step == LiveStep.ENDING) return
-        scope.launch { endNow() }
+        ending = scope.launch { endNow() }
     }
 
     private suspend fun endNow() {
         mutableState.update { it.copy(step = LiveStep.ENDING, problem = null) }
+        val streamId = state.value.streamId
         broadcaster.end()
+        if (state.value.streamId != streamId) return
         val after = broadcaster.state.value
         val isAnswered = after is LiveBroadcasterState.Ended || after == LiveBroadcasterState.Failed(LiveFailure.EndNotConfirmed)
         // A stream from before the app was closed: the broadcaster does not know it
@@ -382,7 +401,8 @@ class LiveSession internal constructor(
     private suspend fun endOnServer() {
         val now = state.value
         val streamId = now.streamId ?: return
-        val answer = attempt(AREA, "end stream") { repository().endLiveStream(streamId, now.owner?.channelId) }
+        val owner = now.owner ?: return
+        val answer = attempt(AREA, "end stream") { repositoryFor(owner.userId).endLiveStream(streamId, owner.channelId) }
         if (answer.isSuccess || answer.exceptionOrNull() is CoreError.NotFound) ended(byCreator = true) else stopped(LiveProblem.END_NOT_CONFIRMED)
     }
 
@@ -504,7 +524,9 @@ class LiveSession internal constructor(
         if (text.isEmpty() || now.isSendingChat) return
         mutableState.update { it.copy(isSendingChat = true, chatProblem = null) }
         scope.launch {
-            attempt(AREA, "write chat") { repositoryFor(owner.userId).sendLiveChat(streamId, owner.channelId, text) }.fold(
+            val answer = attempt(AREA, "write chat") { repositoryFor(owner.userId).sendLiveChat(streamId, owner.channelId, text) }
+            if (state.value.streamId != streamId) return@launch
+            answer.fold(
                 onSuccess = { line ->
                     mutableState.update {
                         val fresh = listOfNotNull(line).filter { one -> it.chat.none { known -> known.id == one.id } }

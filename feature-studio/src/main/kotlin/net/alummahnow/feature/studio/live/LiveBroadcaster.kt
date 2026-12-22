@@ -178,6 +178,9 @@ class LiveBroadcaster internal constructor(
 
     /** [end] was called while [goLive] had not come to a session yet, whatever it was waiting for. */
     private var isStartAborted = false
+
+    /** Grows with [abandon]: an [end] from before it must not touch what came after. */
+    private var generation = 0
     private var isCameraOpen = false
     private var foregroundActive = false
     private var interruption: LiveInterruption? = null
@@ -356,7 +359,7 @@ class LiveBroadcaster internal constructor(
 
     /** Sends the camera to the stream. Opens the camera first when it is not open. */
     suspend fun goLive(streamId: String, channelId: String? = null, title: String = "") {
-        if (session != null || isStarting) return
+        if (session != null || isStarting || _state.value == LiveBroadcasterState.Ending) return
         isStarting = true
         isStartAborted = false
         try {
@@ -564,6 +567,7 @@ class LiveBroadcaster internal constructor(
         val active = session ?: return
         if (_state.value == LiveBroadcasterState.Ending) return
 
+        val mine = generation
         setState(LiveBroadcasterState.Ending)
         routedEncoder = null
         active.encoder.finish()
@@ -580,6 +584,7 @@ class LiveBroadcaster internal constructor(
         }
         deadline.cancel()
         active.sending.cancel()
+        if (generation != mine) return
 
         session = null
         active.tasks.forEach { it.cancel() }
@@ -598,6 +603,7 @@ class LiveBroadcaster internal constructor(
      * Whatever [end] could not finish stops here.
      */
     fun abandon() {
+        generation += 1
         isStartAborted = true
         val active = session
         session = null
@@ -623,7 +629,10 @@ class LiveBroadcaster internal constructor(
     private suspend fun confirmEnd(streamId: String, channelId: String?) {
         setState(LiveBroadcasterState.Ending)
         unconfirmedEnd = null
-        if (tryConfirmEnd(streamId, channelId)) {
+        val mine = generation
+        val isConfirmed = tryConfirmEnd(streamId, channelId)
+        if (generation != mine) return
+        if (isConfirmed) {
             setState(LiveBroadcasterState.Ended(byCreator = true))
         } else {
             unconfirmedEnd = streamId to channelId

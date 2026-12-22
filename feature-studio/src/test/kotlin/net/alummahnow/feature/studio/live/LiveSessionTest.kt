@@ -411,6 +411,26 @@ class LiveSessionTest {
         assertNull(store.record)
     }
 
+    @Test fun `an end that is still under way does not reach into the next account's stream`() = live { rig ->
+        rig.setUp()
+        goOnAir(rig)
+        val endWaits = CompletableDeferred<Unit>()
+        repo.endWaits = endWaits
+        rig.broadcaster.requestEnd() // the notification's own, which no page can cancel
+        advanceTimeBy(1_000)
+        assertEquals(LiveStep.ENDING, rig.state.step)
+        rig.session.leave("u1")
+        delay(1)
+        rig.session.open(LiveOwner("u2", "c2"))
+        rig.session.pageShown()
+        val before = foreground.events.size
+        endWaits.complete(Unit)
+        advanceTimeBy(20_000)
+        assertEquals(LiveStep.SETUP, rig.state.step)
+        assertEquals(LiveBroadcasterState.Previewing, rig.broadcaster.state.value)
+        assertEquals(before, foreground.events.size)
+    }
+
     @Test fun `a stream that stopped can go on or be ended`() = live { rig ->
         rig.setUp()
         goOnAir(rig)
