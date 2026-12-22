@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,6 +64,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,8 +79,10 @@ import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.core.bridge.studio.StudioLiveRepository
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.StudioShareLinks
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UserFeatures
@@ -133,12 +139,17 @@ import net.alummahnow.feature.studio.channels.FirstChannelRoute
 import net.alummahnow.feature.studio.channels.FirstChannelViewModel
 import net.alummahnow.feature.studio.content.ContentRoute
 import net.alummahnow.feature.studio.content.ContentViewModel
+import net.alummahnow.feature.studio.create.CreateActions
 import net.alummahnow.feature.studio.dashboard.DashboardScreen
 import net.alummahnow.feature.studio.dashboard.DashboardUiState
 import net.alummahnow.feature.studio.dashboard.DashboardViewModel
 import net.alummahnow.feature.studio.edit.VideoEditScreen
 import net.alummahnow.feature.studio.edit.VideoEditViewModel
 import net.alummahnow.feature.studio.features.StudioFeaturesViewModel
+import net.alummahnow.feature.studio.live.LiveEncoderViewModel
+import net.alummahnow.feature.studio.live.LiveOwner
+import net.alummahnow.feature.studio.live.LiveSessionState
+import net.alummahnow.feature.studio.live.LiveStep
 import net.alummahnow.feature.studio.reupload.ReuploadRoute
 import net.alummahnow.feature.studio.reupload.ReuploadViewModel
 import net.alummahnow.feature.studio.signin.SignInNotice
@@ -366,6 +377,22 @@ fun StudioApp(
 
     var tab by rememberSaveable(current.userId, selected?.id) { mutableStateOf(StudioTab.DASHBOARD) }
     var editing by rememberSaveable(current.userId, selected?.id) { mutableStateOf<String?>(null) }
+    var createPage by rememberSaveable(current.userId, selected?.id) { mutableStateOf(CreatePage.HOME) }
+    fun openUpload() {
+        createPage = CreatePage.UPLOAD
+        tab = StudioTab.CREATE
+    }
+
+    // The stream belongs to the app: this only says which page is open, on air it opens by itself with the app.
+    val live = container.live
+    val liveState by remember(live) { live?.state ?: MutableStateFlow(LiveSessionState()) }.collectAsStateWithLifecycle()
+    val liveRepository = remember(container, current.userId) { container.liveRepositoryFor(current.userId) }
+    var livePage by rememberSaveable(current.userId) { mutableStateOf(if (liveState.isOpen) LivePage.DEVICE else null) }
+    var encoderStream by rememberSaveable(current.userId) { mutableStateOf<String?>(null) }
+    // Each visit is a new page model, so an ended stream is not shown for the next one.
+    var encoderVisit by rememberSaveable(current.userId) { mutableIntStateOf(0) }
+    LaunchedEffect(live, current.userId) { live?.restore(current.userId) }
+    LaunchedEffect(liveState.step) { if (liveState.step == LiveStep.LEFT_OVER) livePage = LivePage.DEVICE }
     val channelScope = if (selected != null) {
         val channelStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${selected.id}")
         val key = "${current.userId}-${selected.id}"
@@ -386,6 +413,7 @@ fun StudioApp(
             val video = link.videoId
             tab = link.section?.toTab() ?: if (video == null) StudioTab.DASHBOARD else StudioTab.CONTENT
             editing = video?.takeIf { canEdit }
+            livePage = null
             if (video != null && !canEdit) pendingLinkUrl?.let(::openExternalLink)
             pendingLink = null
         }
@@ -411,12 +439,15 @@ fun StudioApp(
             }
         val dashboardState by dashboard.state.collectAsStateWithLifecycle()
         val dashboardVisible = (dashboardState as? DashboardUiState.Content)?.nothingLeft != true
+        val hasUpload = features.upload && canUpload
+        val liveStreams = liveRepository.takeIf { live != null && features.live && selected.can(StudioChannel.LIVE_MANAGE) }
         val tabs = studioTabs(
             features,
             analyticsState.visible,
             dashboardVisible,
             canUpload = canUpload,
-            canViewAnalytics = canViewAnalytics
+            canViewAnalytics = canViewAnalytics,
+            canGoLive = liveStreams != null
         )
         // A tab that went away (or a link to one) falls back to the first one there: Content when the Dashboard is gone.
         val shown = if (tab in tabs) tab else tabs.first()
@@ -431,6 +462,8 @@ fun StudioApp(
             accessibleDuplicateChannels = accessibleDuplicateChannels,
             tabs = tabs,
             shown = shown,
+            hasUpload = hasUpload,
+            liveStreams = liveStreams,
             canEdit = canEdit,
             canDelete = canDelete,
             canViewDuplicates = canViewDuplicates,
@@ -439,27 +472,32 @@ fun StudioApp(
     } else {
         null
     }
+    // Without live streaming, Create is the upload page itself.
+    val isUploadShown = channelScope != null &&
+        channelScope.shown == StudioTab.CREATE &&
+        channelScope.hasUpload &&
+        (createPage == CreatePage.UPLOAD || channelScope.liveStreams == null)
     val openVideo = editing?.takeIf { channelScope?.canEdit == true }
     // "Upload again" on a failed video: open over the list or the editor, for this account and channel only.
     var reuploading by remember(current.userId, selected?.id) { mutableStateOf<StudioVideo?>(null) }
-    val onUploadAgain: ((StudioVideo) -> Unit)? = if (channelScope != null && StudioTab.UPLOAD in channelScope.tabs) {
+    val onUploadAgain: ((StudioVideo) -> Unit)? = if (channelScope != null && channelScope.hasUpload) {
         { video ->
             if (termsState == CreatorTermsUiState.Accepted) {
                 reuploading = video
             } else {
-                // The Terms gate is on the Upload tab: agreeing comes first, as for any upload.
+                // The Terms gate is on the upload page: agreeing comes first, as for any upload.
                 editing = null
-                tab = StudioTab.UPLOAD
+                openUpload()
             }
         }
     } else {
         null
     }
     val reuploadOf: (String) -> UploadItem? = { id -> ReuploadViewModel.uploadOf(uploadItems, id, includeDone = false) }
-    // The refusal is explained on the Upload tab, by the gate; anywhere else, say where to go.
+    // The refusal is explained on the upload page, by the gate; anywhere else, say where to go.
     val refusedGate = (termsState as? CreatorTermsUiState.Required)?.uploadRefused == true
     LaunchedEffect(refusedGate) {
-        if (refusedGate && (channelScope?.shown ?: tab) != StudioTab.UPLOAD) {
+        if (refusedGate && !isUploadShown) {
             snackbar.showSnackbar(resources.getString(R.string.studio_upload_refused_terms))
         }
     }
@@ -475,17 +513,83 @@ fun StudioApp(
             onDismiss = { inbox.open = false }
         )
     }
+    val language = currentLocale().language
+    val liveTerms = LiveTerms(
+        areAccepted = termsState == CreatorTermsUiState.Accepted,
+        onRefused = termsModel::load,
+        gate = {
+            StudioUploadTab(
+                termsState = termsState,
+                onRetryTerms = termsModel::load,
+                onAgreeTerms = termsModel::accept,
+                onOpenUrl = ::openExternalLink,
+                webHost = BuildConfig.WEB_HOST
+            ) { }
+        }
+    )
+    if (live != null && livePage == LivePage.DEVICE && liveState.step != LiveStep.CLOSED) {
+        StudioGoLivePage(
+            live,
+            liveState,
+            liveTerms,
+            onClose = { livePage = null },
+            onChannel = { owner ->
+                (channelsState as? ChannelsUiState.Content)?.channels?.firstOrNull { it.id == owner.channelId }
+                    ?.let { openExternalLink(StudioShareLinks.channel(it, BuildConfig.WEB_HOST, language)) }
+            }
+        )
+        return
+    }
+    val encoderStreams = channelScope?.liveStreams
+    if (livePage == LivePage.ENCODER && channelScope != null && encoderStreams != null) {
+        val channel = channelScope.channel
+        val encoder: LiveEncoderViewModel = viewModel(
+            viewModelStoreOwner = channelScope.storeOwner,
+            key = "encoder-${current.userId}-${channel.id}-$encoderVisit"
+        ) {
+            LiveEncoderViewModel(encoderStreams, channel.id, encoderStream, onStream = { encoderStream = it })
+        }
+        StudioEncoderPage(
+            encoder,
+            liveTerms,
+            onClose = { livePage = null },
+            onChannel = {
+                livePage = null
+                openExternalLink(StudioShareLinks.channel(channel, BuildConfig.WEB_HOST, language))
+            }
+        )
+        return
+    }
+    fun openEncoder(streamId: String?) {
+        encoderStream = streamId
+        encoderVisit++
+        livePage = LivePage.ENCODER
+    }
+    val leaveUpload: (() -> Unit)? = if (isUploadShown && channelScope?.liveStreams != null && openVideo == null) {
+        { createPage = CreatePage.HOME }
+    } else {
+        null
+    }
+    // Before the pages below, so whatever they open goes back first.
+    BackHandler(enabled = leaveUpload != null) { leaveUpload?.invoke() }
     val wide = LocalConfiguration.current.screenWidthDp.dp >= RAIL_BREAKPOINT
     Scaffold(
         topBar = {
             if (openVideo == null) {
                 StudioTopBar(
-                    title = if (channelScope == null) stringResource(R.string.app_name) else stringResource(channelScope.shown.label),
+                    title = stringResource(
+                        when {
+                            channelScope == null -> R.string.app_name
+                            isUploadShown -> StudioR.string.studio_tab_upload
+                            else -> channelScope.shown.label
+                        }
+                    ),
                     identity = selected,
                     railAligned = wide && selected != null,
                     onAccount = { sheetOpen = true },
                     notificationBadgeCount = inbox.badgeCount,
-                    onNotifications = { inbox.open = true }
+                    onNotifications = { inbox.open = true },
+                    onBack = leaveUpload
                 )
             }
         },
@@ -499,6 +603,7 @@ fun StudioApp(
                     onDismiss = { deletion.dismiss(current.userId) }
                 )
             }
+            if (liveState.isOpen) StudioLiveBanner(liveState) { livePage = LivePage.DEVICE }
             val body = Modifier.fillMaxWidth().weight(1f)
             val reuploadVideo = reuploading?.takeIf { onUploadAgain != null }
             if (channelScope == null) {
@@ -522,7 +627,6 @@ fun StudioApp(
                     modifier = body.consumeWindowInsets(padding)
                 )
             } else if (reuploadVideo != null) {
-                val language = currentLocale().language
                 val reupload: ReuploadViewModel = viewModel(
                     viewModelStoreOwner = channelScope.storeOwner,
                     key = "reupload-${current.userId}-${channelScope.channel.id}-${reuploadVideo.id}"
@@ -570,7 +674,11 @@ fun StudioApp(
                 StudioHome(
                     channelScope.tabs,
                     channelScope.shown,
-                    onSelect = { tab = it },
+                    onSelect = {
+                        // Create always opens on its choices, also when it is the open tab already.
+                        createPage = CreatePage.HOME
+                        tab = it
+                    },
                     modifier = body
                 ) { t ->
                     when (t) {
@@ -584,7 +692,36 @@ fun StudioApp(
                             onUploadAgain = onUploadAgain,
                             reuploadOf = reuploadOf
                         )
-                        StudioTab.UPLOAD -> {
+                        StudioTab.CREATE -> if (!isUploadShown && channelScope.liveStreams != null) {
+                            StudioCreateTab(
+                                channelScope.liveStreams,
+                                activeChannel.id,
+                                channelScope.storeOwner,
+                                CreateActions(
+                                    onUpload = if (channelScope.hasUpload) ({ createPage = CreatePage.UPLOAD }) else null,
+                                    onGoLive = {
+                                        live?.open(LiveOwner(current.userId, activeChannel.id))
+                                        livePage = LivePage.DEVICE
+                                    },
+                                    onEncoder = { openEncoder(null) },
+                                    onGoLiveWith = { stream ->
+                                        live?.open(LiveOwner(current.userId, activeChannel.id), stream)
+                                        livePage = LivePage.DEVICE
+                                    },
+                                    onOpenEncoder = { openEncoder(it.id) },
+                                    onOpenLive = {
+                                        if (liveState.isOpen &&
+                                            liveState.streamId == it.id
+                                        ) {
+                                            livePage = LivePage.DEVICE
+                                        } else {
+                                            openEncoder(it.id)
+                                        }
+                                    },
+                                    onWatch = { openExternalLink("https://${BuildConfig.WEB_HOST}/$language/live/${Uri.encode(it.id)}") }
+                                )
+                            )
+                        } else {
                             StudioUploadTab(
                                 termsState = termsState,
                                 onRetryTerms = termsModel::load,
@@ -625,13 +762,13 @@ fun StudioApp(
                                         exportDir = { container.exports.dir(current.userId) }
                                     )
                                 }
-                            // The same view model the Upload tab uses, so the export joins its queue.
+                            // The same view model the upload page uses, so the export joins its queue.
                             val upload: UploadViewModel =
                                 viewModel(viewModelStoreOwner = channelScope.storeOwner, key = "upload-$channelKey") {
                                     UploadViewModel(container.uploads, pinnedRepo, activeChannel.id, channelDisplayName)
                                 }
                             // Until the Terms are accepted, an export waits for this account and channel.
-                            val send: ((String, String, Long) -> Unit)? = if (StudioTab.UPLOAD in channelScope.tabs) {
+                            val send: ((String, String, Long) -> Unit)? = if (channelScope.hasUpload) {
                                 { uri, name, size ->
                                     val file = PickedFile(uri, name, size, "video/mp4")
                                     if (termsState == CreatorTermsUiState.Accepted) {
@@ -639,7 +776,7 @@ fun StudioApp(
                                     } else {
                                         container.exports.add(current.userId, activeChannel.id, file)
                                     }
-                                    tab = StudioTab.UPLOAD
+                                    openUpload()
                                 }
                             } else {
                                 null
@@ -679,6 +816,8 @@ fun StudioApp(
                 sheetOpen = false
                 // Signing out the last account removes this screen: the rest must still run.
                 container.appScope.launch {
+                    // Their stream ends first, and the server is told while the account's token still works.
+                    live?.leave(userId)
                     // While the account's token still works: the server row goes and the install id rotates.
                     if (userId == current.userId) push?.unregisterBeforeSignOut()
                     attempt("auth", "sign-out") { session.signOut(userId) }.fold(
@@ -738,7 +877,7 @@ private fun StudioSection.toTab(): StudioTab = when (this) {
     StudioSection.ANALYTICS -> StudioTab.ANALYTICS
 }
 
-/** Upload tab shell: renders the fail-closed Terms gate until [termsState] is [CreatorTermsUiState.Accepted]. */
+/** Shell of the pages that publish: renders the fail-closed Terms gate until [termsState] is [CreatorTermsUiState.Accepted]. */
 @Composable
 internal fun StudioUploadTab(
     termsState: CreatorTermsUiState,
@@ -779,10 +918,21 @@ internal fun StudioTopBar(
     railAligned: Boolean,
     onAccount: () -> Unit,
     notificationBadgeCount: Int? = null,
-    onNotifications: () -> Unit = {}
+    onNotifications: () -> Unit = {},
+    /** Set on a page inside a tab. */
+    onBack: (() -> Unit)? = null
 ) {
     FanousHeaderBar {
         if (railAligned) Spacer(Modifier.width(RAIL_WIDTH - 12.dp))
+        if (onBack != null) {
+            FanousHeaderButton(
+                onClick = onBack,
+                contentDescription = stringResource(StudioR.string.studio_back_cd),
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                outlined = false,
+                modifier = Modifier.testTag("studio-back")
+            )
+        }
         FanousHeaderTitle(title, Modifier.weight(1f), large = true)
         if (notificationBadgeCount != null) StudioNotificationBell(notificationBadgeCount, onNotifications)
         when {
@@ -827,6 +977,9 @@ private class ChannelScopeState(
     val accessibleDuplicateChannels: List<StudioChannel>,
     val tabs: List<StudioTab>,
     val shown: StudioTab,
+    val hasUpload: Boolean,
+    /** Null: this person cannot go live here. */
+    val liveStreams: StudioLiveRepository?,
     val canEdit: Boolean,
     val canDelete: Boolean,
     val canViewDuplicates: Boolean,

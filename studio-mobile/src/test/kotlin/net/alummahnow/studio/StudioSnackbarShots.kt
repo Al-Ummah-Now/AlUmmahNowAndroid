@@ -25,6 +25,7 @@ import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.studio.R as StudioR
 import net.alummahnow.feature.studio.content.ContentActions
 import net.alummahnow.feature.studio.content.ContentScreen
 import net.alummahnow.feature.studio.content.ContentUiState
@@ -77,7 +78,20 @@ class StudioSnackbarShots {
         val wide = LocalConfiguration.current.screenWidthDp.dp >= RAIL_BREAKPOINT
         Scaffold(
             topBar = {
-                StudioTopBar(stringResource(tab.label), identity = if (wide) null else channel, railAligned = wide, onAccount = {})
+                StudioTopBar(
+                    stringResource(
+                        if (tab ==
+                            StudioTab.CREATE
+                        ) {
+                            StudioR.string.studio_tab_upload
+                        } else {
+                            tab.label
+                        }
+                    ),
+                    identity = if (wide) null else channel,
+                    railAligned = wide,
+                    onAccount = {}
+                )
             },
             snackbarHost = { StudioSnackbar(snackbar, aboveBar = !wide) }
         ) { padding ->
@@ -88,7 +102,7 @@ class StudioSnackbarShots {
                 modifier = Modifier.padding(padding),
                 railHeader = { IdentityButton(channel, onClick = {}) }
             ) {
-                if (tab == StudioTab.UPLOAD) {
+                if (tab == StudioTab.CREATE) {
                     UploadScreen(UploadUiState(), emptyList(), uploadActions)
                 } else {
                     ContentScreen(ContentUiState(videos = StudioLibrary.published, loading = false, softDelete = false), contentActions)
@@ -110,7 +124,7 @@ class StudioSnackbarShots {
         show(R.string.studio_upload_refused_terms, StudioTab.CONTENT, StoreLocale.EN, ThemeMode.DARK)
         val words = RuntimeEnvironment.getApplication().getString(R.string.studio_upload_refused_terms)
         val message = compose.onNode(hasText(words)).fetchSemanticsNode().boundsInRoot
-        val bar = compose.onNode(hasTestTag("tab-upload")).fetchSemanticsNode().boundsInRoot
+        val bar = compose.onNode(hasTestTag("tab-create")).fetchSemanticsNode().boundsInRoot
         assertTrue("$message over $bar", message.bottom <= bar.top)
     }
 
@@ -118,7 +132,7 @@ class StudioSnackbarShots {
         shoot("upload_refused", R.string.studio_upload_refused_terms, StudioTab.CONTENT, lang, mode, device)
 
     private fun exportGone(lang: StoreLocale, mode: ThemeMode) =
-        shoot("export_gone", R.string.studio_export_gone, StudioTab.UPLOAD, lang, mode, StoreDevice.PHONE)
+        shoot("export_gone", R.string.studio_export_gone, StudioTab.CREATE, lang, mode, StoreDevice.PHONE)
 
     @Test fun refusedEnDark() = refused(StoreLocale.EN, ThemeMode.DARK)
 

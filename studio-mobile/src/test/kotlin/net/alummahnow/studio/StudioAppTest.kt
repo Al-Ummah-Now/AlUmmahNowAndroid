@@ -77,7 +77,7 @@ class StudioAppTest {
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 4)
     private val redirects = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-    private fun show(until: String = "tab-upload") {
+    private fun show(until: String = "tab-create") {
         compose.setContent { AunTheme { StudioApp(container, redirects, openInBrowser = { opened.add(it) }, links = links) } }
         waitFor(until)
     }
@@ -88,14 +88,14 @@ class StudioAppTest {
     private fun waitGone(tag: String) =
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isEmpty() }
 
-    private fun openUpload() = compose.onNodeWithTag("tab-upload").performClick()
+    private fun openUpload() = compose.onNodeWithTag("tab-create").performClick()
 
     private fun switchTo(id: String) {
         compose.onNodeWithTag("account-button").performClick()
         waitFor("account-$id")
         compose.onNodeWithTag("account-$id").performClick()
         compose.waitUntil(TIMEOUT_MS) { session.active.value?.userId == id }
-        waitFor("tab-upload")
+        waitFor("tab-create")
     }
 
     @Test
@@ -226,7 +226,7 @@ class StudioAppTest {
         repoA.termsAccepted = false
         container.uploads.items.value = listOf(UploadItem("u1", "x", UploadPhase.FAILED, 0, 10, null, "forbidden: x"))
         compose.waitUntil(TIMEOUT_MS) {
-            compose.onAllNodes(hasText("An upload was refused: open Upload to agree to the Terms."))
+            compose.onAllNodes(hasText("An upload was refused: open Upload in Create to agree to the Terms."))
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -537,7 +537,7 @@ class StudioAppTest {
         container.deletionRecords.put(DeletionRecord("b", "b@example.org", startedAtMs = 1))
         show()
         waitFor("deletion-banner")
-        for (tab in listOf("content", "upload", "editor")) {
+        for (tab in listOf("content", "create", "editor")) {
             compose.onNodeWithTag("tab-$tab").performClick()
             compose.onNodeWithTag("deletion-banner").assertIsDisplayed()
         }
@@ -687,7 +687,7 @@ class StudioAppTest {
         val modRepo = FakeStudioRepository(modChannel)
         container = FakeContainer(base, session, mapOf("a" to modRepo, "b" to repoB))
         show(until = "tab-content")
-        compose.onAllNodes(hasTestTag("tab-upload")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("tab-create")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("tab-analytics")).assertCountEquals(0)
     }
 

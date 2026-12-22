@@ -18,10 +18,18 @@ import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.CreatorAccess
+import net.alummahnow.core.bridge.studio.LiveChatPage
+import net.alummahnow.core.bridge.studio.LiveIngest
+import net.alummahnow.core.bridge.studio.LiveStreamDraft
+import net.alummahnow.core.bridge.studio.LiveStreamKey
+import net.alummahnow.core.bridge.studio.LiveStreamStatus
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioError
+import net.alummahnow.core.bridge.studio.StudioLiveRepository
+import net.alummahnow.core.bridge.studio.StudioLiveState
+import net.alummahnow.core.bridge.studio.StudioLiveStream
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioVideo
@@ -36,6 +44,7 @@ import net.alummahnow.core.bridge.studio.deletion.DeletionDevice
 import net.alummahnow.core.bridge.studio.deletion.DeletionRecord
 import net.alummahnow.core.bridge.studio.deletion.DeletionRecords
 import net.alummahnow.core.bridge.studio.deletion.DeletionToken
+import net.alummahnow.feature.studio.live.LiveSession
 
 /** A `T` whose every call fails: the fakes below answer only what the app's shell needs. */
 private inline fun <reified T : Any> unused(): T =
@@ -132,6 +141,24 @@ class FakeStudioRepository(private val channel: StudioChannel) : StudioRepositor
         acceptedVersions += version
         if (version != termsVersion) throw StudioError.TermsChanged()
         termsAccepted = true
+    }
+}
+
+/** The channel's live streams; [log] has what was written. */
+class FakeLiveStreams(var streams: List<StudioLiveStream> = emptyList()) : StudioLiveRepository by unused() {
+    val log = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override suspend fun liveStreams(channelId: String) = streams
+    override suspend fun liveStream(streamId: String, channelId: String) = streams.first { it.id == streamId }
+    override suspend fun createLiveStream(channelId: String, draft: LiveStreamDraft): StudioLiveStream {
+        log += "create ${draft.title}"
+        return StudioLiveStream("new", draft.title, LiveStreamStatus.SCHEDULED).also { streams = listOf(it) + streams }
+    }
+    override suspend fun encoderIngest(streamId: String, channelId: String) =
+        LiveIngest("rtmps", "rtmps://live.example.org/app", LiveStreamKey("fixture-key"))
+    override suspend fun liveState(streamId: String, channelId: String) = StudioLiveState(liveStream(streamId, channelId).status)
+    override suspend fun liveChat(streamId: String, channelId: String, afterId: String?) = LiveChatPage(emptyList())
+    override suspend fun endLiveStream(streamId: String, channelId: String?) {
+        log += "end $streamId"
     }
 }
 
@@ -251,6 +278,11 @@ class FakeContainer(base: File, override val session: FakeSession, private val r
     /** Suggested playlists for every account (AUN-PLAYLIST-SUGGEST). */
     var suggest: PlaylistSuggestRepository = DemoPlaylistSuggestRepository()
     override fun playlistSuggestFor(userId: String) = suggest
+
+    /** Live streaming, off unless a test gives both. */
+    override var live: LiveSession? = null
+    var liveRepository: StudioLiveRepository? = null
+    override fun liveRepositoryFor(userId: String) = liveRepository
     override fun forget(userId: String) {
         forgotten += userId
     }

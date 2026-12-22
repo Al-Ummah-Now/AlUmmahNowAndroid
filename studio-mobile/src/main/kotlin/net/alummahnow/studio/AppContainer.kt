@@ -25,6 +25,7 @@ import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.playlistsuggest.CorePlaylistSuggestRepository
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.StudioLiveRepository
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
 import net.alummahnow.core.bridge.studio.core.CoreStudioRepository
@@ -45,6 +46,7 @@ import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.editor.editorExportDir
+import net.alummahnow.feature.studio.live.LiveSession
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.push.FirebasePushTokens
@@ -98,6 +100,10 @@ class AppContainer(context: Context) : StudioContainer {
     fun profileSetupFor(userId: String) = CoreViewerRepository({ clientFor(userId) }, proofs)
 
     override fun repositoryFor(userId: String): StudioRepository = CoreStudioRepository({ clientFor(userId) }, proofs)
+
+    override fun liveRepositoryFor(userId: String): StudioLiveRepository = CoreStudioRepository({ clientFor(userId) }, proofs)
+
+    override val live: LiveSession by lazy { LiveSession.create(context, appScope, ::liveRepositoryFor) }
 
     private val duplicateRepos = mutableMapOf<String, DuplicatesRepository>()
 
@@ -190,7 +196,10 @@ class AppContainer(context: Context) : StudioContainer {
         object : DeletionDevice {
             override suspend fun token(userId: String): String? =
                 if (session.active.value?.userId == userId) session.accessToken() else null
-            override suspend fun holdUploads(userId: String) = uploads.holdUploads(userId)
+            override suspend fun holdUploads(userId: String) {
+                withContext(Dispatchers.Main) { live.leave(userId) }
+                uploads.holdUploads(userId)
+            }
             override suspend fun releaseUploads(userId: String) = uploads.releaseUploads(userId)
             override suspend fun purgeUploads(userId: String) {
                 uploads.purgeAccount(userId)

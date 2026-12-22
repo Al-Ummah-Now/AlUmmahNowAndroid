@@ -100,7 +100,10 @@ class PlayFgsDemoTest {
         requireDemo()
         compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") }
         pickChannel()
-        compose.onNodeWithTag("tab-upload").performClick()
+        compose.onNodeWithTag("tab-create").performClick()
+        // The upload page itself for someone who cannot go live here
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("create-upload") || has("upload-pick") }
+        if (has("create-upload")) compose.onNodeWithTag("create-upload").performClick()
         compose.waitUntil(LIST_TIMEOUT_MS) { has("upload-pick") }
         compose.waitForIdle()
 
@@ -244,7 +247,7 @@ class PlayFgsDemoTest {
     }.getOrDefault(false)
 
     private fun pickChannel() {
-        compose.waitUntil(LIST_TIMEOUT_MS) { has("channel-list") || has("dashboard") || has("tab-upload") }
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("channel-list") || has("dashboard") || has("tab-create") }
         if (has("channel-list")) {
             compose.onNode(hasText("Al Ummah Now QA —", substring = true) and channelRow).performClick()
         }
