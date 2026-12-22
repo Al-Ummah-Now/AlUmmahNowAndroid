@@ -175,6 +175,9 @@ class LiveBroadcaster internal constructor(
 
     private var session: Session? = null
     private var isStarting = false
+
+    /** [end] was called while [goLive] had not come to a session yet, whatever it was waiting for. */
+    private var isStartAborted = false
     private var isCameraOpen = false
     private var foregroundActive = false
     private var interruption: LiveInterruption? = null
@@ -355,9 +358,10 @@ class LiveBroadcaster internal constructor(
     suspend fun goLive(streamId: String, channelId: String? = null, title: String = "") {
         if (session != null || isStarting) return
         isStarting = true
+        isStartAborted = false
         try {
             if (!isCameraOpen) openCamera()
-            if (isCameraOpen) prepareAndStart(streamId, channelId, title)
+            if (isCameraOpen && !isStartAborted) prepareAndStart(streamId, channelId, title)
         } finally {
             isStarting = false
         }
@@ -411,7 +415,7 @@ class LiveBroadcaster internal constructor(
 
     private suspend fun beginSession(ingest: LiveIngest, streamId: String, channelId: String?) {
         val format = LiveFormat(isUpright = source.lockOrientation())
-        if (_state.value != LiveBroadcasterState.Preparing) {
+        if (isStartAborted || _state.value != LiveBroadcasterState.Preparing) {
             stopForeground()
             return
         }
@@ -542,9 +546,11 @@ class LiveBroadcaster internal constructor(
     /**
      * Ends the stream: sends what is left, for at most 15 s, then tells the server. When the server does not confirm,
      * the state is [LiveBroadcasterState.Failed] with [LiveFailure.EndNotConfirmed], and calling [end] again retries
-     * confirmation. After any other failure on air, [end] tells the server too.
+     * confirmation. After any other failure on air, [end] tells the server too. A [goLive] that is still starting is
+     * given up, so no picture or sound leaves the device after this.
      */
     suspend fun end() {
+        if (session == null && isStarting) isStartAborted = true
         val pending = unconfirmedEnd
         if (pending != null) {
             confirmEnd(pending.first, pending.second)
@@ -573,6 +579,7 @@ class LiveBroadcaster internal constructor(
             LiveSender.Outcome.Cancelled
         }
         deadline.cancel()
+        active.sending.cancel()
 
         session = null
         active.tasks.forEach { it.cancel() }
@@ -584,6 +591,28 @@ class LiveBroadcaster internal constructor(
         } else {
             confirmEnd(active.streamId, active.channelId)
         }
+    }
+
+    /**
+     * Off air at once, without the last seconds and without telling the server: for an account that leaves the device.
+     * Whatever [end] could not finish stops here.
+     */
+    fun abandon() {
+        isStartAborted = true
+        val active = session
+        session = null
+        routedEncoder = null
+        if (active != null) {
+            active.sending.cancel()
+            active.outputs.close()
+            active.tasks.forEach { it.cancel() }
+            scope.launch { active.encoder.finish() }
+        }
+        unconfirmedEnd = null
+        _startedAtMs.value = null
+        _endedAtMs.value = null
+        setState(if (isCameraOpen) LiveBroadcasterState.Previewing else LiveBroadcasterState.Idle)
+        stopForeground()
     }
 
     /** Triggers [end] on the broadcaster's scope (used by the foreground service notification action). */

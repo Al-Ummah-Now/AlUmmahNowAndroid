@@ -86,7 +86,8 @@ class LiveSession internal constructor(
     /** Opens the setup for a new stream, or for [stream] planned earlier. A stream that is open already stays. */
     fun open(owner: LiveOwner, stream: StudioLiveStream? = null) {
         val now = state.value
-        if (now.isOpen || (now.step == LiveStep.SETUP && now.owner == owner && stream == null)) return
+        val isSame = now.owner == owner && (stream == null || stream.id == now.streamId)
+        if (now.isOpen || (now.step == LiveStep.SETUP && isSame)) return
         if (now.step == LiveStep.SETUP) discardStream()
         broadcaster.reset()
         broadcaster.setMuted(false)
@@ -149,7 +150,8 @@ class LiveSession internal constructor(
         if (now.owner?.userId != userId) return
         starting?.cancel()
         watching?.cancel()
-        broadcaster.reset()
+        // Also when the end above took too long: nothing of this account may still be sent
+        broadcaster.abandon()
         mutableState.update { devicesOf(it) }
         closeCamera()
     }
@@ -296,8 +298,28 @@ class LiveSession internal constructor(
             return
         }
         store.save(LiveRecord(owner, streamId, now.draft.title.trim(), now.startedAtMs))
-        cameraLock.withLock { broadcaster.goLive(streamId, owner.channelId, now.draft.title.trim()) }
-        onBroadcaster(broadcaster.state.value)
+        cameraLock.withLock {
+            // Cancelled or ended while the camera was still busy
+            if (state.value.isCancelling || state.value.step != LiveStep.STARTING) return
+            broadcaster.goLive(streamId, owner.channelId, now.draft.title.trim())
+        }
+        val after = broadcaster.state.value
+        val isGivenUp = after == LiveBroadcasterState.Idle || after == LiveBroadcasterState.Previewing
+        if (isGivenUp) startGivenUp() else onBroadcaster(after)
+    }
+
+    /** End stream in the notification, before the first picture. */
+    private suspend fun startGivenUp() {
+        val now = state.value
+        if (now.isCancelling || now.step != LiveStep.STARTING) return
+        if (now.startedAtMs != null) {
+            mutableState.update { it.copy(step = LiveStep.ENDING) }
+            endOnServer()
+            return
+        }
+        discardStream()
+        mutableState.update { it.copy(step = LiveStep.SETUP, problem = null) }
+        if (!isPageShown) closeCamera()
     }
 
     /** The stream on the server, with the fields as they are now. */

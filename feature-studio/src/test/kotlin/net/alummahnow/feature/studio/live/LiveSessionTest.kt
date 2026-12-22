@@ -38,6 +38,8 @@ internal class FakeLiveRepository : StudioLiveRepository {
     var createError: Throwable? = null
     var createWaits: CompletableDeferred<Unit>? = null
     var ingest: Result<LiveIngest?> = Result.success(FakeEdge.ingest())
+    var ingestWaits: CompletableDeferred<Unit>? = null
+    var endWaits: CompletableDeferred<Unit>? = null
     var endError: Throwable? = null
     var live: Result<StudioLiveState> = Result.success(StudioLiveState(LiveStreamStatus.LIVE, viewers = 128, isChatOpen = true))
     var lines = listOf<LiveChatLine>()
@@ -75,8 +77,12 @@ internal class FakeLiveRepository : StudioLiveRepository {
         log += "chat $text"
         return LiveChatLine("mine", "Noor Studio", text = text)
     }
-    override suspend fun liveIngest(streamId: String, channelId: String?) = ingest.getOrThrow()
+    override suspend fun liveIngest(streamId: String, channelId: String?): LiveIngest? {
+        ingestWaits?.await()
+        return ingest.getOrThrow()
+    }
     override suspend fun endLiveStream(streamId: String, channelId: String?) {
+        endWaits?.await()
         endError?.let { throw it }
         log += "end $streamId $channelId"
     }
@@ -104,13 +110,14 @@ class LiveSessionTest {
     private var camera = FakeFrameSource()
     private var missing: LiveProblem? = null
 
-    private class Rig(val session: LiveSession, val scope: CoroutineScope) {
+    private class Rig(val session: LiveSession, val scope: CoroutineScope, val broadcaster: LiveBroadcaster) {
         val state get() = session.state.value
     }
 
     private fun TestScope.rig(): Rig {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        lateinit var broadcaster: LiveBroadcaster
         val make = { api: LiveBroadcastApi ->
             LiveBroadcaster(
                 source = camera,
@@ -124,7 +131,7 @@ class LiveSessionTest {
                 pauseSeconds = { delay((it * 1_000).toLong()) },
                 makeEncoder = { _, output -> FakeEncoder(output).also { encoders += it } },
                 dispatcher = dispatcher
-            )
+            ).also { broadcaster = it }
         }
         val session = LiveSession(
             scope = scope,
@@ -134,7 +141,7 @@ class LiveSessionTest {
             nowMs = { NOW + testScheduler.currentTime },
             makeBroadcaster = make
         )
-        return Rig(session, scope)
+        return Rig(session, scope, broadcaster)
     }
 
     /** The scope's loops never end by themselves, so the test ends them. */
@@ -358,6 +365,50 @@ class LiveSessionTest {
         assertEquals(LiveStep.SETUP, rig.state.step)
         assertEquals("delete s1", repo.log.last())
         assertTrue(encoders.isEmpty())
+    }
+
+    @Test fun `End stream in the notification before the first picture goes back to the setup`() = live { rig ->
+        rig.setUp()
+        val ingestWaits = CompletableDeferred<Unit>()
+        repo.ingestWaits = ingestWaits
+        rig.session.goLive()
+        assertEquals(LiveStep.STARTING, rig.state.step)
+        rig.broadcaster.requestEnd()
+        ingestWaits.complete(Unit)
+        assertEquals(LiveStep.SETUP, rig.state.step)
+        assertEquals("delete s1", repo.log.last())
+        assertTrue(encoders.isEmpty())
+    }
+
+    @Test fun `ending while the camera still opens again sends nothing more`() = live { rig ->
+        rig.setUp()
+        goOnAir(rig)
+        camera.emit(LiveSourceEvent.Failed(LiveSourceFailure.System(4)))
+        assertNull("off air the camera is closed", camera.handler.get())
+        val cameraWaits = CompletableDeferred<Unit>()
+        camera.startWaits = cameraWaits
+        rig.session.goLive()
+        assertEquals(LiveStep.STARTING, rig.state.step)
+        rig.session.end()
+        advanceTimeBy(1_000)
+        cameraWaits.complete(Unit)
+        advanceTimeBy(20_000)
+        assertEquals(LiveStep.ENDED, rig.state.step)
+        assertEquals("end s1 c1", repo.log.last())
+        assertEquals("no second encoder was made", 1, encoders.size)
+        assertNull("and the camera closed again", camera.handler.get())
+    }
+
+    @Test fun `signing out while the server does not answer still stops the picture`() = live { rig ->
+        rig.setUp()
+        goOnAir(rig)
+        repo.endWaits = CompletableDeferred()
+        rig.session.leave("u1")
+        delay(1) // lets the camera close
+        assertEquals(LiveStep.CLOSED, rig.state.step)
+        assertEquals("stop", foreground.events.last())
+        assertNull(camera.handler.get())
+        assertNull(store.record)
     }
 
     @Test fun `a stream that stopped can go on or be ended`() = live { rig ->

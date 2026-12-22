@@ -210,7 +210,11 @@ internal class FakeFrameSource(
     private val cameraList = listOf(LiveDevice("back", "Back"), LiveDevice("front", "Front"))
     private val micList = listOf(LiveDevice("phone", "Phone"), LiveDevice("headset", "Headset"))
 
+    /** While set, the camera takes that long to open. */
+    var startWaits: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun start(onEvent: (LiveSourceEvent) -> Unit) {
+        startWaits?.await()
         if (failure != null) throw LiveSourceException(failure)
         handler.set(onEvent)
     }
