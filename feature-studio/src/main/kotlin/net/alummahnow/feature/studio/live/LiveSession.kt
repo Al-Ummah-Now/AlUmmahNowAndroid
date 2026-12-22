@@ -307,12 +307,10 @@ class LiveSession internal constructor(
             return
         }
         mutableState.update { it.copy(streamId = streamId) }
-        if (state.value.isCancelling) return
-        if (!isPageShown) {
-            // Android gives the camera to a service only when the app is on the screen
-            stopped(LiveProblem.APP_NOT_OPEN)
-            return
-        }
+        val isCancelled = state.value.isCancelling
+        // Android gives the camera to a service only when the app is on the screen
+        if (!isCancelled && !isPageShown) stopped(LiveProblem.APP_NOT_OPEN)
+        if (isCancelled || !isPageShown) return
         store.save(LiveRecord(owner, streamId, now.draft.title.trim(), now.startedAtMs))
         senders[streamId] = owner.userId
         cameraLock.withLock {
@@ -403,7 +401,13 @@ class LiveSession internal constructor(
         val streamId = now.streamId ?: return
         val owner = now.owner ?: return
         val answer = attempt(AREA, "end stream") { repositoryFor(owner.userId).endLiveStream(streamId, owner.channelId) }
-        if (answer.isSuccess || answer.exceptionOrNull() is CoreError.NotFound) ended(byCreator = true) else stopped(LiveProblem.END_NOT_CONFIRMED)
+        if (answer.isSuccess ||
+            answer.exceptionOrNull() is CoreError.NotFound
+        ) {
+            ended(byCreator = true)
+        } else {
+            stopped(LiveProblem.END_NOT_CONFIRMED)
+        }
     }
 
     private fun onBroadcaster(next: LiveBroadcasterState) {
@@ -411,7 +415,15 @@ class LiveSession internal constructor(
         if (now.step == LiveStep.CLOSED || now.step == LiveStep.LEFT_OVER || now.step == LiveStep.ENDED) return
         when (next) {
             LiveBroadcasterState.Idle, LiveBroadcasterState.Previewing, LiveBroadcasterState.Preparing -> Unit
-            LiveBroadcasterState.Live -> sending(if (broadcaster.health.value.level == LiveHealth.Level.GOOD) LiveConnection.GOOD else LiveConnection.WEAK)
+            LiveBroadcasterState.Live -> sending(
+                if (broadcaster.health.value.level ==
+                    LiveHealth.Level.GOOD
+                ) {
+                    LiveConnection.GOOD
+                } else {
+                    LiveConnection.WEAK
+                }
+            )
             LiveBroadcasterState.Reconnecting -> sending(LiveConnection.RECONNECTING)
             is LiveBroadcasterState.Interrupted -> sending(
                 when (next.reason) {

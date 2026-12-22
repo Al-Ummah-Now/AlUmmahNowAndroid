@@ -564,8 +564,7 @@ class LiveBroadcaster internal constructor(
             stopForeground()
             return
         }
-        val active = session ?: return
-        if (_state.value == LiveBroadcasterState.Ending) return
+        val active = session?.takeIf { _state.value != LiveBroadcasterState.Ending } ?: return
 
         val mine = generation
         setState(LiveBroadcasterState.Ending)
@@ -645,18 +644,19 @@ class LiveBroadcaster internal constructor(
     private suspend fun tryConfirmEnd(streamId: String, channelId: String?): Boolean {
         var attempt = 1
         while (attempt <= END_ATTEMPTS) {
-            val outcome = try {
+            val isPassing = try {
                 service.endLiveStream(streamId, channelId)
-                return true
+                null
             } catch (error: CancellationException) {
                 throw error
             } catch (_: CoreError.NotFound) {
                 // Deleted in the meantime
-                return true
+                null
             } catch (error: Throwable) {
                 LiveSender.isTransientApiError(error)
             }
-            if (!outcome || attempt >= END_ATTEMPTS) return false
+            if (isPassing == null) return true
+            if (!isPassing || attempt >= END_ATTEMPTS) return false
             try {
                 pauseSeconds((1 shl attempt).toDouble())
             } catch (_: CancellationException) {

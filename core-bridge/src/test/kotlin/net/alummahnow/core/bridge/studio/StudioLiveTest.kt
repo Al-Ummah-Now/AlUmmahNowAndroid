@@ -76,7 +76,8 @@ class StudioLiveTest {
 
     @Test fun `chat asks after the last message and says when to start over`() = runTest {
         val page = repo {
-            """{"success":true,"result":{"resync":true,"messages":[{"id":"m1","authorName":"Omar","authorNameLocalized":{"ar":"عمر"},"text":"Salam"}]}}"""
+            """{"success":true,"result":{"resync":true,"messages":[
+                {"id":"m1","authorName":"Omar","authorNameLocalized":{"ar":"عمر"},"text":"Salam"}]}}"""
         }.liveChat("s1", "c1", afterId = "m0")
         assertEquals("m0", calls.single().query["afterId"])
         assertTrue(page.restart)
