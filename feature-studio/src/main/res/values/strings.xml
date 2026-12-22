@@ -312,4 +312,14 @@
     <string name="studio_reupload_unreadable">Couldn\'t read that file. Choose another.</string>
     <string name="studio_edit_reupload_banner">This video\'s file didn\'t finish uploading. Upload it again to publish it.</string>
     <string name="studio_reupload_no_room">Not enough space on this device: this video needs %1$s of free space to get ready for upload, and %2$s is free. Free up space, then try again.</string>
+    <!-- Live broadcast foreground service notification -->
+    <string name="studio_live_channel_name">Live broadcast</string>
+    <string name="studio_live_channel_description">Shown while you are live from this device.</string>
+    <string name="studio_live_notify_title">Live stream</string>
+    <string name="studio_live_notify_preparing">Starting live stream…</string>
+    <string name="studio_live_notify_on_air">On air</string>
+    <string name="studio_live_notify_reconnecting">Reconnecting…</string>
+    <string name="studio_live_notify_interrupted">Stream paused</string>
+    <string name="studio_live_notify_ending">Ending stream…</string>
+    <string name="studio_live_notify_end_action">End stream</string>
 </resources>

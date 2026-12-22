@@ -351,4 +351,14 @@
     <string name="studio_reupload_unreadable">تعذّرت قراءة هذا الملف. اختر ملفًا آخر.</string>
     <string name="studio_edit_reupload_banner">لم يكتمل رفع ملف هذا المرئي. ارفعه مرة أخرى لنشره.</string>
     <string name="studio_reupload_no_room">لا توجد مساحة كافية على هذا الجهاز: يحتاج هذا المرئي إلى %1$s من المساحة الفارغة لتجهيزه للرفع، والمتاح %2$s فقط. أفرغ بعض المساحة ثم حاول مرة أخرى.</string>
+    <!-- إشعار خدمة البث المباشر -->
+    <string name="studio_live_channel_name">البث المباشر</string>
+    <string name="studio_live_channel_description">يظهر أثناء البث المباشر من هذا الجهاز.</string>
+    <string name="studio_live_notify_title">بث مباشر</string>
+    <string name="studio_live_notify_preparing">جارٍ بدء البث المباشر…</string>
+    <string name="studio_live_notify_on_air">على الهواء الآن</string>
+    <string name="studio_live_notify_reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="studio_live_notify_interrupted">توقّف البث مؤقتًا</string>
+    <string name="studio_live_notify_ending">جارٍ إنهاء البث…</string>
+    <string name="studio_live_notify_end_action">إنهاء البث</string>
 </resources>
