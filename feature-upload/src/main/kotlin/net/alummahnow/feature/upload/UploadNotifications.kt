@@ -14,6 +14,7 @@ import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.language.AppLanguage
 
 object UploadNotifications {
     private const val CHANNEL_ID = "uploads"
@@ -26,7 +27,7 @@ object UploadNotifications {
         val done = items.count { it.phase == UploadPhase.DONE }
         val failed = items.count { it.phase == UploadPhase.FAILED }
         if (done + failed == 0 || !canNotify(context)) return
-        val res = context.resources
+        val res = AppLanguage.wrap(context).resources
         val text = if (failed == 0) {
             res.aunPlural(R.plurals.upload_notify_done, done, done)
         } else {
@@ -49,9 +50,10 @@ object UploadNotifications {
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        val res = AppLanguage.wrap(context).resources
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, context.getString(R.string.upload_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
-                description = context.getString(R.string.upload_channel_description)
+            NotificationChannel(CHANNEL_ID, res.getString(R.string.upload_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                description = res.getString(R.string.upload_channel_description)
             }
         )
     }
@@ -61,7 +63,7 @@ object UploadNotifications {
     }
 
     internal fun progressNotification(context: Context, items: List<UploadItem>): android.app.Notification {
-        val res = context.resources
+        val res = AppLanguage.wrap(context).resources
         val active = items.filter { it.isActive || it.phase == UploadPhase.DONE }
         val total = active.sumOf { it.totalBytes }.coerceAtLeast(1)
         val sent = active.sumOf { it.sentBytes }

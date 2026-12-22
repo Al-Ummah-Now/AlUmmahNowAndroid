@@ -4,7 +4,7 @@
     <string name="discovery_recent">Recent searches</string>
     <string name="discovery_clear_history">Clear history</string>
     <string name="discovery_filters">Filters</string>
-    <string name="discovery_reset_filters">Reset filters</string>
+    <string name="discovery_reset_filters">Clear filters</string>
     <string name="discovery_done">Done</string>
     <string name="discovery_all">All</string>
     <string name="discovery_videos">Videos</string>

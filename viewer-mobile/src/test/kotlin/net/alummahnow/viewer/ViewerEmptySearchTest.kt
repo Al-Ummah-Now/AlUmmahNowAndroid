@@ -59,7 +59,7 @@ class ViewerEmptySearchTest {
             listOf("No results found", "Check the spelling or try other words.", "New channels", "Quran channel", "Categories", "Fiqh")
         assertEquals(order.map(::top).sorted(), order.map(::top))
         compose.onNodeWithText("Nothing matches “\u2066zzqqxx\u2069”. Check the spelling or try other words.").assertExists()
-        assertEquals("nothing to reset", 0, count("Reset filters"))
+        assertEquals("nothing to clear", 0, count("Clear filters"))
         compose.onNode(hasText("No results found") and isHeading()).assertExists()
         compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "No results found")).assertExists()
     }
@@ -84,18 +84,35 @@ class ViewerEmptySearchTest {
         compose.waitForIdle()
         val topic = catalog.searches.last()
         assertEquals(mapOf("type" to "video", "category" to "fiqh"), topic.parameters)
-        // That topic is empty here too: no words to quote, and its filter can be reset.
+        // That topic is empty here too: no words to quote, and its filter can be cleared.
         assertEquals(1, count("No results found"))
         compose.onAllNodes(hasText("Nothing matches", substring = true)).assertCountEquals(0)
-        assertEquals(1, count("Reset filters"))
+        assertEquals(1, count("Clear filters"))
     }
 
-    @Test fun `Reset filters searches the same words again without them`() {
+    @Test fun `back from a topic returns to the words and their filter, then leaves`() {
+        val catalog = EmptySearchFixture()
+        show(catalog)
+        compose.onNodeWithText("Videos").performClick()
+        search("zzqqxx")
+        val before = catalog.searches.last().parameters
+        compose.onNodeWithText("Fiqh").performClick()
+        compose.waitForIdle()
+        val back = compose.activity.onBackPressedDispatcher
+        assertEquals(true, back.hasEnabledCallbacks())
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(before, catalog.searches.last().parameters)
+        compose.onNodeWithText("Nothing matches", substring = true).assertExists()
+        assertEquals("the next back leaves search", false, back.hasEnabledCallbacks())
+    }
+
+    @Test fun `Clear filters searches the same words again without them`() {
         val catalog = EmptySearchFixture(found = { it.type == null })
         show(catalog)
         compose.onNodeWithText("Videos").performClick()
         search("zzqqxx")
-        compose.onNodeWithText("Reset filters").performClick()
+        compose.onNodeWithText("Clear filters").performClick()
         compose.waitForIdle()
         assertEquals(mapOf("q" to "zzqqxx"), catalog.searches.last().parameters)
         assertEquals(0, count("No results found"))

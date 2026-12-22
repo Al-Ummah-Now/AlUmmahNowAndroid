@@ -11,6 +11,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.feature.upload.UploadHost
 import net.alummahnow.feature.upload.UploadNotifications
 import net.alummahnow.feature.upload.UploadScheduler
@@ -30,7 +31,7 @@ class StudioApplication :
         container = AppContainer(this)
         CoreTelemetryService.installUncaughtExceptionHandler(container.telemetry)
         UploadNotifications.ensureChannel(this)
-        AppPushNotifications.ensureChannels(this)
+        AppPushNotifications.ensureChannels(AppLanguage.wrap(this))
         // A deletion that succeeded just before the app was killed: its uploads, session and record go first.
         if (container.deletionRecords.records.value.any { it.stage == DeletionStage.DELETED }) {
             runBlocking(Dispatchers.IO) { container.deletion.finishCleanups() }

@@ -1,5 +1,6 @@
 package net.alummahnow.studio
 
+import android.content.Context
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import java.util.UUID
@@ -10,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.PathCall
 import net.alummahnow.core.bridge.notifications.AppPushRegistrar
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.push.AppPushNotifications
 import org.json.JSONObject
 
@@ -50,6 +52,9 @@ internal class CorePushRegistrar(private val call: suspend (PathCall) -> Unit) :
 /** FCM entry point: refreshes the registration on a new token and shows pushes that arrive in the foreground. */
 class StudioMessagingService : FirebaseMessagingService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Notifications speak the app's language, also those FCM draws itself while the app is in the background. */
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onNewToken(token: String) {
         val container = (application as StudioApplication).container

@@ -3,8 +3,8 @@
     <string name="discovery_search">بحث</string>
     <string name="discovery_recent">عمليات البحث الأخيرة</string>
     <string name="discovery_clear_history">محو السجل</string>
-    <string name="discovery_filters">الفلاتر</string>
-    <string name="discovery_reset_filters">إعادة ضبط الفلاتر</string>
+    <string name="discovery_filters">المرشحات</string>
+    <string name="discovery_reset_filters">مسح المرشحات</string>
     <string name="discovery_done">تم</string>
     <string name="discovery_all">الكل</string>
     <string name="discovery_videos">مرئيات</string>
