@@ -1,7 +1,7 @@
 name: Play FGS declaration video
 
 # Manual QA recordings for Google Play. Viewer plays a public video as a guest. Studio signs in,
-# uploads a sample and deletes it. Neither flow should run on a schedule or in normal CI.
+# uploads a sample or broadcasts privately, then cleans up. No flow should run on a schedule or in normal CI.
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
       app:
         description: Declaration to record
         type: choice
-        options: [studio, viewer]
+        options: [studio, viewer, studio-live]
         default: studio
       upload_kbps:
         description: Studio emulator upload speed while recording (kbit/s)
@@ -26,6 +26,7 @@ env:
 
 jobs:
   record:
+    concurrency: play-fgs-video
     env:
       APP: ${{ inputs.app }}
     name: Record on emulator (API 35)
@@ -46,11 +47,11 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Build selected app (QA)
-        run: ./gradlew ":${APP}-mobile:assembleQaDebug" ":${APP}-mobile:assembleQaDebugAndroidTest"
+        run: ./gradlew ":${APP%-live}-mobile:assembleQaDebug" ":${APP%-live}-mobile:assembleQaDebugAndroidTest"
       - name: Record
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          QA_SEED_PASSWORD: ${{ env.APP == 'studio' && secrets.QA_SEED_PASSWORD || '' }}
+          QA_SEED_PASSWORD: ${{ startsWith(env.APP, 'studio') && secrets.QA_SEED_PASSWORD || '' }}
           UPLOAD_KBPS: ${{ inputs.upload_kbps }}
           CLIP_KB: ${{ inputs.clip_kb }}
         with:
@@ -59,12 +60,12 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ env.APP == 'studio-live' && '-camera-back emulated' || '' }}
           script: ./scripts/ci-play-fgs-video.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APP == 'studio' && 'studio-upload-dataSync' || 'viewer-mediaPlayback' }}
+          name: ${{ env.APP == 'studio-live' && 'studio-go-live' || env.APP == 'studio' && 'studio-upload-dataSync' || 'viewer-mediaPlayback' }}
           retention-days: 3
           path: |
             play-fgs-video/*.mp4
