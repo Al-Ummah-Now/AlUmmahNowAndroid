@@ -4,8 +4,6 @@ name: Play FGS declaration video
 # uploads a sample or broadcasts privately, then cleans up. No flow should run on a schedule or in normal CI.
 
 on:
-  push:
-    branches: [ci/studio-live-video]
   workflow_dispatch:
     inputs:
       app:
@@ -30,7 +28,7 @@ jobs:
   record:
     concurrency: play-fgs-video
     env:
-      APP: ${{ inputs.app || 'studio-live' }}
+      APP: ${{ inputs.app }}
     name: Record on emulator (API 35)
     runs-on: ubuntu-latest
     timeout-minutes: 45
