@@ -5,8 +5,15 @@ name: Play FGS declaration video
 # declaration. By hand only: it uploads to deployed QA (owner rule 2026-11-13: nothing against QA on PRs, main or a
 # schedule). The clip is deleted for good afterwards.
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
+      app:
+        description: Declaration to record
+        type: choice
+        options: [studio, viewer]
+        default: studio
       upload_kbps:
         description: Emulator upload speed while recording (kbit/s)
         default: "6000"
@@ -22,6 +29,9 @@ env:
 
 jobs:
   record:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'ci/viewer-playback-video' && github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      APP: ${{ inputs.app || 'viewer' }}
     name: Record on emulator (API 35)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -39,12 +49,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build Studio (QA)
-        run: ./gradlew :studio-mobile:assembleQaDebug :studio-mobile:assembleQaDebugAndroidTest
+      - name: Build selected app (QA)
+        run: ./gradlew :${APP}-mobile:assembleQaDebug :${APP}-mobile:assembleQaDebugAndroidTest
       - name: Record
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          QA_SEED_PASSWORD: ${{ env.APP == 'studio' && secrets.QA_SEED_PASSWORD || '' }}
           UPLOAD_KBPS: ${{ inputs.upload_kbps }}
           CLIP_KB: ${{ inputs.clip_kb }}
         with:
@@ -58,7 +68,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: studio-upload-dataSync
+          name: ${{ env.APP == 'studio' && 'studio-upload-dataSync' || 'viewer-mediaPlayback' }}
           retention-days: 3
           path: |
             play-fgs-video/*.mp4

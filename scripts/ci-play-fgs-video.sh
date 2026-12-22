@@ -3,33 +3,31 @@
 # foreground service, for Google Play's FOREGROUND_SERVICE_DATA_SYNC declaration. Sign-in is not recorded; the network
 # is throttled only for the recorded part so the progress notification has time to show; the clip is deleted afterwards.
 set -euo pipefail
-[ -n "${QA_SEED_PASSWORD:-}" ] || { echo "::error::QA_SEED_PASSWORD is not set"; exit 1; }
-PKG=net.alummahnow.studio.qa
+APP=${APP:-studio}
+case "$APP" in
+  viewer)
+    PKG=net.alummahnow.app.qa
+    CLS=net.alummahnow.viewer.ViewerFlowTest
+    ;;
+  studio)
+    [ -n "${QA_SEED_PASSWORD:-}" ] || { echo "::error::QA_SEED_PASSWORD is not set"; exit 1; }
+    PKG=net.alummahnow.studio.qa
+    CLS=net.alummahnow.studio.PlayFgsDemoTest
+    ;;
+  *) exit 2 ;;
+esac
 RUNNER=$PKG.test/androidx.test.runner.AndroidJUnitRunner
-CLS=net.alummahnow.studio.PlayFgsDemoTest
 OUT=play-fgs-video
 mkdir -p "$OUT"
 
-adb install -r studio-mobile/build/outputs/apk/qa/debug/studio-mobile-qa-debug.apk
-adb install -r studio-mobile/build/outputs/apk/androidTest/qa/debug/studio-mobile-qa-debug-androidTest.apk
+adb install -r ${APP}-mobile/build/outputs/apk/qa/debug/${APP}-mobile-qa-debug.apk
+adb install -r ${APP}-mobile/build/outputs/apk/androidTest/qa/debug/${APP}-mobile-qa-debug-androidTest.apk
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 # A slow CI emulator's launcher raises "isn't responding" dialogs; none may cover the recording.
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell settings put global anr_show_background 0 || true
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
-
-# A neutral sample clip: colour bars with a tone, 12 s, about ${CLIP_KB} kB. Uploads go in 5 MB chunks and progress moves
-# per chunk, so ~16 MB shows several steps. Constant bitrate with light grain: plain bars compress to ~130 kB.
-CLIP_KB=${CLIP_KB:-16000}
-VKBPS=$(( CLIP_KB * 8 / 12 - 64 ))
-ffmpeg -loglevel error -y -f lavfi -i "smptehdbars=size=1280x720:rate=30" -f lavfi -i "sine=frequency=440:sample_rate=44100" \
-  -vf "noise=alls=12:allf=t" -t 12 -c:v libx264 -pix_fmt yuv420p -b:v "${VKBPS}k" -minrate "${VKBPS}k" -maxrate "${VKBPS}k" \
-  -bufsize "${VKBPS}k" -x264-params nal-hrd=cbr -c:a aac -b:a 64k "$OUT/qa-video-sample.mp4"
-ls -l "$OUT/qa-video-sample.mp4"
-adb push "$OUT/qa-video-sample.mp4" /sdcard/Movies/qa-video-sample.mp4
-adb shell content call --uri content://media --method scan_volume --arg external_primary || true
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/qa-video-sample.mp4 || true
 
 # The emulator's own system notifications (serial console, keyboard) would share the shade with the upload one.
 quiet_system_notifications() { # best effort: never stops the script (set -e, pipefail)
@@ -45,6 +43,46 @@ run() { # one test method; fails when it fails or errors
   grep -E "INSTRUMENTATION_STATUS: (test|stack)=|INSTRUMENTATION_CODE|OK \(|FAILURES" "$log" | grep -v qaPassword || true
   grep -q "^OK (1 test)" "$log"
 }
+
+if [ "$APP" = viewer ]; then
+  adb shell cmd locale set-app-locales "$PKG" --locales en
+  quiet_system_notifications
+  adb shell 'cat > /data/local/tmp/record-viewer.sh' <<'RECORD'
+echo $$ > /data/local/tmp/viewer-recorder.pid
+exec screenrecord --bit-rate 8000000 --time-limit 75 /data/local/tmp/viewer-mediaPlayback.mp4
+RECORD
+  adb shell 'cat > /data/local/tmp/stop-viewer.sh' <<'STOP'
+kill -INT "$(cat /data/local/tmp/viewer-recorder.pid)"
+STOP
+  if ! run recordPlayback; then
+    adb pull /sdcard/Download "$OUT/failures" || true
+    echo "::error::Viewer playback recording failed"
+    exit 1
+  fi
+  clip="$OUT/viewer-mediaPlayback.mp4"
+  adb pull /data/local/tmp/viewer-mediaPlayback.mp4 "$clip"
+  duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$clip")
+  echo "Recorded $duration seconds"
+  awk -v d="$duration" 'BEGIN {exit !(d >= 30 && d <= 60)}' || { echo "::error::Unexpected recording length"; exit 1; }
+  ffmpeg -hide_banner -i "$clip" -vf blackdetect=d=2 -an -f null - 2>"$OUT/frames.txt"
+  if grep black_start "$OUT/frames.txt"; then
+    echo "::error::Black frames in viewer recording"
+    exit 1
+  fi
+  exit 0
+fi
+
+# A neutral sample clip: colour bars with a tone, 12 s, about ${CLIP_KB} kB. Uploads go in 5 MB chunks and progress moves
+# per chunk, so ~16 MB shows several steps. Constant bitrate with light grain: plain bars compress to ~130 kB.
+CLIP_KB=${CLIP_KB:-16000}
+VKBPS=$(( CLIP_KB * 8 / 12 - 64 ))
+ffmpeg -loglevel error -y -f lavfi -i "smptehdbars=size=1280x720:rate=30" -f lavfi -i "sine=frequency=440:sample_rate=44100" \
+  -vf "noise=alls=12:allf=t" -t 12 -c:v libx264 -pix_fmt yuv420p -b:v "${VKBPS}k" -minrate "${VKBPS}k" -maxrate "${VKBPS}k" \
+  -bufsize "${VKBPS}k" -x264-params nal-hrd=cbr -c:a aac -b:a 64k "$OUT/qa-video-sample.mp4"
+ls -l "$OUT/qa-video-sample.mp4"
+adb push "$OUT/qa-video-sample.mp4" /sdcard/Movies/qa-video-sample.mp4
+adb shell content call --uri content://media --method scan_volume --arg external_primary || true
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/qa-video-sample.mp4 || true
 
 rc=0
 run signIn -e qaEmail qa-creator@delivered.resend.dev -e qaPassword "$QA_SEED_PASSWORD" || rc=1

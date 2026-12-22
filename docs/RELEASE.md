@@ -178,10 +178,21 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
    Contact details are set by CI from `store/play/contact.json` (scripts/play-contact.py).
    The other App content declarations, which Play asks of every app:
    - **Foreground service permissions** (targetSdk 34+): one entry per type, each with a short screen recording of the
-     user action that starts it. Viewer `mediaPlayback` (`AunPlaybackService`: playback the person started, continued in
-     the background and in picture-in-picture). Studio declares `dataSync` for its WorkManager upload on Android
-     13 and earlier. Record that flow on an API 33 device for the declaration. On Android 14 and later, Studio
-     uses a user-initiated data transfer job and shows progress in the job notification. Admin and TV declare none.
+     user action that starts it.
+     - **Viewer** (`net.alummahnow.app`) — under `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, tick **Media Playback** and
+       **Show Picture in Picture**. Paste the following description.
+
+       > When someone opens a video, the app starts playback. Pressing Home while the video plays opens a
+       > picture-in-picture window. If the viewer leaves the video page and switches away from the app, audio
+       > continues in the background. The foreground service keeps playback running and lets the viewer pause
+       > and resume it from Android’s media controls.
+
+       In Actions → **Play FGS declaration video** → **Run workflow**, choose **viewer**. The upload settings only
+       apply to Studio. The API 35 emulator opens a public QA video as a guest. Download the **viewer-mediaPlayback**
+       artifact within three days and review `viewer-mediaPlayback.mp4` before supplying its video link for both uses.
+     - **Studio** declares `dataSync` for its WorkManager upload on Android
+       13 and earlier. Record that flow on an API 33 device for the declaration. On Android 14 and later, Studio
+       uses a user-initiated data transfer job and shows progress in the job notification. Admin and TV declare none.
    - **Financial features**: "My app doesn't provide any financial features" (creator support is a web checkout and is
      not in the apps). **Health apps**: none. **Government apps**, **News apps**: no.
    - **Privacy policy** URL: every app (viewer, TV, Studio) uses `https://www.alummahnow.net/en/privacy/` (Arabic: `https://www.alummahnow.net/ar/privacy/`; AlUmmahNow#1929). **Data deletion** URL: Studio, the app with accounts, uses `https://profile.auth.alummahnow.net/delete-account` (AlUmmahNowAuth#532).
