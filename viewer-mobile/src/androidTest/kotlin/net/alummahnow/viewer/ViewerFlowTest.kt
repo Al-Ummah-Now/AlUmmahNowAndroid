@@ -99,10 +99,12 @@ class ViewerFlowTest {
             val controller = connect()
             try {
                 compose.waitUntil(20_000) { compose.runOnUiThread { controller.isPlaying && controller.videoSize.width > 0 } }
-                advance(controller, 5_000)
+                // Compose test time is frozen during sleep. Let the player controls fade before Home.
+                compose.mainClock.advanceTimeBy(4_000)
+                advance(controller, 4_000)
                 device.pressHome()
                 compose.waitUntil(6_000) { compose.runOnUiThread { activity.isInPictureInPictureMode } }
-                advance(controller, 6_000)
+                advance(controller, 9_000)
                 check(compose.runOnUiThread { activity.isInPictureInPictureMode }) { "Picture-in-picture disappeared" }
 
                 // Restore the task, then leave the watch page so Home no longer requests PiP.
