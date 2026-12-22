@@ -1,5 +1,7 @@
 package net.alummahnow.studio
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -205,14 +207,22 @@ class PlayFgsDemoTest {
             compose.onNodeWithTag("create-live").performClick()
             // The Compose test clock must advance to launch Android's permission request.
             compose.waitForIdle()
-            repeat(2) {
-                val allow = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
-                compose.waitUntil(PERMISSION_MS) { device.hasObject(allow) }
-                Thread.sleep(1_100)
+            val allow = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
+            // Both dialogs reuse the same button. Wait for each distinct question before touching it.
+            for (question in listOf("take pictures and record video", "record audio")) {
+                val prompt = By.textContains(question)
+                compose.waitUntil(PERMISSION_MS) { device.hasObject(prompt) && device.hasObject(allow) }
+                Thread.sleep(1_500)
                 device.findObject(allow).click()
-                Thread.sleep(400)
+            }
+            val context = instrumentation.targetContext
+            compose.waitUntil(PERMISSION_MS) {
+                context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+                    !device.hasObject(allow)
             }
             val state = app.container.live.state
+            AunLog.i(TAG, "camera and microphone granted", "step" to state.value.step)
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.camera != null || has("live-camera-retry") }
             check(state.value.camera != null) { "Preview failed: ${state.value.problem}" }
             hold(1_300)
