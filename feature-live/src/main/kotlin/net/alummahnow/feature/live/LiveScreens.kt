@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.player.MediaItems
 import net.alummahnow.player.ui.AunVideoPlayer
+import net.alummahnow.player.ui.PlayerPictureInPicture
 
 /** Every stream on air and coming, with the event filter while event tags are on. */
 @Composable
@@ -229,8 +231,12 @@ fun LiveWatchScreen(
     safety: LiveSafetyActions? = null,
     isChannelBlocked: Boolean = false,
     onUnblockChannel: (() -> Unit)? = null,
-    chatControls: LiveChatControls? = null
+    chatControls: LiveChatControls? = null,
+    /** The picture-in-picture button; null leaves it out (the device has none). */
+    pip: PlayerPictureInPicture? = null
 ) {
+    // The page's scroll position, kept while the player alone fills the screen or the small window.
+    val pageState = rememberSaveableStateHolder()
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             LiveWatchUiState.Loading -> FullScreenLoading()
@@ -281,7 +287,7 @@ fun LiveWatchScreen(
                     val isPlayerShown = content.mode == LiveMode.LIVE || content.mode == LiveMode.RECORDING
                     val top: @Composable (Modifier) -> Unit = { m ->
                         if (isPlayerShown) {
-                            LivePlayer(player, content, isFullscreen, onToggleFullscreen, controls = !isInPictureInPicture, modifier = m)
+                            LivePlayer(player, content, isFullscreen, onToggleFullscreen, m, pip, isInPictureInPicture)
                         } else {
                             Box(
                                 m.padding(FanousTokens.Spacing.lg).fanousMaterial(FanousMaterialKind.Card, MaterialTheme.shapes.large),
@@ -289,10 +295,13 @@ fun LiveWatchScreen(
                             ) { LiveNotice(content) }
                         }
                     }
-                    if (isPlayerShown && (isFullscreen || isInPictureInPicture)) {
+                    // A stream that ends in the small window leaves its notice there, not the whole page.
+                    if (isInPictureInPicture || isPlayerShown && isFullscreen) {
                         top(Modifier.fillMaxSize())
                     } else {
-                        LiveLayout(content, top, onReturnToLive, safety, chatControls)
+                        pageState.SaveableStateProvider(content.stream.id) {
+                            LiveLayout(content, top, onReturnToLive, safety, chatControls)
+                        }
                     }
                 }
             }
@@ -425,8 +434,9 @@ private fun LivePlayer(
     content: LiveWatchContent,
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
-    controls: Boolean,
-    modifier: Modifier
+    modifier: Modifier,
+    pip: PlayerPictureInPicture?,
+    isInPictureInPicture: Boolean
 ) {
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (player == null) {
@@ -436,9 +446,11 @@ private fun LivePlayer(
                 player = player,
                 isFullscreen = isFullscreen,
                 onToggleFullscreen = onToggleFullscreen,
-                controlsInitiallyVisible = controls,
+                controlsInitiallyVisible = !isInPictureInPicture,
                 modifier = Modifier.fillMaxSize(),
-                poster = content.stream.thumbnailUrl
+                poster = content.stream.thumbnailUrl,
+                pip = pip,
+                isInPictureInPicture = isInPictureInPicture
             )
         }
     }

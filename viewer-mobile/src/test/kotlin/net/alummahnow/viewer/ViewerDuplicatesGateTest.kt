@@ -81,8 +81,7 @@ class ViewerDuplicatesGateTest {
         val c = container(features)
         compose.setContent {
             AunTheme(mode = ThemeMode.DARK) {
-                ViewerNavHost(c, inPip = false, links = emptyFlow(), onPipEligible = {
-                }, onFullscreen = {}, openInBrowser = { true }, rememberPlayer = { null })
+                ViewerNavHost(c, inPip = false, links = emptyFlow(), onFullscreen = {}, openInBrowser = { true }, rememberPlayer = { null })
             }
         }
         compose.waitUntil(10_000) {

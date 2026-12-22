@@ -37,7 +37,6 @@ class ViewerManagePlaylistsFramesTest(private val look: ViewerEngagementFramesTe
                         fixture,
                         inPip = false,
                         links = links,
-                        onPipEligible = {},
                         onFullscreen = {},
                         openInBrowser = { true },
                         rememberPlayer = { null }

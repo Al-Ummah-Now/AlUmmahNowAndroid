@@ -1,5 +1,6 @@
 package net.alummahnow.player.ui
 
+import android.graphics.Rect
 import net.alummahnow.core.bridge.model.AudioTrackInfo
 import net.alummahnow.core.bridge.model.Chapter
 
@@ -29,6 +30,9 @@ class PlayerExtras(
     /** Opens a link the player offers (the Quran credit, a captions file). */
     val onOpenUrl: ((String) -> Unit)? = null
 )
+
+/** The small window, as the app offers it: the button's action, and the player's place in the app window for the animation. */
+class PlayerPictureInPicture(val onEnter: () -> Unit, val onPlayerBounds: (Rect) -> Unit)
 
 class AutoplayToggle(val on: Boolean, val onChange: (Boolean) -> Unit)
 

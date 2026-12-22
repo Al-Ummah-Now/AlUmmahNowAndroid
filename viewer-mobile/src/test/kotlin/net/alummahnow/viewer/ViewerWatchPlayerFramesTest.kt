@@ -1,8 +1,10 @@
 package net.alummahnow.viewer
 
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -39,15 +41,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The watch page's player as on the website (#165): resumed where the viewer stopped with "Start from beginning",
- * chapter markers and the chapter bar, the Next button and the Autoplay switch; the settings sheet (Quality "Auto",
- * 0.25× to 2×, the audio tracks, captions named in the app's language and marked when machine-made, caption style);
- * the end screen counting down to Up next; the error screen with "Report a problem". Roborazzi goldens (recorded on
- * Linux): en and ar, dark and light, phone and tablet. One activity per frame.
+ * The watch page's player as on the website (#165): resumed where the viewer stopped with "Start from beginning", chapter
+ * markers and the chapter bar, the Next button, the Autoplay switch and the picture-in-picture button; the settings sheet
+ * (Quality "Auto", 0.25× to 2×, the audio tracks, captions named in the app's language and marked when machine-made,
+ * caption style); the end screen counting down to Up next; the error screen with "Report a problem". Roborazzi goldens
+ * (recorded on Linux): en and ar, dark and light, phone and tablet. One activity per frame.
  */
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -67,6 +70,7 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Riyadh"))
         WatchedThisSession.clear()
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
     }
 
     @After
@@ -139,7 +143,8 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
                         look.ar,
                         viewer = viewer,
                         player = player,
-                        autoplay = autoplay
+                        autoplay = autoplay,
+                        pip = remember { ViewerPictureInPicture(compose.activity) }
                     )
                 }
             }

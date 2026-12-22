@@ -119,7 +119,7 @@ class ViewerWatchDetailsFramesTest(private val look: ViewerEngagementFramesTest.
             AunTheme(mode = look.mode) {
                 CompositionLocalProvider(LocalNowMs provides { NOW }) {
                     WithFixtureImages {
-                        ViewerNavHost(container, false, flowOf(route), {}, {}, { false }, rememberPlayer = { player })
+                        ViewerNavHost(container, false, flowOf(route), {}, { false }, rememberPlayer = { player })
                     }
                 }
             }

@@ -12,6 +12,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import kotlinx.coroutines.delay
+import net.alummahnow.player.PictureInPictureRules
 
 /** Snapshot of the player that the Compose chrome renders. Updated from listener callbacks + a 500 ms ticker. */
 class PlayerUiState internal constructor(private val player: Player) {
@@ -42,6 +43,10 @@ class PlayerUiState internal constructor(private val player: Player) {
     var playingHeight by mutableStateOf(player.videoSize.height.takeIf { it > 0 })
         internal set
 
+    /** A picture is drawn on this device, so the small window has something to show. */
+    var hasPicture by mutableStateOf(PictureInPictureRules.hasPicture(player))
+        internal set
+
     internal fun refresh() {
         isPlaying = player.isPlaying
         isBuffering = player.playbackState == Player.STATE_BUFFERING
@@ -53,6 +58,7 @@ class PlayerUiState internal constructor(private val player: Player) {
         hasError = player.playerError != null
         hasEnded = player.playbackState == Player.STATE_ENDED
         playingHeight = player.videoSize.height.takeIf { it > 0 }
+        hasPicture = PictureInPictureRules.hasPicture(player)
     }
 
     internal val listener = object : Player.Listener {

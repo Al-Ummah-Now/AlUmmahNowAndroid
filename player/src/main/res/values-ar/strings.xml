@@ -7,6 +7,7 @@
     <string name="aun_player_settings">إعدادات التشغيل</string>
     <string name="aun_player_fullscreen">ملء الشاشة</string>
     <string name="aun_player_exit_fullscreen">الخروج من ملء الشاشة</string>
+    <string name="aun_player_pip">صورة داخل صورة</string>
     <string name="aun_player_quality">الجودة</string>
     <string name="aun_player_quality_auto">تلقائي</string>
     <string name="aun_player_quality_p">%1$dp</string>

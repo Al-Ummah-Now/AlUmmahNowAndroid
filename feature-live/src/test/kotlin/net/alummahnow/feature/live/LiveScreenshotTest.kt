@@ -5,6 +5,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.VideoSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.live.LiveEventType
@@ -14,6 +15,7 @@ import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.live.LiveStream
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.PausedPlayer
+import net.alummahnow.player.ui.PlayerPictureInPicture
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -97,8 +99,9 @@ class LiveScreenshotTest {
         messages = messages(lang)
     )
 
-    private fun watch(content: LiveWatchContent): @Composable () -> Unit = {
-        val player = remember { PausedPlayer("s", 600_000) }
+    /** With a [picture] the player offers picture-in-picture, as it does once the stream draws. */
+    private fun watch(content: LiveWatchContent, picture: Boolean = false): @Composable () -> Unit = {
+        val player = remember { PausedPlayer("s", 600_000, videoSize = if (picture) VideoSize(1280, 720) else VideoSize.UNKNOWN) }
         LiveWatchScreen(
             LiveWatchUiState.Content(content),
             player = player,
@@ -106,7 +109,8 @@ class LiveScreenshotTest {
             isInPictureInPicture = false,
             onToggleFullscreen = {},
             onReturnToLive = {},
-            onRetry = {}
+            onRetry = {},
+            pip = remember { PlayerPictureInPicture({}, {}) }
         )
     }
 
@@ -122,7 +126,7 @@ class LiveScreenshotTest {
     }
 
     private fun all(device: Device, lang: Lang, mode: ThemeMode) {
-        shoot("live", lang, mode, device, watch(live(lang)))
+        shoot("live", lang, mode, device, watch(live(lang), picture = true))
         shoot("live_behind", lang, mode, device, watch(live(lang).copy(isBehind = true)))
         shoot("premiere", lang, mode, device, watch(coming(lang)))
         shoot("recording", lang, mode, device, watch(recording(lang)))

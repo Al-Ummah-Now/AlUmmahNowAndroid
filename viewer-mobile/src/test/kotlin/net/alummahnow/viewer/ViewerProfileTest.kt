@@ -56,7 +56,6 @@ class ViewerProfileTest {
                         container,
                         inPip = false,
                         links = links,
-                        onPipEligible = {},
                         onFullscreen = {},
                         openInBrowser = {
                             opened += it

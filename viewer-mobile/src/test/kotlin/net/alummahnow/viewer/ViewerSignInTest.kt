@@ -58,7 +58,6 @@ class ViewerSignInTest {
                         container,
                         inPip = false,
                         links = MutableSharedFlow(),
-                        onPipEligible = {},
                         onFullscreen = {},
                         openInBrowser = { true },
                         rememberPlayer = { null },

@@ -47,7 +47,6 @@ class ViewerEngagementTest {
                         container,
                         inPip = false,
                         links = links,
-                        onPipEligible = {},
                         onFullscreen = {},
                         openInBrowser = { true },
                         rememberPlayer = { null },

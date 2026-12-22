@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +120,7 @@ import net.alummahnow.player.ui.AutoplayToggle
 import net.alummahnow.player.ui.EndCard
 import net.alummahnow.player.ui.EndScreenModel
 import net.alummahnow.player.ui.PlayerExtras
+import net.alummahnow.player.ui.PlayerPictureInPicture
 
 /**
  * The watch page's ⋯ menu, as the website's: Report (in the app's report form, only for a signed-in viewer) and
@@ -211,8 +213,12 @@ fun WatchScreen(
     /** The playlist the video is watched from (`?list=`): its pane, and its next video plays next. */
     playlist: WatchPlaylist? = null,
     /** Try again on the related list. */
-    onRetryRelated: () -> Unit = {}
+    onRetryRelated: () -> Unit = {},
+    /** The picture-in-picture button; null leaves it out (the device has none). */
+    pip: PlayerPictureInPicture? = null
 ) {
+    // The page's scroll position and open parts, kept while the player alone fills the screen or the small window.
+    val pageState = rememberSaveableStateHolder()
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             WatchUiState.Loading -> FullScreenLoading()
@@ -258,19 +264,22 @@ fun WatchScreen(
                             video.summary.thumbnailUrl,
                             isFullscreen,
                             onToggleFullscreen,
-                            controls = !isInPictureInPicture,
                             modifier = m,
-                            extras = if (isInPictureInPicture) PlayerExtras() else extras
+                            extras = if (isInPictureInPicture) PlayerExtras(credits = playback.credits) else extras,
+                            pip = pip,
+                            isInPictureInPicture = isInPictureInPicture
                         )
                     }
                     when {
                         isInPictureInPicture || isFullscreen -> playerBox(Modifier.fillMaxSize())
-                        else -> WatchLayout(
-                            state.copy(related = upNext.ordered),
-                            player,
-                            playerBox,
-                            WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated)
-                        )
+                        else -> pageState.SaveableStateProvider(video.id) {
+                            WatchLayout(
+                                state.copy(related = upNext.ordered),
+                                player,
+                                playerBox,
+                                WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated)
+                            )
+                        }
                     }
                 }
             }
@@ -406,9 +415,10 @@ private fun PlayerArea(
     poster: String?,
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
-    controls: Boolean,
     modifier: Modifier,
-    extras: PlayerExtras
+    extras: PlayerExtras,
+    pip: PlayerPictureInPicture?,
+    isInPictureInPicture: Boolean
 ) {
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (player == null) {
@@ -420,10 +430,12 @@ private fun PlayerArea(
                 player = player,
                 isFullscreen = isFullscreen,
                 onToggleFullscreen = onToggleFullscreen,
-                controlsInitiallyVisible = controls,
+                controlsInitiallyVisible = !isInPictureInPicture,
                 modifier = Modifier.fillMaxSize(),
                 poster = poster,
-                extras = extras
+                extras = extras,
+                pip = pip,
+                isInPictureInPicture = isInPictureInPicture
             )
         }
     }

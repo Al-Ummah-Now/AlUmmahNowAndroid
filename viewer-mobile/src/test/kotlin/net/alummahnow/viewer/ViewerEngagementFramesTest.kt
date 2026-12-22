@@ -76,7 +76,6 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
                             container,
                             inPip = false,
                             links = links,
-                            onPipEligible = {},
                             onFullscreen = {},
                             openInBrowser = { true },
                             rememberPlayer = { null }
