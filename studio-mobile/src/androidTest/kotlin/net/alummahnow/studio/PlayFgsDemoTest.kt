@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
@@ -189,48 +190,57 @@ class PlayFgsDemoTest {
         playback.prepare()
         compose.waitUntil(LIST_TIMEOUT_MS) { has("tab-create") }
         dismissNotResponding()
+        // Preview and the timer keep changing the accessibility tree. Wait for specific controls
+        // instead of spending up to ten seconds waiting for a static window before each device action.
+        val config = Configurator.getInstance()
+        val idleTimeout = config.waitForIdleTimeout
+        config.waitForIdleTimeout = 300
         val recording = startRecording("studio-go-live")
+        AunLog.i(TAG, "recording started")
         try {
-            pause(2_000)
+            hold(1_500)
             compose.onNodeWithTag("tab-create").performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { has("create-live") }
-            pause(2_000)
+            hold(1_500)
             compose.onNodeWithTag("create-live").performClick()
             // The Compose test clock must advance to launch Android's permission request.
             compose.waitForIdle()
             repeat(2) {
                 val allow = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
                 compose.waitUntil(PERMISSION_MS) { device.hasObject(allow) }
-                Thread.sleep(2_000)
+                Thread.sleep(1_500)
                 device.findObject(allow).click()
-                Thread.sleep(800)
+                Thread.sleep(500)
             }
             val state = app.container.live.state
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.camera != null || has("live-camera-retry") }
             check(state.value.camera != null) { "Preview failed: ${state.value.problem}" }
-            pause(2_500)
+            hold(1_800)
+            AunLog.i(TAG, "preview ready")
             val title = compose.onNodeWithTag("live-title").performScrollTo().performClick()
-            pause(700)
+            hold(700)
             LiveDemoPlayback.TITLE.chunked(3).forEach {
                 title.performTextInput(it)
                 Thread.sleep(180)
             }
             title.performImeAction()
-            pause(1_000)
+            hold(1_000)
             compose.onNode(hasAnyAncestor(hasTestTag("live-who")) and hasClickAction()).performScrollTo().performClick()
-            pause(1_000)
+            hold(1_000)
             compose.onNode(hasText("Private")).performClick()
-            pause(1_500)
+            hold(1_500)
             check(state.value.draft.isPrivate && state.value.draft.title == LiveDemoPlayback.TITLE)
             val go = compose.onNodeWithTag("live-go").performScrollTo()
-            pause(1_500)
+            hold(1_500)
+            AunLog.i(TAG, "starting stream")
             go.performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.streamId != null || state.value.problem != null }
             state.value.streamId?.let(playback::remember)
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.step == LiveStep.ON_AIR || state.value.problem != null }
             check(state.value.step == LiveStep.ON_AIR) { "Go live failed: ${state.value.problem}" }
+            AunLog.i(TAG, "on air")
             val id = checkNotNull(state.value.streamId)
-            watchTimer(5_000)
+            watchTimer(4_000)
             val before = playback.beforeHome(id)
             showNotification()
             playback.verifyBackground(id, before)
@@ -238,16 +248,23 @@ class PlayFgsDemoTest {
             device.findObject(By.text(LiveDemoPlayback.TITLE)).click()
             check(device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), PERMISSION_MS))
             compose.waitUntil(LIST_TIMEOUT_MS) { has("live-end") }
-            watchTimer(4_000)
+            watchTimer(3_000)
             check(state.value.step == LiveStep.ON_AIR && state.value.streamId == id)
             compose.onNodeWithTag("live-end").performClick()
-            pause(2_000)
+            hold(1_500)
             compose.onNodeWithTag("live-end-confirm").performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { has("live-ended") }
-            pause(4_000)
+            AunLog.i(TAG, "stream ended")
+            hold(3_000)
         } finally {
+            config.waitForIdleTimeout = idleTimeout
             stopRecording(recording)
         }
+    }
+
+    private fun hold(ms: Long) {
+        compose.waitForIdle()
+        Thread.sleep(ms)
     }
 
     /** Give the on-air clock real time between ticks, including after returning through the notification. */

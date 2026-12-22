@@ -61,6 +61,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: ${{ env.APP == 'studio-live' && 4 || 2 }}
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ env.APP == 'studio-live' && '-camera-back emulated' || '' }}
           script: ./scripts/ci-play-fgs-video.sh

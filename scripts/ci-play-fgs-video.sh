@@ -79,7 +79,7 @@ fi
 # The Studio recordings have a dedicated process so only this take receives SIGINT.
 adb shell 'cat > /data/local/tmp/record-studio.sh' <<'RECORD'
 echo $$ > /data/local/tmp/studio-recorder.pid
-exec screenrecord --bit-rate 8000000 --time-limit 120 "/data/local/tmp/$1.mp4"
+exec screenrecord --bit-rate 8000000 --time-limit 180 "/data/local/tmp/$1.mp4"
 RECORD
 adb shell 'cat > /data/local/tmp/stop-studio.sh' <<'STOP'
 kill -INT "$(cat /data/local/tmp/studio-recorder.pid)"
@@ -90,8 +90,8 @@ sign_in() {
 }
 
 if [ "$APP" = studio-live ]; then
-  adb shell wm size 720x1600
-  adb shell wm density 280
+  adb shell wm size 540x1200
+  adb shell wm density 210
   adb shell cmd locale set-app-locales "$PKG" --locales en
   # Keep sign-in UI, screenshots and instrumentation arguments out of the artifact.
   mkdir -p "$OUT/failures"
@@ -107,14 +107,18 @@ if [ "$APP" = studio-live ]; then
   # leave the app, never the signed playback URL. Keep the sample out of artifacts.
   (
     deadline=$((SECONDS + 180))
-    until adb shell run-as "$PKG" ls cache/live-sample.mp4 >/dev/null 2>&1; do
+    until adb shell run-as "$PKG" ls cache/live-sample-1.mp4 >/dev/null 2>&1; do
       [ "$SECONDS" -lt "$deadline" ] || exit 1
       sleep 1
     done
-    adb exec-out run-as "$PKG" cat cache/live-sample.mp4 > "$RUNNER_TEMP/live-sample.mp4"
-    ffmpeg -nostdin -hide_banner -xerror -i "$RUNNER_TEMP/live-sample.mp4" -map 0:v -map 0:a -f null - 2>"$OUT/decode.txt"
-    ffprobe -v error -count_frames -show_streams -of json "$RUNNER_TEMP/live-sample.mp4" |
-      jq -e '[.streams[] | select((.nb_read_frames | tonumber) > 0) | .codec_name] | sort == ["aac","h264"]'
+    for index in 0 1; do
+      sample="$RUNNER_TEMP/live-$index.mp4"
+      adb exec-out run-as "$PKG" cat "cache/live-sample-$index.mp4" > "$sample"
+      ffmpeg -nostdin -hide_banner -xerror -i "$sample" -map 0:v -map 0:a -f null - 2>>"$OUT/decode.txt"
+      ffprobe -v error -count_frames -show_streams -of json "$sample" |
+        jq -e '[.streams[] | select((.nb_read_frames | tonumber) > 0) | .codec_name] | sort == ["aac","h264"]'
+      rm -f "$sample"
+    done
     adb shell run-as "$PKG" touch cache/live-decoded
   ) &
   decoder=$!
@@ -128,12 +132,11 @@ if [ "$APP" = studio-live ]; then
   adb logcat -d -s AUN/PlayFgsDemo:I AUN/studio.live:W > "$OUT/logcat.txt" || true
   cat "$OUT/logcat.txt"
   if [ "$rc" = 0 ]; then
-    clip="$RUNNER_TEMP/studio-go-live.mp4"
+    clip="$OUT/studio-go-live.mp4"
     adb pull /data/local/tmp/studio-go-live.mp4 "$clip"
     duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$clip")
     echo "Recorded $duration seconds"
     awk -v d="$duration" 'BEGIN {exit !(d >= 30 && d <= 90)}' || { echo "::error::Unexpected recording length"; exit 1; }
-    mv "$clip" "$OUT/"
   else
     adb pull /sdcard/Download/recordLive-failure.png "$OUT/failures/recordLive.png" || true
   fi

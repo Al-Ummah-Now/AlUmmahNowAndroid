@@ -17,7 +17,7 @@ internal class LiveDemoPlayback(private val app: StudioApplication) {
     private val channel = checkNotNull(account.activeChannelId)
     private val repository = app.container.liveRepositoryFor(account.userId)
     private val created = File(app.filesDir, "live-demo-id")
-    private val sample = File(app.cacheDir, "live-sample.mp4")
+    private val samples = List(2) { File(app.cacheDir, "live-sample-$it.mp4") }
     private val decoded = File(app.cacheDir, "live-decoded")
 
     private suspend fun demos() = repository.liveStreams(channel).filter { it.title == TITLE && it.isPrivate }
@@ -32,7 +32,7 @@ internal class LiveDemoPlayback(private val app: StudioApplication) {
 
     fun prepare() = runBlocking {
         check(app.packageName.endsWith(".qa"))
-        sample.delete()
+        samples.forEach { it.delete() }
         decoded.delete()
         val features = get("/api/me/features", query = mapOf("channelId" to channel))
         val live = features.getJSONObject("features").opt("live")
@@ -119,18 +119,24 @@ internal class LiveDemoPlayback(private val app: StudioApplication) {
         val (media, lines) = playlist(id)
         val fresh = segments(lines).filter { it > before }.takeLast(2)
         check(fresh.size == 2) { "Expected two new segments after Home, got ${fresh.size}" }
-        val init = lines.last { it.startsWith("#EXT-X-MAP:") }.substringAfter("URI=\"").substringBefore('"')
-        val temp = File(app.cacheDir, "live-sample.tmp")
-        temp.outputStream().use { output ->
-            output.write(read(URL(media, init)))
-            fresh.forEach { output.write(read(URL(media, "seg_$it.m4s"))) }
+        // A camera interruption resets decode timestamps. Each fragment must play from its own
+        // EXT-X-MAP, including across an EXT-X-DISCONTINUITY.
+        fresh.forEachIndexed { index, number ->
+            val path = "seg_$number.m4s"
+            val map = lines.takeWhile { it != path }.last { it.startsWith("#EXT-X-MAP:") }
+            val init = map.substringAfter("URI=\"").substringBefore('"')
+            val temp = File(app.cacheDir, "live-sample.tmp")
+            temp.outputStream().use { output ->
+                output.write(read(URL(media, init)))
+                output.write(read(URL(media, path)))
+            }
+            check(temp.renameTo(samples[index]))
         }
-        check(temp.renameTo(sample))
         val deadline = System.currentTimeMillis() + DECODE_MS
         while (!decoded.exists() && System.currentTimeMillis() < deadline) Thread.sleep(250)
         check(decoded.exists()) { "Runner did not decode both video and audio" }
-        AunLog.i(TAG, "decoded background segments", "numbers" to fresh, "bytes" to sample.length())
-        sample.delete()
+        AunLog.i(TAG, "decoded background segments", "numbers" to fresh, "bytes" to samples.map { it.length() })
+        samples.forEach { it.delete() }
         decoded.delete()
     }
 
