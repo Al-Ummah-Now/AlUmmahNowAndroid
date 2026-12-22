@@ -19,3 +19,4 @@ google-services.json
 # Store screenshots are generated (Store screenshots workflow / release job), never committed.
 **/src/main/play/listings/*/graphics/*-screenshots/
 **/src/brand-*/play/listings/*/graphics/*-screenshots/
+__pycache__/

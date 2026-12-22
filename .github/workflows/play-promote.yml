@@ -1,0 +1,48 @@
+name: Play promote
+
+# Moves the newest internal-testing release of the viewer and Studio to their closed tests, with release notes in
+# English and Arabic (scripts/play-promote.py). release.yml calls it after every upload. Run by hand it is a dry run
+# unless asked otherwise: Play validates the change and the edit is deleted. It cannot touch production.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only check with Play; change nothing
+        type: boolean
+        default: true
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: play-promote
+
+jobs:
+  promote:
+    name: ${{ matrix.app }}
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: play-release
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [viewer, studio]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: pip install --quiet google-auth requests
+      - name: Promote to the closed test
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ matrix.app }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=("$APP")
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 scripts/play-promote.py "${args[@]}"

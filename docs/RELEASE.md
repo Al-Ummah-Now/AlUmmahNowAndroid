@@ -72,8 +72,15 @@ are `en-US` and `ar`:
   listings/{en-US,ar}/graphics/feature-graphic/ 1024×500 PNG, no alpha, one per language, every app
   listings/{en-US,ar}/graphics/tv-banner/       1280×720 PNG, no alpha, one per language (TV)
   listings/{en-US,ar}/graphics/*-screenshots/ generated, gitignored
-  release-notes/{en-US,ar}/internal.txt       ≤ 500, per track
+  release-notes/{en-US,ar}/internal.txt       ≤ 500, written by the release job (below)
 ```
+
+**What's new** comes from the pull requests. Each one has `Release note: …` and `Release note (ar): …` in its
+description, or only `Release note: none` (checked by `release-note-check.yml`). `scripts/release-notes.py` gives an app
+the notes that concern it: `Release note apps: studio, viewer` when the description has that line, else the title's scope
+(`fix(studio): …`), else every app built from a changed module. Newest first, whole notes only, 500 characters per
+language. The same text goes to Play, to `app-release.json` and to the GitHub release; the checked-in files are only the
+fallback. To correct a note before a release, edit the pull request's description.
 
 **Screenshots** come from the real Compose screens with fixture data (`*/src/test/.../StoreScreenshots.kt`,
 Roborazzi): phone 1080×1920, 7" tablet 1200×1920, 10" tablet 2560×1600, TV 1920×1080, en + ar, dark (+ light on
@@ -244,5 +251,11 @@ Derived from the tag: `(days since 2026-01-01) × 100 + N`. It always increases,
 
 ## Tracks
 
-CI uploads to **internal** testing. Promotion to closed / open / production and staged rollout percentages are
-done in Play Console by the owner (Epic 23.3–23.4) until we automate promotion with `promoteArtifact`.
+A release uploads to **internal** testing, then the `promote` job (`play-promote.yml`, `scripts/play-promote.py`) moves
+the viewer and Studio to their **closed** tests, named in `store/play/closed-tracks.json`. Google reviews each one before
+testers get it. The notes there cover everything since the version the testers have. A draft started by hand on the closed
+track is replaced; an older version never replaces a newer one. TV has no closed test yet: add it to that file when it does.
+
+Actions → **Play promote** → Run does the same for the newest internal release, as a dry run unless `dry_run` is off.
+
+Open testing, production and staged rollout percentages stay with the owner in Play Console (Epic 23.3–23.4).

@@ -33,6 +33,8 @@ jobs:
         run: node --test scripts/app-release.test.mjs
       - name: Play upload script tests (play-publish.sh, re-runs and 403 permission lines)
         run: scripts/play-publish.test.sh
+      - name: Release notes and closed-test promotion tests
+        run: python3 scripts/play-release.test.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
