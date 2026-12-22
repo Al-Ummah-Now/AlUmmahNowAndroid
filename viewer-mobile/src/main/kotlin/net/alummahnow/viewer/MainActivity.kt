@@ -84,6 +84,7 @@ import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.SystemBarsFollowTheme
 import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.home.HomeScreen
@@ -144,6 +145,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { container.displayPrefs.adoptDeviceMode(deviceDark) }
             val site = rememberSiteTheme(container.siteTheme)
             AunTheme(mode = theme, site = site) {
+                SystemBarsFollowTheme()
                 val active by container.session.active.collectAsStateWithLifecycle()
                 val profileSetup = remember(active?.userId) { active?.userId?.let(container::profileSetupFor) }
                 ProfilePrompt(active, profileSetup)

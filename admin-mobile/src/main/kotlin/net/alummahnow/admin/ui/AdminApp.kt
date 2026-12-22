@@ -71,6 +71,7 @@ import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.format.LocalBrandText
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.SystemBarsFollowTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.passkey.PasskeyHost
@@ -107,6 +108,7 @@ fun AdminApp(
     val systemDark = isSystemInDarkTheme()
     val isDark = dark ?: systemDark
     AunTheme(mode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT, site = rememberSiteTheme(services.siteTheme)) {
+        SystemBarsFollowTheme()
         CompositionLocalProvider(LocalBrandText provides services.brandText(services.prefs.language)) {
             AdminContent(
                 services, redirects, openTargets, captures, deviceSecure, openInBrowser, requestUnlock, clock,
