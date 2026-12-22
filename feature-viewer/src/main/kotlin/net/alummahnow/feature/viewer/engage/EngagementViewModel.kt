@@ -32,7 +32,7 @@ data class EngagementState(
     /** The account's playlists for the save sheet; null until it is opened (or while loading). */
     val playlists: List<ViewerPlaylist>? = null,
     val playlistsFailed: Boolean = false,
-    /** The video is on the signed-in account's own channel. */
+    /** The acting channel is known immediately. The UI also observes the account's full channel access. */
     val ownChannel: Boolean = false,
     /** The channel's count has come from the server (the guest's too): until then none is shown. */
     val subscriberCountKnown: Boolean = false
@@ -44,7 +44,7 @@ data class EngagementState(
 /**
  * [userId] is null for a guest: every action then asks to sign in, as the website's buttons do, and only the channel's
  * public subscriber count is read (when there is a [repository]). State changes at once and goes back if the server
- * refuses, with a [ViewerNotice] saying why. [ownerUserId] owns the video's channel: its owner gets no Subscribe.
+ * refuses, with a [ViewerNotice] saying why.
  */
 @Suppress("TooManyFunctions")
 class EngagementViewModel(
@@ -52,16 +52,14 @@ class EngagementViewModel(
     private val userId: String?,
     private val videoId: String,
     channelId: String?,
-    likes: Long,
-    ownerUserId: String? = null
+    likes: Long
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         EngagementState(
             signedIn = repository != null && userId != null,
             channelId = channelId?.takeIf { it.isNotBlank() },
             likes = likes,
-            ownChannel = (userId != null && userId == ownerUserId) ||
-                (!channelId.isNullOrBlank() && channelId == repository?.actingChannelId)
+            ownChannel = userId != null && !channelId.isNullOrBlank() && channelId == repository?.actingChannelId
         )
     )
     val state: StateFlow<EngagementState> = mutableState.asStateFlow()

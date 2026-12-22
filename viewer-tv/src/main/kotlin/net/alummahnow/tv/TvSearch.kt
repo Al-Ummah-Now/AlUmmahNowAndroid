@@ -44,7 +44,8 @@ internal fun TvSearch(
     onOpen: (String, String) -> Unit,
     category: String? = null,
     viewer: ViewerRepository? = null,
-    onSignIn: (() -> Unit)? = null
+    onSignIn: (() -> Unit)? = null,
+    isOwnChannel: (String, String?) -> Boolean
 ) {
     val context = LocalContext.current
     val locale = currentLocale()
@@ -79,7 +80,8 @@ internal fun TvSearch(
         },
         onOpen = onOpen,
         viewer = viewer,
-        onSignIn = onSignIn
+        onSignIn = onSignIn,
+        isOwnChannel = isOwnChannel
     )
 }
 

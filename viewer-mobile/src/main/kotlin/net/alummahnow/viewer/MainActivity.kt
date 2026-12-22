@@ -73,7 +73,6 @@ import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
-import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
@@ -110,6 +109,7 @@ import net.alummahnow.feature.viewer.library.LibraryHubViewModel
 import net.alummahnow.feature.viewer.library.LibraryList
 import net.alummahnow.feature.viewer.notifications.EventsCalendarSheet
 import net.alummahnow.feature.viewer.notifications.NotificationsSheet
+import net.alummahnow.feature.viewer.rememberCreatorNavigation
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.feature.watch.WatchPlayback
@@ -438,24 +438,15 @@ internal fun ViewerNavHost(
     var badgeCount by remember { mutableIntStateOf(0) }
     var eventCalendarEnabled by remember(userId) { mutableStateOf(false) }
     var uploadEnabled by remember(userId) { mutableStateOf(false) }
-    var creatorNavigation by remember(userId) { mutableStateOf(ViewerCreatorNavigation()) }
-    LaunchedEffect(viewerRepo, userId, account.sheetOpen) {
-        if (viewerRepo != null && userId != null) {
-            try {
-                creatorNavigation = viewerRepo.creatorNavigation()
-            } catch (_: net.alummahnow.core.bridge.CoreError) {
-                creatorNavigation = ViewerCreatorNavigation()
-            } catch (_: net.alummahnow.core.bridge.viewer.ViewerRejected) {
-                creatorNavigation = ViewerCreatorNavigation()
-            }
-        }
-    }
+    val access = rememberCreatorNavigation(personalRepo, userId, account.sheetOpen)
+    val creatorNavigation = access ?: ViewerCreatorNavigation()
     // What the account's channels (the "Acting as" ones and any other it manages) wrote is its own: no Report or Block
     SideEffect {
+        community.channelsLoaded = access != null
         community.ownChannels = if (userId != null) creatorNavigation.channelIds + channels.map { it.id } else emptySet()
     }
-    val ownedChannelIds = remember(channels) {
-        channels.filter { it.role == ChannelRole.OWNER }.mapTo(mutableSetOf()) { it.id }
+    val hideSubscription: (String, String?) -> Boolean = { channelId, ownerId ->
+        community.hidesSubscription(userId, channelId, ownerId)
     }
     var playerCredits by remember { mutableStateOf(true) }
     var captionDownload by remember(userId) { mutableStateOf(false) }
@@ -576,11 +567,7 @@ internal fun ViewerNavHost(
                         },
                         viewer = viewerRepo.takeIf { signedIn },
                         onSignIn = account::signIn,
-                        isOwnChannel = { channelId, ownerUserId ->
-                            (userId != null && userId == ownerUserId) ||
-                                channelId in ownedChannelIds ||
-                                channelId == viewerRepo?.actingChannelId
-                        }
+                        isOwnChannel = hideSubscription
                     )
                 }
             }
@@ -622,11 +609,7 @@ internal fun ViewerNavHost(
                         isBlocked = container.blockStore::isChannelBlocked,
                         viewer = viewerRepo.takeIf { signedIn },
                         onSignIn = account::signIn,
-                        isOwnChannel = { channelId, ownerUserId ->
-                            (userId != null && userId == ownerUserId) ||
-                                channelId in ownedChannelIds ||
-                                channelId == viewerRepo?.actingChannelId
-                        }
+                        isOwnChannel = hideSubscription
                     )
                 }
             }
