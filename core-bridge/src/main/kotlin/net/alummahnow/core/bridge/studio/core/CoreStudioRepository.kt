@@ -22,6 +22,7 @@ import net.alummahnow.core.SuggestionKind
 import net.alummahnow.core.SuggestionQuery
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.attestation.NativeProofProvider
 import net.alummahnow.core.bridge.attestation.NoNativeProof
 import net.alummahnow.core.bridge.attestation.withNativeProof
@@ -40,6 +41,9 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.HeldComment
+import net.alummahnow.core.bridge.studio.LiveBroadcastService
+import net.alummahnow.core.bridge.studio.LiveIngest
+import net.alummahnow.core.bridge.studio.LiveStreamKey
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioPlaylist
@@ -65,7 +69,8 @@ class CoreStudioRepository(
     private val client: () -> ApiClient,
     private val proofs: NativeProofProvider = NoNativeProof,
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
-) : StudioRepository {
+) : StudioRepository,
+    LiveBroadcastService {
 
     private suspend fun call(
         method: String,
@@ -493,6 +498,33 @@ class CoreStudioRepository(
     } catch (e: StudioError) {
         AunLog.w("studio", "top video title", "error" to e.javaClass.simpleName)
         emptyMap()
+    }
+
+    override suspend fun liveIngest(streamId: String, channelId: String?): LiveIngest? {
+        val safeId = SafeInput.requirePathSegment(streamId, "streamId")
+        val body = call(
+            method = "GET",
+            path = "/api/live-streams/{id}/ingest",
+            params = mapOf("id" to safeId),
+            query = mapOf("protocol" to LiveIngest.HTTPS_HLS),
+            channelId = channelId
+        )
+        val ingest = J.parse(body).unwrap().obj()?.o("ingest") ?: return null
+        return LiveIngest(
+            transport = ingest.s("protocol").orEmpty(),
+            url = ingest.s("url").orEmpty(),
+            streamKey = LiveStreamKey(ingest.s("streamKey").orEmpty())
+        )
+    }
+
+    override suspend fun endLiveStream(streamId: String, channelId: String?) {
+        val safeId = SafeInput.requirePathSegment(streamId, "streamId")
+        call(
+            method = "POST",
+            path = "/api/live-streams/{id}/end",
+            params = mapOf("id" to safeId),
+            channelId = channelId
+        )
     }
 
     private companion object {

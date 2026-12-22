@@ -383,4 +383,14 @@
     <string name="studio_first_deletion_title">حسابك في المرئيات مجدول للحذف</string>
     <string name="studio_first_deletion_body">لا يزال بإمكانك تسجيل الدخول ومشاهدة المرئيات، لكن لا يمكنك إنشاء قناة أو الرفع. تواصل معنا إن احتجت إلى مساعدة.</string>
     <string name="studio_first_suspended_body">لا يزال بإمكانك مشاهدة المرئيات، لكن لا يمكنك الرفع أو إدارة القنوات. تواصل معنا إن رأيت أن هذا خطأ.</string>
+    <!-- إشعار خدمة البث المباشر -->
+    <string name="studio_live_channel_name">البث المباشر</string>
+    <string name="studio_live_channel_description">يظهر أثناء البث المباشر من هذا الجهاز.</string>
+    <string name="studio_live_notify_title">بث مباشر</string>
+    <string name="studio_live_notify_preparing">جارٍ بدء البث المباشر…</string>
+    <string name="studio_live_notify_on_air">على الهواء الآن</string>
+    <string name="studio_live_notify_reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="studio_live_notify_interrupted">توقّف البث مؤقتًا</string>
+    <string name="studio_live_notify_ending">جارٍ إنهاء البث…</string>
+    <string name="studio_live_notify_end_action">إنهاء البث</string>
 </resources>
