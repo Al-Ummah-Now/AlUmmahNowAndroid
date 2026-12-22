@@ -24,6 +24,7 @@ object FanousTokens {
     val Parchment = day.background.color
     val Error = day.errorText.color
     val ErrorOnNight = night.errorText.color
+    val GoodOnNight = night.successText.color
     val NightSurface = night.surface.color
     val NightSurfaceHigh = night.surfaceRaised.color
     val OnNight = night.textPrimary.color
