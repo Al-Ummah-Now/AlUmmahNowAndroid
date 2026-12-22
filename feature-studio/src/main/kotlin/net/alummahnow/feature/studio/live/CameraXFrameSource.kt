@@ -416,20 +416,20 @@ class CameraXFrameSource(
         )
         if (minBuf <= 0) {
             AunLog.w("studio.live", "audio record buffer size invalid", "size" to minBuf)
-            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
+            noMicrophone()
         }
         val bufferBytes = maxOf(minBuf * 2, Fmp4Muxer.AAC_FRAME_SAMPLES * 4)
         val record = try {
             openMicrophone(bufferBytes)
         } catch (error: UnsupportedOperationException) {
             AunLog.w("studio.live", "audio record refused", "type" to error.javaClass.simpleName)
-            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
+            noMicrophone()
         }
 
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             record.release()
             AunLog.w("studio.live", "audio record failed to initialize")
-            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
+            noMicrophone()
         }
 
         selectedMicId?.toIntOrNull()?.let { targetId ->
@@ -443,7 +443,7 @@ class CameraXFrameSource(
         } catch (error: IllegalStateException) {
             record.release()
             AunLog.w("studio.live", "audio record did not start", "type" to error.javaClass.simpleName)
-            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
+            noMicrophone()
         }
         audioRecord = record
         audioRunning.set(true)
@@ -477,6 +477,8 @@ class CameraXFrameSource(
             }
         }
     }
+
+    private fun noMicrophone(): Nothing = throw LiveSourceException(LiveSourceFailure.NoMicrophone)
 
     /** The microphone went away on air, such as a headset pulled out: go on with the one there is. */
     private fun reopenMicrophone(lost: AudioRecord) {
