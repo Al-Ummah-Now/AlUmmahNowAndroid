@@ -109,7 +109,7 @@ class StudioAppTest {
         assertTrue(repoA.created.isEmpty())
         compose.onNodeWithTag("creator-terms-checkbox").performClick()
         compose.onNodeWithTag("creator-terms-agree").performClick()
-        waitFor("tab-upload")
+        waitFor("tab-create")
         assertEquals(listOf("My channel"), repoA.created)
         assertEquals(1, repoA.accepts)
     }
@@ -126,7 +126,7 @@ class StudioAppTest {
         assertEquals(1, repoA.created.size)
         compose.onNodeWithTag("creator-terms-checkbox").performClick()
         compose.onNodeWithTag("creator-terms-agree").performClick()
-        waitFor("tab-upload")
+        waitFor("tab-create")
         assertEquals(2, repoA.created.size)
         assertEquals(listOf("v2"), repoA.acceptedVersions)
     }
