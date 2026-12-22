@@ -93,6 +93,9 @@ if [ "$APP" = studio-live ]; then
   adb shell wm size 540x1200
   adb shell wm density 210
   adb shell cmd locale set-app-locales "$PKG" --locales en
+  # Compile ahead of time so JIT work does not compete with two video encoders and software rendering.
+  adb shell cmd package compile -m speed -f "$PKG"
+  adb shell cmd package compile -m speed -f "$PKG.test"
   # Keep sign-in UI, screenshots and instrumentation arguments out of the artifact.
   mkdir -p "$OUT/failures"
   if ! sign_in -e liveDemo true; then
@@ -133,7 +136,12 @@ if [ "$APP" = studio-live ]; then
   cat "$OUT/logcat.txt"
   if [ "$rc" = 0 ]; then
     clip="$OUT/studio-go-live.mp4"
-    adb pull /data/local/tmp/studio-go-live.mp4 "$clip"
+    raw="$RUNNER_TEMP/take.mp4"
+    adb pull /data/local/tmp/studio-go-live.mp4 "$raw"
+    # screenrecord stops emitting frames on a static screen. Preserve two seconds of the
+    # final 2.5 s hold on Stream ended without cutting, re-encoding or retiming earlier frames.
+    frames=$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$raw")
+    ffmpeg -v error -i "$raw" -c:v copy -bsf:v "setts=duration='if(eq(N,$((frames - 1))),2/TB,DURATION)'" "$clip"
     duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$clip")
     echo "Recorded $duration seconds"
     awk -v d="$duration" 'BEGIN {exit !(d >= 30 && d <= 90)}' || { echo "::error::Unexpected recording length"; exit 1; }

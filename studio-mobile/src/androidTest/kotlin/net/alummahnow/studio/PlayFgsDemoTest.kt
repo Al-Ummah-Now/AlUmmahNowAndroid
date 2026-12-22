@@ -198,40 +198,37 @@ class PlayFgsDemoTest {
         val recording = startRecording("studio-go-live")
         AunLog.i(TAG, "recording started")
         try {
-            hold(1_500)
+            hold(900)
             compose.onNodeWithTag("tab-create").performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { has("create-live") }
-            hold(1_500)
+            hold(900)
             compose.onNodeWithTag("create-live").performClick()
             // The Compose test clock must advance to launch Android's permission request.
             compose.waitForIdle()
             repeat(2) {
                 val allow = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
                 compose.waitUntil(PERMISSION_MS) { device.hasObject(allow) }
-                Thread.sleep(1_500)
+                Thread.sleep(1_100)
                 device.findObject(allow).click()
-                Thread.sleep(500)
+                Thread.sleep(400)
             }
             val state = app.container.live.state
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.camera != null || has("live-camera-retry") }
             check(state.value.camera != null) { "Preview failed: ${state.value.problem}" }
-            hold(1_800)
+            hold(1_300)
             AunLog.i(TAG, "preview ready")
-            val title = compose.onNodeWithTag("live-title").performScrollTo().performClick()
-            hold(700)
-            LiveDemoPlayback.TITLE.chunked(3).forEach {
-                title.performTextInput(it)
-                Thread.sleep(180)
-            }
+            val title = compose.onNodeWithTag("live-title")
+            title.performTextInput(LiveDemoPlayback.TITLE)
+            hold(600)
             title.performImeAction()
-            hold(1_000)
+            hold(700)
             compose.onNode(hasAnyAncestor(hasTestTag("live-who")) and hasClickAction()).performScrollTo().performClick()
-            hold(1_000)
+            hold(700)
             compose.onNode(hasText("Private")).performClick()
-            hold(1_500)
+            hold(900)
             check(state.value.draft.isPrivate && state.value.draft.title == LiveDemoPlayback.TITLE)
             val go = compose.onNodeWithTag("live-go").performScrollTo()
-            hold(1_500)
+            hold(900)
             AunLog.i(TAG, "starting stream")
             go.performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.streamId != null || state.value.problem != null }
@@ -240,7 +237,7 @@ class PlayFgsDemoTest {
             check(state.value.step == LiveStep.ON_AIR) { "Go live failed: ${state.value.problem}" }
             AunLog.i(TAG, "on air")
             val id = checkNotNull(state.value.streamId)
-            watchTimer(4_000)
+            watchTimer(3_200)
             val before = playback.beforeHome(id)
             showNotification()
             playback.verifyBackground(id, before)
@@ -248,14 +245,14 @@ class PlayFgsDemoTest {
             device.findObject(By.text(LiveDemoPlayback.TITLE)).click()
             check(device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), PERMISSION_MS))
             compose.waitUntil(LIST_TIMEOUT_MS) { has("live-end") }
-            watchTimer(3_000)
+            watchTimer(2_500)
             check(state.value.step == LiveStep.ON_AIR && state.value.streamId == id)
             compose.onNodeWithTag("live-end").performClick()
-            hold(1_500)
+            hold(900)
             compose.onNodeWithTag("live-end-confirm").performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { has("live-ended") }
             AunLog.i(TAG, "stream ended")
-            hold(3_000)
+            hold(2_500)
         } finally {
             config.waitForIdleTimeout = idleTimeout
             stopRecording(recording)
@@ -279,7 +276,7 @@ class PlayFgsDemoTest {
 
     private fun showNotification() {
         device.pressHome()
-        Thread.sleep(2_500)
+        Thread.sleep(1_600)
         device.openNotification()
         val title = By.text(LiveDemoPlayback.TITLE)
         check(device.wait(Until.hasObject(title), PERMISSION_MS)) { "Missing live notification" }
@@ -290,7 +287,7 @@ class PlayFgsDemoTest {
         }
         check(device.wait(Until.hasObject(end), 3_000)) { "Missing End stream action" }
         check(device.hasObject(By.text("On air")))
-        Thread.sleep(5_000)
+        Thread.sleep(3_500)
     }
 
     @Test
