@@ -1,0 +1,4 @@
+{
+  "viewer": { "package": "net.alummahnow.app", "track": "Testing" },
+  "studio": { "package": "net.alummahnow.studio", "track": "alpha" }
+}

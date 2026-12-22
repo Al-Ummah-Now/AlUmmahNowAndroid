@@ -1,3 +1,1 @@
-The first version of Al Ummah Now Studio for Android: upload several videos at once, edit and schedule them, and see your channel's dashboard and analytics.
-
-Studio now shows an error when the passkey provider cannot complete sign-in, with an option to sign in another way.
+Fixes and improvements.

@@ -34,6 +34,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       code: ${{ steps.ver.outputs.code }}
       name: ${{ steps.ver.outputs.name }}
@@ -55,6 +58,18 @@ jobs:
           days=$(( ( $(date -ud "$y-$m-$d" +%s) - $(date -ud 2026-01-01 +%s) ) / 86400 ))
           echo "code=$(( days * 100 + n ))" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: What's new in each app since the last release (scripts/release-notes.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for app in viewer:viewer-mobile studio:studio-mobile tv:viewer-tv; do
+            python3 scripts/release-notes.py write --app "${app%%:*}" --until "$GITHUB_REF_NAME" --play-dir "${app##*:}/src/main/play"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: '*/src/main/play/release-notes/'
+          if-no-files-found: error
 
   qa-e2e:
     needs: verify
@@ -171,6 +186,9 @@ jobs:
         with:
           name: release-dist
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
       - name: Build app-release.json
         run: |
           set -euo pipefail
@@ -255,6 +273,9 @@ jobs:
         with:
           name: manifest-signed
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
       - name: Every file the signed manifest lists is this one, and checksums
         run: |
           set -euo pipefail
@@ -280,7 +301,8 @@ jobs:
           - \`app-release.json\` + \`.sig\`: the signed list of downloads (the production APK)
           - \`SHA256SUMS.txt\`
           NOTES
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Studio $v" --notes-file notes.md --latest --verify-tag
+          for lang in en-US ar; do printf '\n'; cat "studio-mobile/src/main/play/release-notes/$lang/internal.txt"; done > new.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Studio $v" --notes-file <(cat new.md; echo; cat notes.md) --latest --verify-tag
 
   play:
     needs: [verify, qa-e2e]
@@ -289,6 +311,7 @@ jobs:
     environment: play-release
     outputs:
       built: ${{ steps.ready.outputs.build }}
+      published: ${{ steps.ready.outputs.publish }}
     env:
       AUN_UPLOAD_KEYSTORE_PATH: ${{ github.workspace }}/../upload.jks
       AUN_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.AUN_UPLOAD_KEYSTORE_PASSWORD }}
@@ -320,6 +343,10 @@ jobs:
           fi
       - if: steps.ready.outputs.build == 'true'
         uses: actions/checkout@v4
+      - if: steps.ready.outputs.build == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
       - if: steps.ready.outputs.build == 'true'
         uses: actions/setup-java@v4
         with:
@@ -429,6 +456,16 @@ jobs:
       - name: Remove the keystore
         if: always()
         run: rm -f "$AUN_UPLOAD_KEYSTORE_PATH"
+
+  promote:
+    # The viewer and Studio go on to their closed tests. Google reviews each one before testers get it.
+    needs: play
+    if: needs.play.outputs.published == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/play-promote.yml
+    secrets: inherit
 
   amazon:
     needs: play
