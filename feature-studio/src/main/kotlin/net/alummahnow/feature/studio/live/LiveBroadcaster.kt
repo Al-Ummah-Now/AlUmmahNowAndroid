@@ -302,11 +302,14 @@ class LiveBroadcaster internal constructor(
         when (event) {
             is LiveSourceEvent.Interrupted -> {
                 interruption = event.reason
+                // The page says the stream is paused, so nothing the camera sees goes out until it is over
+                routedEncoder = null
                 session?.encoder?.interrupt()
                 updateState()
             }
             LiveSourceEvent.Resumed -> {
                 interruption = null
+                if (_state.value != LiveBroadcasterState.Ending) routedEncoder = session?.encoder
                 updateState()
             }
             is LiveSourceEvent.Failed -> {
@@ -436,7 +439,7 @@ class LiveBroadcaster internal constructor(
             tasks = listOf(feed, watch, outcome),
             sending = sending
         )
-        routedEncoder = encoder
+        if (interruption == null) routedEncoder = encoder
         updateState()
     }
 

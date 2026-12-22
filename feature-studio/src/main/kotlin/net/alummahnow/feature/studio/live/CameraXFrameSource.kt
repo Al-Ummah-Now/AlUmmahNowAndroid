@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
@@ -15,9 +17,9 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Size
-import android.view.Surface
-import android.view.WindowManager
+import android.view.Display
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
@@ -74,7 +76,6 @@ class CameraXFrameSource(
     private var cameraStateObserver: Observer<CameraState>? = null
     private var isCameraInterrupted = false
     private var isAudioInterrupted = false
-    private var isUprightLocked: Boolean? = null
 
     private var selectedCameraId: String? = null
     private var selectedMicId: String? = null
@@ -95,7 +96,6 @@ class CameraXFrameSource(
     override suspend fun start(onEvent: (LiveSourceEvent) -> Unit) {
         checkPermissions()
         eventCallback = onEvent
-        isUprightLocked = null
         isCameraInterrupted = false
         isAudioInterrupted = false
 
@@ -117,8 +117,13 @@ class CameraXFrameSource(
         withContext(Dispatchers.Main) {
             bindCameraLocked(provider, selectedCameraId!!)
         }
+        try {
+            startAudioCapture()
+        } catch (error: LiveSourceException) {
+            stop()
+            throw error
+        }
         requestAudioFocus()
-        startAudioCapture()
     }
 
     override suspend fun stop() {
@@ -132,13 +137,10 @@ class CameraXFrameSource(
         analysisExecutor = null
         eventCallback = null
         torchEnabled = false
-        isUprightLocked = null
     }
 
     override suspend fun lockOrientation(): Boolean {
-        val upright = isDisplayUpright()
-        isUprightLocked = upright
-        return upright
+        return isDisplayUpright()
     }
 
     override suspend fun cameras(): List<LiveDevice> {
@@ -152,9 +154,10 @@ class CameraXFrameSource(
             .filter { it.isSource }
             .distinctBy { it.id }
             .map { device ->
-                val label = device.productName?.toString()?.takeIf { it.isNotBlank() }
-                    ?: microphoneTypeName(device.type)
-                LiveDevice(id = device.id.toString(), name = label)
+                val kind = microphoneKind(device.type)
+                // The built-in microphone's product name is the phone's model
+                val name = device.productName?.toString()?.takeIf { it.isNotBlank() && kind != LiveDeviceKind.BUILT_IN_MICROPHONE }
+                LiveDevice(id = device.id.toString(), name = name, kind = kind)
             }
     }
 
@@ -168,19 +171,32 @@ class CameraXFrameSource(
     override suspend fun selectCamera(id: String) {
         val provider = cameraProvider ?: return
         if (id == selectedCameraId) return
-        selectedCameraId = id
+        val previous = selectedCameraId
         torchEnabled = false
         withContext(Dispatchers.Main) {
-            bindCameraLocked(provider, id)
+            try {
+                bindCameraLocked(provider, id)
+                selectedCameraId = id
+            } catch (error: IllegalArgumentException) {
+                // CameraX has let go of the camera in use by now: take it back
+                previous?.let { bindCameraLocked(provider, it) }
+                throw error
+            }
         }
     }
 
     override suspend fun selectMicrophone(id: String) {
         if (id == selectedMicId) return
+        val previous = selectedMicId
         selectedMicId = id
-        if (audioRunning.get()) {
-            stopAudioCapture()
+        if (!audioRunning.get()) return
+        stopAudioCapture()
+        try {
             startAudioCapture()
+        } catch (error: LiveSourceException) {
+            selectedMicId = previous
+            startAudioCapture()
+            throw error
         }
     }
 
@@ -209,13 +225,13 @@ class CameraXFrameSource(
     private fun availableCameras(provider: ProcessCameraProvider): List<LiveDevice> =
         provider.availableCameraInfos.mapNotNull { info ->
             val id = runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull() ?: return@mapNotNull null
-            val name = when (info.lensFacing) {
-                CameraSelector.LENS_FACING_BACK -> "Back"
-                CameraSelector.LENS_FACING_FRONT -> "Front"
-                else -> "Camera $id"
+            val kind = when (info.lensFacing) {
+                CameraSelector.LENS_FACING_BACK -> LiveDeviceKind.BACK_CAMERA
+                CameraSelector.LENS_FACING_FRONT -> LiveDeviceKind.FRONT_CAMERA
+                else -> LiveDeviceKind.OTHER
             }
-            LiveDevice(id = id, name = name)
-        }.sortedBy { if (it.name == "Back") 0 else 1 }
+            LiveDevice(id = id, name = null, kind = kind)
+        }.sortedBy { it.kind }
 
     @OptIn(ExperimentalCamera2Interop::class)
     private fun selectorFor(cameraId: String): CameraSelector = CameraSelector.Builder()
@@ -226,8 +242,8 @@ class CameraXFrameSource(
 
     private fun bindCameraLocked(provider: ProcessCameraProvider, cameraId: String) {
         unbindCameraLocked()
-        val upright = isUprightLocked ?: isDisplayUpright()
-        val targetSize = if (upright) Size(720, 1280) else Size(1280, 720)
+        // In the sensor's own direction, which is landscape however the device is held
+        val targetSize = Size(1280, 720)
         val resolutionSelector = ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
             .setResolutionStrategy(
@@ -303,6 +319,8 @@ class CameraXFrameSource(
     private fun deliverFrame(proxy: ImageProxy) {
         try {
             val callback = eventCallback ?: return
+            val timestampNs =
+                cameraTimeOnAudioClock(proxy.imageInfo.timestamp, System.nanoTime(), SystemClock.elapsedRealtimeNanos())
             val yPlane = proxy.planes[0]
             val uPlane = proxy.planes[1]
             val vPlane = proxy.planes[2]
@@ -310,7 +328,7 @@ class CameraXFrameSource(
                 width = proxy.width,
                 height = proxy.height,
                 rotationDegrees = proxy.imageInfo.rotationDegrees,
-                timestampNs = proxy.imageInfo.timestamp,
+                timestampNs = timestampNs,
                 y = copyPlane(yPlane.buffer),
                 u = copyPlane(uPlane.buffer),
                 v = copyPlane(vPlane.buffer),
@@ -360,7 +378,8 @@ class CameraXFrameSource(
 
     private fun handleAudioFocusChange(focusChange: Int) {
         when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> setAudioInterrupted(true)
+            // A call. After AUDIOFOCUS_LOSS (another app plays something) no gain follows and the microphone still works.
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> setAudioInterrupted(true)
             AudioManager.AUDIOFOCUS_GAIN -> setAudioInterrupted(false)
         }
     }
@@ -376,6 +395,19 @@ class CameraXFrameSource(
     }
 
     @SuppressLint("MissingPermission")
+    private fun openMicrophone(bufferBytes: Int): AudioRecord = AudioRecord.Builder()
+        .setAudioSource(MediaRecorder.AudioSource.MIC)
+        .setAudioFormat(
+            AudioFormat.Builder()
+                .setSampleRate(LiveFormat.AUDIO_SAMPLE_RATE)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                .build()
+        )
+        .setBufferSizeInBytes(bufferBytes)
+        .build()
+
+    @SuppressLint("MissingPermission")
     private fun startAudioCapture() {
         val minBuf = AudioRecord.getMinBufferSize(
             LiveFormat.AUDIO_SAMPLE_RATE,
@@ -384,25 +416,20 @@ class CameraXFrameSource(
         )
         if (minBuf <= 0) {
             AunLog.w("studio.live", "audio record buffer size invalid", "size" to minBuf)
-            return
+            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
         }
         val bufferBytes = maxOf(minBuf * 2, Fmp4Muxer.AAC_FRAME_SAMPLES * 4)
-        val record = AudioRecord.Builder()
-            .setAudioSource(MediaRecorder.AudioSource.MIC)
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(LiveFormat.AUDIO_SAMPLE_RATE)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(bufferBytes)
-            .build()
+        val record = try {
+            openMicrophone(bufferBytes)
+        } catch (error: UnsupportedOperationException) {
+            AunLog.w("studio.live", "audio record refused", "type" to error.javaClass.simpleName)
+            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
+        }
 
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             record.release()
             AunLog.w("studio.live", "audio record failed to initialize")
-            return
+            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
         }
 
         selectedMicId?.toIntOrNull()?.let { targetId ->
@@ -411,9 +438,15 @@ class CameraXFrameSource(
             if (preferred != null) record.preferredDevice = preferred
         }
 
+        try {
+            record.startRecording()
+        } catch (error: IllegalStateException) {
+            record.release()
+            AunLog.w("studio.live", "audio record did not start", "type" to error.javaClass.simpleName)
+            throw LiveSourceException(LiveSourceFailure.NoMicrophone)
+        }
         audioRecord = record
         audioRunning.set(true)
-        record.startRecording()
 
         val thread = Thread({ readAudioLoop(record) }, "aun-live-audio").apply { isDaemon = true }
         audioThread = thread
@@ -432,14 +465,27 @@ class CameraXFrameSource(
                             pcm16 = copy,
                             sampleRate = LiveFormat.AUDIO_SAMPLE_RATE,
                             channelCount = 1,
-                            timestampNs = System.nanoTime()
+                            // When the first of these samples was heard
+                            timestampNs = System.nanoTime() - read * NANOS_PER_SECOND / LiveFormat.AUDIO_SAMPLE_RATE
                         )
                     )
                 )
             } else if (read < 0) {
                 AunLog.w("studio.live", "audio read error", "code" to read)
+                mainHandler.postDelayed({ reopenMicrophone(record) }, MICROPHONE_RETRY_MS)
                 break
             }
+        }
+    }
+
+    /** The microphone went away on air, such as a headset pulled out: go on with the one there is. */
+    private fun reopenMicrophone(lost: AudioRecord) {
+        if (!audioRunning.get() || audioRecord !== lost) return
+        stopAudioCapture()
+        try {
+            startAudioCapture()
+        } catch (error: LiveSourceException) {
+            eventCallback?.invoke(LiveSourceEvent.Failed(error.failure))
         }
     }
 
@@ -453,12 +499,11 @@ class CameraXFrameSource(
     }
 
     private fun isDisplayUpright(): Boolean {
-        val rotation = runCatching {
-            val wm = appContext.getSystemService(WindowManager::class.java)
-            @Suppress("DEPRECATION")
-            wm?.defaultDisplay?.rotation ?: Surface.ROTATION_0
-        }.getOrDefault(Surface.ROTATION_0)
-        return rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180
+        // The size as it is held now: a tablet's rotation 0 is often landscape
+        val size = Point()
+        @Suppress("DEPRECATION")
+        appContext.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)?.getRealSize(size)
+        return size.y >= size.x
     }
 
     private fun copyPlane(buffer: ByteBuffer): ByteArray {
@@ -469,12 +514,17 @@ class CameraXFrameSource(
         return bytes
     }
 
-    private fun microphoneTypeName(type: Int): String = when (type) {
-        AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Phone"
-        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Headset"
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
-        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
-        else -> "Microphone"
+    private fun microphoneKind(type: Int): LiveDeviceKind = when (type) {
+        AudioDeviceInfo.TYPE_BUILTIN_MIC -> LiveDeviceKind.BUILT_IN_MICROPHONE
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> LiveDeviceKind.HEADSET
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> LiveDeviceKind.BLUETOOTH
+        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> LiveDeviceKind.USB
+        else -> LiveDeviceKind.OTHER
+    }
+
+    private companion object {
+        const val NANOS_PER_SECOND = 1_000_000_000L
+        const val MICROPHONE_RETRY_MS = 500L
     }
 }
 
