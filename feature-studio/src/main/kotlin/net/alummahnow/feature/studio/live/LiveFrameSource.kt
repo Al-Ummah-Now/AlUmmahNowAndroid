@@ -39,6 +39,7 @@ sealed interface LiveSourceFailure {
     data object CameraDenied : LiveSourceFailure
     data object MicrophoneDenied : LiveSourceFailure
     data object NoCamera : LiveSourceFailure
+    data object NoMicrophone : LiveSourceFailure
 
     /** The capture system refused to start or failed fatally; carries a short reason code. */
     data class System(val code: Int) : LiveSourceFailure
@@ -54,9 +55,14 @@ sealed interface LiveSourceEvent {
     data class Failed(val failure: LiveSourceFailure) : LiveSourceEvent
 }
 
+/** What a camera or microphone is. The page names it in the app's language. */
+enum class LiveDeviceKind { BACK_CAMERA, FRONT_CAMERA, BUILT_IN_MICROPHONE, HEADSET, BLUETOOTH, USB, OTHER }
+
 data class LiveDevice(
     val id: String,
-    val name: String
+    /** The maker's own name for it, when it has one. */
+    val name: String?,
+    val kind: LiveDeviceKind = LiveDeviceKind.OTHER
 )
 
 /**

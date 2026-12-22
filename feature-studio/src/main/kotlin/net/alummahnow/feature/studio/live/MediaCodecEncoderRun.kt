@@ -34,6 +34,7 @@ internal class MediaCodecEncoderRun(
         val ptsUs: Long
     )
 
+    private val fitter = LiveFrameFitter(format.width, format.height)
     private var bitrate = initialBitrate
     private var videoCodec: MediaCodec? = null
     private var audioCodec: MediaCodec? = null
@@ -82,12 +83,11 @@ internal class MediaCodecEncoderRun(
             val inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
             if (inputIndex >= 0) {
                 val inputImage = codec.getInputImage(inputIndex)
+                fitter.fit(frame)
                 val size = if (inputImage != null) {
-                    writeFittedYuvToImage(frame, inputImage, format.width, format.height)
-                    format.width * format.height * 3 / 2
+                    writeToImage(inputImage)
                 } else {
-                    val buf = codec.getInputBuffer(inputIndex)
-                    if (buf != null) writeFittedYuvToNv12(frame, buf, format.width, format.height) else 0
+                    codec.getInputBuffer(inputIndex)?.let(::writeAsNv12) ?: 0
                 }
                 codec.queueInputBuffer(inputIndex, 0, size, ptsUs, 0)
             } else {
@@ -155,6 +155,24 @@ internal class MediaCodecEncoderRun(
         } finally {
             releaseCodecs()
         }
+    }
+
+    private fun writeToImage(image: Image): Int {
+        val (y, u, v) = image.planes
+        fitter.write(fitter.y, format.width, y.buffer, y.rowStride, y.pixelStride)
+        fitter.write(fitter.u, format.width / 2, u.buffer, u.rowStride, u.pixelStride)
+        fitter.write(fitter.v, format.width / 2, v.buffer, v.rowStride, v.pixelStride)
+        return format.width * format.height * 3 / 2
+    }
+
+    /** For an encoder without `getInputImage`: tightly packed NV12. */
+    private fun writeAsNv12(buffer: ByteBuffer): Int {
+        buffer.clear()
+        val chroma = format.width * format.height
+        fitter.write(fitter.y, format.width, buffer, format.width, 1)
+        fitter.write(fitter.u, format.width / 2, buffer, format.width, 2, chroma)
+        fitter.write(fitter.v, format.width / 2, buffer, format.width, 2, chroma + 1)
+        return chroma * 3 / 2
     }
 
     private fun ensureCodecsStarted() {
@@ -510,134 +528,6 @@ internal class MediaCodecEncoderRun(
                 }
             }
             return resampled
-        }
-
-        /** Writes rotated + letterboxed YUV_420_888 into a MediaCodec input [Image]. */
-        private fun writeFittedYuvToImage(frame: LiveVideoFrame, image: Image, dstW: Int, dstH: Int) {
-            val yPlane = image.planes[0]
-            val uPlane = image.planes[1]
-            val vPlane = image.planes[2]
-            writeFittedYuv(
-                frame = frame,
-                dstW = dstW,
-                dstH = dstH,
-                putY = { x, y, value -> yPlane.buffer.put(y * yPlane.rowStride + x * yPlane.pixelStride, value) },
-                putUv = { cx, cy, uVal, vVal ->
-                    uPlane.buffer.put(cy * uPlane.rowStride + cx * uPlane.pixelStride, uVal)
-                    vPlane.buffer.put(cy * vPlane.rowStride + cx * vPlane.pixelStride, vVal)
-                }
-            )
-        }
-
-        /** Fallback writer when `getInputImage` is unavailable: writes tightly packed NV12. */
-        private fun writeFittedYuvToNv12(frame: LiveVideoFrame, buffer: ByteBuffer, dstW: Int, dstH: Int): Int {
-            buffer.clear()
-            val uvOffset = dstW * dstH
-            writeFittedYuv(
-                frame = frame,
-                dstW = dstW,
-                dstH = dstH,
-                putY = { x, y, value -> buffer.put(y * dstW + x, value) },
-                putUv = { cx, cy, uVal, vVal ->
-                    val idx = uvOffset + cy * dstW + cx * 2
-                    buffer.put(idx, uVal)
-                    buffer.put(idx + 1, vVal)
-                }
-            )
-            return dstW * dstH * 3 / 2
-        }
-
-        private data class LetterboxRect(
-            val rot: Int,
-            val rotW: Int,
-            val rotH: Int,
-            val fitW: Int,
-            val fitH: Int,
-            val padX: Int,
-            val padY: Int
-        )
-
-        private fun computeLetterbox(frame: LiveVideoFrame, dstW: Int, dstH: Int): LetterboxRect {
-            val rot = ((frame.rotationDegrees % 360) + 360) % 360
-            val rotW = if (rot == 90 || rot == 270) frame.height else frame.width
-            val rotH = if (rot == 90 || rot == 270) frame.width else frame.height
-            val scale = minOf(dstW.toDouble() / rotW.toDouble(), dstH.toDouble() / rotH.toDouble())
-            val fitW = ((rotW * scale).toInt() and 1.inv()).coerceIn(2, dstW)
-            val fitH = ((rotH * scale).toInt() and 1.inv()).coerceIn(2, dstH)
-            val padX = ((dstW - fitW) / 2) and 1.inv()
-            val padY = ((dstH - fitH) / 2) and 1.inv()
-            return LetterboxRect(rot, rotW, rotH, fitW, fitH, padX, padY)
-        }
-
-        private inline fun writeFittedYuv(
-            frame: LiveVideoFrame,
-            dstW: Int,
-            dstH: Int,
-            putY: (Int, Int, Byte) -> Unit,
-            putUv: (Int, Int, Byte, Byte) -> Unit
-        ) {
-            val rect = computeLetterbox(frame, dstW, dstH)
-            writeFittedLuma(frame, dstW, dstH, rect, putY)
-            writeFittedChroma(frame, dstW / 2, dstH / 2, rect, putUv)
-        }
-
-        private inline fun writeFittedLuma(
-            frame: LiveVideoFrame,
-            dstW: Int,
-            dstH: Int,
-            rect: LetterboxRect,
-            putY: (Int, Int, Byte) -> Unit
-        ) {
-            val yBlack: Byte = 16
-            for (dy in 0 until dstH) {
-                val inY = dy in rect.padY until (rect.padY + rect.fitH)
-                val ry = if (inY) ((dy - rect.padY) * rect.rotH) / rect.fitH else 0
-                for (dx in 0 until dstW) {
-                    val value = if (!inY || dx !in rect.padX until (rect.padX + rect.fitW)) {
-                        yBlack
-                    } else {
-                        val rx = ((dx - rect.padX) * rect.rotW) / rect.fitW
-                        val (sx, sy) = unrotate(rx, ry, frame.width, frame.height, rect.rot)
-                        frame.y[sy * frame.yRowStride + sx]
-                    }
-                    putY(dx, dy, value)
-                }
-            }
-        }
-
-        private inline fun writeFittedChroma(
-            frame: LiveVideoFrame,
-            halfDstW: Int,
-            halfDstH: Int,
-            rect: LetterboxRect,
-            putUv: (Int, Int, Byte, Byte) -> Unit
-        ) {
-            val uvNeutral: Byte = 128.toByte()
-            val padX = rect.padX / 2
-            val padY = rect.padY / 2
-            val fitW = rect.fitW / 2
-            val fitH = rect.fitH / 2
-            for (cy in 0 until halfDstH) {
-                val inY = cy in padY until (padY + fitH)
-                val ry = if (inY) ((cy - padY) * (rect.rotH / 2)) / fitH else 0
-                for (cx in 0 until halfDstW) {
-                    if (!inY || cx !in padX until (padX + fitW)) {
-                        putUv(cx, cy, uvNeutral, uvNeutral)
-                    } else {
-                        val rx = ((cx - padX) * (rect.rotW / 2)) / fitW
-                        val (sx, sy) = unrotate(rx, ry, frame.width / 2, frame.height / 2, rect.rot)
-                        val uvIdx = sy * frame.uvRowStride + sx * frame.uvPixelStride
-                        putUv(cx, cy, frame.u[uvIdx], frame.v[uvIdx])
-                    }
-                }
-            }
-        }
-
-        private fun unrotate(rx: Int, ry: Int, srcW: Int, srcH: Int, rot: Int): Pair<Int, Int> = when (rot) {
-            90 -> ry.coerceIn(0, srcW - 1) to (srcH - 1 - rx).coerceIn(0, srcH - 1)
-            180 -> (srcW - 1 - rx).coerceIn(0, srcW - 1) to (srcH - 1 - ry).coerceIn(0, srcH - 1)
-            270 -> (srcW - 1 - ry).coerceIn(0, srcW - 1) to rx.coerceIn(0, srcH - 1)
-            else -> rx.coerceIn(0, srcW - 1) to ry.coerceIn(0, srcH - 1)
         }
     }
 }
