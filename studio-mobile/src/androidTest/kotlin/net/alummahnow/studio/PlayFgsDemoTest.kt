@@ -1,11 +1,12 @@
 package net.alummahnow.studio
 
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -99,7 +100,7 @@ class PlayFgsDemoTest {
             if (access.termsAccepted == false) access.termsVersion?.let { app.container.repository.acceptCreatorTerms(it) }
         }
         if (args.getString("liveDemo") == "true") {
-            LiveDemoPlayback(app).cleanUp()
+            LiveDemoPlayback(app).checkChannel()
             return
         }
         // A clip an earlier, failed run left behind would show up in the recording's lists.
@@ -195,9 +196,11 @@ class PlayFgsDemoTest {
             compose.waitUntil(LIST_TIMEOUT_MS) { has("create-live") }
             pause(2_000)
             compose.onNodeWithTag("create-live").performClick()
+            // The Compose test clock must advance to launch Android's permission request.
+            compose.waitForIdle()
             repeat(2) {
                 val allow = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
-                check(device.wait(Until.hasObject(allow), PERMISSION_MS)) { "Missing permission prompt ${it + 1}" }
+                compose.waitUntil(PERMISSION_MS) { device.hasObject(allow) }
                 Thread.sleep(2_000)
                 device.findObject(allow).click()
                 Thread.sleep(800)
@@ -214,7 +217,7 @@ class PlayFgsDemoTest {
             }
             title.performImeAction()
             pause(1_000)
-            compose.onNode(hasParent(hasTestTag("live-who")) and hasClickAction()).performScrollTo().performClick()
+            compose.onNode(hasAnyAncestor(hasTestTag("live-who")) and hasClickAction()).performScrollTo().performClick()
             pause(1_000)
             compose.onNode(hasText("Private")).performClick()
             pause(1_500)
@@ -222,10 +225,12 @@ class PlayFgsDemoTest {
             val go = compose.onNodeWithTag("live-go").performScrollTo()
             pause(1_500)
             go.performClick()
+            compose.waitUntil(LIST_TIMEOUT_MS) { state.value.streamId != null || state.value.problem != null }
+            state.value.streamId?.let(playback::remember)
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.step == LiveStep.ON_AIR || state.value.problem != null }
             check(state.value.step == LiveStep.ON_AIR) { "Go live failed: ${state.value.problem}" }
             val id = checkNotNull(state.value.streamId)
-            pause(5_000)
+            watchTimer(5_000)
             val before = playback.beforeHome(id)
             showNotification()
             playback.verifyBackground(id, before)
@@ -233,7 +238,7 @@ class PlayFgsDemoTest {
             device.findObject(By.text(LiveDemoPlayback.TITLE)).click()
             check(device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), PERMISSION_MS))
             compose.waitUntil(LIST_TIMEOUT_MS) { has("live-end") }
-            pause(4_000)
+            watchTimer(4_000)
             check(state.value.step == LiveStep.ON_AIR && state.value.streamId == id)
             compose.onNodeWithTag("live-end").performClick()
             pause(2_000)
@@ -243,6 +248,16 @@ class PlayFgsDemoTest {
         } finally {
             stopRecording(recording)
         }
+    }
+
+    /** Give the on-air clock real time between ticks, including after returning through the notification. */
+    private fun watchTimer(ms: Long) {
+        val end = SystemClock.elapsedRealtime() + ms
+        do {
+            Thread.sleep(200)
+            compose.mainClock.advanceTimeBy(200)
+            compose.waitForIdle()
+        } while (SystemClock.elapsedRealtime() < end)
     }
 
     private fun showNotification() {

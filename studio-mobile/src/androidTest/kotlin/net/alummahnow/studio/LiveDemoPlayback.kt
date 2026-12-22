@@ -16,8 +16,19 @@ internal class LiveDemoPlayback(private val app: StudioApplication) {
     private val account = checkNotNull(app.container.session.active.value)
     private val channel = checkNotNull(account.activeChannelId)
     private val repository = app.container.liveRepositoryFor(account.userId)
+    private val created = File(app.filesDir, "live-demo-id")
     private val sample = File(app.cacheDir, "live-sample.mp4")
     private val decoded = File(app.cacheDir, "live-decoded")
+
+    private suspend fun demos() = repository.liveStreams(channel).filter { it.title == TITLE && it.isPrivate }
+
+    /** Refuse a name collision before recording. Only this take may create a matching stream. */
+    fun checkChannel() = runBlocking {
+        check(app.packageName.endsWith(".qa"))
+        check(demos().isEmpty()) { "There is already a private demo with this title" }
+    }
+
+    fun remember(id: String) = created.writeText(id)
 
     fun prepare() = runBlocking {
         check(app.packageName.endsWith(".qa"))
@@ -33,19 +44,32 @@ internal class LiveDemoPlayback(private val app: StudioApplication) {
     /** Also runs in a new process after a failed take. The owner DELETE ends an open session and removes its recording page. */
     fun cleanUp() = runBlocking {
         check(app.packageName.endsWith(".qa"))
-        suspend fun demos() = repository.liveStreams(channel).filter { it.title == TITLE && it.isPrivate }
-        val streams = demos()
-        streams.forEach {
-            repository.deleteLiveStream(it.id, channel)
-            val result = runCatching { repository.liveStream(it.id, channel) }
+        // Prefer the exact id even if the list index lags. If the app crashed before saving it, use the
+        // private title whose absence was checked before starting this take.
+        val ids = if (created.exists()) listOf(created.readText()) else demos().map { it.id }
+        ids.forEach { id ->
+            val stream = repository.liveStream(id, channel)
+            check(stream.title == TITLE && stream.isPrivate)
+            repository.deleteLiveStream(id, channel)
+            val result = runCatching { repository.liveStream(id, channel) }
             check(result.exceptionOrNull() is CoreError.NotFound) { "Deleted stream still accessible or deletion unverified" }
         }
         check(demos().isEmpty()) { "Private demo stream left on QA" }
-        AunLog.i(TAG, "QA cleanup", "deleted" to streams.size, "remaining" to 0)
+        created.delete()
+        AunLog.i(TAG, "QA cleanup", "deleted" to ids.size, "remaining" to 0)
     }
 
     private suspend fun get(path: String, params: Map<String, String> = emptyMap(), query: Map<String, String> = emptyMap()): JSONObject {
-        val call = PathCall("GET", path, params, query, mapOf("channelId" to channel), null, null, true)
+        val call = PathCall(
+            method = "GET",
+            pathTemplate = path,
+            pathParams = params,
+            query = query,
+            headers = mapOf("channelId" to channel),
+            bodyJson = null,
+            idempotencyKey = null,
+            authRequired = true
+        )
         val body = JSONObject(app.container.clientFor(account.userId).requestPath(call).body)
         return body.optJSONObject("result") ?: body
     }

@@ -106,7 +106,11 @@ if [ "$APP" = studio-live ]; then
   # Decode the private playback sample while the service is on air. Only media bytes
   # leave the app, never the signed playback URL. Keep the sample out of artifacts.
   (
-    until adb shell run-as "$PKG" ls cache/live-sample.mp4 >/dev/null 2>&1; do sleep 1; done
+    deadline=$((SECONDS + 180))
+    until adb shell run-as "$PKG" ls cache/live-sample.mp4 >/dev/null 2>&1; do
+      [ "$SECONDS" -lt "$deadline" ] || exit 1
+      sleep 1
+    done
     adb exec-out run-as "$PKG" cat cache/live-sample.mp4 > "$RUNNER_TEMP/live-sample.mp4"
     ffmpeg -nostdin -hide_banner -xerror -i "$RUNNER_TEMP/live-sample.mp4" -map 0:v -map 0:a -f null - 2>"$OUT/decode.txt"
     ffprobe -v error -count_frames -show_streams -of json "$RUNNER_TEMP/live-sample.mp4" |
@@ -115,7 +119,11 @@ if [ "$APP" = studio-live ]; then
   ) &
   decoder=$!
   run recordLive || rc=1
-  if [ "$rc" = 0 ]; then wait "$decoder" || rc=1; else kill "$decoder" 2>/dev/null || true; fi
+  if [ "$rc" = 0 ]; then
+    wait "$decoder" || rc=1
+  else
+    kill "$decoder" 2>/dev/null || true
+  fi
   run cleanUp -e liveDemo true || rc=1
   adb logcat -d -s AUN/PlayFgsDemo:I AUN/studio.live:W > "$OUT/logcat.txt" || true
   cat "$OUT/logcat.txt"
