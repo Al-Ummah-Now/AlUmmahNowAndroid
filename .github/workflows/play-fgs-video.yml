@@ -4,8 +4,6 @@ name: Play FGS declaration video
 # uploads a sample and deletes it. Neither flow should run on a schedule or in normal CI.
 
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       app:
@@ -28,9 +26,8 @@ env:
 
 jobs:
   record:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'ci/viewer-playback-video' && github.event.pull_request.head.repo.full_name == github.repository)
     env:
-      APP: ${{ inputs.app || 'viewer' }}
+      APP: ${{ inputs.app }}
     name: Record on emulator (API 35)
     runs-on: ubuntu-latest
     timeout-minutes: 45
