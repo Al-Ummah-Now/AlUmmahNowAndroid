@@ -146,6 +146,13 @@ class FirstChannelScreenTest {
     }
 
     @Test
+    fun `paid tiers are not offered, only help`() {
+        show(FirstChannelStep.NotAllowed(UpgradeMode.PAY), FirstChannelActions())
+        compose.onNodeWithTag("first-channel-upgrade").assertDoesNotExist()
+        compose.onNodeWithTag("first-channel-contact").assertExists()
+    }
+
+    @Test
     fun `a missing profile can be created from the page`() {
         var asked = 0
         show(

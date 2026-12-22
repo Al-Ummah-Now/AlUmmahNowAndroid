@@ -377,9 +377,7 @@
     <string name="studio_first_invitation_body">إنشاء القنوات بدعوة فقط حاليًا.</string>
     <string name="studio_first_no_more_body">تواصل معنا إن احتجت إلى مساعدة في هذا.</string>
     <string name="studio_first_request_body">يمكنك أن تطلب من الموقع فئة تشمل إنشاء قناة، وسنخبرك عند البت في طلبك.</string>
-    <string name="studio_first_upgrade_body">يمكنك الاطلاع على الفئات التي تشمل إنشاء قناة على الموقع.</string>
     <string name="studio_first_request">اطلب فئة</string>
-    <string name="studio_first_upgrade">ترقية</string>
     <string name="studio_first_member">إذا أضافك مالك قناة إلى قناته، فاضغط «تحديث» لفتحها هنا.</string>
     <string name="studio_first_opens_browser">%1$s، يفتح في المتصفح</string>
     <string name="studio_first_deletion_title">حسابك في المرئيات مجدول للحذف</string>
