@@ -1,9 +1,8 @@
 name: Play FGS declaration video
 
-# Records Studio (QA build, QA environment) uploading a video in the dataSync foreground service, with the progress
-# notification after the user leaves the app: the video Google Play asks for with the FOREGROUND_SERVICE_DATA_SYNC
-# declaration. By hand only: it uploads to deployed QA (owner rule 2026-11-13: nothing against QA on PRs, main or a
-# schedule). The clip is deleted for good afterwards.
+# Manual QA recordings for Google Play. Viewer plays a public video as a guest. Studio signs in,
+# uploads a sample and deletes it. Neither flow should run on a schedule or in normal CI.
+
 on:
   pull_request:
     branches: [main]
@@ -15,10 +14,10 @@ on:
         options: [studio, viewer]
         default: studio
       upload_kbps:
-        description: Emulator upload speed while recording (kbit/s)
+        description: Studio emulator upload speed while recording (kbit/s)
         default: "6000"
       clip_kb:
-        description: Size of the sample clip (kB)
+        description: Studio sample clip size (kB)
         default: "16000"
 
 permissions:
@@ -50,7 +49,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Build selected app (QA)
-        run: ./gradlew :${APP}-mobile:assembleQaDebug :${APP}-mobile:assembleQaDebugAndroidTest
+        run: ./gradlew ":${APP}-mobile:assembleQaDebug" ":${APP}-mobile:assembleQaDebugAndroidTest"
       - name: Record
         uses: reactivecircus/android-emulator-runner@v2
         env:

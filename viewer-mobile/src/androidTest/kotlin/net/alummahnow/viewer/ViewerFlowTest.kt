@@ -94,21 +94,21 @@ class ViewerFlowTest {
             Thread.sleep(1_500)
             context.startActivity(launch)
             compose.waitUntil(10_000) { cards.fetchSemanticsNodes().isNotEmpty() }
-            Thread.sleep(3_000)
+            Thread.sleep(1_500)
             cards[0].performClick()
             val controller = connect()
             try {
                 compose.waitUntil(20_000) { compose.runOnUiThread { controller.isPlaying && controller.videoSize.width > 0 } }
-                advance(controller, 7_000)
+                advance(controller, 5_000)
                 device.pressHome()
                 compose.waitUntil(6_000) { compose.runOnUiThread { activity.isInPictureInPictureMode } }
-                advance(controller, 8_000)
+                advance(controller, 6_000)
                 check(compose.runOnUiThread { activity.isInPictureInPictureMode }) { "Picture-in-picture disappeared" }
 
                 // Restore the task, then leave the watch page so Home no longer requests PiP.
                 context.startActivity(launch)
                 compose.waitUntil(6_000) { compose.runOnUiThread { !activity.isInPictureInPictureMode } }
-                Thread.sleep(2_000)
+                Thread.sleep(1_000)
                 device.pressBack()
                 compose.waitUntil(6_000) { cards.fetchSemanticsNodes().isNotEmpty() }
                 Thread.sleep(1_500)
@@ -117,11 +117,11 @@ class ViewerFlowTest {
                 check(compose.runOnUiThread { !activity.isInPictureInPictureMode }) { "Still in PiP" }
                 device.openNotification()
                 check(device.wait(Until.hasObject(By.descContains("Pause")), 5_000)) { "No media pause control" }
-                advance(controller, 8_000)
+                advance(controller, 6_000)
                 device.pressBack()
                 context.startActivity(launch)
                 compose.waitUntil(6_000) { cards.fetchSemanticsNodes().isNotEmpty() }
-                advance(controller, 3_000)
+                advance(controller, 2_000)
             } finally {
                 compose.runOnUiThread { controller.release() }
             }
@@ -136,8 +136,8 @@ class ViewerFlowTest {
 
     private fun advance(controller: MediaController, ms: Long) {
         val start = compose.runOnUiThread { controller.currentPosition }
+        compose.mainClock.advanceTimeBy(500)
         Thread.sleep(ms)
-        compose.mainClock.advanceTimeBy(ms)
         compose.runOnUiThread {
             check(controller.isPlaying && controller.currentPosition - start >= ms / 2) {
                 "Playback stalled at ${controller.currentPosition} ms (started at $start)"
