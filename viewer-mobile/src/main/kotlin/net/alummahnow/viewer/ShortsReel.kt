@@ -192,7 +192,7 @@ private fun ShortOverlay(
         }
     }
     val vm: EngagementViewModel = viewModel(key = "shorts-${clip.id}-${viewerIdentityKey(userId, viewer?.actingChannelId)}") {
-        EngagementViewModel(viewer.takeIf { userId != null }, userId, clip.id, channelId, clip.likes, clip.ownerUserId)
+        EngagementViewModel(viewer.takeIf { userId != null }, userId, clip.id, channelId, clip.likes)
     }
     val engagement by vm.state.collectAsStateWithLifecycle()
     val notices = rememberNotices(vm.notices, onSignIn)
@@ -222,7 +222,7 @@ private fun ShortOverlay(
                     }
                     Text(it, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (engagement.canSubscribe) {
+                if (engagement.canSubscribe && community?.hidesSubscription(userId, channelId) != true) {
                     Button(onClick = vm::toggleSubscribe, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                         val label = if (engagement.subscribed) ViewerR.string.collection_subscribed else ViewerR.string.collection_subscribe
                         Text(stringResource(label))

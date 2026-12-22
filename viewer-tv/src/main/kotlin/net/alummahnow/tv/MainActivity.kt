@@ -62,6 +62,8 @@ import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
+import net.alummahnow.feature.viewer.hideChannelSubscription
+import net.alummahnow.feature.viewer.rememberCreatorNavigation
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,6 +165,10 @@ internal fun TvApp(
                 .onFailure { AunLog.w("tv-account", "account client unavailable", "error" to it.javaClass.simpleName) }
                 .getOrNull()
         }
+    }
+    val access = rememberCreatorNavigation(accountContent?.viewer, currentUser)
+    val hideSubscription: (String, String?) -> Boolean = { channelId, ownerId ->
+        hideChannelSubscription(currentUser, access?.channelIds, channelId, ownerId)
     }
     DisposableEffect(accountContent) {
         onDispose { accountContent?.close?.invoke() }
@@ -304,7 +310,8 @@ internal fun TvApp(
                             onBack = { screen = searchParent },
                             onOpen = ::openItem,
                             viewer = accountContent?.viewer,
-                            onSignIn = discoverySignIn
+                            onSignIn = discoverySignIn,
+                            isOwnChannel = hideSubscription
                         )
                     }
                     TvScreen.Explore -> if (catalog != null) {
@@ -351,10 +358,7 @@ internal fun TvApp(
                                     modifier = Modifier.weight(1f),
                                     viewer = accountContent?.viewer,
                                     onSignIn = discoverySignIn,
-                                    isOwnChannel = { channelId, ownerUserId ->
-                                        (currentUser != null && currentUser == ownerUserId) ||
-                                            channelId == accountContent?.viewer?.actingChannelId
-                                    }
+                                    isOwnChannel = hideSubscription
                                 )
                             } else {
                                 PublicPlaylistScreen(catalog, id, onVideo = { playVideo(it) }, modifier = Modifier.weight(1f))

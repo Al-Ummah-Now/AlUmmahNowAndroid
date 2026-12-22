@@ -45,6 +45,7 @@ import net.alummahnow.feature.viewer.engage.EngagementActionPills
 import net.alummahnow.feature.viewer.engage.EngagementActions
 import net.alummahnow.feature.viewer.engage.EngagementViewModel
 import net.alummahnow.feature.viewer.engage.SavePlaylistSheet
+import net.alummahnow.feature.viewer.hideChannelSubscription
 import net.alummahnow.feature.viewer.library.LibraryList
 import net.alummahnow.feature.viewer.library.LibraryListScreen
 import net.alummahnow.feature.viewer.library.LibraryNavigation
@@ -77,8 +78,7 @@ internal fun watchEngagementSlots(
                 userId = userId,
                 videoId = video.id,
                 channelId = video.summary.channelId,
-                likes = video.likes,
-                ownerUserId = video.ownerUserId
+                likes = video.likes
             )
         }
 
@@ -97,7 +97,9 @@ internal fun watchEngagementSlots(
         subscribe = { video ->
             val vm = engagement(video)
             val state by vm.state.collectAsStateWithLifecycle()
-            ChannelSubscribeButton(state, video.summary.channelLabel(currentLocale().language), actionsOf(vm) {})
+            if (community?.hidesSubscription(userId, state.channelId) != true) {
+                ChannelSubscribeButton(state, video.summary.channelLabel(currentLocale().language), actionsOf(vm) {})
+            }
         },
         actions = { video, afterLike ->
             val vm = engagement(video)
@@ -274,6 +276,10 @@ internal class CommunityHooks(
 ) {
     /** The channels the signed-in account manages: what they wrote is its own (no Report or Block). */
     var ownChannels: Set<String> by mutableStateOf(emptySet())
+    var channelsLoaded by mutableStateOf(false)
+
+    fun hidesSubscription(userId: String?, channelId: String?, ownerId: String? = null): Boolean =
+        hideChannelSubscription(userId, ownChannels.takeIf { channelsLoaded }, channelId, ownerId)
 }
 
 /**

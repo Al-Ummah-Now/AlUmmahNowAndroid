@@ -34,6 +34,7 @@ import net.alummahnow.core.bridge.viewer.CommentAuthor
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.CommentsPage
 import net.alummahnow.core.bridge.viewer.ViewerComment
+import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.LocalNowMs
@@ -98,7 +99,7 @@ class ViewerWatchDetailsFramesTest(private val look: ViewerEngagementFramesTest.
         val session = FakeAccountSession()
         session.sign(if (look.ar) FakeAccountSession.SALMA.copy(displayName = "سلمى حداد") else FakeAccountSession.SALMA)
         val base = SignInContainer(context, session, arabic = look.ar)
-        val viewer = DetailsViewer(look.ar, setup.downloadFails)
+        val viewer = DetailsViewer(look.ar, setup.downloadFails, setup.owner)
         val catalog = DetailsCatalog(look.ar, setup)
         val container = object : ViewerContainer by base {
             override val catalog: CatalogRepository = catalog
@@ -294,8 +295,10 @@ class ViewerWatchDetailsFramesTest(private val look: ViewerEngagementFramesTest.
     }
 
     /** Salma's account, with the video's comments (times in them, one held for review) and Download's answer. */
-    private class DetailsViewer(private val arabic: Boolean, private val downloadFails: Boolean) :
+    private class DetailsViewer(private val arabic: Boolean, private val downloadFails: Boolean, private val owner: Boolean) :
         ViewerRepository by FakeViewerRepository(arabic) {
+        override suspend fun creatorNavigation() = ViewerCreatorNavigation(channelIds = if (owner) setOf("c-nur") else emptySet())
+
         private fun at(iso: String) = Instant.parse(iso).toEpochMilli()
 
         private val yusuf = CommentAuthor("u-yusuf", null, if (arabic) "يوسف الأحمد" else "Yusuf Al-Ahmad", null, null)
