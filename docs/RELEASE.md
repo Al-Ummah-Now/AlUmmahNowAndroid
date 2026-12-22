@@ -188,9 +188,29 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
        > and resume it from Android’s media controls.
 
        In Actions → **Play FGS declaration video** → **Run workflow**, choose **viewer**. The upload settings only
-       apply to Studio. The API 35 emulator opens a public QA video as a guest. Download the **viewer-mediaPlayback**
+       apply to Studio uploads. The API 35 emulator opens a public QA video as a guest. Download the **viewer-mediaPlayback**
        artifact within three days and review `viewer-mediaPlayback.mp4` before supplying its video link for both uses.
-     - **Studio** declares `dataSync` for its WorkManager upload on Android
+     - **Studio live streams** (`net.alummahnow.studio`). Use the same video link for both entries.
+       [Google’s list of foreground service use cases](https://support.google.com/googleplay/android-developer/answer/13392821?hl=en)
+       gives the names below.
+       - Under `FOREGROUND_SERVICE_CAMERA`, tick **Background Camera Streaming**.
+
+         > When a creator taps Go live, Studio streams video from the camera. The foreground service keeps
+         > the picture live when the creator switches apps. A delay would cut off the opening, and an
+         > interruption would freeze the picture. The creator can tap End stream in Studio or in the notification.
+
+       - Under `FOREGROUND_SERVICE_MICROPHONE`, tick **Background Audio Access**.
+
+         > When a creator taps Go live, Studio sends microphone audio with the live video. The foreground
+         > service keeps the audio flowing when the creator switches apps. A delay or interruption would
+         > cause viewers to miss speech. The creator can mute in Studio or end the stream from the notification.
+
+       In Actions → **Play FGS declaration video** → **Run workflow**, choose **studio-live**.
+       The API 35 emulator signs in before recording, grants camera and microphone access on screen and
+       broadcasts privately on QA. While Studio is in the background, the test checks that QA is receiving
+       the stream and decodes two new segments. It deletes the demo stream even if the take fails.
+       Download **studio-go-live** within three days and review `studio-go-live.mp4` before sharing the link.
+     - **Studio uploads** declare `dataSync` for its WorkManager upload on Android
        13 and earlier. Record that flow on an API 33 device for the declaration. On Android 14 and later, Studio
        uses a user-initiated data transfer job and shows progress in the job notification. Admin and TV declare none.
    - **Financial features**: "My app doesn't provide any financial features" (creator support is a web checkout and is
