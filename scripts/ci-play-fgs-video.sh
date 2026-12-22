@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs inside android-emulator-runner for play-fgs-video.yml: records Studio (QA) uploading a video in the dataSync
+# Play FGS recordings on the QA emulator. Viewer needs only public playback. Studio uploads in the dataSync
 # foreground service, for Google Play's FOREGROUND_SERVICE_DATA_SYNC declaration. Sign-in is not recorded; the network
 # is throttled only for the recorded part so the progress notification has time to show; the clip is deleted afterwards.
 set -euo pipefail
@@ -20,8 +20,8 @@ RUNNER=$PKG.test/androidx.test.runner.AndroidJUnitRunner
 OUT=play-fgs-video
 mkdir -p "$OUT"
 
-adb install -r ${APP}-mobile/build/outputs/apk/qa/debug/${APP}-mobile-qa-debug.apk
-adb install -r ${APP}-mobile/build/outputs/apk/androidTest/qa/debug/${APP}-mobile-qa-debug-androidTest.apk
+adb install -r "${APP}-mobile/build/outputs/apk/qa/debug/${APP}-mobile-qa-debug.apk"
+adb install -r "${APP}-mobile/build/outputs/apk/androidTest/qa/debug/${APP}-mobile-qa-debug-androidTest.apk"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 # A slow CI emulator's launcher raises "isn't responding" dialogs; none may cover the recording.
 adb shell settings put global hide_error_dialogs 1 || true
@@ -29,7 +29,7 @@ adb shell settings put global anr_show_background 0 || true
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 
-# The emulator's own system notifications (serial console, keyboard) would share the shade with the upload one.
+# The emulator's own system notifications (serial console, keyboard) would share the shade with the app.
 quiet_system_notifications() { # best effort: never stops the script (set -e, pipefail)
   local keys
   keys=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -oE "key=-?[0-9]+\|android\|[^ ,:]+" | sed 's/^key=//' | sort -u) || true
@@ -45,6 +45,9 @@ run() { # one test method; fails when it fails or errors
 }
 
 if [ "$APP" = viewer ]; then
+  # Keep software rendering and encoding responsive on the CI emulator, at the same phone layout.
+  adb shell wm size 720x1600
+  adb shell wm density 280
   adb shell cmd locale set-app-locales "$PKG" --locales en
   quiet_system_notifications
   adb shell 'cat > /data/local/tmp/record-viewer.sh' <<'RECORD'
@@ -59,7 +62,7 @@ STOP
     echo "::error::Viewer playback recording failed"
     exit 1
   fi
-  clip="$OUT/viewer-mediaPlayback.mp4"
+  clip="$OUT/unchecked.mp4.tmp"
   adb pull /data/local/tmp/viewer-mediaPlayback.mp4 "$clip"
   duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$clip")
   echo "Recorded $duration seconds"
@@ -69,6 +72,7 @@ STOP
     echo "::error::Black frames in viewer recording"
     exit 1
   fi
+  mv "$clip" "$OUT/viewer-mediaPlayback.mp4"
   exit 0
 fi
 
