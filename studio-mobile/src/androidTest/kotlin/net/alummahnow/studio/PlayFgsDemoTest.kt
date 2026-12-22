@@ -26,6 +26,8 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
 import java.util.regex.Pattern
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
@@ -231,14 +233,13 @@ class PlayFgsDemoTest {
             title.performTextInput(LiveDemoPlayback.TITLE)
             hold(600)
             title.performImeAction()
-            hold(700)
             compose.onNode(hasAnyAncestor(hasTestTag("live-who")) and hasClickAction()).performScrollTo().performClick()
             hold(700)
             compose.onNode(hasText("Private")).performClick()
             hold(900)
             check(state.value.draft.isPrivate && state.value.draft.title == LiveDemoPlayback.TITLE)
             val go = compose.onNodeWithTag("live-go").performScrollTo()
-            hold(900)
+            hold(600)
             AunLog.i(TAG, "starting stream")
             go.performClick()
             compose.waitUntil(LIST_TIMEOUT_MS) { state.value.streamId != null || state.value.problem != null }
@@ -247,10 +248,14 @@ class PlayFgsDemoTest {
             check(state.value.step == LiveStep.ON_AIR) { "Go live failed: ${state.value.problem}" }
             AunLog.i(TAG, "on air")
             val id = checkNotNull(state.value.streamId)
-            watchTimer(3_200)
-            val before = playback.beforeHome(id)
-            showNotification()
-            playback.verifyBackground(id, before)
+            runBlocking {
+                // Read the baseline while the creator sees the timer advance.
+                val before = async(Dispatchers.IO) { playback.beforeHome(id) }
+                watchTimer(3_500)
+                val last = before.await()
+                showNotification()
+                playback.verifyBackground(id, last)
+            }
             check(state.value.step == LiveStep.ON_AIR)
             device.findObject(By.text(LiveDemoPlayback.TITLE)).click()
             check(device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), PERMISSION_MS))
@@ -297,7 +302,7 @@ class PlayFgsDemoTest {
         }
         check(device.wait(Until.hasObject(end), 3_000)) { "Missing End stream action" }
         check(device.hasObject(By.text("On air")))
-        Thread.sleep(3_500)
+        Thread.sleep(2_800)
     }
 
     @Test

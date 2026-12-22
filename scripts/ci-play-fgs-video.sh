@@ -92,6 +92,10 @@ sign_in() {
 if [ "$APP" = studio-live ]; then
   adb shell wm size 540x1200
   adb shell wm density 210
+  adb shell settings put secure show_ime_with_hard_keyboard 0
+  adb shell settings put global animator_duration_scale 0
+  adb shell settings put global window_animation_scale 0
+  adb shell settings put global transition_animation_scale 0
   adb shell cmd locale set-app-locales "$PKG" --locales en
   # Compile ahead of time so JIT work does not compete with two video encoders and software rendering.
   adb shell cmd package compile -m speed -f "$PKG"
@@ -119,7 +123,7 @@ if [ "$APP" = studio-live ]; then
       adb exec-out run-as "$PKG" cat "cache/live-sample-$index.mp4" > "$sample"
       ffmpeg -nostdin -hide_banner -xerror -i "$sample" -map 0:v -map 0:a -f null - 2>>"$OUT/decode.txt"
       ffprobe -v error -count_frames -show_streams -of json "$sample" |
-        jq -e '[.streams[] | select((.nb_read_frames | tonumber) > 0) | .codec_name] | sort == ["aac","h264"]'
+        jq -e '[.streams[] | select((.nb_read_frames | tonumber) > 1) | .codec_name] | sort == ["aac","h264"]'
       rm -f "$sample"
     done
     adb shell run-as "$PKG" touch cache/live-decoded
