@@ -98,6 +98,47 @@ class LiveEncoderTest {
     }
 
     @Test
+    fun `slow camera with continuing audio keeps a single timeline instead of one frame per run`() = runTest {
+        val runs = CopyOnWriteArrayList<StubRun>()
+        val encoder = LiveEncoder(
+            format = LiveFormat(isUpright = true),
+            output = {},
+            makeRun = { fmt, br, onEvent -> StubRun(fmt, br, onEvent).also { runs += it } }
+        )
+        encoder.appendVideo(frame(0))
+        repeat(4) { index ->
+            repeat(25) { packet -> encoder.appendAudio(audio(index * 500L + packet * 20L)) }
+            encoder.appendVideo(frame((index + 1) * 500L))
+        }
+        encoder.finish()
+
+        assertEquals(1, runs.size)
+        assertEquals((0L..4L).map { it * 500_000_000L }, runs.single().videos.toList())
+        assertEquals(100, runs.single().audios.size)
+    }
+
+    @Test
+    fun `late audio cannot bridge a capture stall and continuous audio cannot hide camera loss`() = runTest {
+        val runs = CopyOnWriteArrayList<StubRun>()
+        val encoder = LiveEncoder(
+            format = LiveFormat(isUpright = true),
+            output = {},
+            makeRun = { fmt, br, onEvent -> StubRun(fmt, br, onEvent).also { runs += it } }
+        )
+        encoder.appendVideo(frame(0))
+        encoder.appendAudio(audio(480))
+        encoder.appendVideo(frame(500))
+        encoder.appendVideo(frame(534))
+        repeat(60) { encoder.appendAudio(audio(534 + it * 20L)) }
+        encoder.appendVideo(frame(1_734))
+        encoder.appendVideo(frame(1_768))
+        encoder.finish()
+
+        assertEquals(3, runs.size)
+        assertTrue(runs.all { it.finished })
+    }
+
+    @Test
     fun `consecutive failures back off and emit Failed after maxFailures`() = runTest {
         val runs = CopyOnWriteArrayList<StubRun>()
         val outputs = CopyOnWriteArrayList<LiveEncoderOutput>()

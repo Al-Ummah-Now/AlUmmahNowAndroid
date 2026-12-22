@@ -83,8 +83,8 @@ internal typealias EncoderRunFactory = (
 
 /**
  * Coordinates hardware encoder runs. One [LiveEncoderRun] at a time makes segments; an interruption, a hole in the
- * frames (> 0.4 s or backwards jump), or an error closes it and the next frame starts a new run with identical
- * settings.
+ * capture timeline, or an error closes it and the next frame starts a new run with identical settings.
+ * A slow camera alone need not interrupt audio: fMP4 gives the previous picture its actual duration.
  */
 internal class LiveEncoder(
     private val format: LiveFormat,
@@ -108,6 +108,7 @@ internal class LiveEncoder(
     private var failures = 0
     private var retryAtMs = 0L
     private var lastFrameNs: Long? = null
+    private var capturedThroughNs = 0L
 
     override val droppedFrames: Int get() = dropped.get()
 
@@ -132,7 +133,10 @@ internal class LiveEncoder(
 
     override fun appendAudio(frame: LiveAudioFrame) {
         submitSafe {
-            if (!isFinished) {
+            if (!isFinished && run != null) {
+                // Only contiguous audio can bridge a late picture. A lone packet after a stall cannot.
+                val delta = frame.timestampNs - capturedThroughNs
+                if (delta in 1..MAX_CAPTURE_GAP_NS) capturedThroughNs = frame.timestampNs
                 run?.appendAudio(frame, isMuted)
             }
         }
@@ -175,13 +179,16 @@ internal class LiveEncoder(
             val gapSeconds = (timestampNs - previous) / 1_000_000_000.0
             // A camera faster than 30 fps: drop frames closer than 0.7 of a frame period.
             if (gapSeconds >= 0.0 && gapSeconds < MIN_FRAME_SPACING_SECONDS) return
-            if (run != null && (gapSeconds > LONGEST_GAP_SECONDS || gapSeconds < 0.0)) {
+            val captureStalled = timestampNs - capturedThroughNs > MAX_CAPTURE_GAP_NS
+            val cameraStalled = gapSeconds > MAX_VIDEO_GAP_SECONDS || gapSeconds < 0.0
+            if (run != null && (captureStalled || cameraStalled)) {
                 lastFrameNs = null
                 closeRun()
                 return
             }
         }
         lastFrameNs = timestampNs
+        capturedThroughNs = timestampNs
         if (run == null) {
             val number = runCount
             runCount += 1
@@ -228,8 +235,10 @@ internal class LiveEncoder(
     }
 
     companion object {
-        /** A longer hole than this between two frames restarts the encoder so segments stay near target duration. */
-        const val LONGEST_GAP_SECONDS = 0.4
+        private const val MAX_CAPTURE_GAP_NS = 400_000_000L
+
+        /** Even when audio is continuous, a missing picture for over half a segment needs a fresh key frame. */
+        private const val MAX_VIDEO_GAP_SECONDS = LiveFormat.SEGMENT_SECONDS / 2
         const val MAX_FAILURES = 5
         const val MAX_WAITING_FRAMES = 6
         const val FAILURE_RETRY_BASE_MS = 500L
