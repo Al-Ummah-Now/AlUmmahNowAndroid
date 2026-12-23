@@ -25,10 +25,9 @@
             android:scaleType="fitXY" />
         <ImageView
             android:id="@+id/widget_lattice"
-            android:layout_width="170dp"
-            android:layout_height="170dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:src="@drawable/studio_widget_lattice"
             android:importantForAccessibility="no"
             android:scaleType="fitCenter" />
         <LinearLayout

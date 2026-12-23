@@ -3,6 +3,7 @@ package net.alummahnow.feature.studio.widgets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -70,6 +71,7 @@ class WidgetViews(
         android.content.res.Configuration.UI_MODE_NIGHT_YES
     private val rtl = AunFormat.isArabic(res.displayLocale())
     private val drawing = WidgetDrawing(palette, min(screen, FINEST), rtl)
+    private val pattern = WidgetPattern(min(screen, FINEST), rtl)
 
     /** The person's text size, as far as a widget can follow it: past this the figures would not fit at all. */
     private val text = res.configuration.fontScale.coerceIn(SMALLEST_TEXT, LARGEST_TEXT)
@@ -162,6 +164,8 @@ class WidgetViews(
         val views: RemoteViews,
         val height: Float,
         val stretches: Boolean = false,
+        /** How far from the far side its words begin, and how far they go: null when it has none there. */
+        val words: ClosedFloatingPointRange<Float>? = EVERYWHERE,
         val draw: (high: Float) -> Unit = {}
     )
 
@@ -189,17 +193,25 @@ class WidgetViews(
                 root.setInt(R.id.widget_edge, "setColorFilter", palette.ink(WidgetInk.EDGE, night))
                 root.setInt(R.id.widget_ground, "setColorFilter", palette.ink(WidgetInk.SHAPE, night))
             }
-            root.color(R.id.widget_lattice, "setColorFilter", WidgetInk.LATTICE)
             root.pad(R.id.widget_body, pad, pad - 1, pad, pad - 1)
             root.removeAllViews(R.id.widget_body)
             val blocks = layout()
             val stretching = blocks.filter { it.stretches }
             val fixed = blocks.filterNot { it.stretches }.sumOf { it.height.toDouble() }.toFloat()
             val room = (tall - fixed) / stretching.size.coerceAtLeast(1)
+            var top = pad - 1
+            val words = mutableListOf<RectF>()
             blocks.forEach {
-                it.draw(if (it.stretches) max(room, it.height) else it.height)
+                val high = if (it.stretches) max(room, it.height) else it.height
+                it.draw(high)
                 root.addView(R.id.widget_body, it.views)
+                it.words?.let { at -> words += RectF(pad + at.start, top, pad + min(at.endInclusive, wide), top + high) }
+                top += high
             }
+            // Before Android 12 the card's corners are drawn, not cut.
+            val corner = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0f else CORNER
+            root.setImageViewBitmap(R.id.widget_lattice, pattern.of(width - 2, height - 2, small, words, corner))
+            root.color(R.id.widget_lattice, "setColorFilter", WidgetInk.LATTICE)
             taps.onWidget(root, android.R.id.background, face.tap)
             if (face.stamp != null) {
                 root.setViewVisibility(R.id.widget_refresh, View.VISIBLE)
@@ -253,13 +265,17 @@ class WidgetViews(
             val owner = face.owner
             val drawn = mark(v)
             var room = wide - drawn.first - pill
+            // The name is where the pattern is gone; without a time the far side is empty.
+            var words = near(drawn.first + pill + label)
             pill(v)
             v.say(R.id.widget_label, face.label, TITLE * text, WidgetInk.TEXT)
             val stamp = face.stamp
             if (stamp != null) {
                 val context = face.context.takeIf { it.isNotEmpty() }?.let { textWidth(it, quiet) + GAP + 2f } ?: 0f
-                val words = !small && label + context + textWidth(stamp.long, quiet) + STAMP + GAP <= room
-                room -= stamp(v, stamp, if (words) stamp.long else stamp.text) + GAP
+                val long = !small && label + context + textWidth(stamp.long, quiet) + STAMP + GAP <= room
+                val time = stamp(v, stamp, if (long) stamp.long else stamp.text)
+                room -= time + GAP
+                words = 0f..time
             }
             if (!small) {
                 listOfNotNull(face.longContext, face.context.takeIf { it.isNotEmpty() })
@@ -269,7 +285,7 @@ class WidgetViews(
             if (owner != null) v.say(R.id.widget_owner, owner.line, quiet, WidgetInk.SECONDARY)
             v.pad(R.id.widget_header, bottom = gap)
             val lines = textHeight(face.label, TITLE * text, isBold = true) + (owner?.let { textHeight(it.line, quiet) } ?: 0f)
-            return Block(v, max(if (owner == null) SIGN else LOGO, lines) + gap, draw = { drawn.second() })
+            return Block(v, max(if (owner == null) SIGN else LOGO, lines) + gap, words = words, draw = { drawn.second() })
         }
 
         /** In a small widget the time goes to a second line, beside whose numbers these are, so neither is cut short. */
@@ -406,8 +422,14 @@ class WidgetViews(
             }
             val own = max(textHeight(head.number, fitted, isBold = true), textHeight(after, fitted * lesser, isBold = true))
             v.pad(R.id.widget_headline, top = 4f)
-            return Block(v, max(own, aside?.let { beside(v, it) } ?: 0f) + 4f)
+            return Block(v, max(own, beside(v, aside)) + 4f, words = wordsBy(aside, total(fitted, lesser)))
         }
+
+        /** Words of [width] that begin on the side of the name, as [Block.words] counts. */
+        private fun near(width: Float) = (wide - width).coerceAtLeast(0f)..wide
+
+        /** Where the pattern gives way beside a number of [width]: to what it is compared with, or to the number alone. */
+        private fun wordsBy(aside: WidgetFace.Aside?, width: Float) = if (aside == null) near(width) else 0f..asideWidth(aside)
 
         private val asideFigure = 16f * text
         private val asideCaption = 12f * text
@@ -418,7 +440,8 @@ class WidgetViews(
         }
 
         /** What the number is compared with, on the opposite side: the height it takes. */
-        private fun beside(v: RemoteViews, aside: WidgetFace.Aside): Float {
+        private fun beside(v: RemoteViews, aside: WidgetFace.Aside?): Float {
+            if (aside == null) return 0f
             v.setViewVisibility(R.id.widget_aside, View.VISIBLE)
             v.say(R.id.widget_aside_figure, aside.figure, asideFigure, inkOf(aside.tone))
             if (aside.sign != Sign.NONE) v.sign(R.id.widget_aside_sign, signOf(aside.sign), inkOf(aside.tone))
@@ -498,13 +521,13 @@ class WidgetViews(
             return Block(v, max(textHeight(stat.value, 14f * text, isBold = true), textHeight(stat.label, quiet)) + 5f)
         }
 
-        private fun space(least: Float) = Block(views(R.layout.studio_widget_space), least, stretches = true)
+        private fun space(least: Float) = Block(views(R.layout.studio_widget_space), least, stretches = true, words = null)
 
         private fun rule(top: Float = 0f): Block {
             val v = views(R.layout.studio_widget_rule)
             v.color(R.id.widget_rule, "setColorFilter", WidgetInk.RULE)
             v.pad(R.id.widget_rule_box, top = top)
-            return Block(v, 1f + top)
+            return Block(v, 1f + top, words = null)
         }
 
         private fun chart(chart: WidgetFace.Chart, least: Float, top: Float): Block {
@@ -512,7 +535,7 @@ class WidgetViews(
             val head = chart.top?.let { textHeight(it, quiet) + 2f } ?: 0f
             chart.top?.let { v.say(R.id.widget_chart_top, it, quiet, WidgetInk.MUTED) }
             v.pad(R.id.widget_chart_box, top = top)
-            return Block(v, least + top + head, stretches = true) { high ->
+            return Block(v, least + top + head, stretches = true, words = null) { high ->
                 v.picture(R.id.widget_chart) { dark -> drawing.chart(chart, wide, min(high - top, MOST_CHART), head, dark) }
             }
         }
@@ -538,7 +561,7 @@ class WidgetViews(
         private fun skeleton(): Block {
             val v = views(R.layout.studio_widget_chart)
             v.pad(R.id.widget_chart_box, top = 12f)
-            return Block(v, 40f, stretches = true) { high ->
+            return Block(v, 40f, stretches = true, words = null) { high ->
                 v.picture(R.id.widget_chart) { dark -> drawing.skeleton(wide, min(high - 12f, MOST_CHART), dark) }
             }
         }
@@ -559,10 +582,12 @@ class WidgetViews(
                 val title = said.title * text
                 v.say(R.id.widget_message_title, message.title, title, WidgetInk.TEXT)
                 height += textHeight(message.title, title, wide, isBold = true, lines = 2)
+                var longest = textWidth(message.title, title, isBold = true)
                 if (lines > 0) {
                     v.say(R.id.widget_message_body, message.body, plain, WidgetInk.SECONDARY)
                     v.setInt(R.id.widget_message_body, "setMaxLines", lines)
                     height += textHeight(message.body, plain, wide, lines = lines) + 3f
+                    longest = max(longest, textWidth(message.body, plain))
                 } else {
                     v.setViewVisibility(R.id.widget_message_body, View.GONE)
                 }
@@ -584,7 +609,7 @@ class WidgetViews(
                                 0f
                             }
                         ),
-                        Block(v, height),
+                        Block(v, height, words = near(longest)),
                         space(0f)
                     )
                 )
@@ -784,6 +809,10 @@ class WidgetViews(
     private companion object {
         /** Pictures no finer than this: the launcher takes only so many bytes for one widget. */
         const val FINEST = 3f
+
+        /** `studio_widget_shape`'s corner, inside the edge. */
+        const val CORNER = 21f
+        val EVERYWHERE = 0f..ONE_LINE
         const val SMALLEST_TEXT = 0.9f
         const val LARGEST_TEXT = 1.3f
         const val ONE_LINE = 4_000f
