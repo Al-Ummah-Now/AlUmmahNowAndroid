@@ -59,6 +59,8 @@
         <item quantity="other">%1$s حرف</item>
     </plurals>
     <string name="aun_error_not_found">هذا المرئي غير متاح.</string>
+    <string name="aun_unit_hours">%1$s س</string>
+    <string name="aun_unit_minutes">%1$s د</string>
     <string name="aun_duration_cd">المدة %1$s</string>
     <string name="aun_rail_continue">متابعة المشاهدة</string>
     <string name="aun_rail_trending">الأكثر رواجاً</string>

@@ -50,6 +50,7 @@ import java.time.LocalDate
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
 import net.alummahnow.design.components.ErrorState
+import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousChip
 import net.alummahnow.design.components.FanousChipRow
@@ -76,7 +77,14 @@ private val ranges = listOf(
 )
 
 @Composable
-fun AnalyticsScreen(state: AnalyticsUiState, onRange: (AnalyticsRange) -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun AnalyticsScreen(
+    state: AnalyticsUiState,
+    onRange: (AnalyticsRange) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Opens "Home screen widgets" with this channel and period; null hides the way there. */
+    onWidgets: (() -> Unit)? = null
+) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= WIDE
@@ -107,8 +115,28 @@ fun AnalyticsScreen(state: AnalyticsUiState, onRange: (AnalyticsRange) -> Unit, 
                     data == null -> ErrorState(studioText(state.error ?: net.alummahnow.design.R.string.aun_error_generic), onRetry)
                     else -> Content(data, wide, columns = if (wide) WIDE_TILES else 2)
                 }
+                if (data != null && onWidgets != null) WidgetsCard(onWidgets)
             }
         }
+    }
+}
+
+@Composable
+private fun WidgetsCard(onWidgets: () -> Unit) {
+    FanousCard(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.studio_widget_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = LocalFanous.current.colors.textPrimary.color,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            stringResource(R.string.studio_widget_intro),
+            style = MaterialTheme.typography.bodyMedium,
+            color = LocalFanous.current.colors.textSecondary.color,
+            modifier = Modifier.padding(top = FanousTokens.Spacing.xs, bottom = FanousTokens.Spacing.md)
+        )
+        FanousButton(stringResource(R.string.studio_widget_add), onWidgets, Modifier.testTag("analytics-widgets"))
     }
 }
 
@@ -116,11 +144,11 @@ fun AnalyticsScreen(state: AnalyticsUiState, onRange: (AnalyticsRange) -> Unit, 
 private fun Content(data: ChannelAnalytics, wide: Boolean, columns: Int) {
     val watchHours = stringResource(R.string.studio_stat_watch_hours)
     val tiles = listOf(
-        stringResource(R.string.studio_stat_views) to data.totalViews,
+        stringResource(R.string.studio_stat_views) to data.periodViews,
         watchHours to data.watchTimeSeconds / SECONDS_PER_HOUR,
         stringResource(R.string.studio_stat_subscribers) to data.totalSubscribers,
-        stringResource(R.string.studio_stat_likes) to data.totalLikes,
-        stringResource(R.string.studio_stat_comments) to data.totalComments,
+        stringResource(R.string.studio_stat_likes) to data.periodLikes,
+        stringResource(R.string.studio_stat_comments) to data.periodComments,
         stringResource(R.string.studio_stat_videos) to data.totalVideos
     )
     tiles.chunked(columns).forEach { chunk ->

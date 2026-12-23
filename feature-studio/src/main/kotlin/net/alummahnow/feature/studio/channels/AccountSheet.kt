@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,6 +87,8 @@ fun AccountSheet(
     onDeleteAccount: (() -> Unit)? = null,
     /** Accounts whose deletion started and isn't finished. */
     deletionStarted: Set<String> = emptySet(),
+    /** Opens "Home screen widgets"; null hides the row. */
+    onWidgets: (() -> Unit)? = null,
     telemetryEnabled: Boolean = false,
     onTelemetryChanged: ((Boolean) -> Unit)? = null
 ) {
@@ -109,6 +112,7 @@ fun AccountSheet(
             webHost = webHost,
             onDeleteAccount = onDeleteAccount,
             deletionStarted = deletionStarted,
+            onWidgets = onWidgets,
             telemetryEnabled = telemetryEnabled,
             onTelemetryChanged = onTelemetryChanged
         )
@@ -144,6 +148,8 @@ internal fun AccountSheetContent(
     onDeleteAccount: (() -> Unit)? = null,
     /** Accounts whose deletion started and isn't finished. */
     deletionStarted: Set<String> = emptySet(),
+    /** Opens "Home screen widgets"; null hides the row. */
+    onWidgets: (() -> Unit)? = null,
     telemetryEnabled: Boolean = false,
     onTelemetryChanged: ((Boolean) -> Unit)? = null
 ) {
@@ -218,6 +224,15 @@ internal fun AccountSheetContent(
                 title = stringResource(net.alummahnow.feature.passkey.R.string.passkey_add),
                 subtitle = stringResource(net.alummahnow.feature.passkey.R.string.passkey_explainer),
                 modifier = Modifier.clickable(role = Role.Button, onClick = onAddPasskey).testTag("add-passkey")
+            )
+        }
+        if (onWidgets != null) {
+            HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.xs))
+            SheetRow(
+                icon = { Icon(Icons.Filled.Widgets, contentDescription = null, modifier = Modifier.size(40.dp).padding(8.dp)) },
+                title = stringResource(R.string.studio_widget_title),
+                subtitle = stringResource(R.string.studio_widget_row),
+                modifier = Modifier.clickable(role = Role.Button, onClick = onWidgets).testTag("studio-widgets")
             )
         }
         if (onTelemetryChanged != null) {

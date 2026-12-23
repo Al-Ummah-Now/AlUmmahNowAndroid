@@ -1,7 +1,7 @@
 package net.alummahnow.core.bridge.studio.core
 
-import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +27,7 @@ import net.alummahnow.core.bridge.attestation.NoNativeProof
 import net.alummahnow.core.bridge.attestation.withNativeProof
 import net.alummahnow.core.bridge.studio.AccountStanding
 import net.alummahnow.core.bridge.studio.AnalyticsRange
+import net.alummahnow.core.bridge.studio.AnalyticsWindow
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.BulkResult
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
@@ -64,6 +65,8 @@ import net.alummahnow.core.bridge.studio.VideoStat
 class CoreStudioRepository(
     private val client: () -> ApiClient,
     private val proofs: NativeProofProvider = NoNativeProof,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val today: () -> LocalDate = { LocalDate.now(zone()) },
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
 ) : StudioRepository {
 
@@ -454,21 +457,35 @@ class CoreStudioRepository(
     }
 
     override suspend fun analytics(channelId: String, range: AnalyticsRange): ChannelAnalytics {
-        val now = Instant.now()
-        val from = range.days?.let { now.minus(it.toLong(), ChronoUnit.DAYS) }
+        val window = AnalyticsWindow.last(range.days, today(), zone())
         val body = callNew("analytics") {
-            call(
-                "GET",
-                "/api/analytics/channels/{channelId}",
-                mapOf("channelId" to channelId),
-                buildMap {
-                    from?.let { put("dateFrom", it.toString()) }
-                    put("dateTo", now.toString())
-                }
-            )
+            call("GET", "/api/analytics/channels/{channelId}", mapOf("channelId" to channelId), window.params())
         }
         val analytics = StudioMappers.analytics(J.parse(body).unwrap().obj() ?: JsonObject(emptyMap()))
-        return analytics.copy(topVideos = withLocalizedTitles(analytics.topVideos))
+        val top = topOfPeriod(channelId, window) ?: withLocalizedTitles(analytics.topVideos)
+        return analytics.copy(topVideos = top)
+    }
+
+    /**
+     * The most watched videos of [window], as the web's "Top content". The channel analytics only rank videos by their
+     * views since the beginning, so that list is used where this route is not there or does not answer: null.
+     */
+    private suspend fun topOfPeriod(channelId: String, window: AnalyticsWindow): List<VideoStat>? = try {
+        val body = call(
+            "GET",
+            "/api/channels/{id}/analytics/top-content",
+            mapOf("id" to channelId),
+            window.params() + ("limit" to MAX_TOP_TITLE_LOOKUPS.toString())
+        )
+        J.parse(body).unwrap().obj()?.let(StudioMappers::topContent)
+    } catch (e: CoreError.NotSignedIn) {
+        throw e
+    } catch (e: CoreError) {
+        AunLog.w("studio", "top content", "error" to e.javaClass.simpleName)
+        null
+    } catch (e: StudioError) {
+        AunLog.w("studio", "top content", "error" to e.javaClass.simpleName)
+        null
     }
 
     /**

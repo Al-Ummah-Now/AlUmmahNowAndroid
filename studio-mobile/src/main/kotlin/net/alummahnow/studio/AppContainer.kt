@@ -29,6 +29,7 @@ import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
 import net.alummahnow.core.bridge.studio.core.CoreStudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreUploadQueue
+import net.alummahnow.core.bridge.studio.core.CoreWidgetSource
 import net.alummahnow.core.bridge.studio.core.KeystoreSecureStorage
 import net.alummahnow.core.bridge.studio.core.OAuthClientSettings
 import net.alummahnow.core.bridge.studio.deletion.AccountDeletion
@@ -46,6 +47,8 @@ import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.editor.editorExportDir
+import net.alummahnow.feature.studio.widgets.StudioWidgets
+import net.alummahnow.feature.studio.widgets.StudioWidgetsApp
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.integrity.PlayIntegrityTokenSource
 import net.alummahnow.push.FirebasePushTokens
@@ -165,6 +168,20 @@ class AppContainer(context: Context) : StudioContainer {
     init {
         scope.launch { exports.follow(session.accounts) }
     }
+
+    /** The home screen widgets: the active account's, read with its own client. */
+    val widgets = StudioWidgets(
+        context,
+        StudioWidgetsApp(
+            session = session.active,
+            sourceFor = { userId -> CoreWidgetSource { call -> clientFor(userId).requestPath(call).body } },
+            siteTheme = siteTheme,
+            webHost = BuildConfig.WEB_HOST,
+            version = BuildConfig.VERSION_NAME,
+            activity = MainActivity::class.java
+        ),
+        scope
+    )
 
     override val deletionRecords: DeletionRecords =
         SecureDeletionRecords(KeystoreSecureStorage(context, "aun_deletion", discardUnreadableValues = false))

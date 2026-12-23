@@ -12,6 +12,8 @@ import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.design.language.AppLanguage
+import net.alummahnow.feature.studio.widgets.StudioWidgets
+import net.alummahnow.feature.studio.widgets.StudioWidgetsHost
 import net.alummahnow.feature.upload.UploadHost
 import net.alummahnow.feature.upload.UploadNotifications
 import net.alummahnow.feature.upload.UploadScheduler
@@ -19,9 +21,12 @@ import net.alummahnow.push.AppPushNotifications
 
 class StudioApplication :
     Application(),
-    UploadHost {
+    UploadHost,
+    StudioWidgetsHost {
     lateinit var container: AppContainer
         private set
+
+    override val studioWidgets: StudioWidgets get() = container.widgets
 
     private val processing = Mutex()
 
@@ -36,6 +41,7 @@ class StudioApplication :
         if (container.deletionRecords.records.value.any { it.stage == DeletionStage.DELETED }) {
             runBlocking(Dispatchers.IO) { container.deletion.finishCleanups() }
         }
+        container.widgets.start()
         // A deletion that was cut off had held its account's uploads.
         container.appScope.launch(Dispatchers.IO) { container.uploads.releaseLeft() }
         // Uploads left unfinished (app killed, reboot) continue from their last confirmed offset.

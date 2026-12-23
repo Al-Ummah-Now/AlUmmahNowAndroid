@@ -174,6 +174,23 @@ object StudioMappers {
             (value as? JsonPrimitive)?.takeIf { it.isString }?.let { language to it.content }
         }?.toMap().orEmpty()
 
+    private fun videoStat(v: JsonObject): VideoStat? = v.s("videoId")?.let {
+        VideoStat(
+            videoId = it,
+            title = v.s("title").orEmpty(),
+            thumbnailUrl = v.s("thumbnailUrl"),
+            views = v.l("views"),
+            likes = v.l("likes"),
+            comments = v.l("comments"),
+            watchTimeSeconds = v.l("watchTime"),
+            avgViewDurationSeconds = v.d("avgViewDuration") ?: 0.0,
+            titleLocalized = v.strMap("titleLocalized")
+        )
+    }
+
+    /** `GET /api/channels/{id}/analytics/top-content`: the videos of a period by their views in it. */
+    fun topContent(o: JsonObject): List<VideoStat> = o.a("items").mapNotNull { it.obj()?.let(::videoStat) }
+
     fun analytics(o: JsonObject): ChannelAnalytics = ChannelAnalytics(
         totalViews = o.l("totalViews"),
         totalVideos = o.l("totalVideos"),
@@ -182,23 +199,7 @@ object StudioMappers {
         totalComments = o.l("totalComments"),
         avgViewsPerVideo = o.d("avgViewsPerVideo") ?: 0.0,
         engagementRate = o.d("avgEngagementRate") ?: o.d("engagementRate") ?: 0.0,
-        topVideos = o.a("topPerformingVideos").mapNotNull { e ->
-            e.obj()?.let { v ->
-                v.s("videoId")?.let {
-                    VideoStat(
-                        videoId = it,
-                        title = v.s("title").orEmpty(),
-                        thumbnailUrl = v.s("thumbnailUrl"),
-                        views = v.l("views"),
-                        likes = v.l("likes"),
-                        comments = v.l("comments"),
-                        watchTimeSeconds = v.l("watchTime"),
-                        avgViewDurationSeconds = v.d("avgViewDuration") ?: 0.0,
-                        titleLocalized = v.strMap("titleLocalized")
-                    )
-                }
-            }
-        },
+        topVideos = o.a("topPerformingVideos").mapNotNull { it.obj()?.let(::videoStat) },
         daily = o.a("recentMetrics").mapNotNull { e ->
             e.obj()?.let { m ->
                 m.s("date")?.let {
