@@ -53,6 +53,7 @@ bands open into each other where they cross, and nothing gets darker there.
 
 It is an alpha-only picture (`ALPHA_8`, one byte a pixel) that the view tints, so one picture serves dark and light. A vector
 drawable cannot stroke an outline, and does not know where the words are: the pattern is quieter behind them.
+The view crops the picture and never scales it: a launcher can give a widget less or more height than it said.
 `WidgetPatternTest` checks the crossings, the mirroring, the contrast of every text ink on it in every theme, and that a widget
 in four sizes stays far below what the system takes.
 

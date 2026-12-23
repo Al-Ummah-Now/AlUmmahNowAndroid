@@ -1,20 +1,25 @@
 package net.alummahnow.feature.studio.widgets
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.RectF
 import android.util.SizeF
+import android.widget.ImageView
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlin.math.roundToInt
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.studio.Lang
+import net.alummahnow.feature.studio.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -24,6 +29,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WidgetPatternTest {
     private fun pattern(rtl: Boolean = true) = WidgetPattern(DENSITY, rtl)
+
+    /** As fine as the finest picture a widget draws. */
+    private fun phone(lang: Lang, dark: Boolean) = WidgetShots.context(lang, dark).also { RuntimeEnvironment.setQualifiers("+xxhdpi") }
 
     /** How much of the ornament there is at a place in dp, from 0 to 1. In Arabic the far corner is at 0, 0. */
     private fun Bitmap.at(x: Float, y: Float) = (get((x * DENSITY).roundToInt(), (y * DENSITY).roundToInt()) ushr 24) / 255f
@@ -65,6 +73,33 @@ class WidgetPatternTest {
     }
 
     @Test
+    fun `it reaches the far edge unchanged where a launcher gives less height than it said`() = Lang.entries.forEach { lang ->
+        val context = phone(lang, dark = true)
+        val faces = WidgetFaces(context.resources, WidgetFixture.NOW, WidgetFixture.ZONE)
+        val face = faces.face(WidgetKind.VIEWS, WidgetSize.MEDIUM, WidgetChoice(), WidgetFixture.two())
+        val whole = WidgetShots.view(context, face, 360f, 234f).findViewById<ImageView>(R.id.widget_lattice)
+        val less = WidgetShots.view(context, face, 360f, 234f, given = 223f).findViewById<ImageView>(R.id.widget_lattice)
+        val (a, b) = listOf(whole, less).map { view -> createBitmap(view.width, view.height).also { view.draw(Canvas(it)) } }
+        assertEquals("$lang: as wide", a.width, b.width)
+        assertTrue("$lang: only shorter", b.height < a.height)
+        assertTrue("$lang: the same picture", Bitmap.createBitmap(a, 0, 0, b.width, b.height).sameAs(b))
+    }
+
+    @Test
+    fun `it fades out before it ends whatever height the card has`() {
+        val flat = pattern().of(300f, 110f, small = false, words = emptyList())
+        val last = (0 until flat.width).maxOf { flat[it, flat.height - 1] ushr 24 }
+        assertTrue("no straight end below: $last", last < 6)
+    }
+
+    @Test
+    fun `both far corners are left out where a launcher does not cut them`() {
+        val picture = pattern().of(358f, 108f, small = false, words = emptyList(), corner = 21f)
+        val corners = (0..5).flatMap { x -> listOf(picture.at(x.toFloat(), 0f), picture.at(x.toFloat(), 107f - x / 5f)) }
+        assertEquals(0f, corners.max(), 0.01f)
+    }
+
+    @Test
     fun `words stay readable on it in every theme`() {
         val words = RectF(16f, 16f, 200f, 90f)
         val picture = pattern().of(358f, 174f, small = false, listOf(words))
@@ -83,8 +118,7 @@ class WidgetPatternTest {
     /** The system refuses a widget whose pictures take more than one and a half screens of four bytes a pixel. */
     @Test
     fun `a widget in every size a foldable asks for is far below what the system takes`() {
-        val context = WidgetShots.context(Lang.EN, dark = true)
-        context.resources.displayMetrics.density = DENSITY
+        val context = phone(Lang.EN, dark = true)
         val faces = WidgetFaces(context.resources, WidgetFixture.NOW, WidgetFixture.ZONE)
         val sizes = listOf(SizeF(172f, 223f), SizeF(360f, 223f), SizeF(360f, 460f), SizeF(640f, 420f))
         val heaviest = WidgetKind.entries.maxOf { kind ->
@@ -103,10 +137,9 @@ class WidgetPatternTest {
     @Test
     fun closeUp() = Lang.entries.forEach { lang ->
         listOf(true, false).forEach { dark ->
-            val context = WidgetShots.context(lang, dark)
+            val context = phone(lang, dark)
             val faces = WidgetFaces(context.resources, WidgetFixture.NOW, WidgetFixture.ZONE)
             val face = faces.face(WidgetKind.VIEWS, WidgetSize.MEDIUM, WidgetChoice(), WidgetFixture.two())
-            context.resources.displayMetrics.density = DENSITY
             WidgetShots.picture(WidgetShots.view(context, face, 360f, 223f))
                 .captureRoboImage("src/test/screenshots/widgets/close_up_${lang.name.lowercase()}_${if (dark) "dark" else "light"}.png")
         }

@@ -25,7 +25,7 @@
         android:layout_margin="1dp"
         android:layout_gravity="top|end"
         android:importantForAccessibility="no"
-        android:scaleType="fitCenter" />
+        android:scaleType="matrix" />
     <LinearLayout
         android:id="@+id/widget_body"
         android:layout_width="match_parent"

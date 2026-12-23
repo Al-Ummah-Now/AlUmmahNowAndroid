@@ -72,14 +72,14 @@ internal object WidgetShots {
     fun views(context: Context, face: WidgetFace, width: Float, height: Float): RemoteViews =
         WidgetViews(context, WidgetPalette(FanousThemeId.FAWANEES.tokens), pictures).of(face, width, height)
 
-    /** The widget itself, applied and laid out at its size in dp. */
-    fun view(context: Context, face: WidgetFace, width: Float, height: Float): View {
+    /** The widget itself, applied and laid out at its size in dp. A launcher may give it less than it said: [given]. */
+    fun view(context: Context, face: WidgetFace, width: Float, height: Float, given: Float = height): View {
         val density = context.resources.displayMetrics.density
         val parent = FrameLayout(context)
         val view = views(context, face, width, height).apply(context, parent)
         parent.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         val w = View.MeasureSpec.makeMeasureSpec((width * density).roundToInt(), View.MeasureSpec.EXACTLY)
-        val h = View.MeasureSpec.makeMeasureSpec((height * density).roundToInt(), View.MeasureSpec.EXACTLY)
+        val h = View.MeasureSpec.makeMeasureSpec((given * density).roundToInt(), View.MeasureSpec.EXACTLY)
         parent.measure(w, h)
         parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
         return parent
