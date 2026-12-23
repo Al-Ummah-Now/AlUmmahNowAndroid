@@ -50,3 +50,7 @@ air). The list of channels is read once an hour.
 RemoteViews. The picker's pictures before Android 15 (`res/drawable-*nodpi/studio_widget_preview_*`) are copies of recorded
 ones: run `python3 scripts/widget-previews.py` after they change. `WidgetHomeScreenTest` puts widgets on the CI emulator's
 own home screen and takes pictures of it.
+
+From Android 15 on the picker shows live previews that Studio hands over when it opens. The system takes about two an hour for
+each widget, so after a change of language the picker can show the old ones until Studio is opened again later; the widgets
+themselves change at once.
