@@ -137,9 +137,10 @@ class WidgetHomeScreenTest {
 
     /** Every page of the home screen that has widgets. */
     private fun home(name: String, channel: String) {
-        // The launcher comes back on the page it was left on; a second press goes to its first.
+        // The launcher comes back on the page it was left on: back to its first, and home again from what is before that.
         device.pressHome()
         Thread.sleep(SETTLE_MS)
+        repeat(PAGES) { turn(forward = false) }
         device.pressHome()
         device.waitForIdle()
         // The app draws them signed out once more as the language or the mode changes; the made-up ones come last.
@@ -150,10 +151,7 @@ class WidgetHomeScreenTest {
         repeat(PAGES) { page ->
             shot("$name-${page + 1}")
             seen = seen || device.hasObject(By.textContains(channel))
-            val y = device.displayHeight / 2
-            device.swipe(device.displayWidth * 9 / 10, y, device.displayWidth / 10, y, SWIPE_STEPS)
-            device.waitForIdle()
-            Thread.sleep(SETTLE_MS)
+            turn(forward = true)
         }
         assertTrue("$channel on the home screen", seen)
     }
@@ -165,6 +163,15 @@ class WidgetHomeScreenTest {
             Thread.sleep(SETTLE_MS)
             shot("config-signed-out")
         }
+    }
+
+    private fun turn(forward: Boolean) {
+        val (from, to) = (device.displayWidth * 9 / 10 to device.displayWidth / 10).let { if (forward) it else it.second to it.first }
+        // Below the widgets, above the dock.
+        val y = device.displayHeight * 66 / 100
+        device.swipe(from, y, to, y, SWIPE_STEPS)
+        device.waitForIdle()
+        Thread.sleep(SETTLE_MS)
     }
 
     /** The system's own picker with the app's previews. The way into it is the launcher's, so only its picture is taken. */

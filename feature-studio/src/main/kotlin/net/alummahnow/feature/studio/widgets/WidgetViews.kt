@@ -257,7 +257,7 @@ class WidgetViews(
             v.say(R.id.widget_label, face.label, TITLE * text, WidgetInk.TEXT)
             val stamp = face.stamp
             if (stamp != null) {
-                val context = face.context.takeIf { it.isNotEmpty() }?.let { textWidth(it, quiet) + GAP } ?: 0f
+                val context = face.context.takeIf { it.isNotEmpty() }?.let { textWidth(it, quiet) + GAP + 2f } ?: 0f
                 val words = !small && label + context + textWidth(stamp.long, quiet) + STAMP + GAP <= room
                 room -= stamp(v, stamp, if (words) stamp.long else stamp.text) + GAP
             }
