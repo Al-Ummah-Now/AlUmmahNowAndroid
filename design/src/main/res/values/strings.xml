@@ -47,6 +47,8 @@
         <item quantity="other">%1$s characters</item>
     </plurals>
     <string name="aun_error_not_found">This video isn\'t available.</string>
+    <string name="aun_unit_hours">%1$s hr</string>
+    <string name="aun_unit_minutes">%1$s min</string>
     <string name="aun_duration_cd">Duration %1$s</string>
     <string name="aun_rail_continue">Continue watching</string>
     <string name="aun_rail_trending">Trending</string>

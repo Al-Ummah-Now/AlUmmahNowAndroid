@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The eight-fold star lattice of the Fanous lantern, gone before it reaches a word. Tinted with the theme's motif. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="170dp"
+    android:height="170dp"
+    android:autoMirrored="true"
+    android:viewportWidth="170"
+    android:viewportHeight="170">
+    <path
+        android:pathData="M187.0,6.0 L164.0,29.0 L141.0,6.0 L164.0,-17.0 Z M180.3,22.3 L147.7,22.3 L147.7,-10.3 L180.3,-10.3 Z M141.0,6.0 L118.0,29.0 L95.0,6.0 L118.0,-17.0 Z M134.3,22.3 L101.7,22.3 L101.7,-10.3 L134.3,-10.3 Z M95.0,6.0 L72.0,29.0 L49.0,6.0 L72.0,-17.0 Z M88.3,22.3 L55.7,22.3 L55.7,-10.3 L88.3,-10.3 Z M49.0,6.0 L26.0,29.0 L3.0,6.0 L26.0,-17.0 Z M42.3,22.3 L9.7,22.3 L9.7,-10.3 L42.3,-10.3 Z M187.0,52.0 L164.0,75.0 L141.0,52.0 L164.0,29.0 Z M180.3,68.3 L147.7,68.3 L147.7,35.7 L180.3,35.7 Z M141.0,52.0 L118.0,75.0 L95.0,52.0 L118.0,29.0 Z M134.3,68.3 L101.7,68.3 L101.7,35.7 L134.3,35.7 Z M95.0,52.0 L72.0,75.0 L49.0,52.0 L72.0,29.0 Z M88.3,68.3 L55.7,68.3 L55.7,35.7 L88.3,35.7 Z M49.0,52.0 L26.0,75.0 L3.0,52.0 L26.0,29.0 Z M42.3,68.3 L9.7,68.3 L9.7,35.7 L42.3,35.7 Z M187.0,98.0 L164.0,121.0 L141.0,98.0 L164.0,75.0 Z M180.3,114.3 L147.7,114.3 L147.7,81.7 L180.3,81.7 Z M141.0,98.0 L118.0,121.0 L95.0,98.0 L118.0,75.0 Z M134.3,114.3 L101.7,114.3 L101.7,81.7 L134.3,81.7 Z M95.0,98.0 L72.0,121.0 L49.0,98.0 L72.0,75.0 Z M88.3,114.3 L55.7,114.3 L55.7,81.7 L88.3,81.7 Z M49.0,98.0 L26.0,121.0 L3.0,98.0 L26.0,75.0 Z M42.3,114.3 L9.7,114.3 L9.7,81.7 L42.3,81.7 Z M187.0,144.0 L164.0,167.0 L141.0,144.0 L164.0,121.0 Z M180.3,160.3 L147.7,160.3 L147.7,127.7 L180.3,127.7 Z M141.0,144.0 L118.0,167.0 L95.0,144.0 L118.0,121.0 Z M134.3,160.3 L101.7,160.3 L101.7,127.7 L134.3,127.7 Z M95.0,144.0 L72.0,167.0 L49.0,144.0 L72.0,121.0 Z M88.3,160.3 L55.7,160.3 L55.7,127.7 L88.3,127.7 Z"
+        android:strokeWidth="0.8">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:centerX="170"
+                android:centerY="0"
+                android:endColor="#00FFFFFF"
+                android:gradientRadius="170"
+                android:startColor="#40FFFFFF"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+</vector>

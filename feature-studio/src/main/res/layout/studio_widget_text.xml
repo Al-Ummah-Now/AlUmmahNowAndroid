@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:targetApi="28"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+    <TextView
+        android:id="@+id/widget_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fallbackLineSpacing="false"
+        android:fontFamily="sans-serif"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:lineSpacingMultiplier="1.12"
+        android:maxLines="2"
+        android:textAlignment="viewStart" />
+</LinearLayout>

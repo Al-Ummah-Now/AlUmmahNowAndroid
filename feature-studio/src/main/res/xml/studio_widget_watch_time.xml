@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="net.alummahnow.feature.studio.widgets.StudioWidgetConfigActivity"
+    android:description="@string/studio_widget_about_watch"
+    android:initialLayout="@layout/studio_widget_starting"
+    android:minWidth="130dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="120dp"
+    android:minResizeHeight="102dp"
+    android:previewImage="@drawable/studio_widget_preview_watch_time"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    tools:targetApi="31" />

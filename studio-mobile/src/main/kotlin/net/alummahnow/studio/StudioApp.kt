@@ -71,6 +71,7 @@ import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.links.StudioSection
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
+import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.SignInMode
@@ -81,6 +82,7 @@ import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
+import net.alummahnow.core.bridge.studio.widgets.WidgetPeriod
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.components.FanousHeaderTitle
@@ -150,6 +152,7 @@ import net.alummahnow.feature.studio.terms.CreatorTermsGate
 import net.alummahnow.feature.studio.terms.CreatorTermsLoading
 import net.alummahnow.feature.studio.terms.CreatorTermsUiState
 import net.alummahnow.feature.studio.terms.CreatorTermsViewModel
+import net.alummahnow.feature.studio.widgets.WidgetChoice
 import net.alummahnow.feature.upload.PickedFile
 import net.alummahnow.feature.upload.UploadRoute
 import net.alummahnow.feature.upload.UploadViewModel
@@ -164,7 +167,9 @@ fun StudioApp(
     openInBrowser: (String) -> Boolean,
     links: Flow<String> = emptyFlow(),
     /** Creating a channel needs a profile, and this account has none: offers to create it. */
-    onCreateProfile: () -> Unit = {}
+    onCreateProfile: () -> Unit = {},
+    /** Opens "Home screen widgets"; a widget added there starts with this channel and period. */
+    onWidgets: ((WidgetChoice) -> Unit)? = null
 ) {
     val session = container.session
     val active by session.active.collectAsStateWithLifecycle()
@@ -366,6 +371,7 @@ fun StudioApp(
 
     var tab by rememberSaveable(current.userId, selected?.id) { mutableStateOf(StudioTab.DASHBOARD) }
     var editing by rememberSaveable(current.userId, selected?.id) { mutableStateOf<String?>(null) }
+    var linkedRange by remember(current.userId, selected?.id) { mutableStateOf<AnalyticsRange?>(null) }
     val channelScope = if (selected != null) {
         val channelStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${selected.id}")
         val key = "${current.userId}-${selected.id}"
@@ -387,6 +393,7 @@ fun StudioApp(
             tab = link.section?.toTab() ?: if (video == null) StudioTab.DASHBOARD else StudioTab.CONTENT
             editing = video?.takeIf { canEdit }
             if (video != null && !canEdit) pendingLinkUrl?.let(::openExternalLink)
+            linkedRange = link.range
             pendingLink = null
         }
         val content: ContentViewModel = viewModel(viewModelStoreOwner = channelStoreOwner, key = "content-$key") {
@@ -404,6 +411,11 @@ fun StudioApp(
             viewModel(viewModelStoreOwner = channelStoreOwner, key = "analytics-$key") {
                 AnalyticsViewModel(pinnedRepo, selected.id, canView = canViewAnalytics)
             }
+        // A widget opens the period it shows.
+        LaunchedEffect(linkedRange, selected.id) {
+            linkedRange?.let(analytics::setRange)
+            linkedRange = null
+        }
         val analyticsState by analytics.state.collectAsStateWithLifecycle()
         val dashboard: DashboardViewModel =
             viewModel(viewModelStoreOwner = channelStoreOwner, key = "dashboard-$key") {
@@ -613,7 +625,10 @@ fun StudioApp(
                             AnalyticsScreen(
                                 analyticsState,
                                 channelScope.analytics::setRange,
-                                channelScope.analytics::load
+                                channelScope.analytics::load,
+                                onWidgets = onWidgets?.let { open ->
+                                    { open(WidgetChoice(activeChannel.id, WidgetPeriod.ofDays(analyticsState.range.days))) }
+                                }
                             )
                         }
                         StudioTab.EDITOR -> {
@@ -711,6 +726,12 @@ fun StudioApp(
                 deletion.open(current, ownedChannels)
             },
             deletionStarted = openDeletions.map { it.userId }.toSet(),
+            onWidgets = onWidgets?.let { open ->
+                {
+                    sheetOpen = false
+                    open(WidgetChoice())
+                }
+            },
             telemetryEnabled = telemetryEnabled,
             onTelemetryChanged = { enabled ->
                 val ok = container.setTelemetryEnabled(enabled)

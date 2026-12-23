@@ -462,7 +462,7 @@ data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = em
 }
 
 /** Analytics window. [days] null = all time. */
-enum class AnalyticsRange(val days: Int?) { LAST_7(7), LAST_28(28), LAST_90(90), LAST_365(365) }
+enum class AnalyticsRange(val days: Int) { LAST_7(7), LAST_28(28), LAST_90(90), LAST_365(365) }
 
 data class DailyMetric(
     val date: String,
@@ -498,6 +498,11 @@ data class ChannelAnalytics(
     val daily: List<DailyMetric>
 ) {
     val watchTimeSeconds: Long get() = daily.sumOf { it.watchTimeSeconds }
+
+    /** What the period's days add up to: the totals above are since the channel began. */
+    val periodViews: Long get() = daily.sumOf { it.views }
+    val periodLikes: Long get() = daily.sumOf { it.likes }
+    val periodComments: Long get() = daily.sumOf { it.comments }
 }
 
 /** Search-as-you-type suggestion from aun-search (`GET /api/search/suggestions`). */

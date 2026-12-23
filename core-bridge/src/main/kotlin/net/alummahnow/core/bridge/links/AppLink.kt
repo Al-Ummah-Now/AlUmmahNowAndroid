@@ -4,6 +4,7 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
 import net.alummahnow.core.bridge.BuildBrand
+import net.alummahnow.core.bridge.studio.AnalyticsRange
 
 /**
  * An in-app destination for a link to the videos site (Android App Links), short links, or a
@@ -39,7 +40,9 @@ sealed interface AppLink {
         val channelId: String? = null,
         val section: StudioSection? = null,
         val videoId: String? = null,
-        override val lang: String? = null
+        override val lang: String? = null,
+        /** The period of the Analytics page (`?period=7|28|90|365`), as a home screen widget shows it. */
+        val range: AnalyticsRange? = null
     ) : AppLink
 }
 
@@ -76,7 +79,8 @@ object AppLinkParser {
         val appLink = when (uri.scheme?.lowercase()) {
             "https" -> when {
                 uri.rawUserInfo != null -> null
-                uri.host.equals(webHost, ignoreCase = true) -> parsePath(uri.rawPath.orEmpty(), uri.rawQuery, queryLang)
+                uri.host.equals(webHost, ignoreCase = true) ->
+                    parsePath(uri.rawPath.orEmpty(), uri.rawQuery, queryLang).withPeriod(queryMap["period"])
                 shortLinkHost != null && uri.host.equals(shortLinkHost, ignoreCase = true) ->
                     parseShortPath(uri.rawPath.orEmpty(), queryLang)
                 else -> null
@@ -95,6 +99,11 @@ object AppLinkParser {
             playlistIndex = if (playlistId != null) playlistIndex else null,
             lang = appLink.lang ?: queryLang
         )
+    }
+
+    private fun AppLink?.withPeriod(days: String?): AppLink? {
+        if (this !is AppLink.Studio || section != StudioSection.ANALYTICS) return this
+        return copy(range = AnalyticsRange.entries.firstOrNull { it.days.toString() == days })
     }
 
     private fun parseCustom(uri: URI): AppLink? {

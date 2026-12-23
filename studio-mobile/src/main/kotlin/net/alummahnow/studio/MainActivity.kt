@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -28,6 +29,7 @@ import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.feature.account.profile.ProfilePrompt
+import net.alummahnow.feature.studio.widgets.StudioWidgetsActivity
 import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.push.AppPushNotifications
 
@@ -46,6 +48,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         val container = (application as StudioApplication).container
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { container.widgets.whileOpen() } }
         setContent {
             // Fanous brand colours only: no Material You dynamic colour. The site theme is the one the websites show.
             AunTheme(site = rememberSiteTheme(container.siteTheme)) {
@@ -58,7 +61,8 @@ class MainActivity : ComponentActivity() {
                     redirects = redirects.receiveAsFlow(),
                     links = links.receiveAsFlow(),
                     openInBrowser = ::openInCustomTab,
-                    onCreateProfile = { profileAsked++ }
+                    onCreateProfile = { profileAsked++ },
+                    onWidgets = { choice -> startActivity(StudioWidgetsActivity.intent(this, choice)) }
                 )
             }
         }

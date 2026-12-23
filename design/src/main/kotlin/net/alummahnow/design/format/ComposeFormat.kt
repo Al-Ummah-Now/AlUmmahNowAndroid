@@ -92,61 +92,7 @@ fun fileSizeLabel(bytes: Long): String {
  * («ألفا مرئي», not «ألفان»). Below 1,000 the count is exact; from 1,000 it is cut to one decimal, never rounded up.
  */
 @Composable
-fun compactCount(n: Long, beforeNoun: Boolean = false): String {
-    val c = AunFormat.compact(n, currentLocale())
-    return when (c.scale) {
-        AunFormat.Scale.NONE -> c.number
-        // Arabic: «ألف», «ألفان», «٣ آلاف», «١١ ألفًا», «١٫٣ ألف» (see [AunFormat.ScaleForm]); no digit before 1 or the dual.
-        AunFormat.Scale.THOUSAND -> aunString(
-            c.form.pick(
-                beforeNoun,
-                R.string.aun_count_thousand_one,
-                R.string.aun_count_thousand_dual,
-                R.string.aun_count_thousand_plural,
-                R.string.aun_count_thousand_tamyiz,
-                R.string.aun_count_thousand
-            ),
-            c.number
-        )
-        AunFormat.Scale.MILLION -> aunString(
-            c.form.pick(
-                beforeNoun,
-                R.string.aun_count_million_one,
-                R.string.aun_count_million_dual,
-                R.string.aun_count_million_plural,
-                R.string.aun_count_million,
-                R.string.aun_count_million
-            ),
-            c.number
-        )
-        AunFormat.Scale.BILLION -> aunString(
-            c.form.pick(
-                beforeNoun,
-                R.string.aun_count_billion_one,
-                R.string.aun_count_billion_dual,
-                R.string.aun_count_billion_plural,
-                R.string.aun_count_billion_tamyiz,
-                R.string.aun_count_billion
-            ),
-            c.number
-        )
-    }
-}
-
-private fun AunFormat.ScaleForm.pick(beforeNoun: Boolean, one: Int, dual: Int, plural: Int, tamyiz: Int, singular: Int): Int =
-    when (this) {
-        AunFormat.ScaleForm.ONE -> one
-        AunFormat.ScaleForm.DUAL -> if (beforeNoun) dualConstruct(dual) else dual
-        AunFormat.ScaleForm.PLURAL -> plural
-        AunFormat.ScaleForm.TAMYIZ -> if (beforeNoun) singular else tamyiz
-        AunFormat.ScaleForm.SINGULAR -> singular
-    }
-
-private fun dualConstruct(dual: Int): Int = when (dual) {
-    R.string.aun_count_thousand_dual -> R.string.aun_count_thousand_dual_construct
-    R.string.aun_count_billion_dual -> R.string.aun_count_billion_dual_construct
-    else -> dual
-}
+fun compactCount(n: Long, beforeNoun: Boolean = false): String = LocalResources.current.compactCount(n, beforeNoun, currentLocale())
 
 /**
  * A count with its noun from a plurals resource whose items take the number as `%1$s` ("12 comments" / «١٢ تعليقًا»).
@@ -168,7 +114,7 @@ private const val COMPACT_FROM = 1_000L
 
 // Picks the plurals' `other` item in English and Arabic alike (Arabic: 100–102 → other), the form a noun takes after a
 // scale word.
-private const val OTHER_QUANTITY = 100
+internal const val OTHER_QUANTITY = 100
 
 /**
  * "1.2K views" / «١٫٢ ألف مشاهدة». Small counts take the Arabic plural form of the full count («٥ مشاهدات»); a compact
@@ -178,7 +124,7 @@ private const val OTHER_QUANTITY = 100
  * analytics, duplicates), who need the zero; what a viewer sees uses [viewerViewsLabel].
  */
 @Composable
-fun viewsLabel(views: Long): String = nounCount(views, VIEWS)
+fun viewsLabel(views: Long): String = LocalResources.current.viewsLabel(views, currentLocale())
 
 /** [viewsLabel] where a viewer sees a video: null with 0 or unknown views, so the upload date stands alone. */
 @Composable
@@ -193,7 +139,7 @@ fun videoCardMeta(views: Long?, publishedAt: String?): String = joinMeta(viewerV
 
 /** "1.2K subscribers" / «١٫٢ ألف مشترك», "No subscribers" / «لا يوجد مشتركون»: the website's `formatSubscribers`. */
 @Composable
-fun subscribersLabel(count: Long): String = nounCount(count, SUBSCRIBERS)
+fun subscribersLabel(count: Long): String = LocalResources.current.nounCount(count, SUBSCRIBERS, currentLocale())
 
 /**
  * The exact count with its noun, for the watch page's expanded description: "1,234 views" / «١٢٣٤ مشاهدة» (Arabic
@@ -206,52 +152,6 @@ fun viewsExactLabel(views: Long): String {
     val shown = AunFormat.number(views, currentLocale(), grouping = !AunFormat.isArabic(currentLocale()))
     // Above Int range the plural form is the same as for any large count.
     return aunPlural(R.plurals.aun_views, if (quantity == Int.MAX_VALUE) OTHER_QUANTITY else quantity, shown)
-}
-
-private class NounRes(
-    @PluralsRes val plurals: Int,
-    @StringRes val none: Int,
-    @StringRes val compact: Int,
-    @StringRes val thousandDual: Int,
-    @StringRes val millionDual: Int,
-    @StringRes val billionDual: Int
-)
-
-private val VIEWS = NounRes(
-    R.plurals.aun_views,
-    R.string.aun_views_none,
-    R.string.aun_views_compact,
-    R.string.aun_views_thousand_dual,
-    R.string.aun_views_million_dual,
-    R.string.aun_views_billion_dual
-)
-
-private val SUBSCRIBERS = NounRes(
-    R.plurals.aun_subscribers,
-    R.string.aun_subscribers_none,
-    R.string.aun_subscribers_compact,
-    R.string.aun_subscribers_thousand_dual,
-    R.string.aun_subscribers_million_dual,
-    R.string.aun_subscribers_billion_dual
-)
-
-@Composable
-private fun nounCount(count: Long, res: NounRes): String {
-    if (count <= 0) return aunString(res.none)
-    val c = AunFormat.compact(count, currentLocale())
-    if (c.scale == AunFormat.Scale.NONE) {
-        val quantity = count.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
-        return aunPlural(res.plurals, quantity, c.number)
-    }
-    if (c.form == AunFormat.ScaleForm.DUAL) {
-        val id = when (c.scale) {
-            AunFormat.Scale.MILLION -> res.millionDual
-            AunFormat.Scale.BILLION -> res.billionDual
-            else -> res.thousandDual
-        }
-        return aunString(id, c.number)
-    }
-    return aunString(res.compact, compactCount(count, beforeNoun = true))
 }
 
 /**

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The site default theme's card (Fawanees), for the moment before the app draws the widget. -->
+<resources>
+    <color name="studio_widget_starting">#FF0E3A4E</color>
+</resources>

@@ -64,6 +64,119 @@
                 <data android:pathPrefix="/ar/studio/" />
             </intent-filter>
         </activity>
+        <!-- Home screen widgets. The launcher opens the settings page, which takes only this app's own widgets; the rest
+             is not open to other apps. WorkManager updates them in this process: no service, alarm or permission. -->
+        <activity
+            android:name="net.alummahnow.feature.studio.widgets.StudioWidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/studio_widget_config_title"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="net.alummahnow.feature.studio.widgets.StudioWidgetsActivity"
+            android:exported="false"
+            android:label="@string/studio_widget_title" />
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.StudioWidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.ChannelWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_channel">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_channel" />
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.ViewsWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_views">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_views" />
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.SubscribersWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_subscribers">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_subscribers" />
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.WatchTimeWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_watch">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_watch_time" />
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.LatestVideoWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_latest">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_latest" />
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.TopVideosWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_top">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_top" />
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.LiveWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_live">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_live" />
+        </receiver>
+        <receiver
+            android:name="net.alummahnow.feature.studio.widgets.AudienceWidget"
+            android:exported="false"
+            android:label="@string/studio_widget_kind_audience">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_audience" />
+        </receiver>
         <!-- E22 push: refreshes the registration on a new token and shows pushes that arrive in the foreground. -->
         <service
             android:name=".StudioMessagingService"

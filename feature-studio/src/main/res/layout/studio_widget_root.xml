@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/widget_edge"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:src="@drawable/studio_widget_shape"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+    <ImageView
+        android:id="@+id/widget_ground"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="1dp"
+        android:src="@drawable/studio_widget_shape"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+    <ImageView
+        android:id="@+id/widget_lattice"
+        android:layout_width="170dp"
+        android:layout_height="170dp"
+        android:layout_gravity="top|end"
+        android:src="@drawable/studio_widget_lattice"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter" />
+    <LinearLayout
+        android:id="@+id/widget_body"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical" />
+    <FrameLayout
+        android:id="@+id/widget_refresh"
+        android:layout_width="56dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:visibility="gone" />
+</FrameLayout>
