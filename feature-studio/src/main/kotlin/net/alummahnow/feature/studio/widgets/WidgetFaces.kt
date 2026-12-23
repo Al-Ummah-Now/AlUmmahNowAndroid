@@ -204,7 +204,7 @@ class WidgetFaces(
             return face.copy(
                 headline = split(res.viewsLabel(sum.views)),
                 aside = change(sum.views, was?.views),
-                chart = if (large) chart(days, { it.views.toDouble() }) { count(it.toLong()) } else null,
+                chart = chart(days, { it.views.toDouble() }) { count(it.toLong()) },
                 stats = when (size) {
                     WidgetSize.SMALL -> listOf(gained, watch.copy(note = null, sign = Sign.NONE))
                     WidgetSize.MEDIUM -> listOf(gained, watch, length)

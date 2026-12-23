@@ -64,7 +64,10 @@ class WidgetFitTest {
 
     private companion object {
         val SCALES = listOf(0.85f, 1f, 1.3f, 2f)
-        val SIZES = listOf(130f to 102f, 168f to 176f, 210f to 210f, 250f to 110f, 352f to 176f, 352f to 376f, 640f to 420f)
+        val SIZES = listOf(
+            130f to 102f, 168f to 176f, 210f to 210f, 250f to 110f, 352f to 176f, 172f to 223f, 360f to 223f,
+            352f to 376f, 640f to 420f
+        )
 
         /** A name or a title may end in “…”; these never. */
         val FIGURES = setOf(

@@ -169,6 +169,19 @@ class StudioWidgetsTest {
     }
 
     @Test
+    fun `signing out clears the widgets at once even while the first read is still on its way`() = runBlocking {
+        val mine = sources.getValue("u1")
+        mine.gate = CompletableDeferred()
+        val id = place(WidgetKind.VIEWS)
+        widgets.start()
+        eventually("on its way") { mine.asked.isNotEmpty() }
+        session.value = null
+        eventually("signed out") { said(id, R.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
+        mine.gate!!.complete(Unit)
+        assertEquals(WidgetSession.SIGNED_OUT, widgets.snapshot.value.session)
+    }
+
+    @Test
     fun `numbers of an account that signed out while the app was not running are gone at the next start`() = runBlocking {
         val id = place(WidgetKind.VIEWS)
         widgets.refresh(WidgetRound.BACKGROUND)
