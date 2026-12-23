@@ -5,7 +5,7 @@
 Al Ummah Now's native Android apps in Kotlin and Jetpack Compose, on Media3: the viewer for phones, tablets and foldables, a TV app for Android TV / Google TV and Fire TV, Studio for creators, and a staff-only Admin app. The logic shared with the other native apps (API client, sign-in, uploads, telemetry) comes from [AlUmmahNowCore](https://github.com/Al-Ummah-Now/AlUmmahNowCore) as an AAR.
 
 - Site: [www.alummahnow.net](https://www.alummahnow.net) · Developer site: [alummahnow.dev](https://alummahnow.dev)
-- Plan: [`docs/PLAN.md`](docs/PLAN.md) · Release and signing: [`docs/RELEASE.md`](docs/RELEASE.md) · Passkeys: [`docs/PASSKEYS.md`](docs/PASSKEYS.md) · Brands: [`docs/BRANDS.md`](docs/BRANDS.md)
+- Plan: [`docs/PLAN.md`](docs/PLAN.md) · Release and signing: [`docs/RELEASE.md`](docs/RELEASE.md) · Passkeys: [`docs/PASSKEYS.md`](docs/PASSKEYS.md) · Brands: [`docs/BRANDS.md`](docs/BRANDS.md) · Studio widgets: [`docs/STUDIO_WIDGETS.md`](docs/STUDIO_WIDGETS.md)
 
 ## What it builds
 

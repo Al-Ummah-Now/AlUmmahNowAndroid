@@ -63,7 +63,8 @@ class StudioWidgetsActivity : ComponentActivity() {
 
     companion object {
         /** [choice]: what a widget added from here starts with. */
-        fun intent(context: Context, choice: WidgetChoice = WidgetChoice()): Intent = Intent(context, StudioWidgetsActivity::class.java).put(choice)
+        fun intent(context: Context, choice: WidgetChoice = WidgetChoice()): Intent =
+            Intent(context, StudioWidgetsActivity::class.java).put(choice)
     }
 }
 

@@ -81,7 +81,7 @@ class StudioWidgets(
     val settings = WidgetSettings(this.context)
     private val store = WidgetStore(folder, settings::salt)
     private val reader = WidgetReader(store, now, pause = { delay(PAUSE_MS) })
-    private val art = File(folder, "pictures").let { if (fetch == null) WidgetArt(this.context, it) else WidgetArt(this.context, it, fetch) }
+    private val art = File(folder, "pictures").let { if (fetch == null) WidgetArt(it, this.context) else WidgetArt(it, fetch) }
     private val reading = Mutex()
     private val drawing = Mutex()
 
@@ -158,7 +158,9 @@ class StudioWidgets(
         }
     }.orEmpty()
 
-    data class Placed(val id: Int, val kind: WidgetKind, val choice: WidgetChoice)
+    data class Placed(val id: Int, val kind: WidgetKind, val choice: WidgetChoice) {
+        val ask get() = WidgetAsk(choice.channelId, kind.need, if (kind.hasPeriod) choice.period else WidgetPeriod.DEFAULT)
+    }
 
     /** Reads what the placed widgets need, once for all of them, and draws them. */
     suspend fun refresh(round: WidgetRound, askedAt: Long = now()): WidgetOutcome = reading.withLock {
@@ -182,8 +184,8 @@ class StudioWidgets(
             account?.takeUnless { it.needsReauth }?.userId to store.ticket
         }
         if (userId == null) return WidgetOutcome.SIGNED_OUT
-        val asks = placed.map { WidgetAsk(it.choice.channelId, it.kind.need, if (it.kind.hasPeriod) it.choice.period else WidgetPeriod.DEFAULT) }
-        val outcome = reader.read(app.sourceFor(userId), asks.toSet(), round, ticket)
+        val asks = placed.map { it.ask }.toSet()
+        val outcome = reader.read(app.sourceFor(userId), asks, round, ticket)
         if (outcome != WidgetOutcome.OFFLINE && store.ticket == ticket) {
             draw()
             art.keep(pictures(placed)) { store.ticket == ticket }
@@ -431,4 +433,5 @@ private const val EXTRA_PERIOD = "period"
 
 internal fun Intent.put(choice: WidgetChoice): Intent = putExtra(EXTRA_CHANNEL, choice.channelId).putExtra(EXTRA_PERIOD, choice.period.days)
 
-internal fun Intent.widgetChoice(): WidgetChoice = WidgetChoice(getStringExtra(EXTRA_CHANNEL), WidgetPeriod.ofDays(getIntExtra(EXTRA_PERIOD, 0)))
+internal fun Intent.widgetChoice(): WidgetChoice =
+    WidgetChoice(getStringExtra(EXTRA_CHANNEL), WidgetPeriod.ofDays(getIntExtra(EXTRA_PERIOD, 0)))

@@ -32,9 +32,21 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         }
     }
 
-    private fun mirrored(area: RectF, width: Float): RectF = if (rtl) RectF(width - area.right, area.top, width - area.left, area.bottom) else area
+    private fun mirrored(area: RectF, width: Float): RectF =
+        if (rtl) RectF(width - area.right, area.top, width - area.left, area.bottom) else area
 
     private fun paint(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+
+    /** From [colors]' first at [top] to its last at [bottom]. */
+    private fun shade(top: Float, bottom: Float, colors: IntArray, stops: FloatArray? = null) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(0f, top, 0f, bottom, colors, stops, Shader.TileMode.CLAMP)
+    }
+
+    private fun dashed(color: Int, width: Float, on: Float, off: Float) = stroke(color, width).apply {
+        pathEffect = DashPathEffect(floatArrayOf(on, off), 0f)
+    }
+
+    private fun averageLine(dark: Boolean) = dashed(WidgetPalette.alpha(palette.of(dark).textPrimary.argb, 165), 1.3f, on = 5f, off = 5f)
 
     private fun stroke(color: Int, width: Float) = paint(color).apply {
         style = Paint.Style.STROKE
@@ -50,7 +62,7 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         val lamp = if (rtl) side else 0f
         Canvas(picture).apply {
             val foot = if (dark) c.background.argb else WidgetPalette.mix(c.surface.argb, c.heroStart.argb, LIGHT_FOOT)
-            drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, side, c.surface.argb, foot, Shader.TileMode.CLAMP) })
+            drawPaint(shade(0f, side, intArrayOf(c.surface.argb, foot)))
             drawPaint(
                 Paint().apply {
                     shader = RadialGradient(
@@ -69,20 +81,23 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
     /** The gold edge along the top that fades into the outline, as on the app's cards. */
     fun edge(dark: Boolean): Bitmap = createBitmap(1, GROUND).also { picture ->
         val c = palette.of(dark)
+        fun on(color: Int, part: Float) = WidgetPalette.mix(c.surface.argb, color, part)
         val colors = if (dark) {
-            intArrayOf(WidgetPalette.mix(c.surface.argb, c.accent.argb, 0.75f), WidgetPalette.mix(c.surface.argb, c.motif.argb, 0.3f), WidgetPalette.mix(c.surface.argb, c.textMuted.argb, 0.2f))
+            intArrayOf(on(c.accent.argb, 0.75f), on(c.motif.argb, 0.3f), on(c.textMuted.argb, 0.2f))
         } else {
-            intArrayOf(c.motif.argb, WidgetPalette.mix(c.surface.argb, c.motif.argb, 0.5f), WidgetPalette.mix(c.surface.argb, c.outline.argb, 0.35f))
+            intArrayOf(c.motif.argb, on(c.motif.argb, 0.5f), on(c.outline.argb, 0.35f))
         }
-        Canvas(picture).drawPaint(
-            Paint().apply { shader = LinearGradient(0f, 0f, 0f, GROUND.toFloat(), colors, floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP) }
-        )
+        Canvas(picture).drawPaint(shade(0f, GROUND.toFloat(), colors, floatArrayOf(0f, 0.35f, 1f)))
     }
 
     /** Light on the top of a bar, its own colour at the foot: what gives it body. */
     private fun lit(dark: Boolean): IntArray {
         val c = palette.of(dark)
-        return if (dark) intArrayOf(c.primaryHover.argb, WidgetPalette.mix(c.primary.argb, c.surface.argb, 0.3f)) else intArrayOf(c.primary.argb, WidgetPalette.mix(c.primary.argb, c.primaryEdge.argb, 0.6f))
+        return if (dark) {
+            intArrayOf(c.primaryHover.argb, WidgetPalette.mix(c.primary.argb, c.surface.argb, 0.3f))
+        } else {
+            intArrayOf(c.primary.argb, WidgetPalette.mix(c.primary.argb, c.primaryEdge.argb, 0.6f))
+        }
     }
 
     /** A track that is all of the views, and the part of them this row has. */
@@ -90,14 +105,8 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         val radius = h / 2
         drawRoundRect(RectF(0f, 0f, w, h), radius, radius, paint(WidgetPalette.alpha(palette.of(dark).outline.argb, if (dark) 72 else 60)))
         if (share <= 0) return@canvas
-        val lit = lit(dark)
         val filled = mirrored(RectF(0f, 0f, max(h, w * min(1.0, share).toFloat()), h), w)
-        drawRoundRect(
-            filled,
-            radius,
-            radius,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = LinearGradient(0f, 0f, 0f, h, lit[0], lit[1], Shader.TileMode.CLAMP) }
-        )
+        drawRoundRect(filled, radius, radius, shade(0f, h, lit(dark)))
     }
 
     /** The days. [head] is the room kept above the highest one for its figure. */
@@ -107,7 +116,7 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         val most = max(1.0, max(chart.values.max(), chart.before?.max() ?: 0.0))
         if (chart.top != null) {
             // The busiest day's height; its figure stands on this line.
-            drawLine(0f, area.top, w, area.top, stroke(WidgetPalette.alpha(c.outline.argb, 110), 1f).apply { pathEffect = DashPathEffect(floatArrayOf(2f, 4f), 0f) })
+            drawLine(0f, area.top, w, area.top, dashed(WidgetPalette.alpha(c.outline.argb, 110), 1f, on = 2f, off = 4f))
         }
         drawLine(0f, area.bottom, w, area.bottom, stroke(WidgetPalette.alpha(c.outline.argb, if (dark) 90 else 100), 1f))
         if (chart.bars) bars(area, chart, most, dark) else curve(area, chart, most, dark)
@@ -115,22 +124,16 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         val average = chart.average
         if (average != null && average > 0) {
             val y = area.bottom - (area.height() - TOP_ROOM) * (average / most).toFloat()
-            drawLine(0f, y, w, y, stroke(WidgetPalette.alpha(c.textPrimary.argb, 165), 1.3f).apply { pathEffect = DashPathEffect(floatArrayOf(5f, 5f), 0f) })
+            drawLine(0f, y, w, y, averageLine(dark))
         }
     }
 
-    private fun dots(dark: Boolean) = stroke(WidgetPalette.alpha(palette.of(dark).textPrimary.argb, if (dark) 205 else 180), 1.7f).apply {
-        pathEffect = DashPathEffect(floatArrayOf(0.5f, 4.5f), 0f)
-    }
+    private fun dots(dark: Boolean) =
+        dashed(WidgetPalette.alpha(palette.of(dark).textPrimary.argb, if (dark) 205 else 180), 1.7f, on = 0.5f, off = 4.5f)
 
     /** The mark beside the words that name the average's or the previous period's line. */
     fun key(average: Boolean, dark: Boolean): Bitmap = canvas(KEY_WIDTH, KEY_HEIGHT) { w, h ->
-        val ink = if (average) {
-            stroke(WidgetPalette.alpha(palette.of(dark).textPrimary.argb, 165), 1.3f).apply { pathEffect = DashPathEffect(floatArrayOf(5f, 5f), 0f) }
-        } else {
-            dots(dark)
-        }
-        drawLine(1f, h / 2, w - 1, h / 2, ink)
+        drawLine(1f, h / 2, w - 1, h / 2, if (average) averageLine(dark) else dots(dark))
     }
 
     private fun x(area: RectF, at: Float): Float = if (rtl) area.right - at else area.left + at
@@ -139,8 +142,7 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         val c = palette.of(dark)
         val step = area.width() / chart.values.size
         val gap = (step * 0.28f).coerceIn(1f, 8f)
-        val lit = lit(dark)
-        val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = LinearGradient(0f, area.top, 0f, area.bottom, lit[0], lit[1], Shader.TileMode.CLAMP) }
+        val body = shade(area.top, area.bottom, lit(dark))
         chart.values.forEachIndexed { i, value ->
             val from = x(area, i * step + gap / 2)
             val to = x(area, (i + 1) * step - gap / 2)
@@ -208,7 +210,8 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
     private fun before(area: RectF, values: List<Double>, most: Double, bars: Boolean): Path {
         val step = if (bars) area.width() / values.size else (area.width() - LAMP) / (values.size - 1)
         val first = if (bars) step / 2 else 0f
-        return smooth(values.mapIndexed { i, v -> x(area, first + i * step) to area.bottom - 2 - (area.height() - TOP_ROOM) * (v / most).toFloat() })
+        val tall = area.height() - TOP_ROOM
+        return smooth(values.mapIndexed { i, v -> x(area, first + i * step) to area.bottom - 2 - tall * (v / most).toFloat() })
     }
 
     /** A line through [points] that never rises above or falls below its neighbours. */
@@ -259,15 +262,16 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         drawCircle(w / 2, h / 2, radius, stroke(WidgetPalette.alpha(c.motif.argb, if (dark) 150 else 200), 1.2f))
     }
 
-    private fun filled(picture: Bitmap, w: Float, h: Float): Shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-        val ratio = max(w / picture.width, h / picture.height)
-        setLocalMatrix(
-            Matrix().apply {
-                setScale(ratio, ratio)
-                postTranslate((w - picture.width * ratio) / 2, (h - picture.height * ratio) / 2)
-            }
-        )
-    }
+    private fun filled(picture: Bitmap, w: Float, h: Float): Shader =
+        BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            val ratio = max(w / picture.width, h / picture.height)
+            setLocalMatrix(
+                Matrix().apply {
+                    setScale(ratio, ratio)
+                    postTranslate((w - picture.width * ratio) / 2, (h - picture.height * ratio) / 2)
+                }
+            )
+        }
 
     /** Where the figures will be, while they are on their way. */
     fun skeleton(width: Float, height: Float, dark: Boolean): Bitmap = canvas(width, height) { w, h ->

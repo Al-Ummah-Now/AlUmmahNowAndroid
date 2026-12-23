@@ -65,7 +65,10 @@ data class WidgetSum(val views: Long, val likes: Long, val comments: Long, val s
     }
 }
 
-/** A channel's days and totals. The days reach back twice the longest period asked for, so every period and the one before it are in them. */
+/**
+ * A channel's days and totals. The days reach back twice the longest period asked for, so every period and the one before
+ * it are in them.
+ */
 @Serializable
 data class ChannelDays(
     val days: List<WidgetDay> = emptyList(),
@@ -91,14 +94,17 @@ data class ChannelDays(
     }
 }
 
-/** A video of a list. A private one has neither title nor picture here: the home screen is not the place for them. */
+/**
+ * A video of a list. A private one has neither title nor picture here: the home screen is not the place for them. So is one
+ * that nobody said is public.
+ */
 @Serializable
 data class WidgetVideo(
     val id: String,
     val title: String = "",
     val titleLocalized: Map<String, String> = emptyMap(),
     val thumbnailUrl: String? = null,
-    val isPublic: Boolean = true,
+    val isPublic: Boolean = false,
     val views: Long = 0,
     val averageViewSeconds: Double = 0.0
 ) {
@@ -163,12 +169,12 @@ data class WidgetLatest(
     }
 }
 
-/** A stream. A private one has no title here. */
+/** A stream. A private one has no title here, nor one that nobody said is public. */
 @Serializable
 data class WidgetStream(
     val id: String,
     val title: String = "",
-    val isPrivate: Boolean = false,
+    val isPrivate: Boolean = true,
     /** ISO 8601. */
     val startsAt: String? = null,
     val startedAt: String? = null,

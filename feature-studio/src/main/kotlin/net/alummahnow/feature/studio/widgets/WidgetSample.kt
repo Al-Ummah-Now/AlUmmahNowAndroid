@@ -31,10 +31,11 @@ object WidgetSample {
 
     fun snapshot(res: Resources, now: Instant, zone: ZoneId = ZoneId.systemDefault()): WidgetSnapshot {
         val at = now.toEpochMilli()
-        fun video(number: Int) = res.aunString(R.string.studio_widget_sample_video, number)
+        fun video(number: Int) =
+            WidgetVideo("sample-$number", res.aunString(R.string.studio_widget_sample_video, number), isPublic = true)
         fun <T> part(value: T) = WidgetPart(value, at)
         val days = days(now, zone, 2 * WidgetPeriod.DAYS_90.days)
-        val top = (1..6).map { WidgetVideo("sample-$it", video(it), views = 6_000L - it * 800, averageViewSeconds = 360.0 - it * 30) }
+        val top = (1..6).map { video(it).copy(views = 6_000L - it * 800, averageViewSeconds = 360.0 - it * 30) }
         val audience = WidgetAudience(
             total = 10_000,
             sources = mapOf("home" to 4_000, "search" to 2_500, "external" to 2_000, "channel" to 1_000, "playlist" to 500),
@@ -49,12 +50,12 @@ object WidgetSample {
             openChannelId = CHANNEL,
             byChannel = mapOf(
                 CHANNEL to ChannelSnapshot(
-                    numbers = part(ChannelDays(days, totalViews = 100_000, totalSubscribers = 1_000, totalVideos = 20)),
+                    numbers = part(ChannelDays(days, totalViews = 100_000, totalSubscribers = 2_500, totalVideos = 20)),
                     top = WidgetPeriod.entries.associate { it.days to part(top) },
                     audience = WidgetPeriod.entries.associate { it.days to part(audience) },
                     latest = part(
                         WidgetLatest(
-                            WidgetVideo("sample-1", video(1)),
+                            video(1),
                             publishedAt = now.minusSeconds(5 * SECONDS_IN_DAY).toString(),
                             views = 5_000,
                             likes = 300,
@@ -69,6 +70,7 @@ object WidgetSample {
                             WidgetStream(
                                 "sample-live",
                                 res.getString(R.string.studio_widget_sample_stream),
+                                isPrivate = false,
                                 startedAt = now.minusSeconds(40 * 60).toString(),
                                 viewers = 100
                             )

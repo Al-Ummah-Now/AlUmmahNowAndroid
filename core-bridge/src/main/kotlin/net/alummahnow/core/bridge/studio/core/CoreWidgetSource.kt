@@ -104,7 +104,7 @@ class CoreWidgetSource(
                 title = v.s("title").orEmpty(),
                 titleLocalized = v.strMap("titleLocalized"),
                 thumbnailUrl = v.s("thumbnailUrl"),
-                isPublic = v.b("isPublic") != false,
+                isPublic = v.b("isPublic") == true,
                 views = v.l("views"),
                 averageViewSeconds = v.d("avgViewDuration") ?: 0.0
             )
@@ -122,14 +122,14 @@ class CoreWidgetSource(
             mapOf("status" to "published", "visibility" to "public", "sort" to "newest", "limit" to "1")
         ).needed()
         val video = page.a("items").firstNotNullOfOrNull { it.obj()?.let(StudioMappers::video) }?.takeIf { it.isPublic }
-            ?: return WidgetLatest()
+            ?: return WidgetLatest() // Only public videos were asked for.
         val o = get("/api/analytics/videos/{videoId}", mapOf("videoId" to video.id), window.params()).needed()
         val all = days(o)
         // The chart starts on the day it was published: zeros from before that say nothing about the video.
         val published = video.createdAt?.let(::epochMs)?.let { Instant.ofEpochMilli(it).atZone(window.zone).toLocalDate().toString() }
         val days = if (published == null) all else all.filter { it.date >= published }
         return WidgetLatest(
-            video = WidgetVideo(video.id, video.title, video.titleLocalized, video.thumbnailUrl),
+            video = WidgetVideo(video.id, video.title, video.titleLocalized, video.thumbnailUrl, isPublic = true),
             publishedAt = video.createdAt,
             views = o.l("views"),
             likes = o.l("likes"),
@@ -158,7 +158,7 @@ class CoreWidgetSource(
     }
 
     private fun stream(o: JsonObject): WidgetStream? {
-        val private = o.b("isPrivate") == true
+        val private = o.b("isPrivate") != false || o.b("isHidden") == true
         return WidgetStream(
             id = o.s("id") ?: return null,
             title = if (private) "" else o.s("title").orEmpty(),

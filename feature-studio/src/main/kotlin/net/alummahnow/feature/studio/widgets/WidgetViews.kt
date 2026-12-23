@@ -63,6 +63,7 @@ class WidgetViews(
     private val taps: WidgetTaps = WidgetTaps.None
 ) {
     private val res = context.resources
+
     /** Not `density`: Canvas and TextPaint have one of their own, which an `apply` block would read instead. */
     private val screen = res.displayMetrics.density
     private val night = res.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
@@ -141,6 +142,10 @@ class WidgetViews(
         if (id !in PADDED) setViewPadding(id, 0, 0, 0, px(foot))
     }
 
+    /** [value], or no line at all. */
+    private fun RemoteViews.sayAny(@IdRes id: Int, value: String?, size: Float, ink: WidgetInk) =
+        if (value.isNullOrEmpty()) setViewVisibility(id, View.GONE) else say(id, value, size, ink)
+
     private fun RemoteViews.pad(@IdRes id: Int, start: Float = 0f, top: Float = 0f, end: Float = 0f, bottom: Float = 0f) {
         val left = if (rtl) end else start
         val right = if (rtl) start else end
@@ -164,6 +169,7 @@ class WidgetViews(
         private val small = face.size == WidgetSize.SMALL
         private val large = face.size == WidgetSize.LARGE
         private val pad = if (small) 14f else 16f
+
         /** Inside the padding and the 1 dp edge. */
         private val wide = width - 2 * (pad + 1)
         private val tall = height - 2 * pad
@@ -188,7 +194,8 @@ class WidgetViews(
             root.removeAllViews(R.id.widget_body)
             val blocks = layout()
             val stretching = blocks.filter { it.stretches }
-            val room = (tall - blocks.filterNot { it.stretches }.sumOf { it.height.toDouble() }.toFloat()) / stretching.size.coerceAtLeast(1)
+            val fixed = blocks.filterNot { it.stretches }.sumOf { it.height.toDouble() }.toFloat()
+            val room = (tall - fixed) / stretching.size.coerceAtLeast(1)
             blocks.forEach {
                 it.draw(if (it.stretches) max(room, it.height) else it.height)
                 root.addView(R.id.widget_body, it.views)
@@ -269,24 +276,28 @@ class WidgetViews(
         private fun smallHeader(label: Float, pill: Float): Block {
             val v = views(R.layout.studio_widget_header_small)
             val owner = face.owner
-            val stamp = face.stamp
-            val time = stamp?.let { textWidth(it.text, quiet) + GAP } ?: 0f
             val first = pill + label + STAMP
-            val second = owner?.let { min(textWidth(it.line, quiet), LEAST_NAME) + time } ?: 0f
             val mark = if (owner == null) SIGN + GAP else LOGO + GAP
-            val marked = max(if (pill > 0) pill + STAMP else first, second) + mark <= wide
+            val marked = max(if (pill > 0) pill + STAMP else first, smallOwnerWidth()) + mark <= wide
             val drawn = if (marked) mark(v) else 0f to {}
             if (!marked) v.setViewVisibility(R.id.widget_sign, View.GONE)
             pill(v)
             // On air, the mark says what the widget is of.
             val named = first + drawn.first <= wide || pill == 0f
             v.say(R.id.widget_label, if (named) face.label else "", TITLE * text, WidgetInk.TEXT)
-            stamp?.let { stamp(v, it, if (owner == null && textWidth(it.long, quiet) + drawn.first <= wide) it.long else it.text) }
-            if (owner == null) v.setViewVisibility(R.id.widget_owner, View.GONE) else v.say(R.id.widget_owner, owner.line, quiet, WidgetInk.SECONDARY)
-            val lines = textHeight(face.label, TITLE * text, isBold = true) +
-                if (owner == null && stamp == null) 0f else textHeight(face.label, quiet)
-            return Block(v, max(if (!marked) 0f else if (owner == null) SIGN else LOGO, lines), draw = { drawn.second() })
+            face.stamp?.let { stamp(v, it, if (owner == null && textWidth(it.long, quiet) + drawn.first <= wide) it.long else it.text) }
+            v.sayAny(R.id.widget_owner, owner?.line, quiet, WidgetInk.SECONDARY)
+            return Block(v, max(if (marked) mark - GAP else 0f, smallHeaderLines()), draw = { drawn.second() })
         }
+
+        /** The second line, with the least of a name that says whose the numbers are. */
+        private fun smallOwnerWidth(): Float {
+            val owner = face.owner ?: return 0f
+            return min(textWidth(owner.line, quiet), LEAST_NAME) + (face.stamp?.let { textWidth(it.text, quiet) + GAP } ?: 0f)
+        }
+
+        private fun smallHeaderLines(): Float = textHeight(face.label, TITLE * text, isBold = true) +
+            if (face.owner == null && face.stamp == null) 0f else textHeight(face.label, quiet)
 
         /** The widget's sign, or the channel's logo: the width it takes, and how it is drawn. */
         private fun mark(v: RemoteViews): Pair<Float, () -> Unit> {
@@ -322,7 +333,13 @@ class WidgetViews(
         // Figures
 
         private fun figures(): Sequence<List<Block>> = sequence {
-            val sizes = if (large) listOf(44f, 38f, 32f) else if (small) listOf(38f, 34f, 30f, 26f) else listOf(40f, 36f, 32f, 28f, 24f)
+            val sizes = if (large) {
+                listOf(44f, 38f, 32f)
+            } else if (small) {
+                listOf(38f, 34f, 30f, 26f)
+            } else {
+                listOf(40f, 36f, 32f, 28f, 24f)
+            }
             val rows = face.stats.chunked(columns)
             // The number gives up some of its size before a part is left out; then the last parts go first.
             val parts = sequenceOf(rows, if (small) rows else rows.map { row -> row.map { it.copy(note = null) } }) +
@@ -336,7 +353,13 @@ class WidgetViews(
             yield(listOf(headline(SMALLEST_NUMBER)))
         }
 
-        private val columns get() = if (small) 1 else if (large && face.stats.size == 4) 2 else 3
+        private val columns get() = if (small) {
+            1
+        } else if (large && face.stats.size == 4) {
+            2
+        } else {
+            3
+        }
 
         private fun figures(size: Float, rows: List<List<Stat>>, withChart: Boolean): List<Block> = buildList {
             add(headline(size))
@@ -363,13 +386,12 @@ class WidgetViews(
             val v = views(R.layout.studio_widget_headline)
             val head = face.headline ?: return Block(v, 0f)
             val aside = face.aside.takeUnless { small }
-            val captions = 12f * text
-            val beside = aside?.let { max(textWidth(it.figure, 16f * text, true) + if (it.sign == Sign.NONE) 0f else 16f, textWidth(it.caption, captions)) + 14f } ?: 0f
-            val room = wide - beside
+            val room = wide - (aside?.let(::asideWidth) ?: 0f)
             val after = head.after.trim(' ', '\u00A0')
             // What follows the number gives way first: the number is what the widget is for.
             var lesser = if (after.length > 3) 0.46f else 0.55f
-            fun total(s: Float, l: Float) = textWidth(head.number, s, true) + if (after.isEmpty()) 0f else 5f + textWidth(after, s * l, true)
+            fun total(s: Float, l: Float) =
+                textWidth(head.number, s, true) + if (after.isEmpty()) 0f else 5f + textWidth(after, s * l, true)
             while (total(size, lesser) > room && lesser > 0.34f) lesser -= 0.04f
             var fitted = size
             while (total(fitted, lesser) > room && fitted > 12f) fitted -= 1f
@@ -378,23 +400,33 @@ class WidgetViews(
                 v.say(R.id.widget_after, after, fitted * lesser, WidgetInk.MUTED)
                 v.pad(R.id.widget_after, start = if (head.after.first().isWhitespace()) 3f else 0f)
             }
-            aside?.let {
-                v.setViewVisibility(R.id.widget_aside, View.VISIBLE)
-                v.say(R.id.widget_aside_figure, it.figure, 16f * text, inkOf(it.tone))
-                if (it.sign != Sign.NONE) v.sign(R.id.widget_aside_sign, signOf(it.sign), inkOf(it.tone))
-                v.say(R.id.widget_aside_caption, it.caption, captions, WidgetInk.MUTED)
-            }
             val own = max(textHeight(head.number, fitted, isBold = true), textHeight(after, fitted * lesser, isBold = true))
-            val asides = aside?.let { textHeight(it.figure, 16f * text, isBold = true) + textHeight(it.caption, captions) + 2f } ?: 0f
             v.pad(R.id.widget_headline, top = 4f)
-            return Block(v, max(own, asides) + 4f)
+            return Block(v, max(own, aside?.let { beside(v, it) } ?: 0f) + 4f)
+        }
+
+        private val asideFigure = 16f * text
+        private val asideCaption = 12f * text
+
+        private fun asideWidth(aside: WidgetFace.Aside): Float {
+            val figure = textWidth(aside.figure, asideFigure, isBold = true) + if (aside.sign == Sign.NONE) 0f else 16f
+            return max(figure, textWidth(aside.caption, asideCaption)) + 14f
+        }
+
+        /** What the number is compared with, on the opposite side: the height it takes. */
+        private fun beside(v: RemoteViews, aside: WidgetFace.Aside): Float {
+            v.setViewVisibility(R.id.widget_aside, View.VISIBLE)
+            v.say(R.id.widget_aside_figure, aside.figure, asideFigure, inkOf(aside.tone))
+            if (aside.sign != Sign.NONE) v.sign(R.id.widget_aside_sign, signOf(aside.sign), inkOf(aside.tone))
+            v.say(R.id.widget_aside_caption, aside.caption, asideCaption, WidgetInk.MUTED)
+            return textHeight(aside.figure, asideFigure, isBold = true) + textHeight(aside.caption, asideCaption) + 2f
         }
 
         /** What the number is compared with, under it in a small widget. */
         private fun change(aside: WidgetFace.Aside): Block {
             val v = views(R.layout.studio_widget_change)
             if (aside.sign != Sign.NONE) v.sign(R.id.widget_change_sign, signOf(aside.sign), inkOf(aside.tone))
-            if (aside.figure.isEmpty()) v.setViewVisibility(R.id.widget_change_figure, View.GONE) else v.say(R.id.widget_change_figure, aside.figure, plain, inkOf(aside.tone))
+            v.sayAny(R.id.widget_change_figure, aside.figure, plain, inkOf(aside.tone))
             // Half a caption says nothing: without its room the change stands alone, and the screen reader has the words.
             val figure = if (aside.figure.isEmpty()) 0f else textWidth(aside.figure, plain, isBold = true) + 24f
             if (figure + textWidth(aside.caption, quiet) <= wide) {
@@ -413,7 +445,11 @@ class WidgetViews(
             // The same room under every value, so the notes stand on one line.
             val foot = stats.maxOf { foot(it.value, STAT * text) }
             stats.forEachIndexed { i, stat ->
-                if (i > 0) row.addView(R.id.widget_stats, views(R.layout.studio_widget_rule_upright).apply { color(R.id.widget_rule, "setColorFilter", WidgetInk.RULE) })
+                if (i > 0) {
+                    val rule = views(R.layout.studio_widget_rule_upright)
+                    rule.color(R.id.widget_rule, "setColorFilter", WidgetInk.RULE)
+                    row.addView(R.id.widget_stats, rule)
+                }
                 val v = views(R.layout.studio_widget_stat)
                 var size = STAT * text
                 while (textWidth(stat.value, size, true) > room && size > 11f) size -= 1f
@@ -429,14 +465,16 @@ class WidgetViews(
                     if (stat.sign != Sign.NONE) v.sign(R.id.widget_stat_sign, signOf(stat.sign), inkOf(stat.tone))
                     v.say(R.id.widget_stat_note, note, quiet, if (stat.sign == Sign.NONE) WidgetInk.MUTED else inkOf(stat.tone))
                 }
-                tallest = max(
-                    tallest,
-                    textHeight(stat.label, quiet) + textHeight("0", STAT * text, isBold = true) + foot + (note?.let { textHeight(it, quiet) + 1f } ?: 0f) + 2f
-                )
+                val noted = note?.let { textHeight(it, quiet) + 1f } ?: 0f
+                tallest = max(tallest, textHeight(stat.label, quiet) + textHeight("0", STAT * text, isBold = true) + foot + noted + 2f)
                 row.addView(R.id.widget_stats, v)
             }
             // The last row of an odd list keeps its columns.
-            repeat(columns - stats.size) { row.addView(R.id.widget_stats, views(R.layout.studio_widget_stat).apply { setViewVisibility(R.id.widget_stat, View.INVISIBLE) }) }
+            repeat(columns - stats.size) {
+                val empty = views(R.layout.studio_widget_stat)
+                empty.setViewVisibility(R.id.widget_stat, View.INVISIBLE)
+                row.addView(R.id.widget_stats, empty)
+            }
             row.pad(R.id.widget_stats, top = STAT_GAP)
             return Block(row, tallest + STAT_GAP)
         }
@@ -504,16 +542,17 @@ class WidgetViews(
         // Words
 
         private fun message(message: WidgetFace.Message): Sequence<List<Block>> = sequence {
-            for ((sign, button, lines, size) in MESSAGES) {
+            for (said in MESSAGES) {
+                val lines = said.lines
                 val v = views(R.layout.studio_widget_message)
                 var height = 0f
-                if (sign) {
+                if (said.sign) {
                     v.sign(R.id.widget_message_sign, signOf(message.sign), WidgetInk.SIGN)
                     height += 30f
                 } else {
                     v.setViewVisibility(R.id.widget_message_sign, View.GONE)
                 }
-                val title = size * text
+                val title = said.title * text
                 v.say(R.id.widget_message_title, message.title, title, WidgetInk.TEXT)
                 height += textHeight(message.title, title, wide, isBold = true, lines = 2)
                 if (lines > 0) {
@@ -523,14 +562,28 @@ class WidgetViews(
                 } else {
                     v.setViewVisibility(R.id.widget_message_body, View.GONE)
                 }
-                if (button && message.button != null) {
+                if (said.button && message.button != null) {
                     v.color(R.id.widget_button_ground, "setColorFilter", WidgetInk.BUTTON)
                     v.say(R.id.widget_button_text, message.button, plain, WidgetInk.ON_BUTTON)
                     height += textHeight(message.button, plain, isBold = true) + 26f
                 } else {
                     v.setViewVisibility(R.id.widget_message_button, View.GONE)
                 }
-                yield(listOf(space(if (sign) 8f else if (lines > 0) 3f else 0f), Block(v, height), space(0f)))
+                yield(
+                    listOf(
+                        space(
+                            if (said.sign) {
+                                8f
+                            } else if (lines > 0) {
+                                3f
+                            } else {
+                                0f
+                            }
+                        ),
+                        Block(v, height),
+                        space(0f)
+                    )
+                )
             }
         }
 
@@ -563,13 +616,13 @@ class WidgetViews(
         private fun words(v: RemoteViews, clip: Clip, title: Float, lines: Int) {
             v.say(R.id.widget_clip_title, clip.title, title, if (clip.hidden) WidgetInk.SECONDARY else WidgetInk.TEXT)
             v.setInt(R.id.widget_clip_title, "setMaxLines", lines)
-            if (clip.note == null) v.setViewVisibility(R.id.widget_clip_note, View.GONE) else v.say(R.id.widget_clip_note, clip.note, quiet, WidgetInk.MUTED)
+            v.sayAny(R.id.widget_clip_note, clip.note, quiet, WidgetInk.MUTED)
         }
 
         private fun thumb(v: RemoteViews, clip: Clip, high: Float) {
             val picture = pictures.of(clip.picture)
             v.picture(R.id.widget_thumb) { dark -> drawing.thumb(picture, high * WIDE_PICTURE, high, dark) }
-            if (picture == null) v.sign(R.id.widget_thumb_sign, if (clip.hidden) R.drawable.studio_widget_sign_lock else R.drawable.studio_widget_sign_film, WidgetInk.SIGN)
+            if (picture == null) v.sign(R.id.widget_thumb_sign, signOf(if (clip.hidden) Sign.LOCK else Sign.FILM), WidgetInk.SIGN)
         }
 
         private fun latest(): Sequence<List<Block>> = sequence {
@@ -577,7 +630,8 @@ class WidgetViews(
             for (parts in LatestParts.entries) {
                 if (!large && parts != LatestParts.ALL) continue
                 for (high in pictures) {
-                    for (lines in listOf(3, 2, 1)) yield(listOf(video(high, lines)) + if (large) details(parts) else listOf(space(0f), stats(face.stats, 3)))
+                    val rest = if (large) details(parts) else listOf(space(0f), stats(face.stats, 3))
+                    for (lines in listOf(3, 2, 1)) yield(listOf(video(high, lines)) + rest)
                 }
             }
             yield(listOf(video(38f, 1)))
@@ -614,7 +668,7 @@ class WidgetViews(
             if (title == null) return null
             val v = views(R.layout.studio_widget_section)
             v.say(R.id.widget_section_title, title, quiet, WidgetInk.TITLE)
-            if (span == null) v.setViewVisibility(R.id.widget_section_span, View.GONE) else v.say(R.id.widget_section_span, span, quiet, WidgetInk.MUTED)
+            v.sayAny(R.id.widget_section_span, span, quiet, WidgetInk.MUTED)
             v.pad(R.id.widget_section, top = 9f)
             return Block(v, textHeight(title, quiet, isBold = true) + 9f)
         }
@@ -658,20 +712,20 @@ class WidgetViews(
             val sizes = if (small) listOf(38f, 32f, 26f) else listOf(42f, 36f, 30f, 24f)
             for (withNote in listOf(true, false)) {
                 for (lines in listOf(2, 1)) {
-                    for (size in sizes) {
-                        val blocks = mutableListOf<Block>()
-                        if (face.headline != null) blocks += headline(size * text)
-                        face.headlineNote?.let { blocks += words(it, plain, WidgetInk.MUTED) }
-                        if (small) face.aside?.let { blocks += change(it) }
-                        blocks += space(4f)
-                        if (!small) blocks += rule()
-                        face.line?.let { blocks += words(it, 14f * text, WidgetInk.TEXT, lines, top = 6f) }
-                        if (withNote && !small) face.note?.let { blocks += words(it, quiet, WidgetInk.MUTED, top = 2f) }
-                        yield(blocks)
-                    }
+                    for (size in sizes) yield(live(size * text, lines, withNote && !small))
                 }
             }
             yield(listOfNotNull(face.headline?.let { headline(24f) }, face.headlineNote?.let { words(it, quiet, WidgetInk.MUTED) }))
+        }
+
+        private fun live(size: Float, lines: Int, withNote: Boolean): List<Block> = buildList {
+            if (face.headline != null) add(headline(size))
+            face.headlineNote?.let { add(words(it, plain, WidgetInk.MUTED)) }
+            if (small) face.aside?.let { add(change(it)) }
+            add(space(4f))
+            if (!small) add(rule())
+            face.line?.let { add(words(it, 14f * text, WidgetInk.TEXT, lines, top = 6f)) }
+            if (withNote) face.note?.let { add(words(it, quiet, WidgetInk.MUTED, top = 2f)) }
         }
 
         private fun words(value: String, size: Float, ink: WidgetInk, lines: Int = 1, top: Float = 0f): Block {

@@ -27,7 +27,8 @@ class CoreWidgetSourceTest {
 
     @Test
     fun `the page and the widgets ask for the same days`() = runTest {
-        val body = """{"totalViews":900,"recentMetrics":[{"date":"2026-12-22","views":3,"likes":1,"watchTime":60},{"date":"2026-12-23","views":4}]}"""
+        val body = """{"totalViews":900,"recentMetrics":[
+            {"date":"2026-12-22","views":3,"likes":1,"watchTime":60},{"date":"2026-12-23","views":4}]}"""
         val source = source { body }
         val days = source.days("c1", window, lifetime = false)
         val page = CoreStudioRepository({ error("unused") }, zone = { zone }, today = { LocalDate.of(2026, 12, 23) }) { call ->
@@ -53,11 +54,13 @@ class CoreWidgetSourceTest {
         val top = source {
             """{"success":true,"result":{"items":[
                 {"videoId":"v1","title":"Open","thumbnailUrl":"https://i/1.jpg","isPublic":true,"views":9,"avgViewDuration":61.5},
-                {"videoId":"v2","title":"Hidden","titleLocalized":{"ar":"x"},"thumbnailUrl":"https://i/2.jpg","isPublic":false,"views":5}]}}"""
+                {"videoId":"v2","title":"Hidden","titleLocalized":{"ar":"x"},"thumbnailUrl":"https://i/2.jpg","isPublic":false,"views":5},
+                {"videoId":"v3","title":"Nobody said","thumbnailUrl":"https://i/3.jpg","views":4}]}}"""
         }.top("c1", window, 6)
         assertEquals("Open", top[0].title)
         assertEquals(61.5, top[0].averageViewSeconds, 0.0)
         assertEquals(WidgetVideo("v2", isPublic = false, views = 5), top[1])
+        assertEquals("not known to be public", WidgetVideo("v3", isPublic = false, views = 4), top[2])
         assertEquals("6", calls.single().query["limit"])
     }
 
@@ -84,17 +87,28 @@ class CoreWidgetSourceTest {
             {"id":"s0","title":"Old","status":"scheduled","scheduledStartTime":"2026-12-20T17:00:00Z"},
             {"id":"s1","title":"Later","status":"scheduled","scheduledStartTime":"2026-12-25T17:00:00Z"},
             {"id":"s2","title":"Sooner","status":"scheduled","scheduledStartTime":"2026-12-24T17:00:00Z","isPrivate":true},
-            {"id":"s3","title":"Now","status":"%s","actualStartTime":"2026-12-23T16:20:00Z"}]}}"""
+            {"id":"s3","title":"Now","status":"%s","actualStartTime":"2026-12-23T16:20:00Z","isPrivate":false}]}}"""
         val live = source {
             if (it.pathTemplate.endsWith("/state")) """{"result":{"status":"live"}}""" else rows.replace("%s", "live")
         }.live("c1")
-        assertEquals("s3", live.onAir?.id)
+        assertEquals("s3" to "Now", live.onAir?.let { it.id to it.title })
         assertNull("no count is not zero", live.onAir?.viewers)
         assertNull(live.next)
         assertTrue(calls.all { it.headers == mapOf("channelId" to "c1") })
         val next = source { rows.replace("%s", "ended") }.live("c1")
         assertNull(next.onAir)
         assertEquals(WidgetStream("s2", isPrivate = true, startsAt = "2026-12-24T17:00:00Z"), next.next)
+    }
+
+    @Test
+    fun `a stream keeps its title only when the server says it is public`() = runTest {
+        suspend fun title(flags: String) = source {
+            """{"result":[{"id":"s","title":"T","status":"scheduled","scheduledStartTime":"2026-12-24T17:00:00Z"$flags}]}"""
+        }.live("c1").next?.title
+        assertEquals("T", title(""","isPrivate":false"""))
+        assertEquals("", title(""","isPrivate":true"""))
+        assertEquals("", title(""))
+        assertEquals("", title(""","isPrivate":false,"isHidden":true"""))
     }
 
     @Test
@@ -112,7 +126,8 @@ class CoreWidgetSourceTest {
     @Test
     fun `shares are of all views, the rest of the countries together`() = runTest {
         val a = source {
-            """{"traffic":{"totalViews":200,"sources":{"unknown":100,"search":60,"home":40},"countries":{"EG":80,"US":60,"MA":30,"FR":20,"other":10}}}"""
+            """{"traffic":{"totalViews":200,"sources":{"unknown":100,"search":60,"home":40},
+                "countries":{"EG":80,"US":60,"MA":30,"FR":20,"other":10}}}"""
         }.audience("c1", window)
         assertEquals(listOf("search", "home", "unknown"), a.sourceRows().map { it.key })
         assertEquals(0.3, a.sourceRows().first().share, 1e-9)

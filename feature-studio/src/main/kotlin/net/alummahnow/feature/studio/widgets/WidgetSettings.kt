@@ -23,6 +23,8 @@ enum class WidgetPace(@param:StringRes val label: Int, val minutes: Int?) {
 
     companion object {
         val DEFAULT = HOUR
+
+        fun of(name: String?): WidgetPace = entries.firstOrNull { it.name == name } ?: DEFAULT
     }
 }
 
@@ -33,7 +35,7 @@ enum class WidgetPace(@param:StringRes val label: Int, val minutes: Int?) {
 class WidgetSettings(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
 
-    private val mutablePace = MutableStateFlow(WidgetPace.entries.firstOrNull { it.name == prefs.getString(PACE, null) } ?: WidgetPace.DEFAULT)
+    private val mutablePace = MutableStateFlow(WidgetPace.of(prefs.getString(PACE, null)))
     val pace: StateFlow<WidgetPace> = mutablePace.asStateFlow()
 
     fun setPace(pace: WidgetPace) {
@@ -65,7 +67,8 @@ class WidgetSettings(private val prefs: SharedPreferences) {
 
     /** Mixed into the account's mark, so the mark means nothing outside this device. */
     @Synchronized
-    fun salt(): String = prefs.getString(SALT, null) ?: UUID.randomUUID().toString().also { prefs.edit(commit = true) { putString(SALT, it) } }
+    fun salt(): String = prefs.getString(SALT, null)
+        ?: UUID.randomUUID().toString().also { prefs.edit(commit = true) { putString(SALT, it) } }
 
     /** What the picker's preview of a widget was last made for: the version, the language and the theme. */
     fun previewOf(kind: WidgetKind): String? = prefs.getString("$PREVIEW${kind.name}", null)

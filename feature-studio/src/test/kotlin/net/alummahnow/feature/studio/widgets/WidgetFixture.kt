@@ -63,8 +63,8 @@ internal object WidgetFixture {
         val total = (scale * 34).roundToLong()
         val audience = WidgetAudience(
             total,
-            mapOf("home" to total * 38 / 100, "search" to total * 24 / 100, "up_next" to total * 17 / 100, "external" to total * 12 / 100, "channel" to total * 8 / 100, "unknown" to total / 100),
-            mapOf("SA" to total * 31 / 100, "EG" to total * 22 / 100, "ID" to total * 14 / 100, "GB" to total * 9 / 100, "other" to total * 24 / 100),
+            shares(total, "home" to 38, "search" to 24, "up_next" to 17, "external" to 12, "channel" to 8, "unknown" to 1),
+            shares(total, "SA" to 31, "EG" to 22, "ID" to 14, "GB" to 9, "other" to 24),
             mapOf("phone" to total * 71 / 100, "desktop" to total * 17 / 100, "tv" to total * 8 / 100, "tablet" to total * 4 / 100)
         )
         return ChannelSnapshot(
@@ -83,7 +83,16 @@ internal object WidgetFixture {
                     averageViewSeconds = 260.0
                 )
             ),
-            live = part(WidgetLive(next = WidgetStream("next", "Evening walk through the old quarter", startsAt = "2026-12-24T17:30:00Z")))
+            live = part(
+                WidgetLive(
+                    next = WidgetStream(
+                        "next",
+                        "Evening walk through the old quarter",
+                        isPrivate = false,
+                        startsAt = "2026-12-24T17:30:00Z"
+                    )
+                )
+            )
         )
     }
 
@@ -102,6 +111,9 @@ internal object WidgetFixture {
         copy(byChannel = byChannel + (id to change(byChannel.getValue(id))))
 
     val onAir = WidgetLive(
-        WidgetStream("live", "Evening walk through the old quarter", startedAt = "2026-12-23T08:19:00Z", viewers = 312)
+        WidgetStream("live", "Evening walk through the old quarter", isPrivate = false, startedAt = "2026-12-23T08:19:00Z", viewers = 312)
     )
+
+    private fun shares(total: Long, vararg parts: Pair<String, Int>): Map<String, Long> =
+        parts.associate { (name, percent) -> name to total * percent / 100 }
 }

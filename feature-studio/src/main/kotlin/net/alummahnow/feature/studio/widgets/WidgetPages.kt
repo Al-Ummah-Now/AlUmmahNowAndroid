@@ -209,7 +209,10 @@ private fun Choice(
     leading: (@Composable () -> Unit)? = null
 ) {
     Row(
-        modifier.heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = FanousTokens.Spacing.xs),
+        modifier
+            .heightIn(min = 48.dp)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = FanousTokens.Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
     ) {
@@ -234,7 +237,6 @@ private fun KindCard(kind: WidgetKind, placed: Int, sample: (WidgetKind, SizeF) 
             stringResource(kind.about),
             style = MaterialTheme.typography.bodyMedium,
             color = quiet,
-            minLines = 2,
             modifier = Modifier.padding(bottom = FanousTokens.Spacing.md)
         )
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -255,7 +257,11 @@ private fun KindCard(kind: WidgetKind, placed: Int, sample: (WidgetKind, SizeF) 
                 )
             }
             if (placed > 0) {
-                Text(aunString(R.string.studio_widget_on_home, numberLabel(placed.toLong())), style = MaterialTheme.typography.bodySmall, color = quiet)
+                Text(
+                    aunString(R.string.studio_widget_on_home, numberLabel(placed.toLong())),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = quiet
+                )
             }
         }
     }
@@ -279,11 +285,22 @@ private fun WidgetPicture(kind: WidgetKind, width: Dp, sample: (WidgetKind, Size
 }
 
 /** Which channels a widget may be of, and what was chosen. */
-class WidgetConfigActions(val onBack: () -> Unit, val onUpdates: () -> Unit, val onOpenStudio: () -> Unit, val onSave: (WidgetChoice) -> Unit)
+class WidgetConfigActions(
+    val onBack: () -> Unit,
+    val onUpdates: () -> Unit,
+    val onOpenStudio: () -> Unit,
+    val onSave: (WidgetChoice) -> Unit
+)
 
 /** The widget's own channel and period: when it is placed, and again whenever the person wants another. */
 @Composable
-fun WidgetConfigScreen(kind: WidgetKind, chosen: WidgetChoice, snapshot: WidgetSnapshot, actions: WidgetConfigActions, modifier: Modifier = Modifier) {
+fun WidgetConfigScreen(
+    kind: WidgetKind,
+    chosen: WidgetChoice,
+    snapshot: WidgetSnapshot,
+    actions: WidgetConfigActions,
+    modifier: Modifier = Modifier
+) {
     var channelId by rememberSaveable { mutableStateOf(chosen.channelId) }
     var days by rememberSaveable { mutableStateOf(chosen.period.days) }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -339,7 +356,13 @@ fun WidgetConfigScreen(kind: WidgetKind, chosen: WidgetChoice, snapshot: WidgetS
 
 /** Nothing to choose for a person with one channel: it is not mentioned. */
 @Composable
-private fun ColumnScope.Channels(kind: WidgetKind, chosen: String?, snapshot: WidgetSnapshot, actions: WidgetConfigActions, onChoose: (String?) -> Unit) {
+private fun ColumnScope.Channels(
+    kind: WidgetKind,
+    chosen: String?,
+    snapshot: WidgetSnapshot,
+    actions: WidgetConfigActions,
+    onChoose: (String?) -> Unit
+) {
     if (snapshot.session != WidgetSession.SIGNED_IN) {
         FanousCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.studio_widget_config_signed_out), Modifier.padding(bottom = FanousTokens.Spacing.md))

@@ -28,19 +28,15 @@ class WidgetFitTest {
         val cuts = mutableListOf<String>()
         val live = WidgetFixture.two().with { it.copy(live = WidgetFixture.part(WidgetFixture.onAir)) }
         val snapshots = mapOf("one" to WidgetFixture.one(), "two" to live, "out" to WidgetSnapshot())
-        for (lang in Lang.entries) {
-            for (scale in listOf(0.85f, 1f, 1.3f, 2f)) {
-                val context = WidgetShots.context(lang, dark = true, fontScale = scale)
-                val faces = WidgetFaces(context.resources, NOW, ZONE)
-                for ((width, height) in listOf(130f to 102f, 168f to 176f, 210f to 210f, 250f to 110f, 352f to 176f, 352f to 376f, 640f to 420f)) {
-                    for (kind in WidgetKind.entries) {
-                        for ((said, snapshot) in snapshots) {
-                            val size = kind.sizeFor(width, height)
-                            val face = faces.face(kind, size, WidgetChoice(period = WidgetPeriod.DAYS_90), snapshot)
-                            val view = WidgetShots.view(context, face, width, height)
-                            cuts += cuts(view).map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
-                        }
-                    }
+        for ((lang, scale) in Lang.entries.flatMap { lang -> SCALES.map { lang to it } }) {
+            val context = WidgetShots.context(lang, dark = true, fontScale = scale)
+            val faces = WidgetFaces(context.resources, NOW, ZONE)
+            for ((size, kind) in SIZES.flatMap { size -> WidgetKind.entries.map { size to it } }) {
+                val (width, height) = size
+                for ((said, snapshot) in snapshots) {
+                    val face = faces.face(kind, kind.sizeFor(width, height), WidgetChoice(period = WidgetPeriod.DAYS_90), snapshot)
+                    val view = WidgetShots.view(context, face, width, height)
+                    cuts += cuts(view).map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
                 }
             }
         }
@@ -52,7 +48,8 @@ class WidgetFitTest {
         val inside = body.height - body.paddingBottom
         val low = body.children.filter { it.visibility == View.VISIBLE && it.bottom > inside + 1 }
             .map { "${name(it)} ends ${it.bottom - inside} px too low" }
-        return low.toList() + texts(body).filter { it.isShown && it.id in FIGURES && (it.layout.getEllipsisCount(0) > 0 || it.layout.height > it.height + 1) }
+        return low.toList() + texts(body).filter { it.isShown && it.id in FIGURES }
+            .filter { it.layout.getEllipsisCount(0) > 0 || it.layout.height > it.height + 1 }
             .map { "${name(it)} “${it.text}” is cut" }
     }
 
@@ -62,9 +59,13 @@ class WidgetFitTest {
         else -> emptyList()
     }
 
-    private fun name(view: View): String = if (view.id == View.NO_ID) view.javaClass.simpleName else view.resources.getResourceEntryName(view.id)
+    private fun name(view: View): String =
+        if (view.id == View.NO_ID) view.javaClass.simpleName else view.resources.getResourceEntryName(view.id)
 
     private companion object {
+        val SCALES = listOf(0.85f, 1f, 1.3f, 2f)
+        val SIZES = listOf(130f to 102f, 168f to 176f, 210f to 210f, 250f to 110f, 352f to 176f, 352f to 376f, 640f to 420f)
+
         /** A name or a title may end in “…”; these never. */
         val FIGURES = setOf(
             R.id.widget_number, R.id.widget_after, R.id.widget_aside_figure, R.id.widget_aside_caption, R.id.widget_change_figure,
