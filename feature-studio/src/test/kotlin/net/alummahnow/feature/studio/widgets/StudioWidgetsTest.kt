@@ -31,7 +31,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.AnalyticsWindow
 import net.alummahnow.core.bridge.studio.StudioAccount
@@ -113,9 +113,13 @@ class StudioWidgetsTest {
 
     private fun number(id: Int) = said(id, R.id.widget_number)
 
+    /** For what is drawn by the app's own work: a view that is being replaced has no text for a moment. */
     private fun eventually(what: String, check: () -> Boolean) = runBlocking {
-        withTimeout(10_000) { while (!runCatching(check).getOrDefault(false)) delay(20) }
-        assertTrue(what, check())
+        val seen = withTimeoutOrNull(10_000) {
+            while (!runCatching(check).getOrDefault(false)) delay(20)
+            true
+        }
+        assertEquals(what, true, seen)
     }
 
     @Test
@@ -165,7 +169,7 @@ class StudioWidgetsTest {
         assertEquals(WidgetSession.SIGNED_OUT, widgets.snapshot.value.session)
         assertNull(widgets.snapshot.value.channels)
         assertTrue(widgets.snapshot.value.byChannel.isEmpty())
-        assertEquals(app.getString(R.string.studio_widget_signed_out_title), said(id, R.id.widget_message_title))
+        eventually("still signed out") { said(id, R.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
     }
 
     @Test
