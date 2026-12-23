@@ -146,7 +146,8 @@ class StudioWidgets(
     /** Another account, or another channel open in Studio: the widgets say so at once, then get its numbers. */
     private suspend fun changedHands() {
         draw()
-        if (app.session.value != null && settings.pace.value != WidgetPace.MANUAL) refresh(WidgetRound.OPENED)
+        // On its own: the session is watched while this reads, so that signing out clears the widgets at once.
+        if (app.session.value != null && settings.pace.value != WidgetPace.MANUAL) scope.launch { refresh(WidgetRound.OPENED) }
     }
 
     // Reading

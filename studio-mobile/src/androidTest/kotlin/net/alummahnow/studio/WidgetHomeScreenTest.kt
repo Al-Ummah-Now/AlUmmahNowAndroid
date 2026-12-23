@@ -135,6 +135,9 @@ class WidgetHomeScreenTest {
 
     /** Every page of the home screen that has widgets. */
     private fun home(name: String, channel: String) {
+        // The launcher comes back on the page it was left on; a second press goes to its first.
+        device.pressHome()
+        Thread.sleep(SETTLE_MS)
         device.pressHome()
         device.waitForIdle()
         // The app draws them signed out once more as the language or the mode changes; the made-up ones come last.
@@ -180,7 +183,8 @@ class WidgetHomeScreenTest {
             Thread.sleep(SETTLE_MS)
             if (!device.hasObject(By.textStartsWith("No widgets"))) break
         }
-        device.findObject(By.text(Pattern.compile("[0-9]+ widgets.*")))?.click()
+        // The app's row opens to its previews.
+        device.findObject(By.clazz("android.widget.TextView").text(Pattern.compile(".+ (Studio|استوديو).*|استوديو .+")))?.click()
         Thread.sleep(SETTLE_MS)
         shot("picker-$language-1")
         device.swipe(x, device.displayHeight * 8 / 10, x, device.displayHeight * 3 / 10, SWIPE_STEPS)

@@ -24,11 +24,13 @@ import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.studio.Lang
 import org.robolectric.RuntimeEnvironment
 
-/** A place on a home screen, in dp: a 4-column phone's cells, and a tablet's. */
+/** A place on a home screen, in dp: a 4-column phone's cells, a taller phone's, and a tablet's. */
 internal enum class Place(val width: Float, val height: Float) {
     SMALL(168f, 176f),
     MEDIUM(352f, 176f),
     LARGE(352f, 376f),
+    TALL_SMALL(172f, 223f),
+    TALL_MEDIUM(360f, 223f),
     NARROW(140f, 118f),
     FLAT(300f, 110f),
     WIDE(480f, 400f)

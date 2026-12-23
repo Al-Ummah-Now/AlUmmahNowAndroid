@@ -344,7 +344,10 @@ class WidgetViews(
             // The number gives up some of its size before a part is left out; then the last parts go first.
             val parts = sequenceOf(rows, if (small) rows else rows.map { row -> row.map { it.copy(note = null) } }) +
                 (rows.size - 1 downTo 0).asSequence().map(rows::take)
-            for (withChart in listOf(true, false)) {
+            if (spares) {
+                for (size in sizes.take(3)) yield(figures(size * text, rows, withChart = true))
+            }
+            for (withChart in if (spares) listOf(false) else listOf(true, false)) {
                 for (shown in parts) {
                     for (size in sizes) yield(figures(size * text, shown, withChart))
                 }
@@ -352,6 +355,9 @@ class WidgetViews(
             yield(listOf(headline(SMALLEST_NUMBER * text)))
             yield(listOf(headline(SMALLEST_NUMBER)))
         }
+
+        /** The channel's figures come first: its chart is only for the room a taller cell leaves. */
+        private val spares = face.kind == WidgetKind.CHANNEL && !large
 
         private val columns get() = if (small) {
             1
@@ -367,19 +373,17 @@ class WidgetViews(
             val chart = face.chart?.takeIf { withChart }
             if (chart != null) {
                 add(chart(chart, if (large) 72f else 30f, top = if (small) 6f else 8f))
-                if (!small) add(axis(chart))
+                if (!small && !spares) add(axis(chart))
             } else if (rows.isNotEmpty()) {
                 add(space(4f))
             }
-            if (small && rows.isNotEmpty()) add(rule())
-            rows.forEach { row ->
-                if (small) {
-                    addAll(row.map(::line))
-                } else {
-                    add(rule(if (chart != null) 9f else 0f))
-                    add(stats(row, columns))
-                }
-            }
+            addAll(rows(rows, underChart = chart != null))
+        }
+
+        private fun rows(rows: List<List<Stat>>, underChart: Boolean): List<Block> = when {
+            rows.isEmpty() -> emptyList()
+            small -> listOf(rule(if (underChart) 7f else 0f)) + rows.flatten().map(::line)
+            else -> rows.flatMap { row -> listOf(rule(if (underChart) 9f else 0f), stats(row, columns)) }
         }
 
         private fun headline(size: Float): Block {

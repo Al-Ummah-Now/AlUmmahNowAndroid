@@ -116,6 +116,20 @@ class WidgetScreenshotTest {
         WidgetShots.sheet(context, true, TABLET, widgets).captureRoboImage(name("tiny_and_tablet", lang, true))
     }
 
+    /** The cells of a taller phone, such as a Pixel: the spare room is used, not left empty. */
+    @Test
+    fun tallerPhone() = Lang.entries.forEach { lang ->
+        val context = WidgetShots.context(lang, dark = true)
+        val faces = WidgetFaces(context.resources, NOW, ZONE)
+        val places = mapOf(WidgetSize.SMALL to Place.TALL_SMALL, WidgetSize.MEDIUM to Place.TALL_MEDIUM)
+        val widgets = places.flatMap { (size, place) ->
+            WidgetKind.entries.filter { size in it.smallest..it.largest }.map { kind ->
+                faces.face(kind, size, WidgetChoice(), WidgetFixture.two()) to place
+            }
+        }
+        WidgetShots.sheet(context, true, SHEET + 8f, widgets).captureRoboImage(name("taller_phone", lang, true))
+    }
+
     /** The picker's pictures before Android 15 (`previewImage`): `scripts/widget-previews.py` copies them to `res/`. */
     @Test
     fun pickerPictures() = everywhere { lang, dark ->
