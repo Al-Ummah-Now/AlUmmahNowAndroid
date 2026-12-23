@@ -103,6 +103,8 @@ class WidgetHomeScreenTest {
 
         for (language in listOf("en", "ar")) {
             AppLanguage.set(app, language)
+            shell("cmd uimode night yes")
+            picker(language)
             for (night in listOf(true, false)) {
                 shell("cmd uimode night ${if (night) "yes" else "no"}")
                 home("home-$language-${if (night) "dark" else "light"}", if (language == "ar") "رحلات الأندلس" else "Journeys")
@@ -110,7 +112,6 @@ class WidgetHomeScreenTest {
         }
         shell("cmd uimode night yes")
         config()
-        picker()
     }
 
     private fun add(kind: WidgetKind, choice: WidgetChoice, placed: Int) {
@@ -139,21 +140,17 @@ class WidgetHomeScreenTest {
         // The app draws them signed out once more as the language or the mode changes; the made-up ones come last.
         Thread.sleep(SETTLE_MS)
         runBlocking { demo.refresh(WidgetRound.MANUAL) }
-        // The channel's name is in the label a screen reader gets, too.
-        val seen = device.wait(Until.hasObject(By.textContains(channel)), WAIT_MS)
-        Thread.sleep(SETTLE_MS)
-        shot("$name-1")
-        device.swipe(
-            device.displayWidth * 9 / 10,
-            device.displayHeight / 2,
-            device.displayWidth / 10,
-            device.displayHeight / 2,
-            SWIPE_STEPS
-        )
-        device.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        shot("$name-2")
-        assertTrue("$channel on the home screen", seen || device.hasObject(By.textContains(channel)))
+        var seen = false
+        repeat(PAGES) { page ->
+            // The first page has the launcher's own things and no room: the widgets are on the ones after it.
+            val y = device.displayHeight / 2
+            device.swipe(device.displayWidth * 9 / 10, y, device.displayWidth / 10, y, SWIPE_STEPS)
+            device.waitForIdle()
+            Thread.sleep(SETTLE_MS)
+            shot("$name-${page + 1}")
+            seen = seen || device.hasObject(By.textContains(channel))
+        }
+        assertTrue("$channel on the home screen", seen)
     }
 
     private fun config() {
@@ -166,23 +163,29 @@ class WidgetHomeScreenTest {
     }
 
     /** The system's own picker with the app's previews. The way into it is the launcher's, so only its picture is taken. */
-    private fun picker() {
-        AppLanguage.set(app, "en")
+    private fun picker(language: String) {
+        // Opening Studio hands the system the previews in the new language.
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         Thread.sleep(SETTLE_MS * 2)
         device.pressHome()
         Thread.sleep(SETTLE_MS)
+        val x = device.displayWidth / 2
         val y = device.displayHeight * 74 / 100
-        device.swipe(device.displayWidth / 2, y, device.displayWidth / 2, y, LONG_PRESS_STEPS)
+        device.swipe(x, y, x, y, LONG_PRESS_STEPS)
         device.wait(Until.findObject(By.text("Widgets")), WAIT_MS)?.click()
         Thread.sleep(SETTLE_MS)
-        device.wait(Until.findObject(By.clazz("android.widget.EditText")), WAIT_MS)?.text =
-            app.applicationInfo.loadLabel(app.packageManager).toString()
+        // The launcher may still know the app by its name in the other language.
+        for (query in listOf(AppLanguage.wrap(app).getString(app.applicationInfo.labelRes), "Studio", "استوديو")) {
+            device.wait(Until.findObject(By.clazz("android.widget.EditText")), WAIT_MS)?.text = query
+            Thread.sleep(SETTLE_MS)
+            if (!device.hasObject(By.textStartsWith("No widgets"))) break
+        }
+        device.findObject(By.text(Pattern.compile("[0-9]+ widgets.*")))?.click()
         Thread.sleep(SETTLE_MS)
-        shot("picker-1")
-        device.findObject(By.textContains("widgets"))?.click()
+        shot("picker-$language-1")
+        device.swipe(x, device.displayHeight * 8 / 10, x, device.displayHeight * 3 / 10, SWIPE_STEPS)
         Thread.sleep(SETTLE_MS)
-        shot("picker-2")
+        shot("picker-$language-2")
         device.pressHome()
     }
 
@@ -240,6 +243,7 @@ class WidgetHomeScreenTest {
         const val SETTLE_MS = 2_000L
         const val POLL_MS = 250L
         const val SWIPE_STEPS = 20
+        const val PAGES = 2
         const val LONG_PRESS_STEPS = 150
         val ADD: Pattern = Pattern.compile("add (automatically|to home screen)", Pattern.CASE_INSENSITIVE)
 
