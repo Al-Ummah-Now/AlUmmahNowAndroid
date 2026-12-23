@@ -44,6 +44,18 @@ What one update of a channel asks for, only where a widget needs it: the days (C
 time: one request together), top videos and audience (one each per period), the latest video (two), live streams (one, two on
 air). The list of channels is read once an hour.
 
+## The ornament
+
+`WidgetPattern` draws the background's ornament: eight-pointed stars held by interlaced bands, built from polygons in contact
+(octagons and squares, contact angle 67.5 degrees). `BANDS` and `STAR` are one period of the grid; the period, the widths and
+the fade are constants beside them, in dp. The middle of a band is taken out after all bands are drawn as one stroke: the
+bands open into each other where they cross, and nothing gets darker there.
+
+It is an alpha-only picture (`ALPHA_8`, one byte a pixel) that the view tints, so one picture serves dark and light. A vector
+drawable cannot stroke an outline, and does not know where the words are: the pattern is quieter behind them.
+`WidgetPatternTest` checks the crossings, the mirroring, the contrast of every text ink on it in every theme, and that a widget
+in four sizes stays far below what the system takes.
+
 ## Pictures
 
 `WidgetScreenshotTest`, `WidgetFitTest` and `WidgetPagesTest` draw every widget, size, language and theme from the real
