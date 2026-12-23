@@ -84,6 +84,8 @@ class WidgetHomeScreenTest {
 
     @Test
     fun widgetsOfTwoChannelsOnTheHomeScreen() {
+        // The system takes two previews an hour for each widget; this shows them in two languages within minutes.
+        shell("device_config put systemui generated_preview_api_max_calls_per_interval 50")
         shell("cmd uimode night yes")
         val wanted = listOf(
             WidgetKind.VIEWS to WidgetChoice(MADINAH, WidgetPeriod.DAYS_28),
@@ -143,15 +145,15 @@ class WidgetHomeScreenTest {
         // The app draws them signed out once more as the language or the mode changes; the made-up ones come last.
         Thread.sleep(SETTLE_MS)
         runBlocking { demo.refresh(WidgetRound.MANUAL) }
+        Thread.sleep(SETTLE_MS)
         var seen = false
         repeat(PAGES) { page ->
-            // The first page has the launcher's own things and no room: the widgets are on the ones after it.
+            shot("$name-${page + 1}")
+            seen = seen || device.hasObject(By.textContains(channel))
             val y = device.displayHeight / 2
             device.swipe(device.displayWidth * 9 / 10, y, device.displayWidth / 10, y, SWIPE_STEPS)
             device.waitForIdle()
             Thread.sleep(SETTLE_MS)
-            shot("$name-${page + 1}")
-            seen = seen || device.hasObject(By.textContains(channel))
         }
         assertTrue("$channel on the home screen", seen)
     }
@@ -247,7 +249,7 @@ class WidgetHomeScreenTest {
         const val SETTLE_MS = 2_000L
         const val POLL_MS = 250L
         const val SWIPE_STEPS = 20
-        const val PAGES = 2
+        const val PAGES = 3
         const val LONG_PRESS_STEPS = 150
         val ADD: Pattern = Pattern.compile("add (automatically|to home screen)", Pattern.CASE_INSENSITIVE)
 

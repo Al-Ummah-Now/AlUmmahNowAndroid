@@ -76,6 +76,9 @@ enum class WidgetKind(
     /** Its size in dp where nobody has given it one: in the picker and on the Widgets page. */
     val usual: SizeF get() = SizeF(if (smallest == WidgetSize.SMALL && this !in WIDE) 172f else 344f, 172f)
 
+    /** The same cells on a taller phone, a little narrower so that it is also taken where they are just as tall. */
+    val taller: SizeF get() = SizeF(usual.width - 12f, 208f)
+
     private companion object {
         val WIDE = setOf(CHANNEL, VIEWS)
         const val MEDIUM_WIDTH = 236f

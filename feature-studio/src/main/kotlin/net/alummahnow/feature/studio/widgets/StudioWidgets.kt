@@ -294,7 +294,7 @@ class StudioWidgets(
         // The system adds the new widget's id to it, which only a mutable intent can take; it names our receiver.
         val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         val done = PendingIntent.getBroadcast(context, kind.ordinal, pinned, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
-        val preview = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, sample(kind)) }
+        val preview = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(kind)) }
         return manager?.requestPinAppWidget(ComponentName(context, kind.provider), preview, done) == true
     }
 
@@ -366,6 +366,13 @@ class StudioWidgets(
         return WidgetViews(wrapped, WidgetPalette(palette.tokens)).of(face, size.width, size.height)
     }
 
+    /** The sample for a launcher's own dialogs, whose cells may be taller than usual: the system takes the one that fits. */
+    private fun preview(kind: WidgetKind): RemoteViews = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        RemoteViews(listOf(kind.usual, kind.taller).associateWith { sample(kind, it) })
+    } else {
+        sample(kind)
+    }
+
     /** Android 15's picker shows the widget itself, in the app's language and theme; older ones have a picture. */
     private suspend fun previews() = withContext(Dispatchers.Default) {
         val manager = manager ?: return@withContext
@@ -375,7 +382,7 @@ class StudioWidgets(
             val shown = manager.setWidgetPreview(
                 ComponentName(context, kind.provider),
                 AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
-                sample(kind)
+                preview(kind)
             )
             // The system takes a few an hour: what it refused is offered again the next time Studio opens.
             if (shown) settings.setPreview(kind, of)
