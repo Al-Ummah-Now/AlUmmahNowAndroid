@@ -335,7 +335,6 @@
     <string name="studio_first_terms_body">Before creating your channel, review and accept our Terms of Service and Community Guidelines.</string>
     <string name="studio_first_not_yet_title">This account can\'t create a channel yet</string>
     <string name="studio_first_no_more_title">This account can\'t create another channel right now</string>
-    <string name="studio_first_invitation_body">Channels are by invitation for now.</string>
     <string name="studio_first_no_more_body">Contact us if you need help with this.</string>
     <string name="studio_first_request_body">You can request a tier that includes a channel on the website. We\'ll let you know when it\'s decided.</string>
     <string name="studio_first_request">Request tier</string>

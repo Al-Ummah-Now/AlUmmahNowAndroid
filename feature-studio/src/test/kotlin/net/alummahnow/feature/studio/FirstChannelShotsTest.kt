@@ -57,7 +57,6 @@ class FirstChannelShotsTest(private val name: String) {
         "terms_refused" -> form(lang, FirstChannelError(R.string.studio_first_terms_required, FirstChannelError.Fix.TERMS))
         "request" -> page(FirstChannelStep.NotAllowed(UpgradeMode.REQUEST), FirstChannelRefresh.NothingNew)
         "upgrade" -> page(FirstChannelStep.NotAllowed(UpgradeMode.PAY))
-        "invitation" -> page(FirstChannelStep.NotAllowed(null))
         "no_more" -> page(FirstChannelStep.NotAllowed(null, another = true))
         "suspended" -> page(FirstChannelStep.Suspended)
         "deletion" -> page(FirstChannelStep.PendingDeletion)
@@ -96,7 +95,7 @@ class FirstChannelShotsTest(private val name: String) {
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun names() = listOf(
             "form", "creating", "name_taken", "offline", "server_error", "no_profile", "terms", "terms_refused", "request",
-            "upgrade", "invitation", "no_more", "suspended", "deletion", "load_failed"
+            "upgrade", "no_more", "suspended", "deletion", "load_failed"
         )
     }
 }

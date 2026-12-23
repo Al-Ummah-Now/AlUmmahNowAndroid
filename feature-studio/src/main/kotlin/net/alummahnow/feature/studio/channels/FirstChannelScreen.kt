@@ -260,23 +260,16 @@ private fun NameForm(form: FirstChannelStep.Form, actions: FirstChannelActions) 
 private fun ColumnScope.NotAllowed(step: FirstChannelStep.NotAllowed, actions: FirstChannelActions, webHost: String) {
     val language = currentLocale().language
     // Paid tiers are neither offered nor mentioned: a Play app may not send people to buy them elsewhere.
-    val needsHelp = step.another || step.upgrade == UpgradeMode.PAY
     val requests = step.upgrade == UpgradeMode.REQUEST
     Heading(
         stringResource(if (step.another) R.string.studio_first_no_more_title else R.string.studio_first_not_yet_title),
-        stringResource(
-            when {
-                requests -> R.string.studio_first_request_body
-                needsHelp -> R.string.studio_first_no_more_body
-                else -> R.string.studio_first_invitation_body
-            }
-        )
+        stringResource(if (requests) R.string.studio_first_request_body else R.string.studio_first_no_more_body)
     )
     if (requests) {
         BrowserButton(stringResource(R.string.studio_first_request), "first-channel-upgrade", FanousButtonKind.Primary) {
             actions.onOpenUrl(SupportLinks.upgradeUrl(language, webHost))
         }
-    } else if (needsHelp) {
+    } else {
         ContactButton(actions, webHost)
     }
     BodyText(stringResource(R.string.studio_first_member))

@@ -92,7 +92,7 @@ class FeatureStateShots {
         "all-on" to frame(studioTabs(all, analyticsVisible = true), StudioTab.DASHBOARD) {
             DashboardScreen(dashboard(canUpload = true), onRetry = {})
         },
-        // Uploads by invitation (tier): no Upload tab and no upload card; the rest stays.
+        // A tier without uploads: no Upload tab and no upload card; the rest stays.
         "upload-off" to frame(studioTabs(noUpload, analyticsVisible = true), StudioTab.DASHBOARD) {
             DashboardScreen(dashboard(canUpload = false), onRetry = {})
         },
