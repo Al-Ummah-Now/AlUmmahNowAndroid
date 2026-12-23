@@ -14,6 +14,7 @@ import coil3.size.Precision
 import coil3.toBitmap
 import java.io.File
 import java.io.IOException
+import java.math.BigInteger
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,10 +25,11 @@ import net.alummahnow.core.bridge.AunLog
  * are in the numbers' own folder, so what clears the numbers clears them too.
  */
 class WidgetArt(
-    private val context: Context,
     private val folder: File,
-    private val fetch: suspend (url: String) -> Bitmap? = { load(context, it) }
+    private val fetch: suspend (url: String) -> Bitmap?
 ) : WidgetPictures {
+    constructor(folder: File, context: Context) : this(folder, { load(context, it) })
+
     private val memory = LruCache<String, Bitmap>(IN_MEMORY)
 
     override fun of(url: String?): Bitmap? {
@@ -63,14 +65,13 @@ class WidgetArt(
     }
 
     private fun file(url: String): File {
-        val name = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(NAME_BYTES).joinToString("") { "%02x".format(null, it) }
-        return File(folder, name)
+        val hash = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        return File(folder, BigInteger(1, hash).toString(Character.MAX_RADIX))
     }
 
     private companion object {
         const val IN_MEMORY = 24
         const val QUALITY = 88
-        const val NAME_BYTES = 12
         const val WIDE = 400
         const val HIGH = 225
 

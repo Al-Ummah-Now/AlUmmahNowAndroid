@@ -13,6 +13,8 @@ import net.alummahnow.core.bridge.playlistsuggest.DemoPlaylistSuggestRepository
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.AccountStanding
+import net.alummahnow.core.bridge.studio.AnalyticsRange
+import net.alummahnow.core.bridge.studio.ChannelAnalytics
 import net.alummahnow.core.bridge.studio.ChannelRefusal
 import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentPage
@@ -104,6 +106,14 @@ class FakeStudioRepository(private val channel: StudioChannel) : StudioRepositor
         return channel.copy(name = name)
     }
     override suspend fun features(channelId: String?) = featuresResult
+
+    /** What Analytics answers, and the periods it was asked for. */
+    var analytics: ChannelAnalytics? = null
+    val ranges = mutableListOf<AnalyticsRange>()
+    override suspend fun analytics(channelId: String, range: AnalyticsRange): ChannelAnalytics {
+        ranges += range
+        return analytics ?: throw CoreError.Unavailable("analytics")
+    }
     override suspend fun playlists(channelId: String): List<StudioPlaylist> = playlistsResult
     override suspend fun counts(channelId: String): ContentCounts? =
         if (hideDashboard) null else throw CoreError.Unavailable("counts")

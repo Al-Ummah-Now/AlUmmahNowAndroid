@@ -55,7 +55,9 @@ internal object WidgetShots {
         Canvas(picture).apply {
             drawPaint(
                 Paint().apply {
-                    shader = LinearGradient(0f, 0f, 0f, h, Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.75f)), Color.HSVToColor(floatArrayOf(hue + 25, 0.5f, 0.35f)), Shader.TileMode.CLAMP)
+                    val from = Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.75f))
+                    val to = Color.HSVToColor(floatArrayOf(hue + 25, 0.5f, 0.35f))
+                    shader = LinearGradient(0f, 0f, 0f, h, from, to, Shader.TileMode.CLAMP)
                 }
             )
             val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, 255, 255, 255) }

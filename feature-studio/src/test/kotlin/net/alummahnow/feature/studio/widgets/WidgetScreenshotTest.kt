@@ -116,7 +116,7 @@ class WidgetScreenshotTest {
         WidgetShots.sheet(context, true, TABLET, widgets).captureRoboImage(name("tiny_and_tablet", lang, true))
     }
 
-    /** The pictures of the picker before Android 15 (`previewImage`): copied to `res/drawable-*nodpi` by `scripts/widget-previews.py`. */
+    /** The picker's pictures before Android 15 (`previewImage`): `scripts/widget-previews.py` copies them to `res/`. */
     @Test
     fun pickerPictures() = everywhere { lang, dark ->
         val context = WidgetShots.context(lang, dark)
@@ -125,7 +125,8 @@ class WidgetScreenshotTest {
         WidgetKind.entries.forEach { kind ->
             val size = kind.usual
             val face = faces.face(kind, kind.sizeFor(size.width, size.height), WidgetChoice(), sample)
-            WidgetShots.picture(WidgetShots.view(context, face, size.width, size.height)).captureRoboImage(name("picker/${kind.name.lowercase()}", lang, dark))
+            WidgetShots.picture(WidgetShots.view(context, face, size.width, size.height))
+                .captureRoboImage(name("picker/${kind.name.lowercase()}", lang, dark))
         }
     }
 

@@ -142,17 +142,8 @@ class WidgetReader(
             if (round != WidgetRound.MANUAL && now() < had.notBefore) return
             val channel = current.channels?.firstOrNull { it.id == id } ?: return
             val may = asks.filter { if (it.need == WidgetNeed.LIVE) channel.seesLive else channel.seesAnalytics }
-            // Kept for the periods that are still asked for, so nothing a widget stopped showing stays on the device.
-            var next = had.copy(
-                top = had.top.filterKeys { days -> may.any { it.need == WidgetNeed.TOP && it.period.days == days } },
-                audience = had.audience.filterKeys { days -> may.any { it.need == WidgetNeed.AUDIENCE && it.period.days == days } }
-            )
             val steps = Steps(id)
-            may.filter { it.need == WidgetNeed.NUMBERS }.maxOfOrNull { it.period.days }?.let { next = steps.numbers(next, it) }
-            may.filter { it.need == WidgetNeed.TOP }.map { it.period }.distinct().forEach { next = steps.top(next, it) }
-            may.filter { it.need == WidgetNeed.AUDIENCE }.map { it.period }.distinct().forEach { next = steps.audience(next, it) }
-            if (may.any { it.need == WidgetNeed.LATEST }) next = steps.latest(next)
-            if (may.any { it.need == WidgetNeed.LIVE }) next = steps.live(next)
+            var next = steps.all(had, may.groupBy({ it.need }, { it.period }).mapValues { it.value.distinct() })
             next = if (steps.failed) {
                 failed = true
                 val failures = next.failures + 1
@@ -176,19 +167,39 @@ class WidgetReader(
             private val today: LocalDate = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate()
             private fun window(days: Int) = AnalyticsWindow.last(days, today, zone())
 
+            /** What the widgets need of the channel, and for which periods. */
+            suspend fun all(had: ChannelSnapshot, needs: Map<WidgetNeed, List<WidgetPeriod>>): ChannelSnapshot {
+                fun of(need: WidgetNeed) = needs[need].orEmpty()
+                fun asked(need: WidgetNeed, days: Int) = of(need).any { it.days == days }
+                // Kept for the periods that are still asked for, so nothing a widget stopped showing stays on the device.
+                var next = had.copy(
+                    top = had.top.filterKeys { asked(WidgetNeed.TOP, it) },
+                    audience = had.audience.filterKeys { asked(WidgetNeed.AUDIENCE, it) }
+                )
+                of(WidgetNeed.NUMBERS).maxOfOrNull { it.days }?.let { next = numbers(next, it) }
+                of(WidgetNeed.TOP).forEach { next = top(next, it) }
+                of(WidgetNeed.AUDIENCE).forEach { next = audience(next, it) }
+                if (WidgetNeed.LATEST in needs) next = latest(next)
+                if (WidgetNeed.LIVE in needs) next = live(next)
+                return next
+            }
+
+            /** The days before yesterday no longer change by much: between the hourly whole reads only the last two are read. */
+            private fun wholeIsDue(had: ChannelSnapshot, keep: Int): Boolean {
+                val days = had.numbers.value?.days.orEmpty()
+                val last = days.lastOrNull()?.day
+                return round == WidgetRound.MANUAL ||
+                    days.size < keep ||
+                    had.zone != zone().id ||
+                    last == null ||
+                    last !in today.minusDays(1)..today ||
+                    now() - had.wholeAt !in 0..WHOLE_AGE_MS
+            }
+
             suspend fun numbers(had: ChannelSnapshot, longest: Int): ChannelSnapshot {
                 val keep = 2 * longest
                 val old = had.numbers.value
-                val last = old?.days?.lastOrNull()?.day
-                // The days before yesterday no longer change by much, so between the hourly whole reads only the last two are asked for.
-                val whole = round == WidgetRound.MANUAL ||
-                    old == null ||
-                    old.days.size < keep ||
-                    had.zone != zone().id ||
-                    last == null ||
-                    last < today.minusDays(1) ||
-                    last > today ||
-                    now() - had.wholeAt !in 0..WHOLE_AGE_MS
+                val whole = wholeIsDue(had, keep)
                 val part = part(had.numbers, if (old != null && old.days.size < keep) 0 else round.numbersAge) {
                     val read = source.days(id, window(if (whole) keep else TAIL_DAYS), lifetime = whole)
                     if (whole || old == null) read else old.mergedWith(read, maxOf(keep, old.days.size))
@@ -196,30 +207,18 @@ class WidgetReader(
                 val read = part.at != had.numbers.at && part.problem == null
                 return had.copy(
                     numbers = part,
-                    wholeAt = if (read &&
-                        whole
-                    ) {
-                        part.at
-                    } else {
-                        had.wholeAt
-                    },
+                    wholeAt = if (read && whole) part.at else had.wholeAt,
                     zone = if (read) zone().id else had.zone
                 )
             }
 
             suspend fun top(had: ChannelSnapshot, period: WidgetPeriod): ChannelSnapshot =
-                had.copy(
-                    top =
-                    had.top +
-                        (period.days to part(had.top[period.days], round.listsAge) { source.top(id, window(period.days), TOP_VIDEOS) })
-                )
+                part(had.top[period.days], round.listsAge) { source.top(id, window(period.days), TOP_VIDEOS) }
+                    .let { had.copy(top = had.top + (period.days to it)) }
 
             suspend fun audience(had: ChannelSnapshot, period: WidgetPeriod): ChannelSnapshot =
-                had.copy(
-                    audience =
-                    had.audience +
-                        (period.days to part(had.audience[period.days], round.listsAge) { source.audience(id, window(period.days)) })
-                )
+                part(had.audience[period.days], round.listsAge) { source.audience(id, window(period.days)) }
+                    .let { had.copy(audience = had.audience + (period.days to it)) }
 
             suspend fun latest(had: ChannelSnapshot): ChannelSnapshot =
                 had.copy(latest = part(had.latest, round.latestAge) { source.latest(id, window(WidgetLatest.DAYS)) })

@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.links
 
+import net.alummahnow.core.bridge.studio.AnalyticsRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -94,6 +95,13 @@ class AppLinkParserTest {
         assertEquals(AppLink.Studio(videoId = "v9", lang = "en"), parse("/en/studio/video/v9/edit"))
         assertEquals(AppLink.Studio(lang = "en"), parse("/en/studio/go/upload"))
         assertEquals(AppLink.Studio("ch1", lang = "en"), parse("/en/studio/ch1/site"))
+    }
+
+    @Test fun `a widget opens Analytics with its own period`() {
+        val analytics = AppLink.Studio("ch1", StudioSection.ANALYTICS, lang = "ar")
+        assertEquals(analytics.copy(range = AnalyticsRange.LAST_90), parse("/ar/studio/ch1/analytics?period=90"))
+        assertEquals("not a period the page has", analytics, parse("/ar/studio/ch1/analytics?period=5"))
+        assertEquals(AppLink.Studio("ch1", StudioSection.DASHBOARD, lang = "en"), parse("/en/studio/ch1/dashboard?period=7"))
     }
 
     @Test fun `studio is only claimed with a locale or under app`() {
