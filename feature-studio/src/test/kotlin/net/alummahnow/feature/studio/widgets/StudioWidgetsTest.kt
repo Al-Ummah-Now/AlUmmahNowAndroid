@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import net.alummahnow.core.bridge.CoreError
@@ -122,6 +123,13 @@ class StudioWidgetsTest {
         assertEquals(what, true, seen)
     }
 
+    /** The app's process is over: what placing a widget started in it cannot draw any more once the next one runs. */
+    private suspend fun processEnds() {
+        scope.coroutineContext.job.children.forEach { it.join() }
+        val work = WorkManager.getInstance(app)
+        while (work.getWorkInfosForUniqueWork(WidgetSchedule.NOW).get().any { !it.state.isFinished }) delay(20)
+    }
+
     @Test
     fun `each widget shows its own channel and one request serves those that share it`() = runBlocking {
         val open = place(WidgetKind.VIEWS)
@@ -206,6 +214,7 @@ class StudioWidgetsTest {
         val id = place(WidgetKind.VIEWS)
         widgets.refresh(WidgetRound.BACKGROUND)
         assertTrue(MINE in folder.resolve("snapshot.json").readText())
+        processEnds()
         session.value = null
         app.held = create()
         widgets.start()
