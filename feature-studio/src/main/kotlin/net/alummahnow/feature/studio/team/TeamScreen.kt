@@ -287,25 +287,33 @@ private fun InviteForm(state: TeamUiState, roles: List<ChannelRole>, actions: Te
     val sending = state.busy == TeamPlace.Form
     val message = state.messageAt(TeamPlace.Form)
     LaunchedEffect(message) { if (message != null) answer.bringIntoView() }
+    // The page keeps only the field above the keyboard, and the suggestions under it stayed hidden.
+    val suggested = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.people) { if (state.people.isNotEmpty()) suggested.bringIntoView() }
     TeamCard(stringResource(R.string.studio_team_invite_title), "team-invite-form") {
-        OutlinedTextField(
-            value = state.invitee,
-            onValueChange = actions.onType,
-            label = { Text(stringResource(R.string.studio_team_invite_label)) },
-            placeholder = { Text(stringResource(R.string.studio_team_invite_placeholder)) },
-            enabled = !sending,
-            isError = message?.isError == true,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Done
-            ),
-            modifier = Modifier.fillMaxWidth().testTag("team-invitee")
-        )
-        state.people.forEach { person -> Suggestion(person) { actions.onPick(person) } }
+        Column(
+            Modifier.fillMaxWidth().bringIntoViewRequester(suggested),
+            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+        ) {
+            OutlinedTextField(
+                value = state.invitee,
+                onValueChange = actions.onType,
+                label = { Text(stringResource(R.string.studio_team_invite_label)) },
+                placeholder = { Text(stringResource(R.string.studio_team_invite_placeholder)) },
+                enabled = !sending,
+                isError = message?.isError == true,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Done
+                ),
+                modifier = Modifier.fillMaxWidth().testTag("team-invitee")
+            )
+            state.people.forEach { person -> Suggestion(person) { actions.onPick(person) } }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
             val label = stringResource(R.string.studio_team_role_label)
             SecondaryText(label, Modifier.clearAndSetSemantics { }, small = true)
