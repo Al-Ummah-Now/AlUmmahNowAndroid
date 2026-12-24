@@ -231,6 +231,7 @@ class TeamOverlayShotsTest(private val name: String) {
                 onSwitchChannel = {},
                 onDismiss = {},
                 webHost = "videos.example.org",
+                onThemeAndLanguage = {},
                 team = TeamRows(onPermissions = {}, onLeave = {}, invitations = 2)
             )
         }
