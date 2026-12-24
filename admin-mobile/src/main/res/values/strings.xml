@@ -33,6 +33,7 @@
     <string name="settings_language_ar" translatable="false">العربية</string>
     <string name="settings_alerts">Review alerts</string>
     <string name="alerts_on">On for this device.</string>
+    <string name="alerts_off">Off for this device.</string>
     <string name="alerts_not_configured">Off: push isn\'t set up in this build yet (Firebase config missing).</string>
     <string name="alerts_blocked">Off: notifications are blocked. Allow them in Android Settings.</string>
     <string name="alerts_failed">Off: this device couldn\'t register. Sign out and in again.</string>

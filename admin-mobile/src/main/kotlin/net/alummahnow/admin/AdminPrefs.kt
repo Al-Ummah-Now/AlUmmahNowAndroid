@@ -29,6 +29,13 @@ class AdminPrefs(context: Context, brand: AdminBrand? = null) {
     val installId: String
         get() = prefs.getString(KEY_INSTALL, null) ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_INSTALL, it).apply() }
 
+    /** Review alerts were turned off on this device. */
+    var alertsOff: Boolean
+        get() = prefs.getBoolean(KEY_ALERTS_OFF, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ALERTS_OFF, value).apply()
+        }
+
     /** Opt-in diagnostics & crash reports. Always defaults to `false`. */
     var telemetryEnabled: Boolean
         get() = prefs.getBoolean(KEY_TELEMETRY, false)
@@ -41,6 +48,7 @@ class AdminPrefs(context: Context, brand: AdminBrand? = null) {
         private const val KEY_DARK = "dark"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_INSTALL = "install_id"
+        private const val KEY_ALERTS_OFF = "alerts_off"
         private const val KEY_TELEMETRY = "telemetry_enabled"
         val LANGUAGES = setOf(AppLanguage.ENGLISH, AppLanguage.ARABIC)
     }

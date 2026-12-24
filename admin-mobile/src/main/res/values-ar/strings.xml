@@ -31,6 +31,7 @@
     <string name="settings_language">اللغة</string>
     <string name="settings_alerts">تنبيهات المراجعة</string>
     <string name="alerts_on">مفعّلة على هذا الجهاز.</string>
+    <string name="alerts_off">متوقفة على هذا الجهاز.</string>
     <string name="alerts_not_configured">متوقفة: الإشعارات غير مُعدّة في هذا الإصدار بعد (إعداد Firebase غير موجود).</string>
     <string name="alerts_blocked">متوقفة: الإشعارات محظورة. اسمح بها في إعدادات أندرويد.</string>
     <string name="alerts_failed">متوقفة: تعذّر تسجيل هذا الجهاز. سجّل الخروج ثم الدخول مجددًا.</string>

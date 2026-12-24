@@ -322,6 +322,7 @@ fun SettingsContent(
             stringResource(
                 when (push) {
                     PushState.ON -> R.string.alerts_on
+                    PushState.OFF -> R.string.alerts_off
                     PushState.NOT_CONFIGURED -> R.string.alerts_not_configured
                     PushState.BLOCKED -> R.string.alerts_blocked
                     PushState.FAILED -> R.string.alerts_failed

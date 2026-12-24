@@ -122,7 +122,7 @@ class BoardScreenshotTest {
         if (access.isModerator) alerts.load()
     }
 
-    private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, open = {}, deviceSettings = {})
+    private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, open = {}, deviceSettings = {}, turnAlerts = {})
 
     private fun sheet(name: String, content: @Composable (BoardState) -> Unit) =
         eachLanguage("sheet_$name", PHONE, listOf(ThemeMode.DARK)) { arabic, mode, file ->
@@ -260,6 +260,8 @@ class BoardScreenshotTest {
     @Test fun `overview on a tablet`() = shoot("tablet_overview", TABLET) {}
 
     @Test fun `decisions on a tablet`() = shoot("tablet_decisions", TABLET) { go(BoardSection.DECISIONS) }
+
+    @Test fun `alerts turned off`() = shoot("alerts_off", push = PushState.OFF) { show(BoardPage.Alerts) }
 
     @Test fun `alerts blocked by the device`() = shoot("alerts_blocked", push = PushState.BLOCKED) { show(BoardPage.Alerts) }
 
