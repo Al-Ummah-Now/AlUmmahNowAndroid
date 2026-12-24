@@ -3,7 +3,6 @@ package net.alummahnow.admin.board
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatQuote
@@ -58,7 +56,6 @@ import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousCardShape
-import net.alummahnow.design.components.FanousChip
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.durationLabel
@@ -90,23 +87,14 @@ internal fun DecisionsPage(state: BoardState, wide: Boolean, onAnswer: (AdminDec
 
 @Composable
 private fun KindFilter(state: BoardState) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-            .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
-    ) {
-        val all = numberLabel(state.open.size.toLong())
-        FanousChip("${stringResource(R.string.board_kind_all)} $all", state.kind == null, { state.kind = null })
-        state.access.kinds.forEach { kind ->
-            val off = kind.check?.let { state.state(it) } == AdminCheck.State.OFF
-            val count = if (off) stringResource(R.string.board_check_off) else numberLabel(state.count(kind).toLong())
-            FanousChip(
-                "${stringResource(kind.label)} $count",
-                state.kind == kind,
-                { state.kind = kind },
-                Modifier.testTag("kind-${kind.name.lowercase()}")
-            )
+    ChipRow(listOf<AdminDecision.Kind?>(null) + state.access.kinds, state.kind, { state.kind = it }) { kind ->
+        val off = kind?.check?.let { state.state(it) } == AdminCheck.State.OFF
+        val count = when {
+            kind == null -> numberLabel(state.open.size.toLong())
+            off -> stringResource(R.string.board_check_off)
+            else -> numberLabel(state.count(kind).toLong())
         }
+        (kind?.name?.lowercase() ?: "all") to "${stringResource(kind?.label ?: R.string.board_kind_all)} $count"
     }
 }
 

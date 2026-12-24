@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
+import net.alummahnow.admin.board.BoardFigure
 import net.alummahnow.admin.board.BoardPage
 import net.alummahnow.admin.board.BoardSection
 import net.alummahnow.admin.board.BoardShell
@@ -58,6 +59,9 @@ class BoardScreenshotTest {
 
     @Test fun `overview when all is well`() = shoot("overview_quiet", sample = SampleBoard.State.QUIET) {}
 
+    /** On a phone's first screen: what is broken over what waits. */
+    @Test fun `overview in trouble`() = shoot("overview_trouble", modes = both, sample = SampleBoard.State.TROUBLE) {}
+
     @Test fun `overview in trouble, in full`() = shoot("overview_trouble_long", LONG, SampleBoard.State.TROUBLE) {}
 
     @Test fun decisions() = shoot("decisions", modes = both) { go(BoardSection.DECISIONS) }
@@ -76,6 +80,18 @@ class BoardScreenshotTest {
 
     @Test fun errors() = shoot("errors") { go(BoardSection.ERRORS) }
 
+    @Test fun `one error`() = shoot("error") {
+        go(BoardSection.ERRORS)
+        show(BoardPage.Cause("c-1"))
+    }
+
+    @Test fun `one job`() = shoot("job") {
+        go(BoardSection.ERRORS)
+        show(BoardPage.Job("j-1"))
+    }
+
+    @Test fun `live now`() = shoot("live") { show(BoardPage.Live) }
+
     @Test fun people() = shoot("people") { go(BoardSection.PEOPLE) }
 
     @Test fun `one person`() = shoot("person") {
@@ -83,7 +99,14 @@ class BoardScreenshotTest {
         show(BoardPage.Person("p-2"))
     }
 
-    @Test fun figures() = shoot("figures_long", LONG) { go(BoardSection.FIGURES) }
+    @Test fun `one channel`() = shoot("channel") {
+        go(BoardSection.PEOPLE)
+        show(BoardPage.Channel("ch-1"))
+    }
+
+    @Test fun figures() {
+        for (figure in BoardFigure.entries) shoot("figures_${figure.name.lowercase()}", TALL) { open(figure) }
+    }
 
     @Test fun `the parts of the site`() = shoot("site", sample = SampleBoard.State.TROUBLE) { show(BoardPage.Site) }
 
@@ -102,6 +125,7 @@ class BoardScreenshotTest {
 
         /** The same phone with room for the whole page. */
         const val LONG = "w411dp-h2300dp-port-xhdpi"
+        const val TALL = "w411dp-h1400dp-port-xhdpi"
         const val TABLET = "w1280dp-h800dp-land-xhdpi"
     }
 }

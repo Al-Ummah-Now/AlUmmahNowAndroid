@@ -6,18 +6,22 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChildCare
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.ui.graphics.vector.ImageVector
 import net.alummahnow.admin.R
 import net.alummahnow.core.bridge.admin.AdminCheck
@@ -43,6 +47,28 @@ internal val BoardSection.icon: ImageVector
         BoardSection.ERRORS -> Icons.Outlined.Build
         BoardSection.PEOPLE -> Icons.Outlined.Group
         BoardSection.FIGURES -> Icons.Outlined.QueryStats
+    }
+
+internal val BoardFigure.label: Int
+    @StringRes get() = when (this) {
+        BoardFigure.COSTS -> R.string.board_figure_costs
+        BoardFigure.VISITS -> R.string.board_figure_visits
+        BoardFigure.VIEWS -> R.string.board_figure_views
+        BoardFigure.USERS -> R.string.board_figure_users
+        BoardFigure.PLAYBACK -> R.string.board_figure_playback
+        BoardFigure.CONTENT -> R.string.board_figure_content
+        BoardFigure.NEWSLETTER -> R.string.board_figure_newsletter
+    }
+
+internal val BoardFigure.icon: ImageVector
+    get() = when (this) {
+        BoardFigure.COSTS -> Icons.Outlined.CreditCard
+        BoardFigure.VISITS -> Icons.Outlined.Public
+        BoardFigure.VIEWS -> Icons.Outlined.PlayCircle
+        BoardFigure.USERS -> Icons.Outlined.PersonAdd
+        BoardFigure.PLAYBACK -> Icons.Outlined.GraphicEq
+        BoardFigure.CONTENT -> Icons.Outlined.VideoLibrary
+        BoardFigure.NEWSLETTER -> Icons.Outlined.Mail
     }
 
 internal val Kind.label: Int

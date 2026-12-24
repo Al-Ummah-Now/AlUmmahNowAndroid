@@ -1,8 +1,10 @@
 package net.alummahnow.admin
 
 import java.time.Instant
+import net.alummahnow.admin.board.BoardPage
 import net.alummahnow.admin.board.BoardSection
 import net.alummahnow.admin.board.BoardState
+import net.alummahnow.admin.board.OverviewCard
 import net.alummahnow.core.bridge.admin.AdminDecision.Kind
 import net.alummahnow.core.bridge.admin.AdminWaitingKind
 import net.alummahnow.core.bridge.admin.StaffProfile
@@ -50,6 +52,31 @@ class BoardStateTest {
         assertEquals(listOf(Kind.VIDEOS, Kind.APPEALS, Kind.KIDS), state.access.kinds)
         assertTrue(state.open.all { it.kind in state.access.kinds })
         assertFalse(state.access.isAdmin)
+    }
+
+    @Test fun `a broken site and costs over the budget come before what waits`() {
+        fun cards(sample: SampleBoard.State, role: String = "super_admin") = BoardState(
+            SampleBoard(arabic = false, now = Instant.parse("2026-12-24T12:00:00Z"), sample).board(),
+            StaffProfile("u", null, listOf(role))
+        ).overview
+        assertEquals(OverviewCard.entries, cards(SampleBoard.State.USUAL))
+        assertEquals(
+            listOf(OverviewCard.SITE, OverviewCard.COSTS, OverviewCard.NEEDS),
+            cards(SampleBoard.State.TROUBLE).take(3)
+        )
+        assertFalse(OverviewCard.COSTS in cards(SampleBoard.State.TROUBLE, "moderator"))
+    }
+
+    @Test fun `an error that is dealt with leaves the list and closes its page`() {
+        val state = state("super_admin")
+        val cause = state.causes.first { it.isPartlyRetryable }
+        assertTrue(cause.retryable < cause.count)
+        state.go(BoardSection.ERRORS)
+        state.show(BoardPage.Cause(cause.id))
+        state.finish(cause.id)
+        assertTrue(state.pages.isEmpty())
+        assertFalse(cause in state.causes)
+        assertEquals(state.causes.size, state.waiting.first { it.kind == AdminWaitingKind.ERRORS }.count)
     }
 
     @Test fun `costs, jobs and errors follow their own permissions`() {

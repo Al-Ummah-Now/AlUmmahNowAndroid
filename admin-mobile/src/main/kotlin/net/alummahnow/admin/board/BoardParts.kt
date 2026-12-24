@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -26,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +40,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -44,11 +51,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.Instant
+import java.time.ZoneId
 import net.alummahnow.admin.R
 import net.alummahnow.admin.ui.MinTarget
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousCardShape
+import net.alummahnow.design.components.FanousChip
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.clockLabel
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.format.relativeTimeLabel
@@ -133,6 +143,35 @@ internal fun BoardRow(
     }
 }
 
+/** What a page over a section's first one is about: its name, and a line over and under it. */
+@Composable
+internal fun PageHead(title: String, over: String, under: String? = null, alert: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
+        Text(over, style = MaterialTheme.typography.titleSmall, color = if (alert) bad else gold)
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        if (!under.isNullOrEmpty()) Text(under, style = MaterialTheme.typography.bodyLarge, color = muted)
+    }
+}
+
+/** Choices in one row that scrolls and opens at the chosen one, with the one before it in sight. [name] is its tag and text. */
+@Composable
+internal fun <T> ChipRow(choices: List<T>, chosen: T, onChoose: (T) -> Unit, name: @Composable (T) -> Pair<String, String>) {
+    val place = maxOf(choices.indexOf(chosen) - 1, 0)
+    val list = rememberLazyListState(place)
+    LaunchedEffect(place) { list.animateScrollToItem(place) }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        state = list,
+        contentPadding = PaddingValues(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+    ) {
+        items(choices) { choice ->
+            val (tag, text) = name(choice)
+            FanousChip(text, choice == chosen, { onChoose(choice) }, Modifier.testTag("chip-$tag"))
+        }
+    }
+}
+
 /** Rows with a line between them. */
 @Composable
 internal fun <T> DividedRows(items: List<T>, row: @Composable (T) -> Unit) {
@@ -201,14 +240,17 @@ internal fun NothingCard(
 
 /** Up or down against the period before, with a word a screen reader can say. */
 @Composable
-internal fun ChangeMark(change: Double?) {
+internal fun ChangeMark(change: Double?, moreIsWorse: Boolean = false) {
     if (change == null) return
     val text = aunString(if (change < 0) R.string.board_change_down else R.string.board_change_up, percentLabel(kotlin.math.abs(change)))
-    Text(text, style = MaterialTheme.typography.bodySmall, color = if (change < 0) bad else good)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = if (change < 0 != moreIsWorse) bad else good)
 }
 
 @Composable
 internal fun ago(at: Instant, now: Instant): String = relativeTimeLabel(at.toEpochMilli(), now.toEpochMilli())
+
+@Composable
+internal fun clock(at: Instant): String = LocalResources.current.clockLabel(at.atZone(ZoneId.systemDefault()))
 
 /** One bar a value, oldest first in reading direction; [faded] draws the last one, a day that has only begun, lighter. */
 @Composable

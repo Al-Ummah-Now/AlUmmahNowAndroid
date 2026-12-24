@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import net.alummahnow.admin.R
 import net.alummahnow.core.bridge.admin.AdminCosts
 import net.alummahnow.core.bridge.admin.AdminDays
-import net.alummahnow.core.bridge.admin.AdminHealth
 import net.alummahnow.core.bridge.admin.AdminJobs
 import net.alummahnow.core.bridge.admin.AdminSite
 import net.alummahnow.design.format.AunFormat
@@ -44,22 +42,25 @@ import net.alummahnow.design.theme.FanousTokens
 /** The first page: what needs a person, whether the site works, and today's figures. Every tile opens what it counts. */
 @Composable
 internal fun OverviewPage(state: BoardState) {
-    val figures = state.board.figures
-    val access = state.access
-    val openFigures = { state.go(BoardSection.FIGURES) }
     CardGrid(Modifier.testTag("page-overview")) {
-        item { NeedsYouCard(state) }
-        figures.site?.takeIf { access.seesSite }?.let { site -> item { SiteCard(site) { state.show(BoardPage.Site) } } }
-        figures.costs?.takeIf { access.seesCosts }?.let { costs -> item { CostCard(costs, openFigures) } }
-        trend(R.string.board_today_visits, BoardSection.FIGURES.icon, figures.visits, openFigures)
-        trend(R.string.board_today_views, BoardSection.FIGURES.icon, figures.views, openFigures)
-        trend(R.string.board_today_users, BoardSection.PEOPLE.icon, figures.newUsers) { state.go(BoardSection.PEOPLE) }
-        figures.jobs?.takeIf { access.seesJobs }?.let { jobs -> item { JobsCard(jobs) { state.go(BoardSection.ERRORS) } } }
+        items(state.overview, key = { it }) { OverviewCard(state, it) }
     }
 }
 
-private fun LazyStaggeredGridScope.trend(title: Int, icon: ImageVector, days: AdminDays?, onClick: () -> Unit) {
-    if (days != null) item { TrendTile(stringResource(title), icon, days, onClick) }
+@Composable
+private fun OverviewCard(state: BoardState, card: OverviewCard) {
+    val figures = state.board.figures
+    val short = state.isAlarm(card)
+    when (card) {
+        OverviewCard.NEEDS -> NeedsYouCard(state)
+        OverviewCard.SITE -> figures.site?.let { SiteCard(it, short) { state.show(BoardPage.Site) } }
+        OverviewCard.COSTS -> figures.costs?.let { CostCard(it, short) { state.open(BoardFigure.COSTS) } }
+        OverviewCard.VISITS -> TrendTile(state, R.string.board_today_visits, BoardFigure.VISITS, figures.visits?.visits)
+        OverviewCard.VIEWS -> TrendTile(state, R.string.board_today_views, BoardFigure.VIEWS, figures.views?.views)
+        OverviewCard.USERS -> TrendTile(state, R.string.board_today_users, BoardFigure.USERS, figures.users?.joined)
+        OverviewCard.LIVE -> figures.live?.let { LiveCard(it, figures.asOf) { state.show(BoardPage.Live) } }
+        OverviewCard.JOBS -> figures.jobs?.let { JobsCard(it) { state.go(BoardSection.ERRORS) } }
+    }
 }
 
 @Composable
@@ -86,9 +87,10 @@ private fun NeedsYouCard(state: BoardState) {
     }
 }
 
+/** Whether every part works; [short] leaves out the days, above what needs a person, which must stay in sight. */
 @Composable
-private fun SiteCard(site: AdminSite, onClick: (() -> Unit)?) {
-    val troubled = site.parts.filter { it.health != AdminHealth.OPERATIONAL }
+internal fun SiteCard(site: AdminSite, short: Boolean = false, onClick: (() -> Unit)? = null) {
+    val troubled = site.troubled
     val locale = currentLocale()
     val works = good
     val fails = bad
@@ -117,6 +119,7 @@ private fun SiteCard(site: AdminSite, onClick: (() -> Unit)?) {
                 )
             }
         }
+        if (short) return@BoardCard
         Bars(site.days.map { 1.0 }, Modifier.height(26.dp), faded = false) { index ->
             val day = site.days[index]
             if (day == null) {
@@ -139,32 +142,9 @@ private fun SiteCard(site: AdminSite, onClick: (() -> Unit)?) {
     }
 }
 
-/** Each part of the site, what fails first, with the last 90 days. */
+/** Dollars this month against the budget, with where the month is heading; [short] as in [SiteCard]. */
 @Composable
-internal fun SitePage(state: BoardState) {
-    val site = state.board.figures.site ?: return
-    CardGrid(Modifier.testTag("page-site")) {
-        item { SiteCard(site, onClick = null) }
-        item {
-            BoardCard(stringResource(R.string.board_site_parts), Icons.Outlined.MonitorHeart) {
-                DividedRows(site.parts.sortedBy { it.health == AdminHealth.OPERATIONAL }) { part ->
-                    val works = part.health == AdminHealth.OPERATIONAL
-                    BoardRow(part.name, icon = if (works) Icons.Outlined.TaskAlt else Icons.Filled.Warning, alert = !works) {
-                        Text(
-                            stringResource(part.health.label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (works) good else bad
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Dollars this month against the budget, with where the month is heading. */
-@Composable
-internal fun CostCard(costs: AdminCosts, onClick: (() -> Unit)?) {
+internal fun CostCard(costs: AdminCosts, short: Boolean = false, onClick: (() -> Unit)? = null) {
     val over = costs.projected > costs.budget
     BoardCard(stringResource(R.string.board_costs_title), Icons.Outlined.CreditCard, Modifier.testTag("tile-costs"), onClick) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
@@ -181,7 +161,7 @@ internal fun CostCard(costs: AdminCosts, onClick: (() -> Unit)?) {
             style = MaterialTheme.typography.bodyMedium,
             color = if (over) bad else muted
         )
-        Bars(costs.days.counts)
+        if (!short) Bars(costs.days.counts)
     }
 }
 
@@ -197,8 +177,9 @@ internal fun BigFigure(value: String, name: String, small: Boolean = false) {
 internal fun money(amount: Double): String = AunFormat.money(amount, "USD", currentLocale())
 
 @Composable
-private fun TrendTile(title: String, icon: ImageVector, days: AdminDays, onClick: () -> Unit) {
-    BoardCard(title, icon, onClick = onClick) {
+private fun TrendTile(state: BoardState, title: Int, figure: BoardFigure, days: AdminDays?) {
+    if (days == null) return
+    BoardCard(stringResource(title), figure.icon, onClick = { state.open(figure) }) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)) {
             Column {
                 Text(compactCount(days.today.toLong()), style = MaterialTheme.typography.headlineSmall)
@@ -216,7 +197,7 @@ private fun TrendTile(title: String, icon: ImageVector, days: AdminDays, onClick
 
 /** Work on the server: what runs, what waits, what failed, and the last day by the hour. */
 @Composable
-internal fun JobsCard(jobs: AdminJobs, onClick: (() -> Unit)?) {
+internal fun JobsCard(jobs: AdminJobs, onClick: (() -> Unit)? = null) {
     BoardCard(stringResource(R.string.board_jobs_title), Icons.Outlined.Sync, Modifier.testTag("tile-jobs"), onClick) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             JobCount(jobs.failed, R.string.board_job_failed, alert = jobs.failed > 0)
@@ -250,6 +231,5 @@ private fun JobCount(count: Int, name: Int, alert: Boolean = false) {
     }
 }
 
-internal const val MONTH = 30
 private const val FORTNIGHT = 14
 private const val WORKING_DAY = 0.99

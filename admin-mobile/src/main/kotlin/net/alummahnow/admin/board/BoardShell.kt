@@ -40,7 +40,6 @@ import net.alummahnow.admin.R
 import net.alummahnow.admin.ui.ConfirmSheet
 import net.alummahnow.core.bridge.admin.AdminCheck
 import net.alummahnow.core.bridge.admin.AdminDecision
-import net.alummahnow.core.bridge.admin.AdminPerson
 import net.alummahnow.design.components.fanousNavigationBarItemColors
 import net.alummahnow.design.components.fanousNavigationRailItemColors
 import net.alummahnow.design.components.fanousTabBarInk
@@ -56,10 +55,15 @@ fun BoardShell(state: BoardState, onDeviceSettings: () -> Unit, modifier: Modifi
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     var change by remember { mutableStateOf<AdminCheck?>(null) }
-    var act by remember { mutableStateOf<Pair<AdminPerson, PersonAct>?>(null) }
+    var act by remember { mutableStateOf<Pair<String, BoardAct>?>(null) }
 
     fun say(text: Int, name: String) {
         scope.launch { snackbar.showSnackbar(resources.aunString(text, name)) }
+    }
+
+    fun done(id: String, text: Int, title: String) {
+        state.finish(id)
+        say(text, title)
     }
 
     fun answer(item: AdminDecision, answer: Answer) {
@@ -99,7 +103,7 @@ fun BoardShell(state: BoardState, onDeviceSettings: () -> Unit, modifier: Modifi
                 snackbarHost = { SnackbarHost(snackbar) }
             ) { padding ->
                 Box(Modifier.padding(padding)) {
-                    Page(state, wide, onDeviceSettings, ::say, ::answer, { change = it }, { person, what -> act = person to what })
+                    Page(state, wide, onDeviceSettings, ::done, ::answer, { change = it }, { name, what -> act = name to what })
                 }
             }
         }
@@ -117,14 +121,14 @@ fun BoardShell(state: BoardState, onDeviceSettings: () -> Unit, modifier: Modifi
             onDismiss = { change = null }
         )
     }
-    act?.let { (person, what) ->
+    act?.let { (name, what) ->
         ConfirmSheet(
             title = stringResource(what.label),
             body = stringResource(what.about),
             confirmLabel = stringResource(what.label),
             onConfirm = {
                 act = null
-                say(what.done, person.name)
+                say(what.done, name)
             },
             onDismiss = { act = null }
         )
@@ -135,7 +139,11 @@ fun BoardShell(state: BoardState, onDeviceSettings: () -> Unit, modifier: Modifi
 private fun title(state: BoardState): String = when (state.pages.lastOrNull()) {
     null -> stringResource(state.section.label)
     is BoardPage.Decision -> stringResource(R.string.board_section_decisions)
-    is BoardPage.Person -> stringResource(R.string.board_section_people)
+    is BoardPage.Person -> stringResource(R.string.board_people_title)
+    is BoardPage.Channel -> stringResource(R.string.board_channels_title)
+    is BoardPage.Cause -> stringResource(R.string.board_causes_title)
+    is BoardPage.Job -> stringResource(R.string.board_jobs_title)
+    BoardPage.Live -> stringResource(R.string.board_live_title)
     BoardPage.Site -> stringResource(R.string.board_site_title)
     BoardPage.Settings -> stringResource(R.string.settings)
     BoardPage.Checks -> stringResource(R.string.board_checks_title)
@@ -147,23 +155,29 @@ private fun Page(
     state: BoardState,
     wide: Boolean,
     onDeviceSettings: () -> Unit,
-    onSay: (Int, String) -> Unit,
+    onDone: (String, Int, String) -> Unit,
     onAnswer: (AdminDecision, Answer) -> Unit,
     onCheck: (AdminCheck) -> Unit,
-    onAct: (AdminPerson, PersonAct) -> Unit
+    onAct: (String, BoardAct) -> Unit
 ) {
     when (val page = state.pages.lastOrNull()) {
         null -> when (state.section) {
             BoardSection.OVERVIEW -> OverviewPage(state)
             BoardSection.DECISIONS -> DecisionsPage(state, wide, onAnswer)
-            BoardSection.ERRORS -> ErrorsPage(state, onSay)
+            BoardSection.ERRORS -> ErrorsPage(state, onDone)
             BoardSection.PEOPLE -> PeoplePage(state)
             BoardSection.FIGURES -> FiguresPage(state)
         }
         is BoardPage.Decision -> state.open.firstOrNull { it.id == page.id }?.let { DecisionPage(state, it, onAnswer) }
         is BoardPage.Person -> state.board.people.firstOrNull { it.id == page.id }?.let { person ->
-            PersonPage(state, person) { onAct(person, it) }
+            PersonPage(state, person) { onAct(person.name, it) }
         }
+        is BoardPage.Channel -> state.board.channels.firstOrNull { it.id == page.id }?.let { channel ->
+            ChannelPage(state, channel) { onAct(channel.name, it) }
+        }
+        is BoardPage.Cause -> state.causes.firstOrNull { it.id == page.id }?.let { CausePage(state, it, onDone) }
+        is BoardPage.Job -> state.jobs.firstOrNull { it.id == page.id }?.let { JobPage(state, it, onDone) }
+        BoardPage.Live -> LivePage(state)
         BoardPage.Site -> SitePage(state)
         BoardPage.Settings -> SettingsPage(state, onDeviceSettings)
         BoardPage.Checks -> ChecksPage(state, onCheck)
@@ -175,7 +189,7 @@ private fun Page(
 private fun SectionIcon(state: BoardState, section: BoardSection) {
     val count = when (section) {
         BoardSection.DECISIONS -> state.open.size
-        BoardSection.ERRORS -> if (state.access.seesErrors) state.board.causes.size else 0
+        BoardSection.ERRORS -> if (state.access.seesErrors) state.causes.size else 0
         else -> 0
     }
     BadgedBox(badge = { badgeCap9Label(count)?.let { Badge { Text(it) } } }) { Icon(section.icon, contentDescription = null) }
