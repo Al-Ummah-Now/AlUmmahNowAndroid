@@ -153,27 +153,27 @@ class HttpReviewService(
             history = r.a("history").mapNotNull { it.obj()?.let(::parseHistory) }.filter { it.id != id },
             subject = subject,
             frames = ReviewDetail.frames(findings, manifest),
-            stream = stream(r)?.let { ReviewStream(it) }
+            stream = stream(r).ifEmpty { null }?.let(::ReviewStream)
         )
     }
 
     /** What there is to watch, found the way the web admin does. The page opens without it too, and says so. */
-    private suspend fun stream(answer: JsonObject): String? {
+    private suspend fun stream(answer: JsonObject): List<String> {
         val review = answer.o("review")
         return when (review?.s("subject_type") ?: "video") {
             // A recording comes signed with the review.
-            "livestream" -> AdminQueue.address(answer.o("subject")?.s("playUrl"))
-            "video" -> review?.s("subject_id")?.let { videoAddress(it) }
-            else -> null
+            "livestream" -> listOfNotNull(AdminQueue.address(answer.o("subject")?.s("playUrl")))
+            "video" -> review?.s("subject_id")?.let { videoAddresses(it) }.orEmpty()
+            else -> emptyList()
         }
     }
 
-    private suspend fun videoAddress(id: String): String? = try {
+    private suspend fun videoAddresses(id: String): List<String> = try {
         val answer = send("GET", adminApi, listOf("api", "content", "videos", id))
-        AdminHttp.decode(VideoAddress.serializer(), J.parse(answer.decodeToString())).url
+        AdminHttp.decode(VideoAddress.serializer(), J.parse(answer.decodeToString())).urls
     } catch (e: CoreError) {
         AunLog.w("admin", "no address for the video in review", "type" to e.javaClass.simpleName)
-        null
+        emptyList()
     }
 
     override suspend fun claim(id: String) {

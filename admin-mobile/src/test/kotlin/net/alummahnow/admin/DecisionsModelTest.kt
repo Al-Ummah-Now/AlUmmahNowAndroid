@@ -83,8 +83,8 @@ class DecisionsModelTest {
         video.open(74)
         assertEquals(DecisionVideo.State.OPEN to 74_000L, video.state to video.playAt?.ms)
         model.video("kids-2")
-        assertEquals(listOf(DecisionVideo.State.CLOSED, null, null), listOf(video.state, video.url, video.playAt))
-        server.address = null
+        assertEquals(listOf(DecisionVideo.State.CLOSED, emptyList<String>(), null), listOf(video.state, video.urls, video.playAt))
+        server.addresses = emptyList()
         model.loadDetail("kids-2")
         model.video("kids-2").run {
             open()

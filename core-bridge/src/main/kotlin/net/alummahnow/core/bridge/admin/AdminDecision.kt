@@ -167,8 +167,8 @@ interface AdminDecisionService {
     /** One item with all it takes to decide it. */
     suspend fun detail(kind: AdminDecision.Kind, ref: String, language: String): AdminDecision
 
-    /** Where to watch the item's video now; null when it has nothing to play. Never kept. */
-    suspend fun video(item: AdminDecision): String?
+    /** Where to watch the item's video now: its copies in the order to try them, none when it has nothing to play. Never kept. */
+    suspend fun video(item: AdminDecision): List<String>
 
     /** Returns once the server has taken the answer. [text] is a reply or a reason, [choice] one of the item's choices. */
     suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome

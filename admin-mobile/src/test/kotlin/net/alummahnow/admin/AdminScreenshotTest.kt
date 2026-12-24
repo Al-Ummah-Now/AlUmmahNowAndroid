@@ -148,7 +148,9 @@ class AdminScreenshotTest {
      */
     private fun review(id: String, lang: Lang, message: ReviewMessage? = null) = @Composable {
         val fixed = runBlocking { fixture.detail(id) }
-        val detail = fixed.inLang(lang).copy(stream = ReviewStream("https://stream.fixture.invalid/${fixed.item.subjectId}/master.m3u8"))
+        val detail = fixed.inLang(
+            lang
+        ).copy(stream = ReviewStream(listOf("https://stream.fixture.invalid/${fixed.item.subjectId}/master.m3u8")))
         val frames = detail.frames.associate { it.key to frameArt(it.key, lang) }
         val durationMs = ((detail.subject?.durationSeconds ?: 0.0) * MS_PER_S).toLong()
         CompositionLocalProvider(LocalReviewPlayerFactory provides { PausedPlayer(id, durationMs) }) {

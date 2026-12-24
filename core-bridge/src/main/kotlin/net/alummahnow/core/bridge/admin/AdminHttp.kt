@@ -155,9 +155,18 @@ internal class KeptSerializer<T>(private val row: KSerializer<T>) : KSerializer<
  * wanted and kept nowhere.
  */
 @Serializable
-internal class VideoAddress(private val playUrl: String? = null, private val videoUrl: String? = null) {
-    /** Null when the video has nothing to play yet. */
-    val url: String? get() = AdminQueue.address(playUrl) ?: AdminQueue.address(videoUrl)
+internal class VideoAddress(
+    /** Every ready copy, in the order to try them; servers from before it only have [playUrl]. */
+    private val sources: List<Copy>? = null,
+    private val playUrl: String? = null,
+    private val videoUrl: String? = null
+) {
+    @Serializable
+    class Copy(val src: String)
+
+    /** The copies in the order to try them; none when the video has nothing to play yet. */
+    val urls: List<String>
+        get() = (sources.orEmpty().map(Copy::src).ifEmpty { listOf(playUrl) } + videoUrl).mapNotNull(AdminQueue::address).distinct()
 }
 
 /** Somebody or something the server names. */

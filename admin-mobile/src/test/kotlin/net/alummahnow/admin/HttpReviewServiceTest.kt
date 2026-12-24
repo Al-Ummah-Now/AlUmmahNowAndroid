@@ -129,20 +129,35 @@ class HttpReviewServiceTest {
         server.enqueue(json(body = """{"result":{"id":"v1","playUrl":"https://stream.example/v1?sig=SECRET"}}"""))
         val detail = service.detail("r1")
         assertFalse(detail.toString().contains("SECRET"))
-        assertEquals("https://stream.example/v1?sig=SECRET", detail.stream!!.url)
+        assertEquals(listOf("https://stream.example/v1?sig=SECRET"), detail.stream!!.urls)
     }
 
     @Test fun `each kind of review is watched where the web admin watches it`() = runTest {
         server.enqueue(review("video"))
         server.enqueue(json(body = """{"result":{"id":"v1","playUrl":null,"videoUrl":"https://stream.example/v1"}}"""))
-        assertEquals("https://stream.example/v1", service.detail("r1").stream?.url)
+        assertEquals(listOf("https://stream.example/v1"), service.detail("r1").stream?.urls)
         assertEquals(listOf("/api/review/r1", "/api/content/videos/v1"), List(2) { server.takeRequest().path })
 
         server.enqueue(review("livestream", """{"playUrl":"https://stream.example/live"}"""))
-        assertEquals("https://stream.example/live", service.detail("r1").stream?.url)
+        assertEquals(listOf("https://stream.example/live"), service.detail("r1").stream?.urls)
         server.enqueue(review("audio_track", """{"audioUrl":"https://stream.example/audio"}"""))
         assertNull(service.detail("r1").stream)
         assertEquals("a recording is signed with its review", 4, server.requestCount)
+    }
+
+    @Test fun `every ready copy is tried, and the MP4 last`() = runTest {
+        val copy = """{"provider":"r2","type":"application/vnd.apple.mpegurl","src":"""
+        val tried = mapOf(
+            """[$copy"https://a.example/1"},$copy"https://b.example/2"}]""" to listOf("https://a.example/1", "https://b.example/2"),
+            """[$copy"http://a.example/1"},$copy"https://b.example/2"}]""" to listOf("https://b.example/2"),
+            "[]" to listOf("https://a.example/play")
+        )
+        for ((sources, urls) in tried) {
+            server.enqueue(review("video"))
+            val rest = """"playUrl":"https://a.example/play","videoUrl":"https://a.example/v.mp4""""
+            server.enqueue(json(body = """{"result":{"sources":$sources,$rest}}"""))
+            assertEquals(urls + "https://a.example/v.mp4", service.detail("r1").stream?.urls)
+        }
     }
 
     @Test fun `a review opens without its video`() = runTest {

@@ -101,7 +101,7 @@ class DecisionsModel(private val board: BoardContext) {
     /** The video of an item. There is one at a time: the one before it is closed. */
     fun video(id: String): DecisionVideo {
         watched?.let { (of, video) -> if (of == id) return video else video.close() }
-        return DecisionVideo { detail(id).value?.let { service.video(it) } }.also { watched = id to it }
+        return DecisionVideo { detail(id).value?.let { service.video(it) }.orEmpty() }.also { watched = id to it }
     }
 
     fun stopWatching() {
