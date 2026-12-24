@@ -66,7 +66,7 @@
     <string name="cause_escalation">مُصعَّد</string>
     <string name="cause_check_failed">فشل الفحص</string>
     <string name="cause_budget">الفحص متوقف</string>
-    <string name="cause_appeal">طعن</string>
+    <string name="cause_appeal">اعتراض</string>
     <string name="category_sexual">محتوى جنسي</string>
     <string name="category_gore">مشاهد دموية</string>
     <string name="category_disturbing">محتوى مزعج</string>

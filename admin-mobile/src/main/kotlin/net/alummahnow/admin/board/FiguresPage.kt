@@ -202,6 +202,10 @@ private fun TrendCard(state: BoardState, title: Int, days: AdminDays, moreIsWors
                     onClick = { state.period = period },
                     shape = SegmentedButtonDefaults.itemShape(index, PERIODS.size),
                     icon = {},
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
                     modifier = Modifier.testTag("period-$period")
                 ) { Text(aunPlural(R.plurals.board_days, period, numberLabel(period.toLong())), maxLines = 1) }
             }

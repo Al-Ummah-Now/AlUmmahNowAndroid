@@ -32,7 +32,7 @@
         <item quantity="many">%1$s متأخرًا</item>
         <item quantity="other">%1$s متأخر</item>
     </plurals>
-    <string name="board_waiting_appeals">الطعون</string>
+    <string name="board_waiting_appeals">الاعتراضات</string>
     <string name="board_waiting_kids">فحص محتوى الأطفال</string>
     <string name="board_waiting_reports">البلاغات</string>
     <string name="board_waiting_signals">التعليقات والدردشة</string>
@@ -44,7 +44,7 @@
     <string name="board_waiting_jobs">مهام فشلت</string>
     <string name="board_kind_all">الكل</string>
     <string name="board_kind_videos">المرئيات</string>
-    <string name="board_kind_appeals">الطعون</string>
+    <string name="board_kind_appeals">الاعتراضات</string>
     <string name="board_kind_kids">الأطفال</string>
     <string name="board_kind_reports">البلاغات</string>
     <string name="board_kind_text">التعليقات والدردشة</string>
