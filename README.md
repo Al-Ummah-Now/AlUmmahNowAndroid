@@ -107,7 +107,7 @@ feature-tv/                 TV screens (placeholder)
 feature-studio/, feature-upload/, feature-editor/, feature-passkey/   Studio
 viewer-mobile/, viewer-tv/, studio-mobile/, admin-mobile/   the four apps
 store/play/                 Play listings (en-US, ar), data safety and content rating answers
-scripts/                    check-display-format, sync-fanous, ci-emulator, qa-deployed-tests, amazon upload
+scripts/                    check-display-format, sync-fanous, ci-emulator, emulator-ready, qa-deployed-tests, amazon upload
 docs/                       PLAN, RELEASE, PASSKEYS, security
 ```
 
