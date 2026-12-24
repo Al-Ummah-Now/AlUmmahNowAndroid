@@ -34,6 +34,8 @@ data class WidgetFace(
     val linesTitle: String? = null,
     /** The lines stand side by side in this many columns. */
     val columns: Int = 1,
+    /** Only for the room a taller small widget leaves under its figure; [line] is then under them. */
+    val spare: List<Line> = emptyList(),
     val line: String? = null,
     val note: String? = null,
     /** Its figures come first: the chart is only for the room a taller cell leaves. */
@@ -154,7 +156,9 @@ data class WidgetFace(
         val share: Double? = null,
         val change: Aside? = null,
         val alert: Boolean = false,
-        val tap: Tap? = null
+        val tap: Tap? = null,
+        /** Somebody's own words, of any length: they may end in "…". Any other name is always whole. */
+        val isTitle: Boolean = false
     )
 
     /** What a tap opens. An app adds its own pages. */

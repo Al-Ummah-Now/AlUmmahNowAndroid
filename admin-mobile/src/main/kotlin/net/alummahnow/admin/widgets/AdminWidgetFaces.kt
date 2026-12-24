@@ -239,9 +239,14 @@ class AdminWidgetFaces(
 
         private fun live(live: AdminLive, asOf: Instant): WidgetFace {
             val name = { title: String? -> title ?: res.getString(R.string.board_live_private) }
-            val next = live.next.map { Line(name(it.title), starts(it.startedAt, asOf)) }
+            val next = live.next.map { Line(name(it.title), starts(it.startedAt, asOf), isTitle = true) }
             val face = face(told(live, asOf))
-            if (small) return face
+            if (small) {
+                val first = next.firstOrNull() ?: return face
+                // With nobody on air, its time is the widget's note already.
+                val time = Line(res.getString(R.string.board_live_next), first.value).takeIf { live.total > 0 }
+                return face.copy(spare = listOfNotNull(time), line = first.name)
+            }
             return face.copy(
                 // Together they tell each other apart: how many watch, or when it starts.
                 linesTitle = when {
@@ -249,7 +254,7 @@ class AdminWidgetFaces(
                     live.onAir.isEmpty() -> res.getString(R.string.board_live_next)
                     else -> res.getString(R.string.board_live_on_air)
                 },
-                lines = live.onAir.map { Line(name(it.title), it.viewers?.let(words::count) ?: UNKNOWN) } + next
+                lines = live.onAir.map { Line(name(it.title), it.viewers?.let(words::count) ?: UNKNOWN, isTitle = true) } + next
             )
         }
 
@@ -313,7 +318,9 @@ class AdminWidgetFaces(
             chart = compared(views.views, asOf),
             linesTitle = res.getString(R.string.board_views_top),
             lines = if (large) {
-                views.top.map { Line(it.title, words.count(it.views), change = it.change?.let { change -> words.change(change) }) }
+                views.top.map {
+                    Line(it.title, words.count(it.views), change = it.change?.let { change -> words.change(change) }, isTitle = true)
+                }
             } else {
                 emptyList()
             }
@@ -366,6 +373,14 @@ class AdminWidgetFaces(
         // Money
 
         private fun costs(costs: AdminCosts, asOf: Instant): WidgetFace = face(told(costs)).copy(
+            spare = if (small) {
+                listOfNotNull(
+                    Line(res.getString(R.string.board_today), money(costs.days.today)),
+                    costs.budget?.let { Line(res.getString(R.string.admin_widget_budget), money(it, whole = true)) }
+                )
+            } else {
+                emptyList()
+            },
             meter = costs.budget?.takeIf { it > 0 }?.let { Meter(costs.monthToDate / it, costs.isOver) },
             chart = if (large) chart(costs.days, asOf) { money(it, whole = true) } else null,
             stats = if (small) {
@@ -385,6 +400,16 @@ class AdminWidgetFaces(
             if (meters.isEmpty()) {
                 return says(message(Sign.GAUGE, R.string.board_state_unavailable, R.string.admin_widget_cloud_none))
             }
+            val lines = meters.map {
+                val share = it.used / it.included
+                Line(
+                    res.word(BoardCodes.METER, it.id),
+                    AunFormat.percent(share, locale),
+                    res.aunString(R.string.board_meter_of, words.count(it.used.toLong()), words.count(it.included.toLong())),
+                    share = share,
+                    alert = share >= 1
+                )
+            }
             val face = face(checkNotNull(toldCloud(costs)))
             return face.copy(
                 meter = if (small) meters.first().let { Meter(it.used / it.included, it.used >= it.included) } else null,
@@ -392,20 +417,8 @@ class AdminWidgetFaces(
                 headlineNote = face.headlineNote.takeIf { small },
                 context = res.getString(R.string.board_costs_month),
                 aside = if (small) Aside(Sign.NONE, "", Tone.QUIET, res.getString(R.string.board_costs_month)) else null,
-                lines = if (small) {
-                    emptyList()
-                } else {
-                    meters.map {
-                        val share = it.used / it.included
-                        Line(
-                            res.word(BoardCodes.METER, it.id),
-                            AunFormat.percent(share, locale),
-                            res.aunString(R.string.board_meter_of, words.count(it.used.toLong()), words.count(it.included.toLong())),
-                            share = share,
-                            alert = share >= 1
-                        )
-                    }
-                }
+                lines = if (small) emptyList() else lines,
+                spare = if (small) lines.drop(1).take(SMALL_LINES) else emptyList()
             )
         }
 
@@ -446,7 +459,13 @@ class AdminWidgetFaces(
         // Each number with its words
 
         private fun told(rows: List<AdminWaiting>, asOf: Instant): Told {
-            if (rows.isEmpty()) return Told(res.getString(R.string.board_needs_none), res.getString(R.string.board_needs_none_message))
+            if (rows.isEmpty()) {
+                return Told(
+                    res.getString(R.string.board_needs_none),
+                    res.getString(R.string.board_needs_none_message),
+                    short = res.getString(R.string.admin_widget_none)
+                )
+            }
             val late = rows.sumOf { it.overdue }
             val oldest = rows.mapNotNull { it.oldest }.minOrNull()?.let { res.aunString(R.string.board_needs_oldest, ago(it, asOf)) }
             return Told(

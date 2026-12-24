@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Update
@@ -35,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -180,11 +182,11 @@ fun AdminWidgetConfigScreen(
                     Quiet(stringResource(kind.about))
                 }
                 if (kind == AdminWidgetKind.OVERVIEW) {
-                    Choices(R.string.admin_widgets_preset, AdminWidgetPreset.entries, preset, { preset = it }) {
+                    Choices(R.string.admin_widgets_preset, Icons.Outlined.Dashboard, AdminWidgetPreset.entries, preset, { preset = it }) {
                         Said(it.name, stringResource(it.label), listLabel(it.kinds.map { one -> stringResource(one.label) }))
                     }
                 } else if (kind.hasPeriod) {
-                    Choices(WidgetR.string.widget_config_period, PERIODS, days, { days = it }) {
+                    Choices(WidgetR.string.widget_config_period, Icons.Outlined.DateRange, PERIODS, days, { days = it }) {
                         Said("$it", aunPlural(R.plurals.board_days, it, numberLabel(it.toLong())))
                     }
                 }
@@ -202,8 +204,15 @@ fun AdminWidgetConfigScreen(
 private class Said(val tag: String, val name: String, val about: String? = null)
 
 @Composable
-private fun <T> Choices(title: Int, choices: List<T>, chosen: T, onChoose: (T) -> Unit, say: @Composable (T) -> Said) {
-    BoardCard(stringResource(title), Icons.Outlined.DateRange) {
+private fun <T> Choices(
+    title: Int,
+    icon: ImageVector,
+    choices: List<T>,
+    chosen: T,
+    onChoose: (T) -> Unit,
+    say: @Composable (T) -> Said
+) {
+    BoardCard(stringResource(title), icon) {
         Column(Modifier.selectableGroup()) {
             choices.forEach { choice ->
                 val said = say(choice)
