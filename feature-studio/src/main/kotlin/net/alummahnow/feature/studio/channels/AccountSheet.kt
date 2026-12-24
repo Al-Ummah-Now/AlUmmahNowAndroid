@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.feature.account.R as AccountR
 import net.alummahnow.feature.studio.R
 
@@ -96,11 +98,14 @@ fun AccountSheet(
     onTelemetryChanged: ((Boolean) -> Unit)? = null
 ) {
     var confirmSignOut by remember { mutableStateOf<StudioAccount?>(null) }
+    val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("account-sheet"),
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
+        SheetStatusBarFollowsHeader(sheetState)
         AccountSheetContent(
             accounts = accounts,
             activeUserId = activeUserId,

@@ -33,6 +33,7 @@ import net.alummahnow.design.R
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.language.matchDeviceLabel
 import net.alummahnow.design.theme.DisplayPrefsStore
+import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.design.theme.ThemeMode
 
 /** "Theme and language" on its own, for an app whose account sheet has a row for it. A choice shows at once behind it. */
@@ -42,13 +43,15 @@ fun ThemeAndLanguageSheet(prefs: DisplayPrefsStore, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val theme by prefs.theme.collectAsState(initial = null)
+    // All of it at once: half open, a small phone would hide the last language.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("theme-language-sheet"),
-        // All of it at once: half open, a small phone would hide the last language.
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
+        SheetStatusBarFollowsHeader(sheetState)
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
             ThemeAndLanguageChoices(
                 theme = theme,

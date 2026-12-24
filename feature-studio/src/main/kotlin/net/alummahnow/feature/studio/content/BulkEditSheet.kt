@@ -20,6 +20,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.design.format.StudioLabels
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.feature.studio.R
 
 /** Changes applied to every selected video; untouched fields stay as they are ("No change"). */
@@ -47,11 +49,14 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
     var addTags by remember { mutableStateOf("") }
     var removeTags by remember { mutableStateOf("") }
     val changes = BulkChanges(isPublic = visibility, category = category, addTags = tags(addTags), removeTags = tags(removeTags))
+    val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.testTag("bulk-sheet")
     ) {
+        SheetStatusBarFollowsHeader(sheetState)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(FanousTokens.Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
