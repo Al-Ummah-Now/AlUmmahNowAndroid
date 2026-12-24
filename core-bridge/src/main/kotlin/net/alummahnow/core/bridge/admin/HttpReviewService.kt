@@ -42,7 +42,9 @@ class HttpReviewService(
     private val accessToken: suspend () -> String?,
     private val http: OkHttpClient = PrivateHttp.client,
     /** Attestation proof for writes to api-videos (the device registry); admin-api calls never carry it. */
-    private val proofs: NativeProofProvider = NoNativeProof
+    private val proofs: NativeProofProvider = NoNativeProof,
+    /** The whole app is for every member of staff; the review queue alone is for those who review. */
+    private val servesAllStaff: Boolean = false
 ) : ReviewService,
     PushRegistrar {
 
@@ -114,7 +116,7 @@ class HttpReviewService(
             roles = me.strList("roles"),
             permissions = me.strList("permissions")
         )
-        if (!profile.isReviewer) throw ReviewError.NotStaff()
+        if (!servesAllStaff && !profile.isReviewer) throw ReviewError.NotStaff()
         profile
     } catch (_: CoreError.NotFound) {
         // A server without `GET /api/me` yet: the queue itself answers whether this account is a reviewer.
@@ -215,7 +217,7 @@ class HttpReviewService(
         private const val HTTP_CONFLICT = 409
 
         /** No route to the server reads as offline; anything else on the wire is a network error. */
-        private fun transport(e: IOException): Exception = when (e) {
+        internal fun transport(e: IOException): Exception = when (e) {
             is UnknownHostException, is ConnectException, is SocketTimeoutException -> ReviewError.Offline()
             else -> CoreError.Network(e)
         }
@@ -227,6 +229,7 @@ class HttpReviewService(
                 // A 401 too, but the account is still signed in: only the sign-in is too old for this action.
                 body?.s("code") == "step_up_required" -> ReviewError.StepUpRequired()
                 status == HTTP_UNAUTHORIZED -> CoreError.NotSignedIn()
+                status == HTTP_FORBIDDEN && body?.s("code") == "passkey_required" -> ReviewError.PasskeyRequired()
                 status == HTTP_FORBIDDEN && body?.s("code") == NATIVE_PROOF_REQUIRED -> NativeProofRequired()
                 body?.s("code") in setOf("reviewer_only", "staff_only") -> ReviewError.NotStaff()
                 body?.s("code") == "undo_expired" -> ReviewError.UndoExpired()
