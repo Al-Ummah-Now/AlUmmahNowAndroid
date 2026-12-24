@@ -141,9 +141,11 @@ fun ReviewScreen(
         ) {
             var playAt by remember(detail.item.id) { mutableStateOf<PlayAt?>(null) }
             val track = detail.subject?.track
-            if (track != null) AudioTrackBlock(track, detail.stream, playAt)
+            // Only an audio track is read with the person's token, so it is known without its details too.
+            val isAudio = track != null || detail.stream?.token != null
+            if (isAudio) AudioTrackBlock(track, detail.stream, playAt)
             // What a track says is heard at once, as on the web admin; only pictures and quoted words are covered.
-            if (track == null || blurred) MediaBlock(detail, state, blurred, playAt, onShow)
+            if (!isAudio || blurred) MediaBlock(detail, state, blurred, playAt, onShow)
             Column(
                 Modifier.padding(horizontal = FanousTokens.Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
@@ -170,7 +172,7 @@ fun ReviewScreen(
             Section(stringResource(R.string.section_reasons)) {
                 item.holdCause?.let { Text(aunString(R.string.held_because, stringResource(Labels.holdCause(it)))) }
                 item.risk?.let { Text(aunString(R.string.overall_risk, percentLabel(it))) }
-                val play = { ms: Long -> playAt = PlayAt(ms) }.takeIf { detail.stream != null && (track != null || !blurred) }
+                val play = { ms: Long -> playAt = PlayAt(ms) }.takeIf { detail.stream != null && (isAudio || !blurred) }
                 detail.findings.forEach { FindingRow(it, blurred, play) }
             }
             detail.subject?.let { subject ->
@@ -274,14 +276,16 @@ private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Bool
 
 /** An extra audio track of a video: which one it is, its player, and what the answer decides. */
 @Composable
-private fun AudioTrackBlock(track: ReviewTrack, stream: ReviewStream?, playAt: PlayAt?) {
+private fun AudioTrackBlock(track: ReviewTrack?, stream: ReviewStream?, playAt: PlayAt?) {
     FanousCard(Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.lg)) {
         Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
             Text(stringResource(R.string.audio_track), style = MaterialTheme.typography.titleSmall)
-            val language = Locale.forLanguageTag(track.language).getDisplayLanguage(currentLocale()).takeUnless {
-                it.equals(track.label, true)
+            if (track != null) {
+                val language = Locale.forLanguageTag(track.language).getDisplayLanguage(currentLocale()).takeUnless {
+                    it.equals(track.label, true)
+                }
+                Text(joinMeta(isolate(track.label), language, Labels.audioKind(track.kind)), style = MaterialTheme.typography.bodyLarge)
             }
-            Text(joinMeta(isolate(track.label), language, Labels.audioKind(track.kind)), style = MaterialTheme.typography.bodyLarge)
             if (stream != null) {
                 PrivateAudioPlayer(stream, playAt)
             } else {
