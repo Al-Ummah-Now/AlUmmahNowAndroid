@@ -70,7 +70,7 @@
             android:name="net.alummahnow.feature.studio.widgets.StudioWidgetConfigActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:label="@string/studio_widget_config_title"
+            android:label="@string/widget_config_title"
             android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />

@@ -1,6 +1,9 @@
 package net.alummahnow.core.bridge.admin
 
 import java.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -30,16 +33,32 @@ class HttpAdminFigures(private val http: AdminHttp, private val clock: () -> Ins
         if (figure == AdminFigure.COSTS) return figures(ask("cloud" to 1, "costs" to 1), language)
         val wanted = ask(figure.wire to days)
         if (days >= QUARTER || figure !in CURVES) return figures(wanted, language)
-        // Without the longer answer the page still has everything but the days before.
-        val before = try {
-            ask(figure.wire to QUARTER)
-        } catch (e: CoreError) {
-            AunLog.w("admin", "no figures to compare with", "type" to e.javaClass.simpleName)
-            null
-        } catch (_: ReviewError.Offline) {
-            null
+        return figures(wanted, language, before(figure.wire))
+    }
+
+    override suspend fun widgets(asked: Map<Int, Set<AdminFigurePart>>, language: String): Map<Int, AdminFigures> {
+        val wanted = asked.filterValues { it.isNotEmpty() }
+        val answers = coroutineScope { wanted.map { (days, parts) -> async { days to ask(parts, days) } }.awaitAll() }.toMap()
+        val curves = wanted.filterKeys { it < QUARTER }.values.flatten().filter { it.hasCurve }.toSet()
+        val before = when {
+            curves.isEmpty() -> null
+            wanted[QUARTER].orEmpty().containsAll(curves) -> answers[QUARTER]
+            else -> before(*curves.map { it.wire }.toTypedArray())
         }
-        return figures(wanted, language, before)
+        return answers.mapValues { (days, answer) -> figures(answer, language, before.takeIf { days < QUARTER }) }
+    }
+
+    private suspend fun ask(parts: Set<AdminFigurePart>, days: Int): JsonObject =
+        ask(*parts.sorted().map { it.wire to if (it.hasPeriod) days else 1 }.toTypedArray())
+
+    /** The longest period of [sections]. Without it there is still everything but the days before. */
+    private suspend fun before(vararg sections: String): JsonObject? = try {
+        ask(*sections.map { it to QUARTER }.toTypedArray())
+    } catch (e: CoreError) {
+        AunLog.w("admin", "no figures to compare with", "type" to e.javaClass.simpleName)
+        null
+    } catch (_: ReviewError.Offline) {
+        null
     }
 
     private suspend fun ask(vararg sections: Pair<String, Int>): JsonObject =

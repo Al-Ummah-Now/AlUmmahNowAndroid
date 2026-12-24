@@ -1,7 +1,6 @@
 package net.alummahnow.feature.studio.widgets
 
 import android.util.SizeF
-import android.widget.FrameLayout
 import android.widget.RemoteViews
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -43,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,14 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.widgets.WidgetChannel
 import net.alummahnow.core.bridge.studio.widgets.WidgetPeriod
@@ -81,6 +75,9 @@ import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.channels.ChannelAvatar
+import net.alummahnow.widgets.R as WidgetR
+import net.alummahnow.widgets.WidgetPace
+import net.alummahnow.widgets.WidgetPicture
 
 /** What the Widgets page does. */
 class WidgetsPageActions(
@@ -139,7 +136,7 @@ private fun Intro(byHand: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
         Text(stringResource(R.string.studio_widget_intro), style = MaterialTheme.typography.bodyLarge)
         Text(
-            stringResource(if (byHand) R.string.studio_widget_add_by_hand else R.string.studio_widget_change_hint),
+            stringResource(if (byHand) WidgetR.string.widget_add_by_hand else R.string.studio_widget_change_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = quiet
         )
@@ -158,9 +155,9 @@ private fun Title(text: String, modifier: Modifier = Modifier) = Text(
 private fun PaceCard(pace: WidgetPace, any: Boolean, actions: WidgetsPageActions) {
     val quiet = LocalFanous.current.colors.textSecondary.color
     FanousCard(Modifier.fillMaxWidth().testTag("widget-pace")) {
-        Title(stringResource(R.string.studio_widget_pace_title))
+        Title(stringResource(WidgetR.string.widget_pace_title))
         Text(
-            stringResource(R.string.studio_widget_pace_note),
+            stringResource(WidgetR.string.widget_pace_note),
             style = MaterialTheme.typography.bodyMedium,
             color = quiet,
             modifier = Modifier.padding(vertical = FanousTokens.Spacing.xs)
@@ -188,16 +185,13 @@ private fun PaceCard(pace: WidgetPace, any: Boolean, actions: WidgetsPageActions
         }
         if (any) {
             FanousButton(
-                stringResource(R.string.studio_widget_update_now),
+                stringResource(WidgetR.string.widget_update_now),
                 actions.onRefresh,
                 Modifier.padding(top = FanousTokens.Spacing.sm).testTag("widgets-update-now")
             )
         }
     }
 }
-
-/** The number in "Every 15 minutes" and "Every 3 hours". */
-private val WidgetPace.said: Int get() = minutes.let { if (it == null || it < MINUTES_IN_HOUR) it ?: 0 else it / MINUTES_IN_HOUR }
 
 @Composable
 private fun Choice(
@@ -240,7 +234,9 @@ private fun KindCard(kind: WidgetKind, placed: Int, sample: (WidgetKind, SizeF) 
             modifier = Modifier.padding(bottom = FanousTokens.Spacing.md)
         )
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            WidgetPicture(kind, minOf(maxWidth, kind.usual.width.dp), sample)
+            WidgetPicture(kind, minOf(maxWidth, kind.usual.width.dp), stringResource(R.string.studio_widget_sample_note)) {
+                sample(kind, it)
+            }
         }
         Row(
             Modifier.fillMaxWidth().padding(top = FanousTokens.Spacing.md),
@@ -248,9 +244,9 @@ private fun KindCard(kind: WidgetKind, placed: Int, sample: (WidgetKind, SizeF) 
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             if (onAdd != null) {
-                val spoken = aunString(R.string.studio_widget_add_cd, label)
+                val spoken = aunString(WidgetR.string.widget_add_cd, label)
                 FanousButton(
-                    stringResource(R.string.studio_widget_add),
+                    stringResource(WidgetR.string.widget_add),
                     { onAdd(kind) },
                     Modifier.semantics { contentDescription = spoken }.testTag("add-${kind.name}"),
                     kind = FanousButtonKind.Primary
@@ -258,30 +254,13 @@ private fun KindCard(kind: WidgetKind, placed: Int, sample: (WidgetKind, SizeF) 
             }
             if (placed > 0) {
                 Text(
-                    aunString(R.string.studio_widget_on_home, numberLabel(placed.toLong())),
+                    aunString(WidgetR.string.widget_on_home, numberLabel(placed.toLong())),
                     style = MaterialTheme.typography.bodySmall,
                     color = quiet
                 )
             }
         }
     }
-}
-
-/** The widget itself, with example numbers: what the launcher will draw. */
-@Composable
-private fun WidgetPicture(kind: WidgetKind, width: Dp, sample: (WidgetKind, SizeF) -> RemoteViews) {
-    val spoken = stringResource(R.string.studio_widget_sample_note)
-    val look = LocalFanous.current.dark
-    val views = remember(kind, width, look, currentLocale()) { sample(kind, SizeF(width.value, kind.usual.height)) }
-    AndroidView(
-        factory = { FrameLayout(it) },
-        // Read as one sentence; the figures are nobody's.
-        modifier = Modifier.size(width, kind.usual.height.dp).clearAndSetSemantics { contentDescription = spoken },
-        update = { frame ->
-            frame.removeAllViews()
-            frame.addView(views.apply(frame.context, frame))
-        }
-    )
 }
 
 /** Which channels a widget may be of, and what was chosen. */
@@ -305,7 +284,7 @@ fun WidgetConfigScreen(
     var days by rememberSaveable { mutableStateOf(chosen.period.days) }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
-            PageHeader(stringResource(R.string.studio_widget_config_title), actions.onBack)
+            PageHeader(stringResource(WidgetR.string.widget_config_title), actions.onBack)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Column(
                     Modifier
@@ -328,7 +307,7 @@ fun WidgetConfigScreen(
                     Channels(kind, channelId, snapshot, actions) { channelId = it }
                     if (kind.hasPeriod) {
                         FanousCard(Modifier.fillMaxWidth()) {
-                            Title(stringResource(R.string.studio_widget_config_period), Modifier.padding(bottom = FanousTokens.Spacing.sm))
+                            Title(stringResource(WidgetR.string.widget_config_period), Modifier.padding(bottom = FanousTokens.Spacing.sm))
                             FanousChipRow(sidePadding = 0.dp) {
                                 WidgetPeriod.entries.forEach { period ->
                                     FanousChip(
@@ -343,7 +322,7 @@ fun WidgetConfigScreen(
                     }
                     UpdatesLink(actions.onUpdates)
                     FanousButton(
-                        stringResource(R.string.studio_widget_config_save),
+                        stringResource(WidgetR.string.widget_config_save),
                         { actions.onSave(WidgetChoice(channelId, WidgetPeriod.ofDays(days))) },
                         Modifier.fillMaxWidth().testTag("widget-save"),
                         kind = FanousButtonKind.Primary
@@ -419,7 +398,7 @@ private fun UpdatesLink(onClick: () -> Unit) {
             .testTag("widget-updates"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(R.string.studio_widget_pace_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(WidgetR.string.widget_pace_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = f.colors.textSecondary.color)
     }
 }
@@ -428,4 +407,3 @@ private val CARD = 320.dp
 private val FORM = 640.dp
 private val TWO_COLUMNS = 600.dp
 private const val AVATAR = 36
-private const val MINUTES_IN_HOUR = 60

@@ -123,6 +123,25 @@ class HttpAdminServicesTest {
         assertEquals(asked.map { "GET $path?$it" }, server.lines)
     }
 
+    @Test fun `the widgets of a device share their requests`() = runTest {
+        val path = "/api/widgets/summary"
+        val answer = json(recorded("admin-summary")).jsonObject.getValue("result").toString()
+        val server = api(path to answer, refusals = mapOf("$path?visits=90" to (500 to "")))
+        val service = HttpAdminFigures(server.http)
+        val month = setOf(AdminFigurePart.VISITS, AdminFigurePart.ATTENTION, AdminFigurePart.USERS)
+        val all = service.widgets(mapOf(30 to month, 7 to setOf(AdminFigurePart.CONTENT), 90 to emptySet()), "en")
+        assertEquals(setOf(30, 7), all.keys)
+        assertNotNull("without the days before", all.getValue(30).visits.value)
+        assertEquals(
+            listOf("attention=1&users=30&visits=30", "content=7", "visits=90").map { "GET $path?$it" },
+            server.lines.sorted()
+        )
+        val before = server.lines.size
+        service.widgets(mapOf(7 to setOf(AdminFigurePart.VIEWS), 90 to setOf(AdminFigurePart.VIEWS)), "en")
+        val later = server.lines.drop(before).map { it.substringAfter('?') }
+        assertEquals("the longest period is asked for once", listOf("videos=7", "videos=90"), later.sorted())
+    }
+
     // Errors and jobs.
 
     private val cause = """

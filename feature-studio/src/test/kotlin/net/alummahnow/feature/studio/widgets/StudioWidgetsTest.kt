@@ -50,6 +50,8 @@ import net.alummahnow.core.bridge.studio.widgets.WidgetVideo
 import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.feature.studio.R
 import net.alummahnow.widgets.R as WidgetR
+import net.alummahnow.widgets.WidgetPace
+import net.alummahnow.widgets.WidgetTimes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,7 +131,7 @@ class StudioWidgetsTest {
     private suspend fun processEnds() {
         scope.coroutineContext.job.children.forEach { it.join() }
         val work = WorkManager.getInstance(app)
-        while (work.getWorkInfosForUniqueWork(WidgetSchedule.NOW).get().any { !it.state.isFinished }) delay(20)
+        while (work.getWorkInfosForUniqueWork(WidgetSchedule.now).get().any { !it.state.isFinished }) delay(20)
     }
 
     @Test
@@ -242,7 +244,7 @@ class StudioWidgetsTest {
         sources.getValue("u1").failing += OTHER
         widgets.refresh(WidgetRound.BACKGROUND)
         assertEquals("308", number(open))
-        assertEquals(app.getString(R.string.studio_widget_failed_title), said(other, WidgetR.id.widget_message_title))
+        assertEquals(app.getString(WidgetR.string.widget_failed_title), said(other, WidgetR.id.widget_message_title))
     }
 
     @Test
@@ -262,18 +264,18 @@ class StudioWidgetsTest {
         val mine = sources.getValue("u1")
         mine.asked.clear()
         widgets.refreshNow()
-        assertTrue("Updating…", app.getString(R.string.studio_widget_updating) in listOf(said(id, WidgetR.id.widget_stamp)))
+        assertTrue("Updating…", app.getString(WidgetR.string.widget_updating) in listOf(said(id, WidgetR.id.widget_stamp)))
         val at = clock
         clock += 500
         widgets.refresh(WidgetRound.MANUAL, askedAt = at)
         widgets.refresh(WidgetRound.MANUAL, askedAt = at + 200)
         assertEquals(1, mine.asked.count { it == "days $MINE" })
-        assertFalse(said(id, WidgetR.id.widget_stamp) == app.getString(R.string.studio_widget_updating))
+        assertFalse(said(id, WidgetR.id.widget_stamp) == app.getString(WidgetR.string.widget_updating))
     }
 
     @Test
     fun `the work follows the choice and stops without widgets`() {
-        fun regular() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(WidgetSchedule.REGULAR).get()
+        fun regular() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(WidgetSchedule.regular).get()
             .firstOrNull { it.state == WorkInfo.State.ENQUEUED }
         WidgetSchedule.plan(app, WidgetPace.DEFAULT, placed = true, changed = false)
         assertEquals(TimeUnit.HOURS.toMillis(1), regular()?.periodicityInfo?.repeatIntervalMillis)
@@ -293,7 +295,7 @@ class StudioWidgetsTest {
     fun `the work reads for the widgets and tries again when it could not`() = runBlocking {
         val id = place(WidgetKind.VIEWS)
         fun worker(attempt: Int, askedAt: Long = 0) = TestListenableWorkerBuilder<StudioWidgetWorker>(app)
-            .setInputData(workDataOf(StudioWidgetWorker.ASKED_AT to askedAt)).setRunAttemptCount(attempt).build()
+            .setInputData(workDataOf(WidgetTimes.ASKED_AT to askedAt)).setRunAttemptCount(attempt).build()
         assertEquals(ListenableWorker.Result.success(), worker(0).doWork())
         assertEquals("308", number(id))
         sources.getValue("u1").failing += MINE
