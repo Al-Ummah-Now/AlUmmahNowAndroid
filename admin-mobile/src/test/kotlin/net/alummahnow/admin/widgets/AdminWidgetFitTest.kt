@@ -41,7 +41,7 @@ class AdminWidgetFitTest {
                 for ((said, snapshot) in held) {
                     val face = faces.face(kind, kind.sizeFor(width, height), AdminWidgetChoice(days = 90), snapshot)
                     val view = WidgetShots.view(context, face, width, height)
-                    val found = cuts(view) + unnamed(face, view) + namesCut(face, view)
+                    val found = cuts(view) + unnamed(face, view) + namesCut(face, view) + halfSaid(face, view)
                     cuts += found.map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
                 }
             }
@@ -115,6 +115,17 @@ class AdminWidgetFitTest {
         return texts(view).filter { it.id == WidgetR.id.widget_label || it.id == WidgetR.id.widget_line_name }
             .filter { it.text.isNotEmpty() && it.text.toString() !in titles && it.layout.getEllipsisCount(0) > 0 }
             .map { "“${it.text}” is cut" }
+    }
+
+    /** A rule parts two things, and the next stream's title says nothing without "Next" and its time. */
+    private fun halfSaid(face: WidgetFace, view: View): List<String> {
+        val parts = view.findViewById<ViewGroup>(WidgetR.id.widget_body).children.filter { it.visibility == View.VISIBLE }.toList()
+        val last = parts.lastOrNull { it.id == WidgetR.id.widget_rule_box || texts(it).any { text -> text.text.isNotEmpty() } }
+        val shown = texts(view).map { it.text.toString() }
+        return listOfNotNull(
+            "nothing is under its rule".takeIf { last?.id == WidgetR.id.widget_rule_box },
+            "“${face.line}” does not say when".takeIf { face.line in shown && face.spare.any { it.name !in shown } }
+        )
     }
 
     private fun wanted(view: View): Int {
