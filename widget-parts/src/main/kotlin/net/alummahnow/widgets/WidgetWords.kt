@@ -115,7 +115,7 @@ class WidgetWords(private val res: Resources, private val now: Instant, private 
                 g.rows.forEach { add(readout(it.name, it.value)) }
             }
             face.clips.forEach { c -> add(c.note?.let { readout(isolate(c.title), it) } ?: isolate(c.title)) }
-            face.lines.forEach { l -> add(listOfNotNull(readout(isolate(l.name), l.value), l.detail).joinToString(" ")) }
+            (face.lines + face.spare).forEach { l -> add(listOfNotNull(readout(isolate(l.name), l.value), l.detail).joinToString(" ")) }
             add(face.chart?.to)
             add(face.stamp?.long)
         }
