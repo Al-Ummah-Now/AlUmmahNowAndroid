@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
 import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.TeamActivity
@@ -77,7 +78,24 @@ internal fun memberFullName(member: TeamMember): String {
 
 @Composable
 internal fun inviteName(invite: TeamInvite): String =
-    invite.inviteeName ?: invite.inviteeEmail ?: stringResource(R.string.studio_team_someone)
+    invite.inviteeName ?: invite.inviteeEmail ?: atStart(stringResource(R.string.studio_team_someone))
+
+/** Our own word for an unnamed person ("someone") where it starts the line; a person's name keeps its spelling. */
+private fun atStart(word: String): String = word.replaceFirstChar { it.uppercase(Locale.ROOT) }
+
+/** Our own [word] in the sentence [text], whose placeholder number [index] it fills. */
+@Composable
+private fun ownWord(@StringRes word: Int, @StringRes text: Int, index: Int): String {
+    val own = stringResource(word)
+    return if (index == 0 && stringResource(text).startsWith("%")) atStart(own) else own
+}
+
+/** "Yusuf Rahman invited you as Channel admin". */
+@Composable
+internal fun invitedText(inviter: String?, role: ChannelRole): String {
+    val text = R.string.studio_team_invited_by
+    return aunString(text, inviter?.let(::isolate) ?: ownWord(R.string.studio_team_someone, text, 0), stringResource(teamRole(role)))
+}
 
 /** Whole days left; 0 on the last day and after it. */
 internal fun daysLeft(expiresAt: String, nowMs: Long): Int {
@@ -140,10 +158,10 @@ internal fun activityText(entry: TeamActivity): String {
     // An invitation by email has no account yet; the log never shows the address.
     val byEmail = entry.action == "invite_sent" && entry.targetUserId == null
     val sentence = if (byEmail) SENT_BY_EMAIL else SENTENCES[entry.action] ?: EDITED
-    val values = sentence.parts.map { part ->
+    val values = sentence.parts.mapIndexed { index, part ->
         when (part) {
-            Part.ACTOR -> person(entry.actorId, entry.actorName)
-            Part.TARGET -> person(entry.targetUserId, entry.targetName)
+            Part.ACTOR -> person(entry.actorId, entry.actorName, sentence.text, index)
+            Part.TARGET -> person(entry.targetUserId, entry.targetName, sentence.text, index)
             Part.ROLE -> entry.newRole?.let { stringResource(teamRole(it)) }.orEmpty()
             Part.OLD_ROLE -> entry.oldRole?.let { stringResource(teamRole(it)) }.orEmpty()
         }
@@ -152,10 +170,10 @@ internal fun activityText(entry: TeamActivity): String {
 }
 
 @Composable
-private fun person(id: String?, name: String?): String = when {
-    id == TeamActivity.DELETED_USER -> stringResource(R.string.studio_team_deleted_account)
+private fun person(id: String?, name: String?, @StringRes text: Int, index: Int): String = when {
+    id == TeamActivity.DELETED_USER -> ownWord(R.string.studio_team_deleted_account, text, index)
     name != null -> isolate(name)
-    else -> stringResource(R.string.studio_team_someone)
+    else -> ownWord(R.string.studio_team_someone, text, index)
 }
 
 /** How an agent made the change; null for a person's own action. */
