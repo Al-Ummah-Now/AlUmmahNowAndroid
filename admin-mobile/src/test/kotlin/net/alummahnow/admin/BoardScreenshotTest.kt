@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.ByteArrayOutputStream
@@ -27,6 +28,7 @@ import net.alummahnow.admin.board.BoardState
 import net.alummahnow.admin.board.BoardWays
 import net.alummahnow.admin.board.Draft
 import net.alummahnow.admin.board.RefusalLine
+import net.alummahnow.admin.media.LocalReviewPlayerFactory
 import net.alummahnow.admin.push.PushState
 import net.alummahnow.admin.ui.PasskeyNeededScreen
 import net.alummahnow.core.bridge.CoreError
@@ -39,6 +41,7 @@ import net.alummahnow.core.bridge.admin.AdminRefusal
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.fixtures.PausedPlayer
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -109,7 +112,11 @@ class BoardScreenshotTest {
         }
         site.server()
         runBlocking { state.after() }
-        captureRoboImage(file) { AunTheme(mode = mode) { BoardShell(state, ways, push) } }
+        captureRoboImage(file) {
+            CompositionLocalProvider(LocalReviewPlayerFactory provides { PausedPlayer("demo-6", durationMs = 312_000) }) {
+                AunTheme(mode = mode) { BoardShell(state, ways, push) }
+            }
+        }
     }
 
     private suspend fun BoardState.read() {
@@ -182,6 +189,26 @@ class BoardScreenshotTest {
         go(BoardSection.DECISIONS)
         show(BoardPage.Decision("kids-1"))
         decisions.loadDetail("kids-1")
+    }
+
+    @Test fun `a video for the kids' section while it is watched`() = shoot("decision_kids_player", TALL) {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Decision("kids-1"))
+        decisions.loadDetail("kids-1")
+        decisions.video("kids-1").open(74)
+    }
+
+    @Test fun `a video that went to child safety`() = shoot("decision_kids_held", TALL) {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Decision("kids-held"))
+        decisions.loadDetail("kids-held")
+    }
+
+    @Test fun `a video that does not open`() = shoot("decision_kids_failed", TALL) {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Decision("kids-1"))
+        decisions.loadDetail("kids-1")
+        decisions.video("kids-1").fail()
     }
 
     @Test fun `an item that is gone`() = shoot("decision_gone") {

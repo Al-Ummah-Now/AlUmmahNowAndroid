@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import net.alummahnow.admin.board.AdminFailure
 import net.alummahnow.admin.board.BoardState
+import net.alummahnow.admin.board.DecisionVideo
 import net.alummahnow.admin.board.ServerAction
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
@@ -69,6 +70,25 @@ class DecisionsModelTest {
             assertFalse(model.answer(item, AdminAnswer.TAKE_DOWN))
             assertEquals(ServerAction.Refusal(item.id, name), refusal)
             assertEquals(3, model.open.size)
+        }
+    }
+
+    @Test fun `one video at a time, and nothing of it is left once it is closed`() = runBlocking {
+        model.load()
+        model.loadDetail("kids-1")
+        val video = model.video("kids-1")
+        server.refusals += CoreError.Network(IOException())
+        video.open()
+        assertEquals(DecisionVideo.State.FAILED, video.state)
+        video.open(74)
+        assertEquals(DecisionVideo.State.OPEN to 74_000L, video.state to video.playAt?.ms)
+        model.video("kids-2")
+        assertEquals(listOf(DecisionVideo.State.CLOSED, null, null), listOf(video.state, video.url, video.playAt))
+        server.address = null
+        model.loadDetail("kids-2")
+        model.video("kids-2").run {
+            open()
+            assertEquals(DecisionVideo.State.NOTHING, state)
         }
     }
 

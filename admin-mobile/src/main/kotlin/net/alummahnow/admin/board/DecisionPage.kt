@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,6 +52,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import net.alummahnow.admin.R
 import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.core.bridge.admin.AdminAnswer
@@ -58,6 +62,7 @@ import net.alummahnow.core.bridge.admin.AdminDecision.Kind
 import net.alummahnow.core.bridge.admin.AdminDecision.Value
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousCardShape
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
@@ -86,6 +91,10 @@ private fun DecisionContent(state: BoardState, id: String, ways: BoardWays) {
     val decisions = state.decisions
     val detail = decisions.detail(id)
     var asks by remember { mutableStateOf<AdminAnswer?>(null) }
+    val video = remember(state, id) { decisions.video(id) }
+    DisposableEffect(video) { onDispose(video::close) }
+    // Left for another app: covered again, as in the review page.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { video.close() }
     LaunchedEffect(state, id) {
         state.action.forgetRefusal()
         decisions.loadDetail(id)
@@ -100,7 +109,7 @@ private fun DecisionContent(state: BoardState, id: String, ways: BoardWays) {
             if (gone) {
                 GoneCard(R.string.board_decision_gone, R.string.board_decision_gone_message)
             } else {
-                (item ?: decisions.listed(id))?.let { DecisionFacts(state, it, ways) }
+                (item ?: decisions.listed(id))?.let { DecisionFacts(state, it, video, ways) }
                 val failure = detail.failure
                 if (failure != null) {
                     FailureCard(failure) { state.launch { decisions.loadDetail(id) } }
@@ -118,7 +127,7 @@ private fun DecisionContent(state: BoardState, id: String, ways: BoardWays) {
 
 /** What the item is, what was said about it, and what an answer would change. */
 @Composable
-private fun ColumnScope.DecisionFacts(state: BoardState, item: AdminDecision, ways: BoardWays) {
+private fun ColumnScope.DecisionFacts(state: BoardState, item: AdminDecision, video: DecisionVideo, ways: BoardWays) {
     val res = LocalResources.current
     Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
         Text(stringResource(item.kind.label), style = MaterialTheme.typography.titleSmall, color = gold)
@@ -127,23 +136,46 @@ private fun ColumnScope.DecisionFacts(state: BoardState, item: AdminDecision, wa
         if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodyLarge, color = muted)
         Reasons(item)
     }
-    item.picture?.let { DecisionPicture(it, state.picture) }
-    if (item.evidence.isNotEmpty()) EvidenceCard(item)
+    val play = { seconds: Long -> state.launch { video.open(seconds) } }
+    when {
+        item.isWithheld -> Unit
+        item.isHeld -> HeldNotice()
+        item.videoId != null -> DecisionVideoBox(video, item.picture, state.picture) { play(0) }
+        else -> item.picture?.let { DecisionPicture(it, state.picture) }
+    }
+    if (item.evidence.isNotEmpty()) EvidenceCard(item, play.takeIf { item.videoId != null })
     if (item.changes.isNotEmpty()) ChangesCard(item)
     FactsCard(state, item, ways)
 }
 
-/** The video's picture, covered until somebody asks to see it, as in the review page. Kept in memory only. */
+/** The item's picture, covered until somebody asks to see it, as in the review page. */
 @Composable
 private fun DecisionPicture(address: String, load: suspend (String) -> ByteArray?) {
-    var bytes by remember(address) { mutableStateOf<ByteArray?>(null) }
     var isShown by remember(address) { mutableStateOf(false) }
-    LaunchedEffect(address) { bytes = load(address) }
-    val image: Bitmap? = remember(bytes, isShown) { bytes?.let { PrivateMedia.decode(it, blurred = !isShown) } }
     val label = stringResource(if (isShown) R.string.board_still_hide else R.string.board_still)
+    CoveredStill(address, load, isShown, label, Modifier.testTag("decision-picture"), onClick = { isShown = !isShown }) {
+        Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = gold, modifier = Modifier.size(30.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A video's picture in its frame, blurred under [cover] until it [isShown]. Kept in memory only. */
+@Composable
+internal fun CoveredStill(
+    address: String?,
+    load: suspend (String) -> ByteArray?,
+    isShown: Boolean,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)?,
+    cover: @Composable () -> Unit
+) {
+    var bytes by remember(address) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(address) { bytes = address?.let { load(it) } }
+    val image: Bitmap? = remember(bytes, isShown) { bytes?.let { PrivateMedia.decode(it, blurred = !isShown) } }
     Box(
         Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(FanousCardShape).background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(role = Role.Button, onClickLabel = label) { isShown = !isShown }.testTag("decision-picture"),
+            .clickable(onClick != null, role = Role.Button, onClickLabel = label) { onClick?.invoke() }.then(modifier),
         contentAlignment = Alignment.Center
     ) {
         if (image != null) {
@@ -154,22 +186,31 @@ private fun DecisionPicture(address: String, load: suspend (String) -> ByteArray
                 Modifier.clip(FanousCardShape).background(MaterialTheme.colorScheme.surface).padding(FanousTokens.Spacing.md),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
-            ) {
-                Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = gold, modifier = Modifier.size(30.dp))
-                Text(label, style = MaterialTheme.typography.bodyMedium)
-            }
+            ) { cover() }
         }
     }
 }
 
+/** Sent to child safety: no picture and no video here, only where to look. */
 @Composable
-private fun EvidenceCard(item: AdminDecision) {
+private fun HeldNotice() {
+    FanousCard(Modifier.fillMaxWidth().testTag("decision-held")) {
+        IconLine(Icons.Outlined.PanTool, stringResource(R.string.board_held), alert = true)
+    }
+}
+
+@Composable
+private fun EvidenceCard(item: AdminDecision, onPlay: ((Long) -> Unit)?) {
+    val res = LocalResources.current
     BoardCard(stringResource(item.kind.evidence), Icons.Outlined.FormatQuote) {
         DividedRows(item.evidence) { line ->
             Column(Modifier.fillMaxWidth().padding(vertical = FanousTokens.Spacing.sm)) {
-                SelectionContainer { Text(line.text, style = MaterialTheme.typography.bodyLarge) }
-                val source = joinMeta(line.by, line.seconds?.let { aunString(R.string.board_evidence_at, durationLabel(it)) })
+                val words = line.text.ifEmpty { line.reason?.let(res::reason).orEmpty() }
+                SelectionContainer { Text(words, style = MaterialTheme.typography.bodyLarge) }
+                val time = line.seconds.takeIf { onPlay == null }?.let { aunString(R.string.board_evidence_at, durationLabel(it)) }
+                val source = joinMeta(line.by, time)
                 if (source.isNotEmpty()) Text(source, style = MaterialTheme.typography.bodySmall, color = muted)
+                if (onPlay != null) line.seconds?.let { PlayFrom(it, onPlay) }
             }
         }
     }

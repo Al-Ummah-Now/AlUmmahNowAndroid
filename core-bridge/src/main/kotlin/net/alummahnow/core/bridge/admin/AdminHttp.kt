@@ -150,6 +150,16 @@ internal class KeptSerializer<T>(private val row: KSerializer<T>) : KSerializer<
     override fun serialize(encoder: Encoder, value: Kept<T>) = throw SerializationException("read only")
 }
 
+/**
+ * Where staff watch a video, as on the web admin (`GET /api/content/videos/:id`): signed for a short while, so it is asked for when it is
+ * wanted and kept nowhere.
+ */
+@Serializable
+internal class VideoAddress(private val playUrl: String? = null, private val videoUrl: String? = null) {
+    /** Null when the video has nothing to play yet. */
+    val url: String? get() = AdminQueue.address(playUrl) ?: AdminQueue.address(videoUrl)
+}
+
 /** Somebody or something the server names. */
 @Serializable
 internal class Named(val id: String? = null, val name: String? = null)

@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -36,10 +37,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
 import net.alummahnow.admin.R
+import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
@@ -54,14 +57,23 @@ private val SPEEDS = listOf(1f, 1.5f, 2f, 3f)
  */
 val LocalReviewPlayerFactory = staticCompositionLocalOf<(Context) -> Player> { { PrivateMedia.newPlayer(it) } }
 
+/** A place in the video to go to; a new one each time, so that the same moment can be asked for twice. */
+class PlayAt(val ms: Long)
+
 /**
  * The review player: streams [url] (short-lived, signed, held only by this composable) through [PrivateMedia]. The
  * player is released when the item closes; nothing is cached or downloaded. [poster] (the first frame, decoded in
- * memory) shows until the video draws its first frame.
+ * memory) shows until the video draws its first frame. A new [playAt] plays from there; [onFailed] is told when it cannot play.
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun PrivateVideoPlayer(url: String, modifier: Modifier = Modifier, poster: ImageBitmap? = null) {
+fun PrivateVideoPlayer(
+    url: String,
+    modifier: Modifier = Modifier,
+    poster: ImageBitmap? = null,
+    playAt: PlayAt? = null,
+    onFailed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val factory = LocalReviewPlayerFactory.current
     val player = remember(url) {
@@ -71,6 +83,7 @@ fun PrivateVideoPlayer(url: String, modifier: Modifier = Modifier, poster: Image
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
+    val failed by rememberUpdatedState(onFailed)
     var playing by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     DisposableEffect(player) {
@@ -78,11 +91,22 @@ fun PrivateVideoPlayer(url: String, modifier: Modifier = Modifier, poster: Image
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                AunLog.w("admin", "the video stopped", "code" to error.errorCodeName)
+                failed()
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
+    LaunchedEffect(player, playAt) {
+        if (playAt != null) {
+            player.seekTo(playAt.ms)
+            player.play()
+        }
+    }
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
             ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = {

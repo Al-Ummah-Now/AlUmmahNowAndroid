@@ -162,8 +162,8 @@ data class ReviewSubject(
  * A short-lived, per-reviewer stream. Held in memory for the open item only: never stored, logged or pushed.
  * [toString] hides the URL so it cannot reach a log by accident.
  */
-class ReviewStream(val url: String, val expiresAt: Instant? = null, val preview: Boolean = false) {
-    override fun toString(): String = "ReviewStream(preview=$preview)"
+class ReviewStream(val url: String) {
+    override fun toString(): String = "ReviewStream"
 }
 
 /** `GET /api/review/:id`. */

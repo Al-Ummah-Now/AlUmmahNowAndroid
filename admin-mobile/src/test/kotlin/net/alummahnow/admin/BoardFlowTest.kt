@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import net.alummahnow.admin.media.LocalReviewPlayerFactory
 import net.alummahnow.admin.ui.AdminApp
 import net.alummahnow.admin.ui.OpenTarget
 import net.alummahnow.core.bridge.AunLog
@@ -28,6 +29,7 @@ import net.alummahnow.core.bridge.admin.FixtureReviewService
 import net.alummahnow.core.bridge.admin.ReviewError
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.feature.passkey.LocalPasskeyAuthenticator
+import net.alummahnow.fixtures.PausedPlayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,6 +57,7 @@ class BoardFlowTest {
     private val redirects = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val targets = MutableStateFlow<OpenTarget?>(null)
     private val captures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val players = mutableListOf<PausedPlayer>()
     private val admin = StaffProfile("fx-reviewer", "Yusuf Haddad", listOf("super_admin"))
     private val review = StaffReview(fixture) { admin }
     private val services = FakeServices(context, fixture, session, board = server.services, review = review)
@@ -69,7 +72,10 @@ class BoardFlowTest {
     }
 
     private fun launch() = compose.setContent {
-        CompositionLocalProvider(LocalPasskeyAuthenticator provides { FakePasskeys() }) {
+        CompositionLocalProvider(
+            LocalPasskeyAuthenticator provides { FakePasskeys() },
+            LocalReviewPlayerFactory provides { PausedPlayer("demo-6", durationMs = 312_000).also(players::add) }
+        ) {
             AdminApp(
                 services = services,
                 redirects = redirects,
@@ -110,6 +116,25 @@ class BoardFlowTest {
         compose.waitUntil(WAIT) { "decide reports-comment-1 TAKE_DOWN" in server.asked }
         compose.waitUntil(WAIT) { compose.onAllNodesWithTag("page-decision").fetchSemanticsNodes().isEmpty() }
         assertTrue(compose.onAllNodesWithTag("decision-reports-comment-1").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun `a kids video is watched from the moment a reason names, and a screenshot closes it`() {
+        launch()
+        tap("section-decisions")
+        tap("decision-kids-1")
+        waitFor("decision-video")
+        assertTrue("nothing is asked for before somebody watches", server.asked.none { it.startsWith("video") })
+        waitFor("play-from-74")
+        compose.onNodeWithTag("play-from-74").performScrollTo().performClick()
+        waitFor("decision-player")
+        assertEquals(listOf(74_000L), players.map { it.lastSeekMs })
+        compose.onNodeWithTag("play-from-131").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(131_000L), players.map { it.lastSeekMs })
+        assertEquals("the open video only moves", 1, server.asked.count { it == "video kids-1" })
+        captures.tryEmit(Unit)
+        waitFor("decision-video")
+        assertTrue(compose.onAllNodesWithTag("decision-player").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun `a refused answer stays on the page and says why`() {

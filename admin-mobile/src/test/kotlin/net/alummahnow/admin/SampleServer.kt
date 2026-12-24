@@ -114,7 +114,17 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
 
     override suspend fun detail(kind: AdminDecision.Kind, ref: String, language: String): AdminDecision {
         board(language)
-        return items(language).firstOrNull { it.kind == kind && it.ref == ref } ?: throw CoreError.NotFound("item")
+        return (items(language) + board(language).held()).firstOrNull { it.kind == kind && it.ref == ref }
+            ?: throw CoreError.NotFound("item")
+    }
+
+    /** What the item's video is watched at; null for one with nothing to play. */
+    var address: String? = "https://stream.example/video.m3u8"
+
+    override suspend fun video(item: AdminDecision): String? {
+        asked += "video ${item.id}"
+        take()
+        return address
     }
 
     override suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome {
