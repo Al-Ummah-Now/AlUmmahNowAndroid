@@ -9,7 +9,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.LiveIngest
 import net.alummahnow.core.bridge.studio.LiveRefusal
+import net.alummahnow.core.bridge.studio.LiveStreamKey
 import net.alummahnow.core.bridge.studio.LiveStreamStatus
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioLiveState
@@ -76,6 +78,34 @@ class LiveEncoderViewModelTest {
         assertNull("the key is gone with the stream", model.state.value.ingest)
         assertEquals("the server's own count is the higher one", 164L, model.state.value.peakViewers)
         assertEquals(listOf("create c1 Evening adhkar private=false chat=true", "start s1", "end s1 c1"), repo.log)
+    }
+
+    @Test fun `go live comes first, then the picture`() {
+        server(LiveStreamStatus.SCHEDULED)
+        page("s1") { model ->
+            val moved = LiveIngest("rtmp", "rtmp://other.example.test/live", LiveStreamKey("k-2"))
+            repo.ingest = Result.success(moved)
+            model.goLive()
+            assertEquals(EncoderStep.ON_AIR, model.state.value.step)
+            assertFalse("the encoder was not started yet", model.state.value.hasPicture)
+            assertEquals("the server it moved to", moved, model.state.value.ingest)
+
+            server(LiveStreamStatus.LIVE, receiving = true)
+            advanceTimeBy(5_001)
+            assertTrue(model.state.value.hasPicture)
+            server(LiveStreamStatus.LIVE, receiving = false)
+            advanceTimeBy(5_001)
+            assertFalse(model.state.value.isReceiving)
+            assertTrue("lost, not waited for", model.state.value.hasPicture)
+        }
+    }
+
+    @Test fun `the steps follow the kind of address`() {
+        fun way(transport: String) = EncoderWay.of(LiveIngest(transport, "", LiveStreamKey("k")))
+        assertEquals(EncoderWay.RTMP, way("rtmp"))
+        assertEquals(EncoderWay.RTMP, way("rtmps"))
+        assertEquals(EncoderWay.HTTPS, way("https-hls"))
+        assertEquals(EncoderWay.OTHER, way("srt"))
     }
 
     @Test fun `a stream made earlier opens as it is on the server`() {
