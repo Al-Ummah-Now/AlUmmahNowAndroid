@@ -21,6 +21,7 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.HeldComment
+import net.alummahnow.core.bridge.studio.ReprocessOutcome
 import net.alummahnow.core.bridge.studio.ReviewStep
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
@@ -334,6 +335,22 @@ class FakeRepository : StudioRepository {
         reviewError?.let { throw it }
         resubmits += id
         inReview(id, VideoReview(ReviewStep.CHECKING))
+    }
+
+    var reprocessOutcome = ReprocessOutcome.QUEUED
+    val retried = mutableListOf<String>()
+
+    override suspend fun reprocess(id: String, channelId: String): ReprocessOutcome {
+        retried += "process $id"
+        if (reprocessOutcome == ReprocessOutcome.QUEUED) {
+            videos.replaceAll { if (it.id == id) it.copy(status = ContentStatus.PROCESSING) else it }
+        }
+        return reprocessOutcome
+    }
+
+    override suspend fun publishNow(id: String, channelId: String) {
+        retried += "publish $id"
+        videos.replaceAll { if (it.id == id) it.copy(status = ContentStatus.PUBLISHED) else it }
     }
 
     private fun inReview(id: String, review: VideoReview) {

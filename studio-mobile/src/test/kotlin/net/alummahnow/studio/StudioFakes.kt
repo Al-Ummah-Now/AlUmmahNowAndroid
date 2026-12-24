@@ -115,12 +115,17 @@ class FakeStudioRepository(private val channel: StudioChannel) : StudioRepositor
         return analytics ?: throw CoreError.Unavailable("analytics")
     }
     override suspend fun playlists(channelId: String): List<StudioPlaylist> = playlistsResult
+    var counts: ContentCounts? = null
+    val queries = mutableListOf<ContentQuery>()
     override suspend fun counts(channelId: String): ContentCounts? =
-        if (hideDashboard) null else throw CoreError.Unavailable("counts")
-    override suspend fun content(query: ContentQuery): ContentPage = when {
-        hideDashboard -> throw StudioError.FeatureOff()
-        videos.isNotEmpty() -> ContentPage(videos, null)
-        else -> throw CoreError.Unavailable("content")
+        if (hideDashboard) null else counts ?: throw CoreError.Unavailable("counts")
+    override suspend fun content(query: ContentQuery): ContentPage {
+        queries += query
+        return when {
+            hideDashboard -> throw StudioError.FeatureOff()
+            videos.isNotEmpty() -> ContentPage(videos, null)
+            else -> throw CoreError.Unavailable("content")
+        }
     }
     override suspend fun commentsSummary(channelId: String, cursor: String?) =
         if (hideDashboard) throw StudioError.FeatureOff() else throw CoreError.Unavailable("commentsSummary")

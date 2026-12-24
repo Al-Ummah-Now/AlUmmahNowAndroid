@@ -66,6 +66,34 @@ class CoreStudioRepositoryTermsTest {
     }
 
     @Test
+    fun `a failed video keeps its reason, and is sent to process or publish again`() = runTest {
+        val calls = mutableListOf<PathCall>()
+        val repo = CoreStudioRepository(
+            client = { error("client should not be called directly when executePath is injected") },
+            executePath = { call ->
+                calls += call
+                if (call.method == "GET") {
+                    """{"success":true,"result":{"items":[{"id":"v1","studioStatus":"failed","failureKind":"upload",
+                        "processingFailure":{"reason":"stalled","recovery":"process_again"}}],"cursor":null}}"""
+                } else {
+                    """{"success":true,"result":{"results":[{"videoId":"v1","outcome":"team_review"}],"cursor":null}}"""
+                }
+            }
+        )
+        val video = repo.content(ContentQuery("c1", ContentStatus.FAILED)).items.single()
+        assertEquals("stalled", video.failureReason)
+        assertEquals(FailureRetry.PROCESS_AGAIN, video.failureRetry)
+        assertEquals(ReprocessOutcome.TEAM_REVIEW, repo.reprocess("v1", "c1"))
+        repo.publishNow("v1", "c1")
+        assertEquals("/api/channels/{id}/content/reprocess", calls[1].pathTemplate)
+        assertEquals(mapOf("id" to "c1"), calls[1].pathParams)
+        assertEquals("""{"videoId":"v1"}""", calls[1].bodyJson)
+        assertEquals("/api/videos/{id}/publish-now", calls[2].pathTemplate)
+        assertEquals(mapOf("id" to "v1"), calls[2].pathParams)
+        assertEquals("c1", calls[2].headers["channelId"])
+    }
+
+    @Test
     fun `content asks for the status and reads the queue, the summary reads both counts`() = runTest {
         val calls = mutableListOf<PathCall>()
         val repo = CoreStudioRepository(
