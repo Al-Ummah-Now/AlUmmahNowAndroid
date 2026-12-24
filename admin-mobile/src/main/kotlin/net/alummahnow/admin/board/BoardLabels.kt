@@ -32,6 +32,7 @@ import net.alummahnow.core.bridge.admin.AdminDecision.Kind
 import net.alummahnow.core.bridge.admin.AdminFigure
 import net.alummahnow.core.bridge.admin.AdminHealth
 import net.alummahnow.core.bridge.admin.AdminJob
+import net.alummahnow.core.bridge.admin.AdminPushAlert
 import net.alummahnow.core.bridge.admin.AdminWaitingKind
 
 internal val BoardSection.label: Int
@@ -220,6 +221,19 @@ internal val AdminAccountAction.reader: Int?
         AdminAccountAction.SUSPEND -> R.string.board_account_reads_suspend
         AdminAccountAction.VERIFY, AdminAccountAction.UNVERIFY -> R.string.board_account_reads_verify
         AdminAccountAction.UNBAN, AdminAccountAction.RESTORE -> null
+    }
+
+/** Its switch's name for the app: an email about the same thing has the bare one. */
+internal val AdminPushAlert.id: String get() = "push-$wire"
+
+internal val AdminPushAlert.label: Int
+    get() = when (this) {
+        AdminPushAlert.REVIEW_WAITING -> R.string.board_push_review_waiting
+        AdminPushAlert.REVIEW_DECIDED -> R.string.board_push_review_decided
+        AdminPushAlert.OVERDUE_REPORTS -> R.string.board_push_overdue_reports
+        AdminPushAlert.SITE_DOWN -> R.string.board_push_site_down
+        AdminPushAlert.COSTS -> R.string.board_push_costs
+        AdminPushAlert.APPROVALS -> R.string.board_alert_approvals
     }
 
 internal val AdminAlert.label: Int

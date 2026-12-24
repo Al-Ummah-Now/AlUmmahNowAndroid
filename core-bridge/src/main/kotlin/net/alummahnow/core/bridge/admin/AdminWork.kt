@@ -231,10 +231,26 @@ enum class AdminAlert(val wire: String, val isHourly: Boolean = true) {
     COST_CAPACITY("capacity", isHourly = false)
 }
 
+/** What the site can alert a member of staff about in this app, on every device of theirs that takes alerts. */
+enum class AdminPushAlert(val wire: String) {
+    REVIEW_WAITING("review_waiting"),
+    REVIEW_DECIDED("review_decided"),
+    OVERDUE_REPORTS("overdue_reports"),
+    SITE_DOWN("site_down"),
+    COSTS("costs"),
+    APPROVALS("approvals")
+}
+
+/** Those the server offers this account, and whether each is on. */
+data class AdminAlerts(val emails: Map<AdminAlert, Boolean>, val pushes: Map<AdminPushAlert, Boolean>)
+
 interface AdminAlertService {
-    /** Those the server offers this account, and whether each is on. */
-    suspend fun alerts(): Map<AdminAlert, Boolean>
+    /** [reviewsOnly]: for someone who only reviews, whose switches are the review queue's own. */
+    suspend fun alerts(reviewsOnly: Boolean): AdminAlerts
 
     /** Returns once the server has it; [language] is the one the emails come in. */
     suspend fun set(alert: AdminAlert, on: Boolean, language: String)
+
+    /** Returns once the server has it. */
+    suspend fun set(alert: AdminPushAlert, on: Boolean, reviewsOnly: Boolean)
 }

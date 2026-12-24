@@ -3,11 +3,13 @@ package net.alummahnow.admin.board
 import net.alummahnow.admin.R
 import net.alummahnow.core.bridge.admin.AdminAccountAction
 import net.alummahnow.core.bridge.admin.AdminAlert
+import net.alummahnow.core.bridge.admin.AdminAlerts
 import net.alummahnow.core.bridge.admin.AdminChannel
 import net.alummahnow.core.bridge.admin.AdminChoice
 import net.alummahnow.core.bridge.admin.AdminFound
 import net.alummahnow.core.bridge.admin.AdminOutcome
 import net.alummahnow.core.bridge.admin.AdminPerson
+import net.alummahnow.core.bridge.admin.AdminPushAlert
 import net.alummahnow.design.format.aunString
 
 /** Whom or what an action is about. */
@@ -108,15 +110,22 @@ class PeopleModel(private val board: BoardContext) {
     private suspend fun load(target: AccountTarget) = if (target.isChannel) loadChannel(target.id) else loadPerson(target.id)
 }
 
-/** What this person is told about by email. A switch moves only once the server has taken it. */
+/** What this person is told about, in the app and by email. A switch moves only once the server has taken it. */
 class AlertsModel(private val board: BoardContext) {
-    val emails: Fetched<Map<AdminAlert, Boolean>> = board.fetched()
+    val chosen: Fetched<AdminAlerts> = board.fetched()
     val action: ServerAction get() = board.action
 
-    suspend fun load() = emails.load { board.services.alerts.alerts() }
+    private val reviewsOnly get() = !board.access.isModerator
+
+    suspend fun load() = chosen.load { board.services.alerts.alerts(reviewsOnly) }
 
     suspend fun set(alert: AdminAlert, on: Boolean) {
         action.run(alert.wire) { board.services.alerts.set(alert, on, board.language) } ?: return
+        load()
+    }
+
+    suspend fun set(alert: AdminPushAlert, on: Boolean) {
+        action.run(alert.id) { board.services.alerts.set(alert, on, reviewsOnly) } ?: return
         load()
     }
 }

@@ -360,9 +360,37 @@ class HttpAdminServicesTest {
     }
 
     @Test fun `only the alerts the server offers are there`() = runTest {
-        val server = api("/api/notifications" to """{"email":{"reports":true,"approvals":false,"later":true},"items":[{"id":1}]}""")
-        assertEquals(mapOf(AdminAlert.REPORTS to true, AdminAlert.APPROVALS to false), HttpAdminAlerts(server.http).alerts())
+        val server = api(
+            "/api/notifications" to
+                """{"email":{"reports":true,"approvals":false,"later":true},
+                    "push":{"site_down":true,"approvals":false,"later":true},"items":[{"id":1}]}""",
+            "/api/review/alerts/app" to """{"push":{"review_waiting":true,"review_decided":false}}"""
+        )
+        val alerts = HttpAdminAlerts(server.http)
+        val offered = alerts.alerts(reviewsOnly = false)
+        assertEquals(mapOf(AdminAlert.REPORTS to true, AdminAlert.APPROVALS to false), offered.emails)
+        assertEquals(mapOf(AdminPushAlert.SITE_DOWN to true, AdminPushAlert.APPROVALS to false), offered.pushes)
         assertEquals("who may not see the costs is not asked about them", listOf("GET /api/notifications"), server.lines)
+        // Whoever only reviews may not open the other route
+        val reviews = AdminAlerts(emptyMap(), mapOf(AdminPushAlert.REVIEW_WAITING to true, AdminPushAlert.REVIEW_DECIDED to false))
+        assertEquals(reviews, alerts.alerts(reviewsOnly = true))
+        assertEquals("GET /api/review/alerts/app", server.lines.last())
+    }
+
+    @Test fun `a server without the app's alerts offers none`() = runTest {
+        val server = api("/api/notifications" to """{"email":{"reports":true}}""")
+        assertTrue(HttpAdminAlerts(server.http).alerts(reviewsOnly = false).pushes.isEmpty())
+    }
+
+    @Test fun `the app's alerts are switched where this person may`() = runTest {
+        val server = api("/api/notifications/push" to """{"ok":true}""", "/api/review/alerts/app" to """{"ok":true}""")
+        val alerts = HttpAdminAlerts(server.http)
+        alerts.set(AdminPushAlert.SITE_DOWN, true, reviewsOnly = false)
+        assertEquals("PUT /api/notifications/push", server.lines.last())
+        assertEquals(json("""{"kind":"site_down","enabled":true}"""), server.asked.last().body)
+        alerts.set(AdminPushAlert.REVIEW_WAITING, false, reviewsOnly = true)
+        assertEquals("PUT /api/review/alerts/app", server.lines.last())
+        assertEquals(json("""{"kind":"review_waiting","enabled":false}"""), server.asked.last().body)
     }
 
     /** The server replaces the list, so the kinds this app does not show have to go along. */

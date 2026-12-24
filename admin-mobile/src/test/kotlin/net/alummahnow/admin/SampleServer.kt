@@ -7,6 +7,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.admin.AdminAccountAction
 import net.alummahnow.core.bridge.admin.AdminAlert
 import net.alummahnow.core.bridge.admin.AdminAlertService
+import net.alummahnow.core.bridge.admin.AdminAlerts
 import net.alummahnow.core.bridge.admin.AdminAnswer
 import net.alummahnow.core.bridge.admin.AdminCause
 import net.alummahnow.core.bridge.admin.AdminCauseList
@@ -27,6 +28,7 @@ import net.alummahnow.core.bridge.admin.AdminOutcome
 import net.alummahnow.core.bridge.admin.AdminPart
 import net.alummahnow.core.bridge.admin.AdminPeopleService
 import net.alummahnow.core.bridge.admin.AdminPerson
+import net.alummahnow.core.bridge.admin.AdminPushAlert
 import net.alummahnow.core.bridge.admin.AdminRefusal
 import net.alummahnow.core.bridge.admin.AdminWorkService
 
@@ -82,6 +84,9 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
         AdminCheck.Kind.TEXT to AdminCheck.State.ON
     )
     private val alerts = AdminAlert.entries.associateWith { it != AdminAlert.COSTS && it != AdminAlert.TIERS }.toMutableMap()
+    private val pushes = AdminPushAlert.entries.associateWith {
+        it == AdminPushAlert.REVIEW_WAITING || it == AdminPushAlert.SITE_DOWN
+    }.toMutableMap()
     private val people = mutableMapOf<String, (AdminPerson) -> AdminPerson>()
     private val channels = mutableMapOf<String, (AdminChannel) -> AdminChannel>()
 
@@ -262,9 +267,25 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
         return outcome
     }
 
-    override suspend fun alerts(): Map<AdminAlert, Boolean> {
+    override suspend fun alerts(reviewsOnly: Boolean): AdminAlerts {
         board(language)
-        return alerts.toMap()
+        val reviews = setOf(AdminPushAlert.REVIEW_WAITING, AdminPushAlert.REVIEW_DECIDED)
+        return if (reviewsOnly) {
+            AdminAlerts(
+                emptyMap(),
+                pushes.filterKeys {
+                    it in reviews
+                }
+            )
+        } else {
+            AdminAlerts(alerts.toMap(), pushes.toMap())
+        }
+    }
+
+    override suspend fun set(alert: AdminPushAlert, on: Boolean, reviewsOnly: Boolean) {
+        asked += "push ${alert.wire} $on${if (reviewsOnly) " reviews" else ""}"
+        take()
+        pushes[alert] = on
     }
 
     override suspend fun set(alert: AdminAlert, on: Boolean, language: String) {

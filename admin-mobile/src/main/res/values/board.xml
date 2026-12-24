@@ -16,9 +16,10 @@
     <string name="board_alert_costs">Costs near or over the budget, or an unusual day</string>
     <string name="board_alert_errors">Something broke</string>
     <string name="board_alert_reports">New reports</string>
-    <string name="board_alert_reviews">A video waits for review</string>
     <string name="board_alert_tiers">Requests to publish</string>
     <string name="board_alerts_about">What you are told about, and where</string>
+    <string name="board_alerts_app">What the app alerts you about</string>
+    <string name="board_alerts_app_about">On every device where your alerts are on. At most one alert an hour for each, except when a part of the site stops working.</string>
     <string name="board_alerts_costs">Costs, by email</string>
     <string name="board_alerts_costs_about">Emails of their own, for the account you are signed in with.</string>
     <string name="board_alerts_device">On this device</string>
@@ -26,8 +27,9 @@
     <string name="board_alerts_device_blocked">Android does not let this app\'s alerts through. Turn them on in its settings.</string>
     <string name="board_alerts_device_failed">This device could not be registered. Turn the alerts on to try again.</string>
     <string name="board_alerts_device_open">Open the settings</string>
+    <string name="board_alerts_device_switch">Show alerts on this device</string>
     <string name="board_alerts_email">By email</string>
-    <string name="board_alerts_email_about">At most one email an hour, with what is new. These do not reach this app yet.</string>
+    <string name="board_alerts_email_about">At most one email an hour, with what is new.</string>
     <string name="board_alerts_title">Alerts</string>
     <plurals name="board_and_more">
         <item quantity="one">and %1$s more</item>
@@ -804,6 +806,11 @@
     <string name="board_playback_start">Time to start</string>
     <string name="board_playback_start_before">The %1$s days before</string>
     <string name="board_playback_watched">Watched</string>
+    <string name="board_push_costs">Costs heading over the budget</string>
+    <string name="board_push_overdue_reports">A report has waited more than a day</string>
+    <string name="board_push_review_decided">A review you were following is decided</string>
+    <string name="board_push_review_waiting">Something waits for review</string>
+    <string name="board_push_site_down">A part of the site stops working</string>
     <string name="board_refused_already_closed">Somebody else has already answered it.</string>
     <string name="board_refused_already_decided">Somebody else has already answered it.</string>
     <string name="board_refused_approval_not_allowed">You can’t approve or reject this request.</string>

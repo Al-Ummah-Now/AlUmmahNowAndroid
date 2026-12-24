@@ -100,18 +100,35 @@ class HttpAdminChecks(private val http: AdminHttp) : AdminCheckService {
 class HttpAdminAlerts(private val http: AdminHttp) : AdminAlertService {
     /** Only the settings: the notifications in the same answer name people and are not read. */
     @Serializable
-    private class Hourly(val email: Map<String, Boolean>)
+    private class Hourly(val email: Map<String, Boolean>, val push: Map<String, Boolean> = emptyMap())
+
+    @Serializable
+    private class Pushes(val push: Map<String, Boolean>)
 
     @Serializable
     private class Costs(val kinds: List<String>)
 
-    override suspend fun alerts(): Map<AdminAlert, Boolean> {
-        val hourly = http.get(Hourly.serializer(), HOURLY).email
-        val found = AdminAlert.entries.filter(AdminAlert::isHourly).mapNotNull { alert -> hourly[alert.wire]?.let { alert to it } }.toMap()
+    override suspend fun alerts(reviewsOnly: Boolean): AdminAlerts {
+        if (reviewsOnly) return AdminAlerts(emptyMap(), offered(http.get(Pushes.serializer(), REVIEWS).push))
+        val settings = http.get(Hourly.serializer(), HOURLY)
+        val pushes = offered(settings.push)
+        val found = AdminAlert.entries.filter(AdminAlert::isHourly)
+            .mapNotNull { alert -> settings.email[alert.wire]?.let { alert to it } }.toMap()
         // Whoever is offered the hourly cost alerts may read the costs.
-        if (AdminAlert.COSTS !in found) return found
+        if (AdminAlert.COSTS !in found) return AdminAlerts(found, pushes)
         val kinds = costKinds()
-        return found + AdminAlert.entries.filterNot(AdminAlert::isHourly).associateWith { it.wire in kinds }
+        return AdminAlerts(found + AdminAlert.entries.filterNot(AdminAlert::isHourly).associateWith { it.wire in kinds }, pushes)
+    }
+
+    private fun offered(push: Map<String, Boolean>) =
+        AdminPushAlert.entries.mapNotNull { alert -> push[alert.wire]?.let { alert to it } }.toMap()
+
+    override suspend fun set(alert: AdminPushAlert, on: Boolean, reviewsOnly: Boolean) {
+        val body = buildJsonObject {
+            put("kind", alert.wire)
+            put("enabled", on)
+        }
+        http.send("PUT", if (reviewsOnly) REVIEWS else "$HOURLY/push", body = body)
     }
 
     private suspend fun costKinds(): List<String> = http.get(Costs.serializer(), COSTS).kinds
@@ -137,6 +154,7 @@ class HttpAdminAlerts(private val http: AdminHttp) : AdminAlertService {
 
     private companion object {
         const val HOURLY = "notifications"
+        const val REVIEWS = "review/alerts/app"
         const val COSTS = "costs/subscriptions/me"
     }
 }

@@ -108,7 +108,7 @@ class AdminQaAnswerTest {
         assertTrue(isRefused { qa.decisions.list(AdminDecision.Kind.MESSAGES, "en") })
         assertTrue(isRefused { qa.decisions.list(AdminDecision.Kind.APPROVALS, "en") })
         assertEquals(3, qa.checks.checks().size)
-        assertTrue(qa.alerts.alerts().keys.all { it.isHourly })
+        assertTrue(qa.alerts.alerts(reviewsOnly = false).emails.keys.all { it.isHourly })
     }
 
     @Test fun `no user or channel is lost`() = runTest {
@@ -168,7 +168,7 @@ class AdminQaAnswerTest {
     @Test fun `checks, alerts and the profile are read`() = runTest {
         val qa = qa("admin")
         assertEquals(AdminCheck.Kind.entries, qa.checks.checks().map { it.kind })
-        assertEquals(AdminAlert.entries.toSet(), qa.alerts.alerts().keys)
+        assertEquals(AdminAlert.entries.toSet(), qa.alerts.alerts(reviewsOnly = false).emails.keys)
         assertTrue(qa.review.profile().permissions.isNotEmpty())
         for (tab in ReviewTab.entries) assertTrue(qa.review.queue(tab, null, null).items.isEmpty())
     }

@@ -108,15 +108,15 @@ class MainActivity : ComponentActivity() {
             openTargets.value = OpenTarget.Page(it)
             return
         }
-        intent.getStringExtra(AdminNotifications.EXTRA_REVIEW_ID)?.takeIf(SafeInput::isSafeId)?.let { id ->
-            // An alert of another brand opens that brand first.
-            val brand = intent.getStringExtra(AdminNotifications.EXTRA_BRAND) ?: AdminBrand.DEFAULT_ID
-            if (brand != container.brandId) {
-                openBrand(brand, intent.extras)
-                return
-            }
-            openTargets.value = OpenTarget.Review(id, claim = intent.getBooleanExtra(AdminNotifications.EXTRA_CLAIM, false))
-        }
+        val target = intent.getStringExtra(AdminNotifications.EXTRA_REVIEW_ID)?.takeIf(SafeInput::isSafeId)
+            ?.let { OpenTarget.Review(it, claim = intent.getBooleanExtra(AdminNotifications.EXTRA_CLAIM, false)) }
+            ?: AdminNotifications.pageOf(intent::getStringExtra)
+            ?: return
+        // An alert of another brand opens that brand first. One the system showed carries the message's own data.
+        val brand = intent.getStringExtra(AdminNotifications.EXTRA_BRAND)
+            ?: intent.getStringExtra(AdminNotifications.DATA_TENANT)
+            ?: AdminBrand.DEFAULT_ID
+        if (brand != container.brandId) openBrand(brand, intent.extras) else openTargets.value = target
     }
 
     /**

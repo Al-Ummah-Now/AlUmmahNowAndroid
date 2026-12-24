@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mail
@@ -39,6 +40,7 @@ import net.alummahnow.admin.ui.ConfirmSheet
 import net.alummahnow.admin.ui.MinTarget
 import net.alummahnow.core.bridge.admin.AdminAlert
 import net.alummahnow.core.bridge.admin.AdminCheck
+import net.alummahnow.core.bridge.admin.AdminPushAlert
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.theme.FanousTokens
@@ -137,36 +139,27 @@ private fun CheckCard(state: BoardState, check: AdminCheck, onChange: (AdminChec
     }
 }
 
-/** What this person gets told about, on this device and by email. */
+/** What this person gets told about, in the app and by email. */
 @Composable
 internal fun AlertsPage(state: BoardState, push: PushState?, turn: suspend (Boolean) -> Unit) {
     val alerts = state.alerts
-    val hasEmails = state.access.isModerator
     LaunchedEffect(state) {
         state.action.forgetRefusal()
-        if (hasEmails) alerts.load()
+        alerts.load()
     }
-    CardGrid(Modifier.testTag("page-alerts"), onRefresh = { if (hasEmails) alerts.load() }) {
+    CardGrid(Modifier.testTag("page-alerts"), onRefresh = { alerts.load() }) {
         item { DeviceAlerts(state, push, turn) }
-        if (hasEmails) {
-            fetched(alerts.emails, onRetry = { state.launch { alerts.load() } }) { emails ->
-                val (hourly, own) = AdminAlert.entries.filter { it in emails }.partition { it.isHourly }
-                if (hourly.isNotEmpty()) {
-                    item {
-                        Emails(state, R.string.board_alerts_email, R.string.board_alerts_email_about, Icons.Outlined.Mail, hourly, emails)
-                    }
+        fetched(alerts.chosen, onRetry = { state.launch { alerts.load() } }) { (emails, pushes) ->
+            if (pushes.isNotEmpty()) item { AppAlerts(state, pushes) }
+            val (hourly, own) = AdminAlert.entries.filter { it in emails }.partition { it.isHourly }
+            if (hourly.isNotEmpty()) {
+                item {
+                    Emails(state, R.string.board_alerts_email, R.string.board_alerts_email_about, Icons.Outlined.Mail, hourly, emails)
                 }
-                if (own.isNotEmpty()) {
-                    item {
-                        Emails(
-                            state,
-                            R.string.board_alerts_costs,
-                            R.string.board_alerts_costs_about,
-                            Icons.Outlined.CreditCard,
-                            own,
-                            emails
-                        )
-                    }
+            }
+            if (own.isNotEmpty()) {
+                item {
+                    Emails(state, R.string.board_alerts_costs, R.string.board_alerts_costs_about, Icons.Outlined.CreditCard, own, emails)
                 }
             }
         }
@@ -175,7 +168,7 @@ internal fun AlertsPage(state: BoardState, push: PushState?, turn: suspend (Bool
 
 private const val DEVICE = "device"
 
-/** Alerts about reviews, which are pushed to this device. */
+/** Whether this device takes the app's alerts at all. */
 @Composable
 private fun DeviceAlerts(state: BoardState, push: PushState?, turn: suspend (Boolean) -> Unit) {
     val context = LocalContext.current
@@ -183,7 +176,7 @@ private fun DeviceAlerts(state: BoardState, push: PushState?, turn: suspend (Boo
         Text(stringResource(R.string.board_alerts_device_about), style = MaterialTheme.typography.bodyMedium, color = muted)
         when (push) {
             PushState.ON, PushState.OFF, PushState.FAILED -> {
-                LabelledSwitch(state, DEVICE, R.string.board_alert_reviews, isOn = push == PushState.ON) { on ->
+                LabelledSwitch(state, DEVICE, R.string.board_alerts_device_switch, isOn = push == PushState.ON) { on ->
                     state.launch { state.action.run(DEVICE) { turn(on) } }
                 }
                 if (push == PushState.FAILED && state.action.refusal?.id != DEVICE) {
@@ -204,7 +197,20 @@ private fun DeviceAlerts(state: BoardState, push: PushState?, turn: suspend (Boo
 }
 
 @Composable
-private fun Status(text: Int) = BoardRow(stringResource(R.string.board_alert_reviews), detail = stringResource(text))
+private fun Status(text: Int) = BoardRow(stringResource(R.string.board_alerts_device_switch), detail = stringResource(text))
+
+/** What the app's alerts are about: the same on every device of this person. */
+@Composable
+private fun AppAlerts(state: BoardState, pushes: Map<AdminPushAlert, Boolean>) {
+    BoardCard(stringResource(R.string.board_alerts_app), Icons.AutoMirrored.Outlined.ListAlt) {
+        Text(stringResource(R.string.board_alerts_app_about), style = MaterialTheme.typography.bodyMedium, color = muted)
+        DividedRows(pushes.keys.toList()) { alert ->
+            LabelledSwitch(state, alert.id, alert.label, isOn = pushes[alert] == true) { on ->
+                state.launch { state.alerts.set(alert, on) }
+            }
+        }
+    }
+}
 
 @Composable
 private fun Emails(
