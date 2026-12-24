@@ -1,11 +1,13 @@
 package net.alummahnow.admin.board
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VideocamOff
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -113,6 +115,6 @@ internal fun DecisionVideoBox(video: DecisionVideo, picture: String?, load: susp
 internal fun PlayFrom(seconds: Long, onPlay: (Long) -> Unit) {
     TextButton({ onPlay(seconds) }, Modifier.testTag("play-from-$seconds")) {
         Icon(Icons.Outlined.PlayCircle, contentDescription = null, modifier = Modifier.size(20.dp))
-        Text(aunString(R.string.board_video_play_at, durationLabel(seconds)))
+        Text(aunString(R.string.board_video_play_at, durationLabel(seconds)), Modifier.padding(start = ButtonDefaults.IconSpacing))
     }
 }
