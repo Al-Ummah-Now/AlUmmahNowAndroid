@@ -11,6 +11,7 @@ import net.alummahnow.core.bridge.admin.AdminAlert
 import net.alummahnow.core.bridge.admin.AdminCause
 import net.alummahnow.core.bridge.admin.AdminJob
 import net.alummahnow.core.bridge.admin.AdminOutcome
+import net.alummahnow.core.bridge.admin.AdminPushAlert
 import net.alummahnow.core.bridge.admin.AdminRefusal
 import net.alummahnow.core.bridge.admin.ReviewError
 import org.junit.Assert.assertEquals
@@ -160,10 +161,17 @@ class WorkAndPeopleTest {
         state.alerts.load()
         server.refusals += CoreError.Http(500)
         state.alerts.set(AdminAlert.COSTS, true)
-        assertEquals(false, state.alerts.emails.value!![AdminAlert.COSTS])
+        assertEquals(false, state.alerts.chosen.value!!.emails[AdminAlert.COSTS])
         assertEquals("costs", state.action.refusal?.id)
         state.alerts.set(AdminAlert.COSTS, true)
-        assertEquals(true, state.alerts.emails.value!![AdminAlert.COSTS])
+        assertEquals(true, state.alerts.chosen.value!!.emails[AdminAlert.COSTS])
         assertTrue("alert costs true ar" in server.asked)
+        // The app's alert about the same thing is a switch of its own
+        state.alerts.set(AdminPushAlert.COSTS, true)
+        assertEquals(true, state.alerts.chosen.value!!.pushes[AdminPushAlert.COSTS])
+        assertTrue("push costs true" in server.asked)
+        server.refusals += CoreError.Http(500)
+        state.alerts.set(AdminPushAlert.APPROVALS, true)
+        assertEquals("push-approvals", state.action.refusal?.id)
     }
 }

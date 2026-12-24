@@ -95,7 +95,7 @@ sealed interface OpenTarget {
     /** An item from a notification; [claim] when the reviewer tapped Claim. */
     data class Review(val reviewId: String, val claim: Boolean) : OpenTarget
 
-    /** The page a widget was tapped for. */
+    /** The page a widget or an alert was tapped for. */
     data class Page(val tap: AdminTap) : OpenTarget
 }
 

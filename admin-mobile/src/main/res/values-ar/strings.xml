@@ -39,6 +39,8 @@
     <string name="push_channel_name">قائمة المراجعة</string>
     <string name="push_channel_description">مرئي محتجز للمراجعة.</string>
     <string name="push_body_default">مرئي محتجز للمراجعة</string>
+    <string name="push_staff_channel_name">تنبيهات أخرى</string>
+    <string name="push_staff_channel_description">البلاغات وحالة الموقع والتكاليف والموافقات والمراجعات التي تتابعها.</string>
     <string name="push_action_open">فتح</string>
     <string name="push_action_claim">استلام</string>
     <string name="queue_title">قائمة المراجعة</string>

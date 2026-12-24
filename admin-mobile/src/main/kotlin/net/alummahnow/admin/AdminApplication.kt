@@ -67,7 +67,7 @@ class AdminApplication :
         super.onCreate()
         AunLog.enabled = BuildConfig.DEBUG
         registerActivityLifecycleCallbacks(SecureWindows)
-        AdminNotifications.ensureChannel(AdminLocale.wrap(this))
+        AdminNotifications.ensureChannels(AdminLocale.wrap(this))
     }
 
     /** Any image a shared component loads: memory only (no disk cache), over the private client. */

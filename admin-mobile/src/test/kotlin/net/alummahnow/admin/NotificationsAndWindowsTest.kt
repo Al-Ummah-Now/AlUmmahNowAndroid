@@ -6,6 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import net.alummahnow.admin.push.AdminNotifications
 import net.alummahnow.admin.security.SecureWindows
+import net.alummahnow.admin.ui.OpenTarget
+import net.alummahnow.admin.widgets.AdminPagePath
+import net.alummahnow.admin.widgets.AdminTap
+import net.alummahnow.core.bridge.admin.AdminFigure
+import net.alummahnow.core.bridge.admin.AdminWaitingKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,6 +55,34 @@ class NotificationsAndWindowsTest {
         assertEquals(1, shadowOf(nm).allNotifications.size)
         AdminNotifications.handle(context, mapOf("kind" to "review_clear", "reviewId" to "r-2"), brands)
         assertTrue(shadowOf(nm).allNotifications.isEmpty())
+    }
+
+    @Test fun `a staff alert is one per kind on its own channel and opens its page`() {
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val message = mapOf("kind" to "staff_alert", "alert" to "costs", "url" to "/costs")
+        repeat(2) { AdminNotifications.handle(context, message, brands, "Costs", "This month is heading over budget.") }
+        val posted = shadowOf(nm).allNotifications.single()
+        assertEquals(AdminNotifications.STAFF_CHANNEL_ID, posted.channelId)
+        assertEquals("staff-costs", nm.activeNotifications.single().tag)
+        val tap = shadowOf(posted.contentIntent).savedIntent
+        assertEquals(OpenTarget.Page(AdminTap(AdminPagePath.Figures(AdminFigure.COSTS))), AdminNotifications.pageOf(tap::getStringExtra))
+        AdminNotifications.handle(context, message + ("alert" to "later"), brands, "Later", null)
+        assertEquals("a kind this app does not know is not shown", 1, shadowOf(nm).allNotifications.size)
+    }
+
+    /** The data the server sends (AlUmmahNow apps/processor/src/push/senders/fcm.ts), also what the system starts the app with. */
+    @Test fun `every kind opens its page`() {
+        fun page(
+            alert: String,
+            url: String
+        ) = AdminNotifications.pageOf(mapOf("kind" to "staff_alert", "alert" to alert, "url" to url)::get)
+        fun waiting(kind: AdminWaitingKind) = OpenTarget.Page(AdminTap(AdminPagePath.Waiting(kind)))
+        assertEquals(waiting(AdminWaitingKind.REPORTS), page("overdue_reports", "/moderation"))
+        assertEquals(waiting(AdminWaitingKind.APPROVALS), page("approvals", "/approvals"))
+        assertEquals(OpenTarget.Page(AdminTap(AdminPagePath.Site)), page("site_down", "/status"))
+        assertEquals(OpenTarget.Review("r-1", claim = false), page("review_decided", "/moderation/review/r-1"))
+        assertNull(page("review_decided", "/moderation/review/?x=1"))
+        assertNull(AdminNotifications.pageOf(mapOf("alert" to "costs")::get))
     }
 
     @Test fun `every activity window of the app gets FLAG_SECURE`() {

@@ -41,6 +41,8 @@
     <string name="push_channel_name">Review queue</string>
     <string name="push_channel_description">A video is held for review.</string>
     <string name="push_body_default">Video held for review</string>
+    <string name="push_staff_channel_name">Other alerts</string>
+    <string name="push_staff_channel_description">Reports, the site\'s status, costs, approvals and reviews you follow.</string>
     <string name="push_action_open">Open</string>
     <string name="push_action_claim">Claim</string>
     <string name="queue_title">Review queue</string>
