@@ -38,6 +38,7 @@ import net.alummahnow.feature.studio.channels.FirstChannelStep
 import net.alummahnow.feature.studio.channels.FirstChannelUiState
 import net.alummahnow.feature.studio.channels.TeamRows
 import net.alummahnow.feature.studio.shoot
+import net.alummahnow.feature.studio.shootLong
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,14 +184,14 @@ class TeamShotsTest(private val name: String) {
         }
     }
 
-    private fun shootAll(device: Device, mode: ThemeMode) =
-        Lang.entries.forEach { lang -> shoot("team_$name", lang, mode, device) { Shown(lang) } }
+    private fun shootPhone(mode: ThemeMode) = Lang.entries.forEach { lang -> shootLong("team_$name", lang, mode) { Shown(lang) } }
 
-    @Test fun darkPhone() = shootAll(Device.LONG_PHONE, ThemeMode.DARK)
+    @Test fun darkPhone() = shootPhone(ThemeMode.DARK)
 
-    @Test fun lightPhone() = shootAll(Device.LONG_PHONE, ThemeMode.LIGHT)
+    @Test fun lightPhone() = shootPhone(ThemeMode.LIGHT)
 
-    @Test fun darkTablet() = shootAll(Device.TABLET, ThemeMode.DARK)
+    @Test fun darkTablet() =
+        Lang.entries.forEach { lang -> shoot("team_$name", lang, ThemeMode.DARK, Device.TABLET) { Shown(lang) } }
 
     companion object {
         @JvmStatic
