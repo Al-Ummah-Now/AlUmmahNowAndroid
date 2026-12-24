@@ -18,7 +18,6 @@ fun AppTheme(prefs: DisplayPrefsStore, siteTheme: SiteThemeStore?, content: @Com
     val deviceDark = isSystemInDarkTheme()
     LaunchedEffect(prefs) { prefs.adoptDeviceMode(deviceDark) }
     AunTheme(mode = mode, site = rememberSiteTheme(siteTheme)) {
-        SystemBarsFollowTheme()
-        content()
+        SystemBarsFollowTheme(content)
     }
 }
