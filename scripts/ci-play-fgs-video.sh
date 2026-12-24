@@ -9,7 +9,7 @@ case "$APP" in
     PKG=net.alummahnow.app.qa
     CLS=net.alummahnow.viewer.ViewerFlowTest
     ;;
-  studio)
+  studio|studio-live)
     [ -n "${QA_SEED_PASSWORD:-}" ] || { echo "::error::QA_SEED_PASSWORD is not set"; exit 1; }
     PKG=net.alummahnow.studio.qa
     CLS=net.alummahnow.studio.PlayFgsDemoTest
@@ -20,8 +20,8 @@ RUNNER=$PKG.test/androidx.test.runner.AndroidJUnitRunner
 OUT=play-fgs-video
 mkdir -p "$OUT"
 
-adb install -r "${APP}-mobile/build/outputs/apk/qa/debug/${APP}-mobile-qa-debug.apk"
-adb install -r "${APP}-mobile/build/outputs/apk/androidTest/qa/debug/${APP}-mobile-qa-debug-androidTest.apk"
+adb install -r "${APP%-live}-mobile/build/outputs/apk/qa/debug/${APP%-live}-mobile-qa-debug.apk"
+adb install -r "${APP%-live}-mobile/build/outputs/apk/androidTest/qa/debug/${APP%-live}-mobile-qa-debug-androidTest.apk"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 # A slow CI emulator's launcher raises "isn't responding" dialogs; none may cover the recording.
 adb shell settings put global hide_error_dialogs 1 || true
@@ -76,6 +76,85 @@ STOP
   exit 0
 fi
 
+# The Studio recordings have a dedicated process so only this take receives SIGINT.
+adb shell 'cat > /data/local/tmp/record-studio.sh' <<'RECORD'
+echo $$ > /data/local/tmp/studio-recorder.pid
+exec screenrecord --bit-rate 8000000 --time-limit 180 "/data/local/tmp/$1.mp4"
+RECORD
+adb shell 'cat > /data/local/tmp/stop-studio.sh' <<'STOP'
+kill -INT "$(cat /data/local/tmp/studio-recorder.pid)"
+STOP
+
+sign_in() {
+  run signIn -e qaEmail qa-creator@delivered.resend.dev -e qaPassword "$QA_SEED_PASSWORD" "$@"
+}
+
+if [ "$APP" = studio-live ]; then
+  adb shell wm size 540x1200
+  adb shell wm density 210
+  adb shell settings put secure show_ime_with_hard_keyboard 0
+  adb shell settings put global animator_duration_scale 0
+  adb shell settings put global window_animation_scale 0
+  adb shell settings put global transition_animation_scale 0
+  adb shell cmd locale set-app-locales "$PKG" --locales en
+  # Compile ahead of time so JIT work does not compete with two video encoders and software rendering.
+  adb shell cmd package compile -m speed -f "$PKG"
+  adb shell cmd package compile -m speed -f "$PKG.test"
+  # Keep sign-in UI, screenshots and instrumentation arguments out of the artifact.
+  mkdir -p "$OUT/failures"
+  if ! sign_in -e liveDemo true; then
+    rm -f "$OUT/signIn.txt"
+    exit 1
+  fi
+  rm -f "$OUT/signIn.txt"
+  quiet_system_notifications
+  adb logcat -c
+  rc=0
+  # Decode the private playback sample while the service is on air. Only media bytes
+  # leave the app, never the signed playback URL. Keep the sample out of artifacts.
+  (
+    deadline=$((SECONDS + 180))
+    until adb shell run-as "$PKG" ls cache/live-sample-1.mp4 >/dev/null 2>&1; do
+      [ "$SECONDS" -lt "$deadline" ] || exit 1
+      sleep 1
+    done
+    for index in 0 1; do
+      sample="$RUNNER_TEMP/live-$index.mp4"
+      adb exec-out run-as "$PKG" cat "cache/live-sample-$index.mp4" > "$sample"
+      ffmpeg -nostdin -hide_banner -xerror -i "$sample" -map 0:v -map 0:a -f null - 2>>"$OUT/decode.txt"
+      ffprobe -v error -count_frames -show_streams -of json "$sample" |
+        jq -e '[.streams[] | select((.nb_read_frames | tonumber) > 1) | .codec_name] | sort == ["aac","h264"]'
+      rm -f "$sample"
+    done
+    adb shell run-as "$PKG" touch cache/live-decoded
+  ) &
+  decoder=$!
+  run recordLive || rc=1
+  if [ "$rc" = 0 ]; then
+    wait "$decoder" || rc=1
+  else
+    kill "$decoder" 2>/dev/null || true
+  fi
+  run cleanUp -e liveDemo true || rc=1
+  adb logcat -d -s AUN/PlayFgsDemo:I AUN/studio.live:W > "$OUT/logcat.txt" || true
+  cat "$OUT/logcat.txt"
+  if [ "$rc" = 0 ]; then
+    clip="$OUT/studio-go-live.mp4"
+    raw="$RUNNER_TEMP/take.mp4"
+    adb pull /data/local/tmp/studio-go-live.mp4 "$raw"
+    # screenrecord stops emitting frames on a static screen. Preserve two seconds of the
+    # final 2.5 s hold on Stream ended without cutting, re-encoding or retiming earlier frames.
+    frames=$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$raw")
+    ffmpeg -v error -i "$raw" -c:v copy -bsf:v "setts=duration='if(eq(N,$((frames - 1))),2/TB,DURATION)'" "$clip"
+    duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$clip")
+    echo "Recorded $duration seconds"
+    awk -v d="$duration" 'BEGIN {exit !(d >= 30 && d <= 90)}' || { echo "::error::Unexpected recording length"; exit 1; }
+  else
+    adb pull /sdcard/Download/recordLive-failure.png "$OUT/failures/recordLive.png" || true
+  fi
+  exit "$rc"
+fi
+
 # A neutral sample clip: colour bars with a tone, 12 s, about ${CLIP_KB} kB. Uploads go in 5 MB chunks and progress moves
 # per chunk, so ~16 MB shows several steps. Constant bitrate with light grain: plain bars compress to ~130 kB.
 CLIP_KB=${CLIP_KB:-16000}
@@ -89,7 +168,7 @@ adb shell content call --uri content://media --method scan_volume --arg external
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/qa-video-sample.mp4 || true
 
 rc=0
-run signIn -e qaEmail qa-creator@delivered.resend.dev -e qaPassword "$QA_SEED_PASSWORD" || rc=1
+sign_in || rc=1
 if [ $rc -eq 0 ]; then
   quiet_system_notifications || true
   # Slow the upload only once the test is about to tap Upload: loading the app at that speed timed out.

@@ -93,7 +93,7 @@ class StudioTermsWiringTest {
                         Scaffold(
                             topBar = {
                                 StudioTopBar(
-                                    title = stringResource(StudioTab.UPLOAD.label),
+                                    title = stringResource(net.alummahnow.feature.studio.R.string.studio_tab_upload),
                                     identity = channel,
                                     railAligned = false,
                                     onAccount = {}
@@ -102,7 +102,7 @@ class StudioTermsWiringTest {
                         ) { padding ->
                             StudioHome(
                                 tabs = tabs,
-                                selected = StudioTab.UPLOAD,
+                                selected = StudioTab.CREATE,
                                 onSelect = {},
                                 modifier = Modifier.padding(padding),
                                 railHeader = { IdentityButton(channel, onClick = {}) }

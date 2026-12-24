@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Insights
@@ -52,14 +52,14 @@ import net.alummahnow.feature.studio.R as StudioR
 enum class StudioTab(val label: Int, val icon: ImageVector) {
     DASHBOARD(R.string.studio_tab_dashboard, Icons.Filled.Dashboard),
     CONTENT(StudioR.string.studio_tab_content, Icons.Filled.VideoLibrary),
-    UPLOAD(StudioR.string.studio_tab_upload, Icons.Filled.CloudUpload),
+    CREATE(StudioR.string.studio_tab_create, Icons.Filled.Add),
     ANALYTICS(StudioR.string.studio_tab_analytics, Icons.Filled.Insights),
     EDITOR(EditorR.string.editor_title, Icons.Filled.ContentCut)
 }
 
 /**
  * The sections this person sees. A section that is off, unconfigured or outside the tier is simply not there:
- * Upload only with the `upload` feature, Analytics only once the server has answered its route, and the Dashboard
+ * Create only for someone who can upload or go live here, Analytics only once the server has answered its route, and the Dashboard
  * only while something on it is left (otherwise Content opens first). The Editor works on the device (export and
  * share), so it stays.
  */
@@ -68,12 +68,13 @@ fun studioTabs(
     analyticsVisible: Boolean,
     dashboardVisible: Boolean = true,
     canUpload: Boolean = true,
-    canViewAnalytics: Boolean = true
+    canViewAnalytics: Boolean = true,
+    canGoLive: Boolean = false
 ): List<StudioTab> =
     StudioTab.entries.filter {
         when (it) {
             StudioTab.DASHBOARD -> dashboardVisible
-            StudioTab.UPLOAD -> features.upload && canUpload
+            StudioTab.CREATE -> (features.upload && canUpload) || canGoLive
             StudioTab.ANALYTICS -> analyticsVisible && canViewAnalytics
             StudioTab.CONTENT, StudioTab.EDITOR -> true
         }

@@ -100,6 +100,9 @@ sealed class StudioError(message: String) : Exception(message) {
     /** A title is over the cap ([net.alummahnow.core.bridge.model.VideoTitle.MAX], HTTP 400 `title_too_long`). */
     class TitleTooLong : StudioError("title too long")
 
+    /** The server does not let this person go live, or write in the live chat, now. */
+    class LiveRefused(val reason: LiveRefusal) : StudioError("live refused: ${reason.code}")
+
     /** Validation error with the server's message. */
     class Invalid(val detail: String) : StudioError(detail)
 }

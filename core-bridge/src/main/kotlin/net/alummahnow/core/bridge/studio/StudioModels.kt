@@ -37,6 +37,7 @@ data class StudioChannel(
         const val PLAYLIST_MANAGE = "playlist.manage"
         const val COMMENT_MODERATE = "comment.moderate"
         const val ANALYTICS_VIEW = "analytics.view"
+        const val LIVE_MANAGE = "live.manage"
     }
 }
 
@@ -462,6 +463,9 @@ data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = em
     val viewerCaptionDownload: Boolean get() = VIEWER_CAPTION_DOWNLOAD in enabled
 
     val upload: Boolean get() = UPLOAD in enabled
+
+    /** Going live, for this channel: the site's switch and the channel owner's tier together. */
+    val live: Boolean get() = LIVE in enabled
     val eventCalendar: Boolean get() = EVENT_CALENDAR in enabled
     val quietHours: Boolean get() = QUIET_HOURS in enabled
     val listenMode: Boolean get() = LISTEN_MODE in enabled
@@ -474,6 +478,7 @@ data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = em
 
     companion object {
         const val UPLOAD = "upload"
+        const val LIVE = "live"
         const val EVENT_CALENDAR = "eventCalendar"
         const val QUIET_HOURS = "quietHours"
         const val LISTEN_MODE = "listenMode"

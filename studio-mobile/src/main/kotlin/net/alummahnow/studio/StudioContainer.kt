@@ -9,12 +9,14 @@ import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.playlistsuggest.DemoPlaylistSuggestRepository
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.StudioLiveRepository
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.deletion.AccountDeletion
 import net.alummahnow.core.bridge.studio.deletion.DeletionRecords
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
+import net.alummahnow.feature.studio.live.LiveSession
 
 /** What [StudioApp] needs. [AppContainer] is the real one; tests hand in fakes. */
 interface StudioContainer {
@@ -51,6 +53,12 @@ interface StudioContainer {
 
     /** FCM registration for the active account (`E22`). Null without Firebase config, and in tests. */
     val push: PushRegistration? get() = null
+
+    /** The stream this device sends. It belongs to the app, not to a page or an account's screen. Null: no camera streaming here. */
+    val live: LiveSession? get() = null
+
+    /** The live streams [userId] may manage. */
+    fun liveRepositoryFor(userId: String): StudioLiveRepository? = null
 
     fun pushLocale(): String = Locale.getDefault().toLanguageTag()
 
