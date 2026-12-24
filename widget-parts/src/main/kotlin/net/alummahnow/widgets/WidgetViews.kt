@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.widgets
+package net.alummahnow.widgets
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -23,11 +23,11 @@ import kotlin.math.roundToInt
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.displayLocale
-import net.alummahnow.feature.studio.R
-import net.alummahnow.feature.studio.widgets.WidgetFace.Clip
-import net.alummahnow.feature.studio.widgets.WidgetFace.Sign
-import net.alummahnow.feature.studio.widgets.WidgetFace.Stat
-import net.alummahnow.feature.studio.widgets.WidgetFace.Tone
+import net.alummahnow.widgets.WidgetFace.Clip
+import net.alummahnow.widgets.WidgetFace.Shape
+import net.alummahnow.widgets.WidgetFace.Sign
+import net.alummahnow.widgets.WidgetFace.Stat
+import net.alummahnow.widgets.WidgetFace.Tone
 
 /** The pictures a widget may show, already on the device; null while there is none. */
 fun interface WidgetPictures {
@@ -183,7 +183,7 @@ class WidgetViews(
         private val plain = 13f * text
 
         fun build(): RemoteViews {
-            val root = views(R.layout.studio_widget_root)
+            val root = views(R.layout.widget_root)
             root.setInt(android.R.id.background, "setLayoutDirection", if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR)
             root.setContentDescription(android.R.id.background, face.spoken)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -215,7 +215,7 @@ class WidgetViews(
             taps.onWidget(root, android.R.id.background, face.tap)
             if (face.stamp != null) {
                 root.setViewVisibility(R.id.widget_refresh, View.VISIBLE)
-                root.setContentDescription(R.id.widget_refresh, res.getString(R.string.studio_widget_refresh_cd))
+                root.setContentDescription(R.id.widget_refresh, res.getString(R.string.widget_refresh_cd))
                 taps.onRefresh(root, R.id.widget_refresh)
             }
             return root
@@ -240,10 +240,10 @@ class WidgetViews(
         private fun bodies(): Sequence<List<Block>> = when {
             face.loading -> sequenceOf(listOf(skeleton()))
             face.message != null -> message(face.message)
-            face.kind == WidgetKind.LATEST -> latest()
-            face.kind == WidgetKind.TOP -> top()
-            face.kind == WidgetKind.LIVE -> live()
-            face.groups.isNotEmpty() -> audience()
+            face.shape == Shape.CLIP -> latest()
+            face.shape == Shape.CLIPS -> top()
+            face.shape == Shape.LIVE -> live()
+            face.shape == Shape.GROUPS -> audience()
             else -> figures()
         }
 
@@ -261,7 +261,7 @@ class WidgetViews(
 
         /** The name, the period where there is room, and at the other end when the numbers are from. */
         private fun wideHeader(label: Float, pill: Float, gap: Float): Block {
-            val v = views(R.layout.studio_widget_header)
+            val v = views(R.layout.widget_header)
             val owner = face.owner
             val drawn = mark(v)
             var room = wide - drawn.first - pill
@@ -290,7 +290,7 @@ class WidgetViews(
 
         /** In a small widget the time goes to a second line, beside whose numbers these are, so neither is cut short. */
         private fun smallHeader(label: Float, pill: Float): Block {
-            val v = views(R.layout.studio_widget_header_small)
+            val v = views(R.layout.widget_header_small)
             val owner = face.owner
             val first = pill + label + STAMP
             val mark = if (owner == null) SIGN + GAP else LOGO + GAP
@@ -319,7 +319,7 @@ class WidgetViews(
         private fun mark(v: RemoteViews): Pair<Float, () -> Unit> {
             val owner = face.owner
             if (owner == null) {
-                v.sign(R.id.widget_sign, signOf(face.kind), WidgetInk.SIGN)
+                v.sign(R.id.widget_sign, signOf(face.sign), WidgetInk.SIGN)
                 return SIGN + GAP to {}
             }
             v.setViewVisibility(R.id.widget_sign, View.GONE)
@@ -342,7 +342,7 @@ class WidgetViews(
             val fresh = stamp.sign == Sign.CLOCK
             val ink = if (fresh) WidgetInk.MUTED else WidgetInk.SECONDARY
             v.say(R.id.widget_stamp, said, quiet, ink)
-            v.sign(R.id.widget_stamp_sign, if (fresh) R.drawable.studio_widget_sign_refresh else signOf(stamp.sign), ink)
+            v.sign(R.id.widget_stamp_sign, if (fresh) R.drawable.widget_sign_refresh else signOf(stamp.sign), ink)
             return textWidth(said, quiet) + STAMP
         }
 
@@ -372,8 +372,7 @@ class WidgetViews(
             yield(listOf(headline(SMALLEST_NUMBER)))
         }
 
-        /** The channel's figures come first: its chart is only for the room a taller cell leaves. */
-        private val spares = face.kind == WidgetKind.CHANNEL && !large
+        private val spares = face.spares && !large
 
         private val columns get() = if (small) {
             1
@@ -403,7 +402,7 @@ class WidgetViews(
         }
 
         private fun headline(size: Float): Block {
-            val v = views(R.layout.studio_widget_headline)
+            val v = views(R.layout.widget_headline)
             val head = face.headline ?: return Block(v, 0f)
             val aside = face.aside.takeUnless { small }
             val room = wide - (aside?.let(::asideWidth) ?: 0f)
@@ -451,7 +450,7 @@ class WidgetViews(
 
         /** What the number is compared with, under it in a small widget. */
         private fun change(aside: WidgetFace.Aside): Block {
-            val v = views(R.layout.studio_widget_change)
+            val v = views(R.layout.widget_change)
             if (aside.sign != Sign.NONE) v.sign(R.id.widget_change_sign, signOf(aside.sign), inkOf(aside.tone))
             v.sayAny(R.id.widget_change_figure, aside.figure, plain, inkOf(aside.tone))
             // Half a caption says nothing: without its room the change stands alone, and the screen reader has the words.
@@ -465,7 +464,7 @@ class WidgetViews(
         }
 
         private fun stats(stats: List<Stat>, columns: Int): Block {
-            val row = views(R.layout.studio_widget_stats)
+            val row = views(R.layout.widget_stats)
             row.removeAllViews(R.id.widget_stats)
             val room = wide / columns - 26f
             var tallest = 0f
@@ -473,11 +472,11 @@ class WidgetViews(
             val foot = stats.maxOf { foot(it.value, STAT * text) }
             stats.forEachIndexed { i, stat ->
                 if (i > 0) {
-                    val rule = views(R.layout.studio_widget_rule_upright)
+                    val rule = views(R.layout.widget_rule_upright)
                     rule.color(R.id.widget_rule, "setColorFilter", WidgetInk.RULE)
                     row.addView(R.id.widget_stats, rule)
                 }
-                val v = views(R.layout.studio_widget_stat)
+                val v = views(R.layout.widget_stat)
                 var size = STAT * text
                 while (textWidth(stat.value, size, true) > room && size > 11f) size -= 1f
                 v.say(R.id.widget_stat_label, stat.label, quiet, WidgetInk.MUTED)
@@ -498,7 +497,7 @@ class WidgetViews(
             }
             // The last row of an odd list keeps its columns.
             repeat(columns - stats.size) {
-                val empty = views(R.layout.studio_widget_stat)
+                val empty = views(R.layout.widget_stat)
                 empty.setViewVisibility(R.id.widget_stat, View.INVISIBLE)
                 row.addView(R.id.widget_stats, empty)
             }
@@ -508,7 +507,7 @@ class WidgetViews(
 
         /** A figure in a small widget: a line. */
         private fun line(stat: Stat): Block {
-            val v = views(R.layout.studio_widget_stat_line)
+            val v = views(R.layout.widget_stat_line)
             v.say(R.id.widget_stat_label, stat.label, quiet, WidgetInk.MUTED)
             v.say(R.id.widget_stat_value, stat.value, 14f * text, WidgetInk.TEXT)
             val note = stat.note
@@ -521,17 +520,17 @@ class WidgetViews(
             return Block(v, max(textHeight(stat.value, 14f * text, isBold = true), textHeight(stat.label, quiet)) + 5f)
         }
 
-        private fun space(least: Float) = Block(views(R.layout.studio_widget_space), least, stretches = true, words = null)
+        private fun space(least: Float) = Block(views(R.layout.widget_space), least, stretches = true, words = null)
 
         private fun rule(top: Float = 0f): Block {
-            val v = views(R.layout.studio_widget_rule)
+            val v = views(R.layout.widget_rule)
             v.color(R.id.widget_rule, "setColorFilter", WidgetInk.RULE)
             v.pad(R.id.widget_rule_box, top = top)
             return Block(v, 1f + top, words = null)
         }
 
         private fun chart(chart: WidgetFace.Chart, least: Float, top: Float): Block {
-            val v = views(R.layout.studio_widget_chart)
+            val v = views(R.layout.widget_chart)
             val head = chart.top?.let { textHeight(it, quiet) + 2f } ?: 0f
             chart.top?.let { v.say(R.id.widget_chart_top, it, quiet, WidgetInk.MUTED) }
             v.pad(R.id.widget_chart_box, top = top)
@@ -541,7 +540,7 @@ class WidgetViews(
         }
 
         private fun axis(chart: WidgetFace.Chart): Block {
-            val v = views(R.layout.studio_widget_axis)
+            val v = views(R.layout.widget_axis)
             v.say(R.id.widget_axis_from, chart.from, quiet, WidgetInk.MUTED)
             v.say(R.id.widget_axis_to, chart.to, quiet, WidgetInk.SECONDARY)
             val keyed = chart.average != null || chart.before != null
@@ -559,7 +558,7 @@ class WidgetViews(
         }
 
         private fun skeleton(): Block {
-            val v = views(R.layout.studio_widget_chart)
+            val v = views(R.layout.widget_chart)
             v.pad(R.id.widget_chart_box, top = 12f)
             return Block(v, 40f, stretches = true, words = null) { high ->
                 v.picture(R.id.widget_chart) { dark -> drawing.skeleton(wide, min(high - 12f, MOST_CHART), dark) }
@@ -571,7 +570,7 @@ class WidgetViews(
         private fun message(message: WidgetFace.Message): Sequence<List<Block>> = sequence {
             for (said in MESSAGES) {
                 val lines = said.lines
-                val v = views(R.layout.studio_widget_message)
+                val v = views(R.layout.widget_message)
                 var height = 0f
                 if (said.sign) {
                     v.sign(R.id.widget_message_sign, signOf(message.sign), WidgetInk.SIGN)
@@ -627,14 +626,12 @@ class WidgetViews(
         }
 
         private fun row(clip: Clip, lines: Int): Block {
-            val v = views(R.layout.studio_widget_clip)
+            val v = views(R.layout.widget_clip)
             val title = 13.5f * text
             // Every row has the room of a full title, so the pictures stand at even steps.
             val words = textHeight("A\nB".take(2 * lines - 1), title, lines = lines) + (lines * foot(clip.title, title)) / lines +
                 textHeight(clip.note.orEmpty(), quiet) + 1f
-            (face.tap as? WidgetFace.Tap.Analytics)?.let {
-                taps.onWidget(v, R.id.widget_clip, WidgetFace.Tap.Video(it.channelId, clip.videoId))
-            }
+            clip.tap?.let { taps.onWidget(v, R.id.widget_clip, it) }
             v.setContentDescription(R.id.widget_clip, listOfNotNull(clip.title, clip.note).joinToString(if (rtl) "\u060C " else ", "))
             words(v, clip, title, lines)
             return Block(v, max(words, if (large) 44f else 34f) + (if (large) 6f else 3f), stretches = true) { step ->
@@ -669,7 +666,7 @@ class WidgetViews(
 
         private fun video(high: Float, lines: Int, noted: Boolean = true): Block {
             val clip = face.clips.first().let { if (noted) it else it.copy(note = null) }
-            val v = views(R.layout.studio_widget_video)
+            val v = views(R.layout.widget_video)
             val title = (if (large) 15f else 14f) * text
             words(v, clip, title, lines)
             v.pad(R.id.widget_clip, top = 3f)
@@ -695,7 +692,7 @@ class WidgetViews(
 
         private fun section(title: String?, span: String?): Block? {
             if (title == null) return null
-            val v = views(R.layout.studio_widget_section)
+            val v = views(R.layout.widget_section)
             v.say(R.id.widget_section_title, title, quiet, WidgetInk.TITLE)
             v.sayAny(R.id.widget_section_span, span, quiet, WidgetInk.MUTED)
             v.pad(R.id.widget_section, top = 9f)
@@ -723,7 +720,7 @@ class WidgetViews(
             return shown.flatMap { group ->
                 val title = if (face.groups.size > 1) section(group.title, null) else null
                 listOfNotNull(title) + group.rows.take(most).map { row ->
-                    val v = views(R.layout.studio_widget_row)
+                    val v = views(R.layout.widget_row)
                     v.say(R.id.widget_row_name, row.name, plain, WidgetInk.SECONDARY)
                     v.setInt(R.id.widget_row_name, "setWidth", px(names))
                     v.say(R.id.widget_row_note, row.note, quiet, WidgetInk.MUTED)
@@ -758,7 +755,7 @@ class WidgetViews(
         }
 
         private fun words(value: String, size: Float, ink: WidgetInk, lines: Int = 1, top: Float = 0f): Block {
-            val v = views(R.layout.studio_widget_text)
+            val v = views(R.layout.widget_text)
             v.say(R.id.widget_text, value, size, ink)
             v.setInt(R.id.widget_text, "setMaxLines", lines)
             v.pad(R.id.widget_text, top = top)
@@ -778,39 +775,30 @@ class WidgetViews(
     }
 
     @DrawableRes
-    private fun signOf(kind: WidgetKind): Int = when (kind) {
-        WidgetKind.CHANNEL -> R.drawable.studio_widget_sign_channel
-        WidgetKind.VIEWS -> R.drawable.studio_widget_sign_eye
-        WidgetKind.SUBSCRIBERS -> R.drawable.studio_widget_sign_people
-        WidgetKind.WATCH_TIME -> R.drawable.studio_widget_sign_watch
-        WidgetKind.LATEST -> R.drawable.studio_widget_sign_film
-        WidgetKind.TOP -> R.drawable.studio_widget_sign_rank
-        WidgetKind.LIVE -> R.drawable.studio_widget_sign_air
-        WidgetKind.AUDIENCE -> R.drawable.studio_widget_sign_globe
-    }
-
-    @DrawableRes
     private fun signOf(sign: Sign): Int = when (sign) {
-        Sign.UP -> R.drawable.studio_widget_sign_up
-        Sign.DOWN -> R.drawable.studio_widget_sign_down
-        Sign.LEVEL, Sign.NONE -> R.drawable.studio_widget_sign_level
-        Sign.CLOCK -> R.drawable.studio_widget_sign_clock
-        Sign.OFFLINE -> R.drawable.studio_widget_sign_offline
-        Sign.WARNING -> R.drawable.studio_widget_sign_warning
-        Sign.KEY -> R.drawable.studio_widget_sign_key
-        Sign.CHANNEL -> R.drawable.studio_widget_sign_channel
-        Sign.LOCK -> R.drawable.studio_widget_sign_lock
-        Sign.FILM -> R.drawable.studio_widget_sign_film
-        Sign.RANK -> R.drawable.studio_widget_sign_rank
-        Sign.GLOBE -> R.drawable.studio_widget_sign_globe
-        Sign.AIR -> R.drawable.studio_widget_sign_air
+        Sign.UP -> R.drawable.widget_sign_up
+        Sign.DOWN -> R.drawable.widget_sign_down
+        Sign.LEVEL, Sign.NONE -> R.drawable.widget_sign_level
+        Sign.CLOCK -> R.drawable.widget_sign_clock
+        Sign.OFFLINE -> R.drawable.widget_sign_offline
+        Sign.WARNING -> R.drawable.widget_sign_warning
+        Sign.KEY -> R.drawable.widget_sign_key
+        Sign.CHANNEL -> R.drawable.widget_sign_channel
+        Sign.LOCK -> R.drawable.widget_sign_lock
+        Sign.FILM -> R.drawable.widget_sign_film
+        Sign.RANK -> R.drawable.widget_sign_rank
+        Sign.GLOBE -> R.drawable.widget_sign_globe
+        Sign.AIR -> R.drawable.widget_sign_air
+        Sign.EYE -> R.drawable.widget_sign_eye
+        Sign.PEOPLE -> R.drawable.widget_sign_people
+        Sign.WATCH -> R.drawable.widget_sign_watch
     }
 
     private companion object {
         /** Pictures no finer than this: the launcher takes only so many bytes for one widget. */
         const val FINEST = 3f
 
-        /** `studio_widget_shape`'s corner, inside the edge. */
+        /** `widget_shape`'s corner, inside the edge. */
         const val CORNER = 21f
         val EVERYWHERE = 0f..ONE_LINE
         const val SMALLEST_TEXT = 0.9f

@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:configure="net.alummahnow.feature.studio.widgets.StudioWidgetConfigActivity"
     android:description="@string/studio_widget_about_audience"
-    android:initialLayout="@layout/studio_widget_starting"
+    android:initialLayout="@layout/widget_starting"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="210dp"

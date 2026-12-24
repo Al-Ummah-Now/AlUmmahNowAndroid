@@ -100,7 +100,6 @@
     <string name="studio_widget_no_audience_body">No sources were counted for this period.</string>
     <string name="studio_widget_no_stream_title">Nothing live</string>
     <string name="studio_widget_no_stream_body">No stream is on air or scheduled.</string>
-    <string name="studio_widget_refresh_cd">Refresh the widgets</string>
     <string name="studio_widget_sample_channel">Your channel</string>
     <string name="studio_widget_sample_video">Your video %1$d</string>
     <string name="studio_widget_sample_stream">Your live stream</string>

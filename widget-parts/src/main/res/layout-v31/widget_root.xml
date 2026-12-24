@@ -3,7 +3,7 @@
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/studio_widget_shape"
+    android:background="@drawable/widget_shape"
     android:clipToOutline="true">
     <ImageView
         android:id="@+id/widget_edge"
@@ -15,7 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_margin="1dp"
-        android:background="@drawable/studio_widget_shape"
+        android:background="@drawable/widget_shape"
         android:clipToOutline="true">
         <ImageView
             android:id="@+id/widget_ground"

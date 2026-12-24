@@ -45,6 +45,10 @@ import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
+import net.alummahnow.widgets.WidgetFace
+import net.alummahnow.widgets.WidgetPalette
+import net.alummahnow.widgets.WidgetTaps
+import net.alummahnow.widgets.WidgetViews
 
 /** Implemented by the app: the one [StudioWidgets] of its process. */
 interface StudioWidgetsHost {
@@ -406,12 +410,12 @@ class StudioWidgets(
             views.setOnClickPendingIntent(
                 id,
                 when (tap) {
-                    WidgetFace.Tap.App -> page(null)
-                    is WidgetFace.Tap.Analytics -> page("$root/${tap.channelId}/analytics?period=${tap.period.days}")
-                    is WidgetFace.Tap.Video -> page("$root/${tap.channelId}/content/videos/${tap.videoId}/edit")
-                    is WidgetFace.Tap.Live -> page("$root/${tap.channelId}/content/live")
+                    is StudioTap.Analytics -> page("$root/${tap.channelId}/analytics?period=${tap.period.days}")
+                    is StudioTap.Video -> page("$root/${tap.channelId}/content/videos/${tap.videoId}/edit")
+                    is StudioTap.Live -> page("$root/${tap.channelId}/content/live")
                     WidgetFace.Tap.Choose -> configuration()
                     WidgetFace.Tap.Refresh -> refreshing()
+                    else -> page(null)
                 }
             )
         }

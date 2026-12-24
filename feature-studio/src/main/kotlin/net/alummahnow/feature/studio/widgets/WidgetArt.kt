@@ -19,6 +19,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.widgets.WidgetPictures
 
 /**
  * The channels' logos and the public videos' pictures, small, on the device: a widget is drawn at once and offline. They

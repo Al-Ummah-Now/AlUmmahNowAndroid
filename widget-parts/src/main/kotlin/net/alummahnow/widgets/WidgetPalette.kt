@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.widgets
+package net.alummahnow.widgets
 
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
