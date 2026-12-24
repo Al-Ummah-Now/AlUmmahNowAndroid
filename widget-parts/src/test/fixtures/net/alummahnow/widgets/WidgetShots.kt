@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.widgets
+package net.alummahnow.widgets
 
 import android.app.Application
 import android.content.Context
@@ -21,7 +21,6 @@ import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import kotlin.math.roundToInt
 import net.alummahnow.fanous.FanousThemeId
-import net.alummahnow.feature.studio.Lang
 import org.robolectric.RuntimeEnvironment
 
 /** A place on a home screen, in dp: a 4-column phone's cells, a taller phone's, and a tablet's. */
@@ -38,9 +37,9 @@ internal enum class Place(val width: Float, val height: Float) {
 
 /** Draws widgets as the launcher does: the RemoteViews are applied to real views, measured, laid out and drawn. */
 internal object WidgetShots {
-    /** A context in [lang], [dark] or light, with [fontScale]; as wide as a phone. */
-    fun context(lang: Lang, dark: Boolean, fontScale: Float = 1f): Context {
-        RuntimeEnvironment.setQualifiers("${lang.qualifier}-w411dp-h891dp-port-${if (dark) "night" else "notnight"}-xhdpi")
+    /** A context in the language of [qualifier] (`ar-ldrtl`, `en-ldltr`), [dark] or light, with [fontScale]; as wide as a phone. */
+    fun context(qualifier: String, dark: Boolean, fontScale: Float = 1f): Context {
+        RuntimeEnvironment.setQualifiers("$qualifier-w411dp-h891dp-port-${if (dark) "night" else "notnight"}-xhdpi")
         RuntimeEnvironment.setFontScale(fontScale)
         return ApplicationProvider.getApplicationContext<Application>()
     }

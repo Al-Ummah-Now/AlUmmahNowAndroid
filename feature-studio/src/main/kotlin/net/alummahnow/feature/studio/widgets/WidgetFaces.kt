@@ -34,19 +34,21 @@ import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.format.watchTimeInHours
 import net.alummahnow.design.format.watchTimeLabel
 import net.alummahnow.feature.studio.R
-import net.alummahnow.feature.studio.widgets.WidgetFace.Aside
-import net.alummahnow.feature.studio.widgets.WidgetFace.Chart
-import net.alummahnow.feature.studio.widgets.WidgetFace.Clip
-import net.alummahnow.feature.studio.widgets.WidgetFace.Group
-import net.alummahnow.feature.studio.widgets.WidgetFace.Headline
-import net.alummahnow.feature.studio.widgets.WidgetFace.Message
-import net.alummahnow.feature.studio.widgets.WidgetFace.Owner
-import net.alummahnow.feature.studio.widgets.WidgetFace.Row
-import net.alummahnow.feature.studio.widgets.WidgetFace.Sign
-import net.alummahnow.feature.studio.widgets.WidgetFace.Stamp
-import net.alummahnow.feature.studio.widgets.WidgetFace.Stat
-import net.alummahnow.feature.studio.widgets.WidgetFace.Tap
-import net.alummahnow.feature.studio.widgets.WidgetFace.Tone
+import net.alummahnow.widgets.WidgetFace
+import net.alummahnow.widgets.WidgetFace.Aside
+import net.alummahnow.widgets.WidgetFace.Chart
+import net.alummahnow.widgets.WidgetFace.Clip
+import net.alummahnow.widgets.WidgetFace.Group
+import net.alummahnow.widgets.WidgetFace.Headline
+import net.alummahnow.widgets.WidgetFace.Message
+import net.alummahnow.widgets.WidgetFace.Owner
+import net.alummahnow.widgets.WidgetFace.Row
+import net.alummahnow.widgets.WidgetFace.Sign
+import net.alummahnow.widgets.WidgetFace.Stamp
+import net.alummahnow.widgets.WidgetFace.Stat
+import net.alummahnow.widgets.WidgetFace.Tap
+import net.alummahnow.widgets.WidgetFace.Tone
+import net.alummahnow.widgets.WidgetSize
 
 /**
  * Turns the saved numbers into what each widget says, with the sums and formatters of the Analytics page, so a number on
@@ -84,7 +86,14 @@ class WidgetFaces(
         private val small = size == WidgetSize.SMALL
         private val large = size == WidgetSize.LARGE
         private val period = res.aunString(choice.period.label, choice.period.days)
-        private val blank = WidgetFace(kind, size, res.getString(kind.label), context = if (kind.hasPeriod) period else "")
+        private val blank = WidgetFace(
+            kind.sign,
+            kind.shape,
+            size,
+            res.getString(kind.label),
+            context = if (kind.hasPeriod) period else "",
+            spares = kind == WidgetKind.CHANNEL
+        )
 
         /** With several channels each widget says whose numbers it has; a person with one is never told. */
         private val several = (snapshot.channels?.size ?: 0) > 1
@@ -112,7 +121,7 @@ class WidgetFaces(
 
         private fun ofChannel(channel: WidgetChannel): WidgetFace {
             val name = channel.localizedName(locale.language)
-            val tap = if (kind == WidgetKind.LIVE) Tap.Live(channel.id) else Tap.Analytics(channel.id, choice.period)
+            val tap = if (kind == WidgetKind.LIVE) StudioTap.Live(channel.id) else StudioTap.Analytics(channel.id, choice.period)
             var face = blank.copy(tap = tap)
             face = when {
                 several && kind == WidgetKind.CHANNEL ->
@@ -312,7 +321,7 @@ class WidgetFaces(
                 return face.copy(message = message(Sign.RANK, R.string.studio_widget_no_top_title, R.string.studio_widget_no_top_body))
             }
             return face.copy(
-                tap = Tap.Analytics(channel.id, choice.period),
+                tap = StudioTap.Analytics(channel.id, choice.period),
                 clips = videos.map { v ->
                     val length = if (large && v.averageViewSeconds > 0) {
                         readout(res.getString(R.string.studio_widget_average_view), length(v.averageViewSeconds))
@@ -320,11 +329,11 @@ class WidgetFaces(
                         null
                     }
                     Clip(
-                        v.id,
                         if (v.isPublic) v.localizedTitle(locale.language) else res.getString(R.string.studio_widget_private_video),
                         AunFormat.joinMeta(listOf(res.viewsLabel(v.views), length), locale),
                         v.thumbnailUrl.takeIf { v.isPublic },
-                        hidden = !v.isPublic
+                        hidden = !v.isPublic,
+                        tap = StudioTap.Video(channel.id, v.id)
                     )
                 }
             )
@@ -347,8 +356,8 @@ class WidgetFaces(
             val first = data.days.firstOrNull()?.day
             val whole = published != null && first != null && published.atZone(zone).toLocalDate() >= first
             return face.copy(
-                tap = Tap.Video(channel.id, video.id),
-                clips = listOf(Clip(video.id, video.localizedTitle(locale.language), note, video.thumbnailUrl)),
+                tap = StudioTap.Video(channel.id, video.id),
+                clips = listOf(Clip(video.localizedTitle(locale.language), note, video.thumbnailUrl)),
                 stats = if (large) stats + ofDays else stats,
                 chart = if (large) chart(data.days, { it.views.toDouble() }) { count(it.toLong()) }?.copy(top = null) else null,
                 // The chart's days, which the last two figures are of too.

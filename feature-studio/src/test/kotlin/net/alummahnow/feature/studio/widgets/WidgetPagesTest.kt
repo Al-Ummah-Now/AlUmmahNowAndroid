@@ -21,6 +21,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.studio.Lang
 import net.alummahnow.feature.studio.R
+import net.alummahnow.widgets.WidgetShots
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.widgets
+package net.alummahnow.widgets
 
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
  *
  * @param density pixels for each dp
  */
-internal class WidgetPattern(private val density: Float, private val rtl: Boolean) {
+class WidgetPattern(private val density: Float, private val rtl: Boolean) {
     /**
      * For a card of [width] by [height] dp. [words] are where its texts are, measured from the far top corner: the pattern is
      * quieter behind them. [corner] rounds the picture's own corners, for a launcher that does not cut the card's.
