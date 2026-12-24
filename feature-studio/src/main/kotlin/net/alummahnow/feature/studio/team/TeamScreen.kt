@@ -366,7 +366,7 @@ private fun Activity(state: TeamActivityState, onLoad: (more: Boolean) -> Unit) 
         when {
             state.loading -> TeamLoading(stringResource(R.string.studio_team_activity_loading))
             state.failed ->
-                TeamLoadFailure(stringResource(R.string.studio_team_errors_load_failed)) {
+                TeamLoadFailure(stringResource(R.string.studio_team_errors_activity_load_failed)) {
                     onLoad(entries.isNotEmpty() && state.cursor != null)
                 }
             state.cursor != null -> FanousButton(

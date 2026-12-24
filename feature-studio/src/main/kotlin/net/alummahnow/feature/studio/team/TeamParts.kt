@@ -1,5 +1,6 @@
 package net.alummahnow.feature.studio.team
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -190,7 +191,12 @@ internal fun RoleMenu(
             Text(name, color = parts.formInputText.color, style = MaterialTheme.typography.bodyMedium)
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = parts.formInputText.color)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            // The card under it has the same colour in light mode: the edge tells them apart.
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
             roles.forEach { choice ->
                 DropdownMenuItem(
                     text = { Text(stringResource(teamRole(choice))) },

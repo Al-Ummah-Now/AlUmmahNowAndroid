@@ -95,6 +95,8 @@
     <string name="studio_team_errors_invite_not_found">This invitation is no longer open.</string>
     <string name="studio_team_errors_invalid_email">Enter a valid email address or an @handle.</string>
     <string name="studio_team_errors_load_failed">We couldn’t load the team. Please try again.</string>
+    <string name="studio_team_errors_activity_load_failed">We couldn’t load the activity. Please try again.</string>
+    <string name="studio_team_errors_invitations_load_failed">We couldn’t load your invitations. Please try again.</string>
     <string name="studio_team_errors_generic">Something went wrong. Please try again.</string>
     <string name="studio_team_via">via %1$s</string>
     <string name="studio_team_via_studio">via %1$s in Studio</string>
