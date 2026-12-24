@@ -24,15 +24,11 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -43,50 +39,40 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import net.alummahnow.admin.R
-import net.alummahnow.admin.ui.ConfirmSheet
-import net.alummahnow.core.bridge.admin.AdminCheck
-import net.alummahnow.core.bridge.admin.AdminDecision
+import net.alummahnow.admin.push.PushState
 import net.alummahnow.design.components.fanousNavigationBarItemColors
 import net.alummahnow.design.components.fanousNavigationRailItemColors
 import net.alummahnow.design.components.fanousTabBarInk
 import net.alummahnow.design.format.AunFormat
-import net.alummahnow.design.format.aunString
-import net.alummahnow.design.format.badgeCap9Label
 import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.LocalFanous
+
+/** The ways out of the board: the review page of a video, a page in the browser, the device's own settings. */
+class BoardWays(
+    val review: @Composable (String, Modifier) -> Unit,
+    val open: (String) -> Unit,
+    val deviceSettings: () -> Unit
+)
 
 /** The whole Admin app: five sections in a bar on a phone and a rail on a wide window, pages over them, settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BoardShell(state: BoardState, onDeviceSettings: () -> Unit, modifier: Modifier = Modifier) {
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+fun BoardShell(
+    state: BoardState,
+    ways: BoardWays,
+    push: PushState?,
+    modifier: Modifier = Modifier,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    onWide: (Boolean) -> Unit = {}
+) {
     val resources = LocalResources.current
-    var change by remember { mutableStateOf<AdminCheck?>(null) }
-    var act by remember { mutableStateOf<Pair<String, BoardAct>?>(null) }
-
-    fun say(text: Int, name: String) {
-        scope.launch { snackbar.showSnackbar(resources.aunString(text, name)) }
-    }
-
-    fun done(id: String, text: Int, title: String) {
-        state.finish(id)
-        say(text, title)
-    }
-
-    fun answer(item: AdminDecision, answer: Answer) {
-        state.answer(item)
-        scope.launch {
-            val told = snackbar.showSnackbar(resources.aunString(answer.done, item.title), resources.getString(R.string.undo))
-            if (told == SnackbarResult.ActionPerformed) state.undo(item)
-        }
-    }
-
+    LaunchedEffect(state, resources) { state.messages.collect { text -> snackbar.showSnackbar(text(resources)) } }
     BackHandler(enabled = state.pages.isNotEmpty()) { state.back() }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= WIDE
+        LaunchedEffect(wide) { onWide(wide) }
         Row {
             if (wide) SectionRail(state)
             Scaffold(
@@ -112,36 +98,9 @@ fun BoardShell(state: BoardState, onDeviceSettings: () -> Unit, modifier: Modifi
                 bottomBar = { if (!wide) SectionBar(state) },
                 snackbarHost = { SnackbarHost(snackbar) }
             ) { padding ->
-                Box(Modifier.padding(padding)) {
-                    Page(state, wide, onDeviceSettings, ::done, ::answer, { change = it }, { name, what -> act = name to what })
-                }
+                Box(Modifier.padding(padding)) { Page(state, wide, ways, push) }
             }
         }
-    }
-    change?.let { wanted ->
-        ConfirmSheet(
-            title = aunString(R.string.board_checks_change, stringResource(wanted.kind.label), stringResource(wanted.state.label)),
-            body = stringResource(wanted.kind.effect(wanted.state)),
-            confirmLabel = stringResource(R.string.board_checks_apply),
-            onConfirm = {
-                state.set(wanted.kind, wanted.state)
-                change = null
-                say(R.string.board_checks_saved, "")
-            },
-            onDismiss = { change = null }
-        )
-    }
-    act?.let { (name, what) ->
-        ConfirmSheet(
-            title = stringResource(what.label),
-            body = stringResource(what.about),
-            confirmLabel = stringResource(what.label),
-            onConfirm = {
-                act = null
-                say(what.done, name)
-            },
-            onDismiss = { act = null }
-        )
     }
 }
 
@@ -161,48 +120,39 @@ private fun title(state: BoardState): String = when (state.pages.lastOrNull()) {
 }
 
 @Composable
-private fun Page(
-    state: BoardState,
-    wide: Boolean,
-    onDeviceSettings: () -> Unit,
-    onDone: (String, Int, String) -> Unit,
-    onAnswer: (AdminDecision, Answer) -> Unit,
-    onCheck: (AdminCheck) -> Unit,
-    onAct: (String, BoardAct) -> Unit
-) {
+private fun Page(state: BoardState, wide: Boolean, ways: BoardWays, push: PushState?) {
     when (val page = state.pages.lastOrNull()) {
         null -> when (state.section) {
             BoardSection.OVERVIEW -> OverviewPage(state)
-            BoardSection.DECISIONS -> DecisionsPage(state, wide, onAnswer)
-            BoardSection.ERRORS -> ErrorsPage(state, onDone)
+            BoardSection.DECISIONS -> DecisionsPage(state, wide, ways)
+            BoardSection.ERRORS -> ErrorsPage(state)
             BoardSection.PEOPLE -> PeoplePage(state)
             BoardSection.FIGURES -> FiguresPage(state)
         }
-        is BoardPage.Decision -> state.open.firstOrNull { it.id == page.id }?.let { DecisionPage(state, it, onAnswer) }
-        is BoardPage.Person -> state.board.people.firstOrNull { it.id == page.id }?.let { person ->
-            PersonPage(state, person) { onAct(person.name, it) }
-        }
-        is BoardPage.Channel -> state.board.channels.firstOrNull { it.id == page.id }?.let { channel ->
-            ChannelPage(state, channel) { onAct(channel.name, it) }
-        }
-        is BoardPage.Cause -> state.causes.firstOrNull { it.id == page.id }?.let { CausePage(state, it, onDone) }
-        is BoardPage.Job -> state.jobs.firstOrNull { it.id == page.id }?.let { JobPage(state, it, onDone) }
+        is BoardPage.Decision -> DecisionPage(state, page.id, ways)
+        is BoardPage.Person -> PersonPage(state, page.id)
+        is BoardPage.Channel -> ChannelPage(state, page.id)
+        is BoardPage.Cause -> CausePage(state, page.id)
+        is BoardPage.Job -> JobPage(state, page.id)
         BoardPage.Live -> LivePage(state)
         BoardPage.Site -> SitePage(state)
-        BoardPage.Settings -> SettingsPage(state, onDeviceSettings)
-        BoardPage.Checks -> ChecksPage(state, onCheck)
-        BoardPage.Alerts -> AlertsPage()
+        BoardPage.Settings -> SettingsPage(state, ways.deviceSettings)
+        BoardPage.Checks -> ChecksPage(state)
+        BoardPage.Alerts -> AlertsPage(state, push)
     }
 }
 
 @Composable
 private fun SectionIcon(state: BoardState, section: BoardSection) {
-    val count = when (section) {
-        BoardSection.DECISIONS -> state.open.size
-        BoardSection.ERRORS -> if (state.access.seesErrors) state.causes.size else 0
-        else -> 0
-    }
-    BadgedBox(badge = { badgeCap9Label(count)?.let { CountBadge(it) } }) { Icon(section.icon, contentDescription = null) }
+    BadgedBox(badge = { badgeLabel(state.badge(section))?.let { CountBadge(it) } }) { Icon(section.icon, contentDescription = null) }
+}
+
+/** The number itself up to 99, as on iPhone; null for none. */
+@Composable
+private fun badgeLabel(count: Int): String? = when {
+    count <= 0 -> null
+    count > MOST -> numberLabel(MOST.toLong()) + "+"
+    else -> numberLabel(count.toLong())
 }
 
 /**
@@ -256,3 +206,4 @@ private fun SectionRail(state: BoardState) {
 }
 
 private val WIDE = 840.dp
+private const val MOST = 99

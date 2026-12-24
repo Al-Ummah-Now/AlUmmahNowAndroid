@@ -62,6 +62,10 @@ object Labels {
         "misleading_metadata" to R.string.reason_misleading_metadata
     )
 
+    /** Null for a category this app does not know. */
+    @StringRes
+    fun categoryName(code: String): Int? = CATEGORIES[code]
+
     private val SOURCES = mapOf(
         "frame" to R.string.source_frame,
         "thumbnail" to R.string.source_thumbnail,
@@ -80,7 +84,7 @@ object Labels {
     )
 
     @Composable
-    fun category(code: String): String = CATEGORIES[code]?.let { stringResource(it) } ?: code
+    fun category(code: String): String = categoryName(code)?.let { stringResource(it) } ?: code
 
     @Composable
     fun source(code: String): String = SOURCES[code]?.let { stringResource(it) } ?: code

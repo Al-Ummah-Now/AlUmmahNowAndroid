@@ -1,0 +1,215 @@
+package net.alummahnow.admin
+
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import net.alummahnow.admin.ui.AdminApp
+import net.alummahnow.admin.ui.OpenTarget
+import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.admin.CaptureEvent
+import net.alummahnow.core.bridge.admin.FixtureReviewService
+import net.alummahnow.core.bridge.admin.ReviewError
+import net.alummahnow.core.bridge.admin.StaffProfile
+import net.alummahnow.feature.passkey.LocalPasskeyAuthenticator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowNetworkCapabilities
+
+/** The whole Admin app over the made-up site: from sign-in to an answer the server has taken. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class BoardFlowTest {
+    @get:Rule val compose = createComposeRule()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val server = SampleServer(NOON)
+    private val fixture = FixtureReviewService()
+    private val session = FakeSession()
+    private val browser = mutableListOf<String>()
+    private val redirects = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val targets = MutableStateFlow<OpenTarget?>(null)
+    private val captures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val admin = StaffProfile("fx-reviewer", "Yusuf Haddad", listOf("super_admin"))
+    private val review = StaffReview(fixture) { admin }
+    private val services = FakeServices(context, fixture, session, board = server.services, review = review)
+
+    @Before fun setUp() {
+        AunLog.enabled = false
+        RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h891dp")
+        val network = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, caps)
+    }
+
+    private fun launch() = compose.setContent {
+        CompositionLocalProvider(LocalPasskeyAuthenticator provides { FakePasskeys() }) {
+            AdminApp(
+                services = services,
+                redirects = redirects,
+                openTargets = targets,
+                captures = captures,
+                deviceSecure = { true },
+                openInBrowser = { browser.add(it) },
+                requestUnlock = { services.lock.unlocked() },
+                onLanguageChanged = {},
+                clock = { NOON }
+            )
+        }
+    }
+
+    private fun waitFor(tag: String) = compose.waitUntil(WAIT) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun waitForText(text: String) =
+        compose.waitUntil(WAIT) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun tap(tag: String) {
+        waitFor(tag)
+        compose.onNodeWithTag(tag).performClick()
+    }
+
+    private fun openReport() {
+        launch()
+        tap("section-decisions")
+        tap("decision-reports-comment-1")
+        waitFor("answer-take_down")
+    }
+
+    @Test fun `taking something down asks first and closes once the server has it`() {
+        openReport()
+        tap("answer-take_down")
+        waitFor("answer-sheet")
+        assertTrue("nothing is sent before the question is answered", server.asked.none { it.startsWith("decide") })
+        tap("sheet-send")
+        compose.waitUntil(WAIT) { "decide reports-comment-1 TAKE_DOWN" in server.asked }
+        compose.waitUntil(WAIT) { compose.onAllNodesWithTag("page-decision").fetchSemanticsNodes().isEmpty() }
+        assertTrue(compose.onAllNodesWithTag("decision-reports-comment-1").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun `a refused answer stays on the page and says why`() {
+        server.refusals += CoreError.Http(403)
+        openReport()
+        tap("answer-leave_up")
+        waitFor("refused")
+        compose.onNodeWithTag("page-decision").assertIsDisplayed()
+        assertFalse("reports-comment-1" in server.gone)
+    }
+
+    @Test fun `a reply cannot be sent empty`() {
+        launch()
+        tap("section-decisions")
+        waitFor("chips")
+        compose.onNodeWithTag("chips").performScrollToNode(hasTestTag("chip-messages"))
+        tap("chip-messages")
+        tap("decision-messages-1")
+        tap("answer-reply")
+        waitFor("sheet-send")
+        compose.onNodeWithTag("sheet-send").assertIsNotEnabled()
+        compose.onNodeWithTag("sheet-text").performTextInput("Use the other way to sign in.")
+        tap("sheet-send")
+        compose.waitUntil(WAIT) { "decide messages-1 REPLY Use the other way to sign in." in server.asked }
+    }
+
+    @Test fun `an answer that needs a new sign-in goes on by itself after it`() {
+        server.refusals += ReviewError.StepUpRequired()
+        openReport()
+        tap("answer-leave_up")
+        compose.waitUntil(WAIT) { browser.size == 1 }
+        assertEquals(listOf(900), session.stepUps)
+        redirects.tryEmit("alummahnow-admin://auth/callback?code=c&state=s")
+        compose.waitUntil(WAIT) { "reports-comment-1" in server.gone }
+        assertEquals(2, server.asked.count { it.startsWith("decide") })
+    }
+
+    @Test fun `a notification opens the video's review, and a screenshot names it`() {
+        launch()
+        waitFor("page-overview")
+        targets.value = OpenTarget("fx-appeal", claim = true)
+        waitFor("page-review")
+        compose.waitUntil(WAIT) { fixture.claims.contains("fx-appeal") }
+        captures.tryEmit(Unit)
+        compose.waitUntil(WAIT) { fixture.captures == listOf(CaptureEvent.SCREENSHOT) }
+        assertTrue(targets.value == null)
+    }
+
+    @Test fun `a video approved in the board goes back to the list`() {
+        launch()
+        waitFor("page-overview")
+        targets.value = OpenTarget("fx-risk", claim = false)
+        waitFor("approve")
+        compose.waitUntil(WAIT) { fixture.claims.contains("fx-risk") }
+        server.asked.clear()
+        tap("approve")
+        waitFor("page-decisions")
+        compose.waitUntil(WAIT) { "list VIDEOS" in server.asked && "overview en" in server.asked }
+    }
+
+    @Test fun `a sign-in the server no longer takes ends the session and says so`() {
+        launch()
+        waitFor("page-overview")
+        server.failure = CoreError.NotSignedIn()
+        tap("section-people")
+        waitFor("sign-in")
+        assertTrue(session.signedOut)
+        waitForText(context.getString(R.string.board_sign_in_expired))
+        assertTrue("no name of the site's people is left", compose.onAllNodesWithTag("page-people").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun `an account that needs a passkey is told so, and goes on after signing in with it`() {
+        review.me = { throw ReviewError.PasskeyRequired() }
+        launch()
+        waitFor("needs-passkey")
+        review.me = { admin }
+        tap("passkey-sign-in")
+        waitFor("page-overview")
+    }
+
+    @Test fun `the next account starts with nothing of the one before`() {
+        launch()
+        tap("section-people")
+        waitFor("person-p-1")
+        tap("settings")
+        waitFor("settings-device")
+        compose.onNodeWithTag("settings-device").performScrollTo().performClick()
+        waitFor("sign-out")
+        compose.onNodeWithTag("sign-out").performScrollTo().performClick()
+        waitFor("signin-passkey")
+        server.failure = CoreError.Http(500)
+        tap("signin-passkey")
+        // Signing out locks the app too.
+        tap("unlock")
+        waitFor("page-overview")
+        compose.onNodeWithTag("section-people").performClick()
+        waitFor("page-people")
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag("person-p-1").fetchSemanticsNodes().isEmpty())
+    }
+
+    private companion object {
+        const val WAIT = 5_000L
+    }
+}

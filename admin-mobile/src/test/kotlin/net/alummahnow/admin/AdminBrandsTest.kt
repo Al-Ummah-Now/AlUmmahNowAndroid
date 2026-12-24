@@ -31,7 +31,8 @@ class AdminBrandsTest {
         adminApiBaseUrl = "https://admin.api.second.example",
         authIssuer = "https://auth.second.example",
         authClientId = "second-admin",
-        siteTheme = "zujaj"
+        siteTheme = "zujaj",
+        site = "https://second.example"
     )
     private val brands = AdminBrands(context, listOf(ours, second))
 
@@ -41,6 +42,7 @@ class AdminBrandsTest {
         assertEquals(BuildConfig.ADMIN_API_BASE_URL, ours.adminApiBaseUrl)
         assertEquals(BuildConfig.AUTH_ISSUER, ours.authIssuer)
         assertEquals(BuildConfig.AUTH_CLIENT_ID, ours.authClientId)
+        assertTrue("pages open on this build's website: ${ours.site}", ours.site.startsWith("https://") && "api" !in ours.site)
         assertEquals("للأمة الآن", ours.text("ar").nameFor)
     }
 

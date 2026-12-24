@@ -21,16 +21,25 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.FormatStyle
+import kotlinx.coroutines.launch
 import net.alummahnow.admin.R
 import net.alummahnow.admin.ui.MinTarget
 import net.alummahnow.design.components.FanousCard
@@ -75,17 +85,44 @@ internal val good: Color @Composable get() = LocalFanous.current.colors.successT
 internal val bad: Color @Composable get() = LocalFanous.current.colors.errorText.color
 internal val gold: Color @Composable get() = MaterialTheme.colorScheme.primary
 
-/** A page's cards: one column on a phone, as many as fit on a wide window. */
+/** A page's cards: one column on a phone, as many as fit on a wide window. Pulled down, it reads again. */
 @Composable
-internal fun CardGrid(modifier: Modifier = Modifier, content: LazyStaggeredGridScope.() -> Unit) {
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Adaptive(340.dp),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(FanousTokens.Spacing.lg),
-        verticalItemSpacing = FanousTokens.Spacing.lg,
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg),
-        content = content
-    )
+internal fun CardGrid(modifier: Modifier = Modifier, onRefresh: (suspend () -> Unit)? = null, content: LazyStaggeredGridScope.() -> Unit) {
+    Refreshable(onRefresh, modifier) {
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Adaptive(340.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(FanousTokens.Spacing.lg),
+            verticalItemSpacing = FanousTokens.Spacing.lg,
+            horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg),
+            content = content
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Refreshable(onRefresh: (suspend () -> Unit)?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (onRefresh == null) {
+        Box(modifier) { content() }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    var isPulled by remember { mutableStateOf(false) }
+    PullToRefreshBox(
+        isRefreshing = isPulled,
+        onRefresh = {
+            scope.launch {
+                isPulled = true
+                try {
+                    onRefresh()
+                } finally {
+                    isPulled = false
+                }
+            }
+        },
+        modifier = modifier
+    ) { content() }
 }
 
 /** A card with its title; with [onClick] the whole card opens the page it counts. */
@@ -164,7 +201,7 @@ internal fun <T> ChipRow(choices: List<T>, chosen: T, onChoose: (T) -> Unit, nam
     val list = rememberLazyListState(place)
     LaunchedEffect(place) { list.animateScrollToItem(place) }
     LazyRow(
-        Modifier.fillMaxWidth().selectableGroup(),
+        Modifier.fillMaxWidth().selectableGroup().testTag("chips"),
         state = list,
         contentPadding = PaddingValues(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
@@ -188,9 +225,9 @@ internal fun <T> DividedRows(items: List<T>, row: @Composable (T) -> Unit) {
 }
 
 @Composable
-internal fun CountPill(count: Int, alert: Boolean = false) {
+internal fun CountPill(count: Int, alert: Boolean = false, hasMore: Boolean = false) {
     Text(
-        numberLabel(count.toLong()),
+        numberLabel(count.toLong()) + if (hasMore) "+" else "",
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = if (alert) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
@@ -311,5 +348,41 @@ internal fun ShareLine(name: String, value: String, share: Double) {
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         FactLine(name, value)
         Box(Modifier.padding(top = 2.dp)) { MeterBar(share) }
+    }
+}
+
+/** A line that a list is not all there is. */
+@Composable
+internal fun MoreLine(text: String, tag: String = "list-more") {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = muted,
+        modifier = Modifier.fillMaxWidth().padding(vertical = FanousTokens.Spacing.sm).testTag(tag)
+    )
+}
+
+/** One of several choices, with what it means. */
+@Composable
+internal fun ChoiceRow(
+    title: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    about: String? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = MinTarget)
+            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = FanousTokens.Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+    ) {
+        RadioButton(selected, onClick = null, enabled = enabled)
+        Column {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (about != null) Text(about, style = MaterialTheme.typography.bodySmall, color = muted)
+        }
     }
 }

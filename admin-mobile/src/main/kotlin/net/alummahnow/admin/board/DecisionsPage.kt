@@ -1,6 +1,5 @@
 package net.alummahnow.admin.board
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,40 +9,30 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FormatQuote
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,87 +42,115 @@ import net.alummahnow.core.bridge.admin.AdminCheck
 import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.core.bridge.admin.AdminDecision.Kind
 import net.alummahnow.design.components.FanousButton
-import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousCardShape
-import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
-import net.alummahnow.design.format.durationLabel
-import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.numberLabel
-import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 
 /** Everything a person decides, in one list with a filter by kind. On a wide window the item lies beside the list. */
 @Composable
-internal fun DecisionsPage(state: BoardState, wide: Boolean, onAnswer: (AdminDecision, Answer) -> Unit) {
-    var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    val shown = state.listed.firstOrNull { it.id == picked } ?: state.listed.firstOrNull()
+internal fun DecisionsPage(state: BoardState, wide: Boolean, ways: BoardWays) {
+    val decisions = state.decisions
+    LaunchedEffect(state) { decisions.load(ifOlderThan = LIST_FRESH_S) }
+    // With nothing to pick the list says why, across the whole page.
+    val beside = if (wide) decisions.beside else null
     Row(Modifier.fillMaxSize().testTag("page-decisions")) {
-        Column(if (wide) Modifier.width(400.dp) else Modifier.weight(1f)) {
+        Column(if (beside != null) Modifier.width(400.dp) else Modifier.weight(1f)) {
             KindFilter(state)
-            DecisionList(state, selected = if (wide) shown?.id else null) { item ->
-                if (wide) picked = item.id else state.show(BoardPage.Decision(item.id))
+            DecisionList(state, selected = beside?.id) { item ->
+                if (wide) decisions.picked = item.id else state.show(BoardPage.Decision(item.id))
             }
         }
-        if (wide) {
+        if (beside != null) {
             VerticalDivider(color = LocalFanous.current.colors.divider.color)
-            Box(Modifier.weight(1f)) { if (shown != null) DecisionPage(state, shown, onAnswer) }
+            Box(Modifier.weight(1f)) { DecisionPage(state, beside.id, ways) }
         }
     }
 }
 
 @Composable
 private fun KindFilter(state: BoardState) {
-    ChipRow(listOf<AdminDecision.Kind?>(null) + state.access.kinds, state.kind, { state.kind = it }) { kind ->
-        val off = kind?.check?.let { state.state(it) } == AdminCheck.State.OFF
-        val count = when {
-            kind == null -> numberLabel(state.open.size.toLong())
-            off -> stringResource(R.string.board_check_off)
-            else -> numberLabel(state.count(kind).toLong())
-        }
-        (kind?.name?.lowercase() ?: "all") to "${stringResource(kind?.label ?: R.string.board_kind_all)} $count"
+    val decisions = state.decisions
+    ChipRow(listOf<Kind?>(null) + decisions.kinds, decisions.kind, { decisions.kind = it }) { kind ->
+        val name = stringResource(kind?.label ?: R.string.board_kind_all)
+        val count = if (kind == null) numberLabel(state.decisionCount.toLong()) else count(decisions, kind)
+        (kind?.name?.lowercase() ?: "all") to if (count == null) name else "$name $count"
     }
+}
+
+@Composable
+private fun count(decisions: DecisionsModel, kind: Kind): String? {
+    val count = decisions.count(kind)
+    // A check that is off may still have older items waiting: then their number says more.
+    val isOff = kind.check?.let(decisions::state) == AdminCheck.State.OFF
+    if (isOff && (count ?: 0) == 0) return stringResource(R.string.board_check_off)
+    return count?.let { numberLabel(it.toLong()) + if (decisions.isAtLeast(kind)) "+" else "" }
 }
 
 @Composable
 private fun DecisionList(state: BoardState, selected: String?, onOpen: (AdminDecision) -> Unit) {
-    val check = state.kind?.check
-    val note = check?.note(state.state(check))
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(FanousTokens.Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-    ) {
-        if (note != null) {
-            item {
-                NothingCard(
-                    Icons.Outlined.PowerSettingsNew,
-                    stringResource(note.first),
-                    stringResource(note.second),
-                    Modifier.testTag("check-note")
-                ) {
-                    FanousButton(stringResource(R.string.board_check_open), { state.show(BoardPage.Checks) })
-                }
+    val decisions = state.decisions
+    val items = decisions.open
+    Refreshable({ decisions.load() }) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(FanousTokens.Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+        ) {
+            notes(state, items.isEmpty())
+            items(items, key = { it.id }) { item -> DecisionRow(item, state.now, item.id == selected) { onOpen(item) } }
+            if (decisions.hasMore && items.isNotEmpty()) {
+                item { MoreLine(stringResource(R.string.board_decisions_more), "decisions-more") }
             }
-        } else if (state.listed.isEmpty()) {
-            item {
-                val message = if (state.kind == null) R.string.board_decisions_none_message else R.string.board_decisions_none_of_kind
-                NothingCard(Icons.Outlined.TaskAlt, stringResource(R.string.board_decisions_none), stringResource(message))
-            }
-        }
-        items(state.listed, key = { it.id }) { item ->
-            DecisionRow(item, state.isLate(item), state.board.figures.asOf, item.id == selected) { onOpen(item) }
         }
     }
 }
 
+/** Why the list is short or empty: still loading, not readable, a check that is off, or nothing to do. */
+private fun LazyListScope.notes(state: BoardState, isEmpty: Boolean) {
+    val decisions = state.decisions
+    val check = decisions.kind?.check
+    val set = check?.let(decisions::state)
+    val note = set?.let { check.note(it) }
+    if (note != null) item { CheckNote(note) { state.show(BoardPage.Checks) } }
+    val failure = decisions.failure
+    if (failure != null && isEmpty) {
+        item { FailureCard(failure) { state.launch { decisions.load() } } }
+        return
+    }
+    items(decisions.failed) { unread ->
+        val text = aunString(R.string.board_decisions_unread, stringResource(unread.kind.label))
+        NoteLine(unread.failure.icon, text, "unread-${unread.kind.name.lowercase()}") { state.launch { decisions.load(unread.kind) } }
+    }
+    if (!isEmpty) return
+    if (decisions.isWaiting) {
+        item { LoadingCard() }
+    } else if (decisions.failed.isEmpty() && set != AdminCheck.State.OFF) {
+        val message = if (decisions.kind == null) R.string.board_decisions_none_message else R.string.board_decisions_none_of_kind
+        item { NothingCard(Icons.Outlined.TaskAlt, stringResource(R.string.board_decisions_none), stringResource(message)) }
+    }
+}
+
+/** A check that is off or only records: what that means, and the way to its setting. */
+@Composable
+private fun CheckNote(note: Pair<Int, Int>, onOpen: () -> Unit) {
+    NothingCard(
+        Icons.Outlined.PowerSettingsNew,
+        stringResource(note.first),
+        stringResource(note.second),
+        Modifier.testTag("check-note")
+    ) { FanousButton(stringResource(R.string.board_check_open), onOpen) }
+}
+
 /** One item: what kind, what it is about, why, and how long it has waited. */
 @Composable
-private fun DecisionRow(item: AdminDecision, late: Boolean, now: Instant, selected: Boolean, onClick: () -> Unit) {
+private fun DecisionRow(item: AdminDecision, now: Instant, selected: Boolean, onClick: () -> Unit) {
+    val res = LocalResources.current
     val ring = if (selected) Modifier.border(2.dp, gold, FanousCardShape) else Modifier
+    val late = item.isLate(now)
     FanousCard(
         Modifier.fillMaxWidth().then(ring).clip(FanousCardShape).clickable(role = Role.Button, onClick = onClick)
             .testTag("decision-${item.id}")
@@ -147,107 +164,34 @@ private fun DecisionRow(item: AdminDecision, late: Boolean, now: Instant, select
                 modifier = Modifier.weight(1f)
             )
             Text(
-                if (late) stringResource(R.string.board_late) else ago(item.since, now),
+                if (late) stringResource(R.string.board_late) else item.since?.let { ago(it, now) }.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (late) bad else muted
             )
         }
         Text(
-            item.title,
+            item.name(res),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Text(joinMeta(item.by, item.proposal), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
-        Reasons(item, Modifier.padding(top = FanousTokens.Spacing.sm))
+        val about = item.about(res)
+        if (about.isNotEmpty()) {
+            Text(about, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Reasons(item, Modifier.padding(top = FanousTokens.Spacing.sm), limit = 2)
     }
 }
 
+/** Why it is here; rows show the first [limit] only. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Reasons(item: AdminDecision, modifier: Modifier = Modifier) {
+internal fun Reasons(item: AdminDecision, modifier: Modifier = Modifier, limit: Int = Int.MAX_VALUE) {
     if (item.reasons.isEmpty() && item.reports < 2) return
+    val res = LocalResources.current
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item.reasons.forEach { Tag(stringResource(it.label)) }
-        if (item.reports > 1) Tag(aunPlural(R.plurals.board_reports, item.reports, numberLabel(item.reports.toLong())))
+        item.reasons.take(limit).forEach { Tag(res.reason(it)) }
+        if (item.reports > 1) Tag(res.counted(R.plurals.board_reports, item.reports))
     }
 }
-
-/** One item with all it takes to decide it; the answers stay in reach at the bottom. */
-@Composable
-internal fun DecisionPage(state: BoardState, item: AdminDecision, onAnswer: (AdminDecision, Answer) -> Unit) {
-    Column(Modifier.fillMaxSize().testTag("page-decision"), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 760.dp).padding(FanousTokens.Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
-                Text(stringResource(item.kind.label), style = MaterialTheme.typography.titleSmall, color = gold)
-                Text(item.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                Text(item.by, style = MaterialTheme.typography.bodyLarge, color = muted)
-                Reasons(item)
-            }
-            if (item.kind in PICTURED) CoveredFrame()
-            if (item.evidence.isNotEmpty()) EvidenceCard(item)
-            FactsCard(state, item)
-        }
-        AnswerBar(item, onAnswer)
-    }
-}
-
-/** Where the video plays, covered until somebody asks to see it, as in the review page. */
-@Composable
-private fun CoveredFrame() {
-    Column(
-        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(FanousCardShape).background(MaterialTheme.colorScheme.surfaceVariant),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm, Alignment.CenterVertically)
-    ) {
-        Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = gold, modifier = Modifier.size(30.dp))
-        Text(stringResource(R.string.board_still), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun EvidenceCard(item: AdminDecision) {
-    BoardCard(stringResource(item.kind.evidence), Icons.Outlined.FormatQuote) {
-        DividedRows(item.evidence) { line ->
-            Column(Modifier.fillMaxWidth().padding(vertical = FanousTokens.Spacing.sm)) {
-                Text(line.text, style = MaterialTheme.typography.bodyLarge)
-                val source = joinMeta(line.by, line.seconds?.let { aunString(R.string.board_evidence_at, durationLabel(it)) })
-                if (source.isNotEmpty()) Text(source, style = MaterialTheme.typography.bodySmall, color = muted)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FactsCard(state: BoardState, item: AdminDecision) {
-    val now = state.board.figures.asOf
-    BoardCard(stringResource(R.string.board_facts), Icons.Outlined.Info) {
-        item.proposal?.let { FactLine(stringResource(item.kind.proposal), it) }
-        FactLine(stringResource(R.string.board_fact_since), ago(item.since, now))
-        item.due?.let { FactLine(stringResource(R.string.board_fact_due), ago(it, now), alert = state.isLate(item)) }
-        item.score?.let { FactLine(stringResource(R.string.board_fact_score), percentLabel(it)) }
-    }
-}
-
-@Composable
-private fun AnswerBar(item: AdminDecision, onAnswer: (AdminDecision, Answer) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(FanousTokens.Spacing.md),
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm, Alignment.CenterHorizontally)
-    ) {
-        item.kind.answers.forEachIndexed { index, answer ->
-            FanousButton(
-                stringResource(answer.label),
-                { onAnswer(item, answer) },
-                Modifier.weight(1f).widthIn(max = 320.dp).testTag("answer-${answer.name.lowercase()}"),
-                kind = if (index == 0) FanousButtonKind.Primary else FanousButtonKind.Secondary
-            )
-        }
-    }
-}
-
-private val PICTURED = setOf(Kind.VIDEOS, Kind.APPEALS, Kind.KIDS)

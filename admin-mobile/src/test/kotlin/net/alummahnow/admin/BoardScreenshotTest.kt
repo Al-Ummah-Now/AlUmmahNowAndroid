@@ -1,15 +1,41 @@
 package net.alummahnow.admin
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
-import java.time.Instant
-import net.alummahnow.admin.board.BoardFigure
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import net.alummahnow.admin.board.AccountAsk
+import net.alummahnow.admin.board.AccountForm
+import net.alummahnow.admin.board.AccountTarget
+import net.alummahnow.admin.board.AnswerForm
 import net.alummahnow.admin.board.BoardPage
 import net.alummahnow.admin.board.BoardSection
+import net.alummahnow.admin.board.BoardServices
 import net.alummahnow.admin.board.BoardShell
 import net.alummahnow.admin.board.BoardState
+import net.alummahnow.admin.board.BoardWays
+import net.alummahnow.admin.board.Draft
+import net.alummahnow.admin.board.RefusalLine
+import net.alummahnow.admin.push.PushState
+import net.alummahnow.admin.ui.PasskeyNeededScreen
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.admin.AdminAccountAction
+import net.alummahnow.core.bridge.admin.AdminAnswer
 import net.alummahnow.core.bridge.admin.AdminDecision
+import net.alummahnow.core.bridge.admin.AdminFigure
+import net.alummahnow.core.bridge.admin.AdminHttp
+import net.alummahnow.core.bridge.admin.AdminRefusal
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
@@ -24,18 +50,20 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class BoardScreenshotTest {
-    private val now = Instant.parse("2026-12-24T12:00:00Z")
     private val admin = StaffProfile("u-1", "Amina", listOf("super_admin"))
     private val reviewer = StaffProfile("u-2", "Omar", listOf("content_reviewer"), listOf("review:decide"))
 
-    private fun shoot(
-        name: String,
-        window: String = PHONE,
-        sample: SampleBoard.State = SampleBoard.State.USUAL,
-        profile: StaffProfile = admin,
-        modes: List<ThemeMode> = listOf(ThemeMode.DARK),
-        at: BoardState.() -> Unit
-    ) {
+    /** A picture of a video, for the page that covers it: three bands of colour. */
+    private val picture: ByteArray by lazy {
+        val image = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        listOf("#1D4E6B", "#3F8F7A", "#D9B56A").forEachIndexed { index, colour ->
+            canvas.drawRect(0f, index * 60f, 320f, (index + 1) * 60f, Paint().apply { color = Color.parseColor(colour) })
+        }
+        ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    private fun eachLanguage(name: String, window: String, modes: List<ThemeMode>, draw: (Boolean, ThemeMode, String) -> Unit) {
         for (arabic in listOf(false, true)) {
             for (mode in modes) {
                 RuntimeEnvironment.setQualifiers("${if (arabic) "ar-ldrtl" else "en-ldltr"}-$window")
@@ -44,13 +72,70 @@ class BoardScreenshotTest {
                     Settings.Global.ANIMATOR_DURATION_SCALE,
                     0f
                 )
-                val state = BoardState(SampleBoard(arabic, now, sample).board(), profile).apply(at)
-                val file = "board_${name}_${if (arabic) "ar" else "en"}_${mode.name.lowercase()}"
-                captureRoboImage("src/test/screenshots/$file.png") {
-                    AunTheme(mode = mode) { BoardShell(state, onDeviceSettings = {}) }
-                }
+                draw(arabic, mode, "src/test/screenshots/board_${name}_${if (arabic) "ar" else "en"}_${mode.name.lowercase()}.png")
             }
         }
+    }
+
+    private fun state(server: SampleServer, arabic: Boolean, profile: StaffProfile): BoardState {
+        server.language = if (arabic) "ar" else "en"
+        return BoardState(
+            BoardServices(server, server, server, server, server, server, "https://site.example") { picture },
+            profile,
+            server.language,
+            CoroutineScope(Dispatchers.Unconfined)
+        ) { NOON }
+    }
+
+    /** The page [at] opens, with everything read unless not [reads]; then the site changes by [server] and [after] reads again. */
+    private fun shoot(
+        name: String,
+        window: String = PHONE,
+        sample: SampleBoard.State = SampleBoard.State.USUAL,
+        profile: StaffProfile = admin,
+        modes: List<ThemeMode> = listOf(ThemeMode.DARK),
+        server: SampleServer.() -> Unit = {},
+        reads: Boolean = true,
+        push: PushState = PushState.ON,
+        after: suspend BoardState.() -> Unit = {},
+        at: suspend BoardState.() -> Unit
+    ) = eachLanguage(name, window, modes) { arabic, mode, file ->
+        val site = SampleServer(NOON, sample)
+        val state = state(site, arabic, profile)
+        runBlocking {
+            if (reads) state.read()
+            state.at()
+            if (reads) state.loadFigures()
+        }
+        site.server()
+        runBlocking { state.after() }
+        captureRoboImage(file) { AunTheme(mode = mode) { BoardShell(state, ways, push) } }
+    }
+
+    private suspend fun BoardState.read() {
+        loadOverview()
+        decisions.load()
+        work.loadCauses()
+        work.loadJobs()
+        people.find("", isChannels = false)
+        people.find("", isChannels = true)
+        if (access.isModerator) alerts.load()
+    }
+
+    private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, open = {}, deviceSettings = {})
+
+    private fun sheet(name: String, content: @Composable (BoardState) -> Unit) =
+        eachLanguage("sheet_$name", PHONE, listOf(ThemeMode.DARK)) { arabic, mode, file ->
+            val state = state(SampleServer(NOON), arabic, admin)
+            runBlocking {
+                state.read()
+                state.people.loadTiers()
+            }
+            captureRoboImage(file) { AunTheme(mode = mode) { Surface { content(state) } } }
+        }
+
+    private fun answerSheet(name: String, id: String, answer: AdminAnswer, draft: Draft) = sheet(name) { state ->
+        AnswerForm(state, checkNotNull(state.decisions.listed(id)), answer, draft) {}
     }
 
     private val both = listOf(ThemeMode.DARK, ThemeMode.LIGHT)
@@ -68,17 +153,70 @@ class BoardScreenshotTest {
 
     @Test fun `a check that is off says so`() = shoot("check_off") {
         go(BoardSection.DECISIONS)
-        kind = AdminDecision.Kind.VIDEOS
+        decisions.kind = AdminDecision.Kind.VIDEOS
     }
 
     @Test fun `one report`() = shoot("decision") {
         go(BoardSection.DECISIONS)
-        show(BoardPage.Decision("d-report-1"))
+        show(BoardPage.Decision("reports-comment-1"))
+        decisions.loadDetail("reports-comment-1")
+    }
+
+    @Test fun `an answer the server refuses says why above the answers`() {
+        eachLanguage("refusal", PHONE, listOf(ThemeMode.DARK)) { arabic, mode, file ->
+            val site = SampleServer(NOON).apply { refusals += AdminRefusal("different_reviewer") }
+            val state = state(site, arabic, admin)
+            runBlocking {
+                state.read()
+                state.decisions.answer(checkNotNull(state.decisions.listed("appeals-1")), AdminAnswer.PUT_BACK)
+            }
+            captureRoboImage(file) { AunTheme(mode = mode) { Surface { RefusalLine("appeals-1", state.action) } } }
+        }
+    }
+
+    @Test fun `an approval says what it changes`() = shoot("decision_approval", TALL) {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Decision("approvals-1"))
+        decisions.loadDetail("approvals-1")
+    }
+
+    @Test fun `a video for the kids' section, its picture covered`() = shoot("decision_kids", TALL) {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Decision("kids-1"))
+        decisions.loadDetail("kids-1")
+    }
+
+    @Test fun `an item that is gone`() = shoot("decision_gone") {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Decision("reports-nobody"))
+        decisions.loadDetail("reports-nobody")
+    }
+
+    @Test fun `asked before something is taken down`() =
+        answerSheet("take_down", "reports-comment-1", AdminAnswer.TAKE_DOWN, Draft())
+
+    @Test fun `a reply`() = answerSheet("reply", "messages-1", AdminAnswer.REPLY, Draft())
+
+    @Test fun `another category`() = answerSheet("category", "categories-1", AdminAnswer.CHOOSE_OTHER, Draft(choice = "family"))
+
+    @Test fun `a warning`() = sheet("warn") { state ->
+        val person = checkNotNull(state.people.people.value).items[1]
+        AccountForm(state, AccountAsk(AdminAccountAction.WARN, AccountTarget(person), person.tierId), Draft(choice = "spam")) {}
+    }
+
+    @Test fun `another tier`() = sheet("tier") { state ->
+        val person = checkNotNull(state.people.people.value).items[1]
+        AccountForm(state, AccountAsk(AdminAccountAction.TIER, AccountTarget(person), person.tierId), Draft()) {}
     }
 
     @Test fun `a reviewer sees the review queues only`() = shoot("reviewer", profile = reviewer) {}
 
     @Test fun errors() = shoot("errors") { go(BoardSection.ERRORS) }
+
+    @Test fun jobs() = shoot("jobs") {
+        showsJobs = true
+        go(BoardSection.ERRORS)
+    }
 
     @Test fun `one error`() = shoot("error") {
         go(BoardSection.ERRORS)
@@ -87,7 +225,8 @@ class BoardScreenshotTest {
 
     @Test fun `one job`() = shoot("job") {
         go(BoardSection.ERRORS)
-        show(BoardPage.Job("j-1"))
+        show(BoardPage.Job("transcode:1"))
+        work.loadJob("transcode:1")
     }
 
     @Test fun `live now`() = shoot("live") { show(BoardPage.Live) }
@@ -97,15 +236,17 @@ class BoardScreenshotTest {
     @Test fun `one person`() = shoot("person") {
         go(BoardSection.PEOPLE)
         show(BoardPage.Person("p-2"))
+        people.loadPerson("p-2")
     }
 
     @Test fun `one channel`() = shoot("channel") {
         go(BoardSection.PEOPLE)
         show(BoardPage.Channel("ch-1"))
+        people.loadChannel("ch-1")
     }
 
     @Test fun figures() {
-        for (figure in BoardFigure.entries) shoot("figures_${figure.name.lowercase()}", TALL) { open(figure) }
+        for (figure in AdminFigure.entries) shoot("figures_${figure.name.lowercase()}", TALL) { open(figure) }
     }
 
     @Test fun `the parts of the site`() = shoot("site", sample = SampleBoard.State.TROUBLE) { show(BoardPage.Site) }
@@ -119,6 +260,42 @@ class BoardScreenshotTest {
     @Test fun `overview on a tablet`() = shoot("tablet_overview", TABLET) {}
 
     @Test fun `decisions on a tablet`() = shoot("tablet_decisions", TABLET) { go(BoardSection.DECISIONS) }
+
+    @Test fun `alerts blocked by the device`() = shoot("alerts_blocked", push = PushState.BLOCKED) { show(BoardPage.Alerts) }
+
+    // What a page shows when there is nothing to show.
+
+    @Test fun loading() = shoot("state_loading", reads = false, server = { waits = true }) {}
+
+    @Test fun offline() = shoot("state_offline", reads = false, server = { failure = CoreError.Network(IOException()) }) {}
+
+    @Test fun `not allowed`() = shoot("state_forbidden", reads = false, server = {
+        failure = CoreError.Http(403)
+    }) { go(BoardSection.PEOPLE) }
+
+    @Test fun `switched off`() = shoot("state_off", reads = false, server = { failure = CoreError.Unavailable(AdminHttp.FEATURE_OFF) }) {
+        showsJobs = true
+        go(BoardSection.ERRORS)
+    }
+
+    @Test fun `offline with the last answer`() = shoot(
+        "state_old",
+        server = { failure = CoreError.Network(IOException()) },
+        after = {
+            loadOverview()
+            loadFigures()
+        }
+    ) { choose(AdminFigure.USERS) }
+
+    @Test fun `one queue that cannot be read`() = shoot("state_partly", reads = false, server = {
+        broken = setOf(AdminDecision.Kind.KIDS)
+    }) {
+        go(BoardSection.DECISIONS)
+    }
+
+    @Test fun `needs a passkey`() = eachLanguage("needs_passkey", PHONE, listOf(ThemeMode.DARK)) { _, mode, file ->
+        captureRoboImage(file) { AunTheme(mode = mode) { PasskeyNeededScreen(false, onPasskey = {}, onAdd = {}, onSignOut = {}) } }
+    }
 
     private companion object {
         const val PHONE = "w411dp-h891dp-port-xxhdpi"
