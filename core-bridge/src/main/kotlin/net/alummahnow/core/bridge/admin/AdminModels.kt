@@ -202,6 +202,9 @@ sealed class ReviewError(message: String) : Exception(message) {
 
     /** The server wants a sign-in within the last 15 minutes (`step_up_required`). */
     class StepUpRequired : ReviewError("step-up required")
+
+    /** The account must have a passkey before it may do any staff work (`passkey_required`). */
+    class PasskeyRequired : ReviewError("passkey required")
     class UndoExpired : ReviewError("undo expired")
     class NotStaff : ReviewError("not staff")
     class Offline : ReviewError("offline")
