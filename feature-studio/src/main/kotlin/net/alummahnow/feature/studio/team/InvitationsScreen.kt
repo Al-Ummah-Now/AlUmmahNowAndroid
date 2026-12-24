@@ -153,11 +153,7 @@ private fun InvitationCard(invitation: ChannelInvitation, state: InvitationsUiSt
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
                 Text(isolate(name), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 invitation.channel.handle?.let { SecondaryText(isolate("@$it"), small = true) }
-                val inviter = invitation.invitedByName?.let(::isolate) ?: stringResource(R.string.studio_team_someone)
-                Text(
-                    aunString(R.string.studio_team_invited_by, inviter, stringResource(teamRole(invitation.role))),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Text(invitedText(invitation.invitedByName, invitation.role), style = MaterialTheme.typography.bodyMedium)
                 SecondaryText(stringResource(teamRoleHelp(invitation.role)))
                 SecondaryText(expiresText(invitation.expiresAt), small = true)
                 state.messageFor(invitation.id)?.let { TeamNotice(teamText(it.text), it.isError, "invitations-message") }
