@@ -70,7 +70,7 @@ fun BoardShell(
 ) {
     val resources = LocalResources.current
     LaunchedEffect(state, resources) { state.messages.collect { text -> snackbar.showSnackbar(text(resources)) } }
-    BackHandler(enabled = state.pages.isNotEmpty()) { state.back() }
+    BackHandler(enabled = state.canGoBack) { state.back() }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= WIDE
         LaunchedEffect(wide) { onWide(wide) }
