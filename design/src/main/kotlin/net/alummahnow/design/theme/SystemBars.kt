@@ -4,6 +4,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -11,9 +16,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 
 // The scrims `enableEdgeToEdge` itself puts behind three-button navigation.
 private val LightScrim = Color(red = 0xFF, green = 0xFF, blue = 0xFF, alpha = 0xE6).toArgb()
@@ -55,3 +66,32 @@ internal fun DarkHeaderBehindStatusBar() {
         onDispose { headers.intValue-- }
     }
 }
+
+/**
+ * Call it in the content of a sheet that opens over a header dark in both modes. A sheet is a window of its own, and
+ * its bar icons go by the sheet's colour: dark ones over the dark header behind it. They stay light here, until the
+ * sheet itself is pulled up under the status bar. On a wide screen the header still shows on both sides of the sheet,
+ * where the icons are, so they stay light there.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SheetStatusBarFollowsHeader(sheet: SheetState) {
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window ?: return
+    val headers = LocalDarkHeaders.current ?: return
+    val dark = LocalFanous.current.dark
+    val density = LocalDensity.current
+    val statusBar = WindowInsets.statusBars.getTop(density)
+    val fullWidth = LocalWindowInfo.current.containerSize.width <= with(density) { BottomSheetDefaults.SheetMaxWidth.toPx() }
+    LaunchedEffect(window, headers, dark, statusBar, fullWidth) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        snapshotFlow {
+            // No offset before the first layout: the sheet is still below the screen.
+            val top = runCatching { sheet.requireOffset() }.getOrDefault(Float.MAX_VALUE)
+            !dark && (headers.intValue == 0 || fullWidth && sheetIsUnderStatusBar(top, statusBar))
+        }.collect { bars.isAppearanceLightStatusBars = it }
+    }
+}
+
+/** Whether a sheet whose top is at [sheetTop] stands behind most of a status bar [statusBar] pixels tall. */
+internal fun sheetIsUnderStatusBar(sheetTop: Float, statusBar: Int): Boolean = sheetTop < statusBar / 2f

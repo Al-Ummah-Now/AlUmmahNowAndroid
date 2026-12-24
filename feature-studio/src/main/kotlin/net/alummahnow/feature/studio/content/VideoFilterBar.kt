@@ -78,6 +78,7 @@ import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
+import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
 
@@ -661,6 +662,7 @@ private fun FiltersSheet(state: ContentUiState, actions: ContentActions, onDismi
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.testTag("filters-sheet")
     ) {
+        SheetStatusBarFollowsHeader(sheetState)
         val n = state.chipCount
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text(
