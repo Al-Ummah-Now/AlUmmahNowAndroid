@@ -11,6 +11,7 @@ import net.alummahnow.core.bridge.admin.ReviewDecision
 import net.alummahnow.core.bridge.admin.ReviewError
 import net.alummahnow.core.bridge.admin.ReviewReason
 import net.alummahnow.core.bridge.admin.ReviewTab
+import net.alummahnow.core.bridge.admin.ReviewTrack
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -140,9 +141,17 @@ class HttpReviewServiceTest {
 
         server.enqueue(review("livestream", """{"playUrl":"https://stream.example/live"}"""))
         assertEquals(listOf("https://stream.example/live"), service.detail("r1").stream?.urls)
-        server.enqueue(review("audio_track", """{"audioUrl":"https://stream.example/audio"}"""))
-        assertNull(service.detail("r1").stream)
-        assertEquals("a recording is signed with its review", 4, server.requestCount)
+        assertEquals("a recording is signed with its review", 3, server.requestCount)
+    }
+
+    @Test fun `an audio track is read from the server with the person's token`() = runTest {
+        server.enqueue(review("audio_track", """{"id":"v1","trackId":"t1","track":{"language":"fr","label":"Français","kind":"dub"}}"""))
+        val detail = service.detail("r1")
+        assertEquals(ReviewTrack("Français", "fr", "dub"), detail.subject?.track)
+        assertEquals(listOf(server.url("/api/review/r1/audio").toString()), detail.stream?.urls)
+        assertEquals("tok", detail.stream?.token?.invoke())
+        server.enqueue(review("audio_track", "null"))
+        assertNull("a track that is gone", service.detail("r1").stream)
     }
 
     @Test fun `every ready copy is tried, and the MP4 last`() = runTest {

@@ -75,12 +75,11 @@ enum class ReviewReason(val wire: String) {
     }
 }
 
-/** A decision a reviewer sends. [REQUEST_CHANGES] keeps the video private and asks the creator to edit. */
+/** A decision a reviewer sends. */
 enum class ReviewDecision(val wire: String) {
     APPROVE("approve"),
     REJECT("reject"),
     ESCALATE("escalate"),
-    REQUEST_CHANGES("request_changes"),
     UNDO("undo")
 }
 
@@ -155,14 +154,24 @@ data class ReviewSubject(
     val description: String = "",
     val tags: List<String> = emptyList(),
     val channelId: String? = null,
-    val durationSeconds: Double? = null
+    val durationSeconds: Double? = null,
+    /** An extra audio track of the video, when that is what is reviewed. */
+    val track: ReviewTrack? = null
 )
+
+/** [kind] is `original`, `dub`, `commentary` or `description`. */
+data class ReviewTrack(val label: String, val language: String, val kind: String)
 
 /**
  * A short-lived, per-reviewer stream. Held in memory for the open item only: never stored, logged or pushed.
  * [toString] hides the URL so it cannot reach a log by accident.
  */
-class ReviewStream(val urls: List<String>) {
+class ReviewStream(
+    /** The copies in the order to try them. */
+    val urls: List<String>,
+    /** The person's token now, for media the server gives to signed-in staff only; null for signed addresses. */
+    val token: (suspend () -> String?)? = null
+) {
     override fun toString(): String = "ReviewStream"
 }
 
