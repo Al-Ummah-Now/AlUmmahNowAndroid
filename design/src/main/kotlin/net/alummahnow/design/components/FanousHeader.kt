@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -52,6 +53,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sqrt
+import net.alummahnow.design.theme.DarkHeaderBehindStatusBar
 import net.alummahnow.design.theme.FanousTheme
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -81,6 +83,7 @@ fun FanousHeaderBar(
     } else {
         null
     }
+    if (!light && insets.getTop(LocalDensity.current) > 0) DarkHeaderBehindStatusBar()
     Column(modifier.fillMaxWidth()) {
         CompositionLocalProvider(LocalFanousHeaderInk provides ink) {
             Row(
