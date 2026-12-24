@@ -9,6 +9,7 @@ import net.alummahnow.core.bridge.admin.AdminBoard
 import net.alummahnow.core.bridge.admin.AdminCause
 import net.alummahnow.core.bridge.admin.AdminChannel
 import net.alummahnow.core.bridge.admin.AdminCheck
+import net.alummahnow.core.bridge.admin.AdminContent
 import net.alummahnow.core.bridge.admin.AdminCosts
 import net.alummahnow.core.bridge.admin.AdminDays
 import net.alummahnow.core.bridge.admin.AdminDecision
@@ -17,13 +18,23 @@ import net.alummahnow.core.bridge.admin.AdminDecision.Kind
 import net.alummahnow.core.bridge.admin.AdminDecision.Reason
 import net.alummahnow.core.bridge.admin.AdminFigures
 import net.alummahnow.core.bridge.admin.AdminHealth
+import net.alummahnow.core.bridge.admin.AdminIncident
 import net.alummahnow.core.bridge.admin.AdminJob
 import net.alummahnow.core.bridge.admin.AdminJobs
+import net.alummahnow.core.bridge.admin.AdminLive
+import net.alummahnow.core.bridge.admin.AdminMeter
+import net.alummahnow.core.bridge.admin.AdminNewsletter
 import net.alummahnow.core.bridge.admin.AdminPerson
+import net.alummahnow.core.bridge.admin.AdminPipeline
+import net.alummahnow.core.bridge.admin.AdminPlayback
 import net.alummahnow.core.bridge.admin.AdminShare
 import net.alummahnow.core.bridge.admin.AdminSite
 import net.alummahnow.core.bridge.admin.AdminSitePart
+import net.alummahnow.core.bridge.admin.AdminStream
 import net.alummahnow.core.bridge.admin.AdminTopVideo
+import net.alummahnow.core.bridge.admin.AdminUsers
+import net.alummahnow.core.bridge.admin.AdminViews
+import net.alummahnow.core.bridge.admin.AdminVisits
 import net.alummahnow.core.bridge.admin.AdminWaiting
 import net.alummahnow.core.bridge.admin.AdminWaitingKind
 
@@ -83,38 +94,93 @@ class SampleBoard(private val arabic: Boolean, private val now: Instant, private
             waiting = if (quiet) emptyList() else waiting,
             site = site(),
             costs = costs(),
-            visits = visits,
-            sources = listOf("search" to 0.42, "direct" to 0.25, "social" to 0.24, "site" to 0.09)
-                .map { AdminShare(it.first, it.second * visits.last(30).total) },
-            views = views,
-            topVideos = listOf(
-                AdminTopVideo(rahman, (month * 0.118).toLong(), 0.26),
-                AdminTopVideo(friday, (month * 0.081).toLong(), -0.09),
-                AdminTopVideo(fez, (month * 0.047).toLong(), 0.52),
-                AdminTopVideo(bread, (month * 0.033).toLong(), null)
+            visits = AdminVisits(
+                visits,
+                sources = shares(visits, "search" to 0.42, "direct" to 0.22, "social" to 0.21, "platform" to 0.10, "site" to 0.05),
+                landing = shares(
+                    visits,
+                    "watch" to 0.46,
+                    "home" to 0.21,
+                    "shorts" to 0.14,
+                    "channel" to 0.09,
+                    "search" to 0.05,
+                    "other" to 0.05
+                ),
+                devices = shares(visits, "phone" to 0.64, "desktop" to 0.29, "tablet" to 0.07)
             ),
-            newUsers = days(181, 46.0, 0.24, 1.0),
-            totalUsers = 12_486,
+            views = AdminViews(
+                views,
+                listOf(
+                    AdminTopVideo(rahman, (month * 0.118).toLong(), 0.26),
+                    AdminTopVideo(friday, (month * 0.081).toLong(), -0.09),
+                    AdminTopVideo(fez, (month * 0.047).toLong(), 0.52),
+                    AdminTopVideo(bread, (month * 0.033).toLong(), null)
+                )
+            ),
+            users = AdminUsers(12_486, days(181, 46.0, 0.24, 1.0), creators = 214, withoutTier = 6),
+            playback = days(181, 9400.0, 0.15, 5.0).let { plays ->
+                AdminPlayback(plays, days(181, 21.0, 0.5, 6.0), plays.last(7).total * 262, 1.18, 1.38, 0.0042, 58)
+            },
+            content = AdminContent(8412, 3170, 268, days(181, 30.0, 0.5, 9.0), 41_700_000_000_000),
+            newsletter = AdminNewsletter(3264, 1910, 1354, days(181, 14.0, 0.5, 12.0), now.minus(Duration.ofDays(4))),
+            live = live(),
             jobs = AdminJobs(
                 running = if (quiet) 0 else 4,
                 queued = if (quiet) 0 else 27,
                 waiting = if (quiet) 0 else 3,
                 failed = if (quiet) 0 else 2,
                 doneByHour = List(24) { round(58 * wave(24 - it, 0.45, 11.0)) },
-                failedToday = if (trouble) 12 else 6
+                failedToday = if (trouble) 12 else 6,
+                pipelines = if (quiet) {
+                    emptyList()
+                } else {
+                    listOf(
+                        AdminPipeline("media", 2, 14, 1),
+                        AdminPipeline("captions", 1, 9, 0),
+                        AdminPipeline("imports", 1, 3, 1),
+                        AdminPipeline("mail", 0, 1, 0)
+                    )
+                }
             )
         )
     }
 
+    private fun shares(days: AdminDays, vararg parts: Pair<String, Double>) =
+        parts.map { AdminShare(it.first, it.second * days.last(30).total) }
+
+    private fun live() = AdminLive(
+        onAir = if (quiet) {
+            emptyList()
+        } else {
+            listOf(
+                AdminStream("s-1", friday, ago(134), 1284, 1613),
+                AdminStream("s-2", fajr, ago(47), 312, 340),
+                AdminStream("s-3", null, ago(9), 4, 5)
+            )
+        },
+        next = listOf(AdminStream("s-4", rahman, ago(-300)), AdminStream("s-5", well, ago(-27 * 60))),
+        finished = listOf(
+            AdminStream("s-6", fez, ago(26 * 60), peak = 906, endedAt = ago(1464)),
+            AdminStream("s-7", bread, ago(51 * 60), peak = 233, endedAt = ago(50 * 60))
+        )
+    )
+
     private fun costs(): AdminCosts {
         val dear = if (trouble) 2.1 else 1.0
         val spent = AdminDays(List(DAY) { round((if (it == 0) 21.4 else 8.6 * wave(DAY - 1 - it, 0.3, 3.0)) * dear * 100) / 100 })
-        val vendors = listOf("Cloudflare" to 0.52, "Bunny" to 0.27, "fixed" to 0.13, "DeepL" to 0.06, "Resend" to 0.02)
+        val vendors = listOf("cloudflare" to 0.52, "bunny" to 0.27, "fixed" to 0.13, "deepl" to 0.06, "resend" to 0.02)
         return AdminCosts(
             days = spent,
             projected = spent.total + (31 - DAY) * 9.6 * dear,
             budget = 500.0,
-            vendors = vendors.map { AdminShare(it.first, it.second * spent.total) }
+            vendors = vendors.map { AdminShare(it.first, it.second * spent.total) },
+            meters = listOf(
+                AdminMeter("workers_requests", 8.31e6, 1e7),
+                AdminMeter("queues_operations", 6.4e5, 1e6),
+                AdminMeter("do_requests", if (trouble) 1.31e6 else 5.9e5, 1e6),
+                AdminMeter("workers_cpu_ms", 1.24e7, 3e7),
+                AdminMeter("kv_writes", 3.7e5, 1e6)
+            )
         )
     }
 
@@ -126,7 +192,8 @@ class SampleBoard(private val arabic: Boolean, private val now: Instant, private
         )
         return AdminSite(
             parts = names.mapIndexed { index, name ->
-                AdminSitePart(name, if (trouble && index == names.lastIndex) AdminHealth.MAJOR else AdminHealth.OPERATIONAL)
+                val down = trouble && index == names.lastIndex
+                AdminSitePart(name, if (down) AdminHealth.MAJOR else AdminHealth.OPERATIONAL, 36L + index * 17)
             },
             uptime = if (trouble) 0.9991 else 0.99946,
             days = List(90) {
@@ -136,6 +203,17 @@ class SampleBoard(private val arabic: Boolean, private val now: Instant, private
                     0 -> if (trouble) 0.971 else 1.0
                     else -> 1.0
                 }
+            },
+            incidents = if (trouble) {
+                listOf(
+                    AdminIncident(
+                        say("Live streams do not start", "البث المباشر لا يبدأ"),
+                        AdminIncident.State.INVESTIGATING,
+                        ago(34)
+                    )
+                )
+            } else {
+                emptyList()
             }
         )
     }
@@ -281,7 +359,10 @@ class SampleBoard(private val arabic: Boolean, private val now: Instant, private
             listOf(fez, bread, well),
             count = 5,
             retryable = 3,
-            lastSeen = ago(12)
+            lastSeen = ago(12),
+            part = say("Transcoding", "ترميز المرئيات"),
+            times = 14,
+            firstSeen = ago(30 * 60)
         ),
         AdminCause(
             "c-2",
@@ -290,7 +371,10 @@ class SampleBoard(private val arabic: Boolean, private val now: Instant, private
             listOf(rahman, fajr),
             count = 2,
             retryable = 2,
-            lastSeen = ago(44)
+            lastSeen = ago(44),
+            part = say("Captions", "التفريغ والترجمة"),
+            times = 6,
+            firstSeen = ago(300)
         ),
         AdminCause(
             "c-3",
@@ -299,22 +383,43 @@ class SampleBoard(private val arabic: Boolean, private val now: Instant, private
             listOf(say("Welcome email", "رسالة الترحيب")),
             count = 1,
             retryable = 0,
-            lastSeen = ago(70)
+            lastSeen = ago(70),
+            part = say("Email", "البريد الإلكتروني"),
+            times = 1,
+            firstSeen = ago(70)
         )
     )
 
     private val jobs = listOf(
-        AdminJob("j-1", fez, AdminJob.State.FAILED, ago(12), say("The file ends early.", "الملف ناقص.")),
+        AdminJob(
+            "j-1",
+            fez,
+            AdminJob.State.FAILED,
+            ago(12),
+            "media",
+            oldCity,
+            say("The file ends early.", "الملف ناقص."),
+            attempt = 3,
+            lines = listOf(
+                AdminJob.Line(ago(21), say("Started, third try", "بدأت، المحاولة الثالثة")),
+                AdminJob.Line(ago(20), say("File read from storage", "قُرئ الملف من التخزين")),
+                AdminJob.Line(ago(14), say("Making the small sizes, 38%", "تجهيز الأحجام الصغيرة، ٣٨٪")),
+                AdminJob.Line(ago(12), say("Stopped: the file ends early", "توقفت: الملف ناقص"))
+            )
+        ),
         AdminJob(
             "j-2",
             bread,
             AdminJob.State.FAILED,
             ago(270),
-            say("The source page no longer has the video.", "لم يعد المرئي في صفحة المصدر.")
+            "imports",
+            kitchen,
+            say("The source page no longer has the video.", "لم يعد المرئي في صفحة المصدر."),
+            attempt = 3
         ),
-        AdminJob("j-3", friday, AdminJob.State.RUNNING, ago(1), progress = 0.72),
-        AdminJob("j-4", rahman, AdminJob.State.RUNNING, ago(2), progress = 0.41),
-        AdminJob("j-6", well, AdminJob.State.QUEUED, ago(11))
+        AdminJob("j-3", friday, AdminJob.State.RUNNING, ago(1), "media", progress = 0.72),
+        AdminJob("j-4", rahman, AdminJob.State.RUNNING, ago(2), "captions", garden, progress = 0.41),
+        AdminJob("j-6", well, AdminJob.State.QUEUED, ago(11), "media")
     )
 
     private val people = listOf(
@@ -342,10 +447,15 @@ class SampleBoard(private val arabic: Boolean, private val now: Instant, private
     )
 
     private val channels = listOf(
-        AdminChannel("ch-1", oldCity, "oldcity", 48_210, 96, verified = true),
-        AdminChannel("ch-2", kitchen, "familykitchen", 12_840, 28),
-        AdminChannel("ch-3", garden, "morninggarden", 3120, 31),
-        AdminChannel("ch-4", say("Cooking for beginners", "الطبخ للمبتدئين"), "cook.now", 41, 5, suspended = true)
+        AdminChannel(
+            "ch-1", oldCity, "oldcity", 48_210, 96, "p-2", 2_940_300, ago(DAY_MINUTES * 500), verified = true, openReports = 1
+        ),
+        AdminChannel("ch-2", kitchen, "familykitchen", 12_840, 28, "p-2", 611_700, ago(DAY_MINUTES * 260)),
+        AdminChannel("ch-3", garden, "morninggarden", 3120, 31, "p-4", 88_400, ago(DAY_MINUTES * 80)),
+        AdminChannel(
+            "ch-4", say("Cooking for beginners", "الطبخ للمبتدئين"), "cook.now", 41, 5, "p-1", 1260, ago(DAY_MINUTES * 9),
+            suspended = true, openReports = 2
+        )
     )
 
     private companion object {

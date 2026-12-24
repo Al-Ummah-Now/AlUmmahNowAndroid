@@ -26,23 +26,94 @@ data class AdminDays(val counts: List<Double>) {
 /** A named share of a total: a source, a page, a vendor. */
 data class AdminShare(val id: String, val amount: Double)
 
+/** A line of the Cloudflare plan: `workers_requests`, `kv_writes`, as the server names it. */
+data class AdminMeter(val id: String, val used: Double, val included: Double)
+
 data class AdminCosts(
     val days: AdminDays,
     val projected: Double,
     val budget: Double,
-    val vendors: List<AdminShare>
+    val vendors: List<AdminShare>,
+    val meters: List<AdminMeter> = emptyList()
 ) {
     val monthToDate: Double get() = days.total
 }
 
+data class AdminUsers(val total: Long, val joined: AdminDays, val creators: Long, val withoutTier: Long)
+
+/** [sources], [landing] and [devices] are of the last 30 days. */
+data class AdminVisits(
+    val visits: AdminDays,
+    val sources: List<AdminShare>,
+    val landing: List<AdminShare> = emptyList(),
+    val devices: List<AdminShare> = emptyList()
+)
+
 data class AdminTopVideo(val title: String, val views: Long, val change: Double?)
+
+data class AdminViews(val views: AdminDays, val top: List<AdminTopVideo>)
+
+data class AdminPlayback(
+    val plays: AdminDays,
+    val errors: AdminDays,
+    val watchSeconds: Double,
+    val startSeconds: Double,
+    val startSecondsBefore: Double,
+    /** Of the time watched, 0–1. */
+    val buffering: Double,
+    val neverStarted: Long
+)
+
+data class AdminContent(
+    val videos: Long,
+    val shorts: Long,
+    val channels: Long,
+    val added: AdminDays,
+    val storageBytes: Long
+)
+
+data class AdminNewsletter(
+    val total: Long,
+    val english: Long,
+    val arabic: Long,
+    val joined: AdminDays,
+    val lastSentAt: Instant?
+)
 
 enum class AdminHealth { OPERATIONAL, MAINTENANCE, DEGRADED, PARTIAL, MAJOR }
 
-data class AdminSitePart(val name: String, val health: AdminHealth)
+data class AdminSitePart(val name: String, val health: AdminHealth, val milliseconds: Long? = null)
+
+data class AdminIncident(val title: String, val state: State, val startedAt: Instant) {
+    enum class State { INVESTIGATING, IDENTIFIED, MONITORING, RESOLVED }
+}
 
 /** [days] are the last 90 days' uptime, oldest first; null was not measured. */
-data class AdminSite(val parts: List<AdminSitePart>, val uptime: Double, val days: List<Double?>)
+data class AdminSite(
+    val parts: List<AdminSitePart>,
+    val uptime: Double,
+    val days: List<Double?>,
+    val incidents: List<AdminIncident> = emptyList()
+) {
+    val troubled: List<AdminSitePart> get() = parts.filter { it.health != AdminHealth.OPERATIONAL }
+}
+
+/** [title] is null for a stream that is not public. */
+data class AdminStream(
+    val id: String,
+    val title: String?,
+    val startedAt: Instant,
+    val viewers: Long = 0,
+    val peak: Long = 0,
+    val endedAt: Instant? = null
+)
+
+data class AdminLive(val onAir: List<AdminStream>, val next: List<AdminStream>, val finished: List<AdminStream>) {
+    val watching: Long get() = onAir.sumOf { it.viewers }
+}
+
+/** A kind of work on the server: `media`, `captions`. */
+data class AdminPipeline(val id: String, val running: Int, val queued: Int, val failed: Int)
 
 data class AdminJobs(
     val running: Int,
@@ -51,7 +122,8 @@ data class AdminJobs(
     val failed: Int,
     /** The last 24 hours, oldest first. */
     val doneByHour: List<Double>,
-    val failedToday: Int
+    val failedToday: Int,
+    val pipelines: List<AdminPipeline> = emptyList()
 )
 
 /** What waits for a person, by kind. */
@@ -65,12 +137,13 @@ data class AdminFigures(
     val waiting: List<AdminWaiting>,
     val site: AdminSite? = null,
     val costs: AdminCosts? = null,
-    val visits: AdminDays? = null,
-    val sources: List<AdminShare> = emptyList(),
-    val views: AdminDays? = null,
-    val topVideos: List<AdminTopVideo> = emptyList(),
-    val newUsers: AdminDays? = null,
-    val totalUsers: Long = 0,
+    val visits: AdminVisits? = null,
+    val views: AdminViews? = null,
+    val users: AdminUsers? = null,
+    val playback: AdminPlayback? = null,
+    val content: AdminContent? = null,
+    val newsletter: AdminNewsletter? = null,
+    val live: AdminLive? = null,
     val jobs: AdminJobs? = null
 )
 
@@ -113,19 +186,33 @@ data class AdminCause(
     val items: List<String>,
     val count: Int,
     val retryable: Int,
-    val lastSeen: Instant
-)
+    val lastSeen: Instant,
+    /** Where on the server it happened. */
+    val part: String,
+    val times: Int,
+    val firstSeen: Instant
+) {
+    /** Some of it can be tried again, not all. */
+    val isPartlyRetryable: Boolean get() = retryable in 1..<count
+}
 
 data class AdminJob(
     val id: String,
     val title: String,
     val state: State,
     val updatedAt: Instant,
+    val pipeline: String,
+    val channel: String? = null,
     val reason: String? = null,
     /** 0–1 while it runs. */
-    val progress: Double? = null
+    val progress: Double? = null,
+    val attempt: Int = 1,
+    val attempts: Int = 3,
+    val lines: List<Line> = emptyList()
 ) {
     enum class State { FAILED, RUNNING, QUEUED, WAITING }
+
+    data class Line(val at: Instant, val text: String)
 }
 
 data class AdminPerson(
@@ -148,8 +235,12 @@ data class AdminChannel(
     val handle: String,
     val subscribers: Long,
     val videos: Int,
+    val ownerId: String,
+    val views: Long,
+    val created: Instant,
     val verified: Boolean = false,
-    val suspended: Boolean = false
+    val suspended: Boolean = false,
+    val openReports: Int = 0
 )
 
 class AdminBoard(
