@@ -6,6 +6,7 @@ import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.BuildBrand
+import net.alummahnow.core.bridge.admin.AdminBoard
 import net.alummahnow.core.bridge.admin.HttpReviewService
 import net.alummahnow.core.bridge.admin.PrivateHttp
 import net.alummahnow.core.bridge.admin.PushRegistrar
@@ -36,6 +37,9 @@ interface AdminServices {
     val lock: AppLock
     val stepUp: StepUp
     val telemetry: TelemetryService get() = NullTelemetryService
+
+    /** Every page besides the review queue; null opens the queue alone. */
+    val board: AdminBoard? get() = null
 
     /** The tenant these services belong to. */
     val brandId: String get() = AdminBrand.DEFAULT_ID

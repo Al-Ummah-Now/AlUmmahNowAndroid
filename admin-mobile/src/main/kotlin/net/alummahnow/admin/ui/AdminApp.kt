@@ -55,6 +55,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.alummahnow.admin.AdminLocale
 import net.alummahnow.admin.AdminServices
 import net.alummahnow.admin.R
+import net.alummahnow.admin.board.BoardShell
+import net.alummahnow.admin.board.BoardState
 import net.alummahnow.admin.push.AdminNotifications
 import net.alummahnow.admin.push.AdminPush
 import net.alummahnow.admin.push.PushState
@@ -331,55 +333,60 @@ private fun StaffHome(
     }
 
     BackHandler(enabled = openId != null) { openId = null }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(if (openId == null) R.string.queue_title else R.string.review_title),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    if (openId != null) {
-                        IconButton(onClick = { openId = null }, modifier = Modifier.testTag("back")) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+    val board = services.board
+    if (board != null) {
+        BoardShell(remember(board, profile) { BoardState(board, profile) }, onDeviceSettings = { settingsOpen = true })
+    } else {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            stringResource(if (openId == null) R.string.queue_title else R.string.review_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        if (openId != null) {
+                            IconButton(onClick = { openId = null }, modifier = Modifier.testTag("back")) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                            }
+                        }
+                    },
+                    actions = {
+                        if (openId == null) {
+                            IconButton(onClick = queue::refresh, modifier = Modifier.testTag("refresh")) {
+                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
+                            }
+                        }
+                        IconButton(onClick = { settingsOpen = true }, modifier = Modifier.testTag("settings")) {
+                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
                         }
                     }
-                },
-                actions = {
-                    if (openId == null) {
-                        IconButton(onClick = queue::refresh, modifier = Modifier.testTag("refresh")) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
-                        }
-                    }
-                    IconButton(onClick = { settingsOpen = true }, modifier = Modifier.testTag("settings")) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
-                    }
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) }
+        ) { padding ->
+            val body = Modifier.fillMaxSize().padding(padding)
+            val id = openId
+            if (id == null) {
+                QueueScreen(
+                    queueState, profile.userId, now,
+                    onTab = queue::setTab,
+                    onQuery = queue::setQuery,
+                    onOpen = { openId = it.id },
+                    onReverse = { item -> scope.launch { undo(services, queue, item, snackbar, resources) } },
+                    onRefresh = queue::refresh,
+                    onLoadMore = queue::loadMore,
+                    modifier = body
+                )
+            } else {
+                ReviewRoute(services, id, profile, now, online, reblurTick, requireStepUp, body) { item, decision ->
+                    openId = null
+                    queue.replace(item)
+                    if (decision != ReviewDecision.ESCALATE || profile.isSeniorReviewer) undoToast(item, decision)
                 }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) }
-    ) { padding ->
-        val body = Modifier.fillMaxSize().padding(padding)
-        val id = openId
-        if (id == null) {
-            QueueScreen(
-                queueState, profile.userId, now,
-                onTab = queue::setTab,
-                onQuery = queue::setQuery,
-                onOpen = { openId = it.id },
-                onReverse = { item -> scope.launch { undo(services, queue, item, snackbar, resources) } },
-                onRefresh = queue::refresh,
-                onLoadMore = queue::loadMore,
-                modifier = body
-            )
-        } else {
-            ReviewRoute(services, id, profile, now, online, reblurTick, requireStepUp, body) { item, decision ->
-                openId = null
-                queue.replace(item)
-                if (decision != ReviewDecision.ESCALATE || profile.isSeniorReviewer) undoToast(item, decision)
             }
         }
     }
