@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.FailureRetry
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -64,6 +65,8 @@ import net.alummahnow.design.format.titleTooLongText
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.TITLE_TOO_LONG
+import net.alummahnow.feature.studio.content.FailureNotice
+import net.alummahnow.feature.studio.content.failureText
 import net.alummahnow.feature.studio.studioText
 
 /** Single-video edit. Leaving with unsaved changes asks first (Cancel focused). */
@@ -80,7 +83,10 @@ fun VideoEditScreen(
     /** "Upload again" for a failed upload; null where this role or plan can't upload. */
     onUploadAgain: ((StudioVideo) -> Unit)? = null,
     /** The queue's row of its file going back into it, while there is one. */
-    reupload: UploadItem? = null
+    reupload: UploadItem? = null,
+    /** Process again or Try publishing again, where this role may; null hides it. */
+    retryOf: (StudioVideo) -> FailureRetry? = { null },
+    onRetryFailed: (StudioVideo) -> Unit = {}
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
     val back = { if (state.dirty) confirmDiscard = true else onClose() }
@@ -114,6 +120,10 @@ fun VideoEditScreen(
                         val video = state.video
                         if (video != null && onUploadAgain != null && video.needsUploadAgain) {
                             UploadAgainBanner(video, reupload, onUploadAgain)
+                        } else if (video != null) {
+                            FailureNotice(video, retryOf(video), enabled = !state.saving, Modifier.testTag("edit-failure")) {
+                                onRetryFailed(video)
+                            }
                         }
                         Fields(state, onChange, onSave, canEdit)
                     }
@@ -150,7 +160,7 @@ private fun UploadAgainBanner(video: StudioVideo, upload: UploadItem?, onUploadA
                 if (active) {
                     aunString(R.string.studio_reupload_uploading, percentLabel((upload?.fraction ?: 0f).toDouble()))
                 } else {
-                    stringResource(R.string.studio_edit_reupload_banner)
+                    stringResource(failureText(video) ?: R.string.studio_edit_reupload_banner)
                 }
             )
             FanousButton(

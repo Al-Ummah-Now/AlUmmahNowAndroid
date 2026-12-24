@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -74,6 +75,7 @@ import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.ContentQuery
+import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioPlaylist
@@ -397,7 +399,14 @@ fun StudioApp(
             pendingLink = null
         }
         val content: ContentViewModel = viewModel(viewModelStoreOwner = channelStoreOwner, key = "content-$key") {
-            ContentViewModel(pinnedRepo, selected.id, canEdit = canEdit, canDelete = canDelete)
+            ContentViewModel(
+                pinnedRepo,
+                selected.id,
+                canEdit = canEdit,
+                canDelete = canDelete,
+                canUpload = canUpload,
+                canPublish = selected.can(StudioChannel.VIDEO_SCHEDULE)
+            )
         }
         // Per account and channel, so a switch reads features again; re-read whenever the app is back in front.
         val featuresModel: StudioFeaturesViewModel =
@@ -450,6 +459,15 @@ fun StudioApp(
         )
     } else {
         null
+    }
+    // A count opens the videos behind it, and Back returns to the page it was on.
+    var countedOn by rememberSaveable(current.userId, selected?.id) { mutableStateOf<StudioTab?>(null) }
+    val onOpenStatus: ((ContentStatus) -> Unit)? = channelScope?.takeIf { StudioTab.CONTENT in it.tabs }?.let { scoped ->
+        { status ->
+            countedOn = scoped.shown
+            scoped.content.showList(status)
+            tab = StudioTab.CONTENT
+        }
     }
     val openVideo = editing?.takeIf { channelScope?.canEdit == true }
     // "Upload again" on a failed video: open over the list or the editor, for this account and channel only.
@@ -561,6 +579,7 @@ fun StudioApp(
                         VideoEditViewModel(pinnedRepo, channelScope.channel.id, openVideo, canEdit = channelScope.canEdit)
                     }
                 val editState by edit.state.collectAsStateWithLifecycle()
+                val contentState = channelScope.content.state.collectAsStateWithLifecycle()
                 VideoEditScreen(
                     editState,
                     edit::update,
@@ -573,16 +592,30 @@ fun StudioApp(
                     modifier = body,
                     canEdit = channelScope.canEdit,
                     onUploadAgain = onUploadAgain,
-                    reupload = editState.video?.id?.let(reuploadOf)
+                    reupload = editState.video?.id?.let(reuploadOf),
+                    retryOf = contentState.value::retryOffered,
+                    onRetryFailed = { video ->
+                        // The list says what came of it.
+                        editing = null
+                        tab = StudioTab.CONTENT
+                        channelScope.content.retry(video)
+                    }
                 )
             } else {
                 val activeChannel = channelScope.channel
                 val channelKey = "${current.userId}-${activeChannel.id}"
                 val channelDisplayName = activeChannel.localizedName(currentLocale().language)
+                BackHandler(countedOn != null && channelScope.shown == StudioTab.CONTENT) {
+                    countedOn?.let { tab = it }
+                    countedOn = null
+                }
                 StudioHome(
                     channelScope.tabs,
                     channelScope.shown,
-                    onSelect = { tab = it },
+                    onSelect = {
+                        countedOn = null
+                        tab = it
+                    },
                     modifier = body
                 ) { t ->
                     when (t) {
@@ -628,7 +661,8 @@ fun StudioApp(
                                 channelScope.analytics::load,
                                 onWidgets = onWidgets?.let { open ->
                                     { open(WidgetChoice(activeChannel.id, WidgetPeriod.ofDays(analyticsState.range.days))) }
-                                }
+                                },
+                                onVideos = onOpenStatus?.let { open -> { open(ContentStatus.ALL) } }
                             )
                         }
                         StudioTab.EDITOR -> {
@@ -668,7 +702,8 @@ fun StudioApp(
                                 onRetry = channelScope.dashboard::load,
                                 onCommentAction = channelScope.dashboard::actOnComment,
                                 onMoreComments = channelScope.dashboard::loadMoreComments,
-                                onOpenVideo = if (channelScope.canEdit) ({ editing = it }) else null
+                                onOpenVideo = if (channelScope.canEdit) ({ editing = it }) else null,
+                                onOpenStatus = onOpenStatus
                             )
                         }
                     }

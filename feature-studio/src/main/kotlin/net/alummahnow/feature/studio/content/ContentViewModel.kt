@@ -22,6 +22,7 @@ import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentSort
 import net.alummahnow.core.bridge.studio.ContentStatus
+import net.alummahnow.core.bridge.studio.FailureRetry
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioSuggestion
 import net.alummahnow.core.bridge.studio.StudioVideo
@@ -38,7 +39,7 @@ sealed interface ContentNotice {
     data class Updated(val count: Int, val failed: Int) : ContentNotice
     data class Failed(@param:StringRes val message: Int) : ContentNotice
 
-    /** What became of an appeal or a new check. */
+    /** What became of an appeal, a new check, or a failed video's retry. */
     data class Review(@param:StringRes val message: Int) : ContentNotice
 }
 
@@ -70,6 +71,9 @@ data class ContentUiState(
     val reviewTabs: Set<ContentStatus> = emptySet(),
     val canEdit: Boolean = true,
     val canDelete: Boolean = true,
+    /** This role may process a failed video again, or publish one whose scheduled publish failed. */
+    val canUpload: Boolean = true,
+    val canPublish: Boolean = true,
     /** The list's filters (the web's params); sort orders whatever they leave. */
     val filters: VideoFilters = VideoFilters(),
     val sort: ContentSort = ContentSort.NEWEST,
@@ -82,6 +86,14 @@ data class ContentUiState(
     val defaultStatus: ContentStatus get() = if (allUnsupported) ContentStatus.PUBLISHED else ContentStatus.ALL
 
     val selecting: Boolean get() = selected.isNotEmpty()
+
+    /** Process again or Try publishing again, where this role may, as on the web. */
+    fun retryOffered(v: StudioVideo): FailureRetry? = v.failureRetry?.takeIf {
+        when (it) {
+            FailureRetry.PROCESS_AGAIN -> canUpload
+            FailureRetry.PUBLISH_AGAIN -> canPublish
+        }
+    }
 
     /** The server lists Needs attention (and takes `uploaded`): it counts it. */
     val attentionSupported: Boolean get() = counts?.needsAttention != null
@@ -145,9 +157,13 @@ class ContentViewModel(
     private val repository: StudioRepository,
     private val channelId: String,
     private val canEdit: Boolean = true,
-    private val canDelete: Boolean = true
+    private val canDelete: Boolean = true,
+    canUpload: Boolean = true,
+    canPublish: Boolean = true
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(ContentUiState(canEdit = canEdit, canDelete = canDelete))
+    private val mutableState = MutableStateFlow(
+        ContentUiState(canEdit = canEdit, canDelete = canDelete, canUpload = canUpload, canPublish = canPublish)
+    )
     val state: StateFlow<ContentUiState> = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var moreJob: Job? = null
@@ -191,6 +207,27 @@ class ContentViewModel(
         if (status == mutableState.value.status || status !in mutableState.value.tabs) return
         mutableState.update {
             it.copy(status = status, selected = emptySet(), videos = emptyList(), cursor = null, reviewQueueMinutes = null)
+        }
+        load()
+    }
+
+    /**
+     * Opens one whole list, as the Dashboard counted it: whatever was filtered or searched for is cleared. A review
+     * status opens before this page has counted its tab, since the Dashboard already did.
+     */
+    fun showList(status: ContentStatus) {
+        suggestJob?.cancel()
+        mutableState.update {
+            it.copy(
+                status = if (status == ContentStatus.ALL) it.defaultStatus else status,
+                filters = VideoFilters(),
+                query = "",
+                suggestions = emptyList(),
+                selected = emptySet(),
+                videos = emptyList(),
+                cursor = null,
+                reviewQueueMinutes = null
+            )
         }
         load()
     }
@@ -454,6 +491,30 @@ class ContentViewModel(
                 }
             )
             load()
+        }
+    }
+
+    /** Processes a failed video again, or publishes it again, and says what came of it. */
+    fun retry(v: StudioVideo) {
+        val retry = mutableState.value.retryOffered(v) ?: return
+        if (mutableState.value.busy) return
+        mutableState.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            attempt("studio", "retry failed video") {
+                when (retry) {
+                    FailureRetry.PROCESS_AGAIN -> outcomeText(repository.reprocess(v.id, channelId))
+                    FailureRetry.PUBLISH_AGAIN -> {
+                        repository.publishNow(v.id, channelId)
+                        R.string.studio_failure_published
+                    }
+                }
+            }.fold(
+                onSuccess = { text ->
+                    mutableState.update { it.copy(busy = false, notice = ContentNotice.Review(text)) }
+                    load()
+                },
+                onFailure = ::actionFailed
+            )
         }
     }
 

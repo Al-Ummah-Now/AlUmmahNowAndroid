@@ -1,32 +1,46 @@
 package net.alummahnow.feature.studio.dashboard
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -45,8 +59,10 @@ import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousMaterialKind
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.Thumbnail
+import net.alummahnow.design.components.fanousLayers
 import net.alummahnow.design.components.fanousMaterial
 import net.alummahnow.design.format.AunFormat
+import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
@@ -71,7 +87,9 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     onCommentAction: (String, HeldCommentAction) -> Unit = { _, _ -> },
     onMoreComments: () -> Unit = {},
-    onOpenVideo: ((String) -> Unit)? = null
+    onOpenVideo: ((String) -> Unit)? = null,
+    /** Opens Content on the videos a tile or a section counts; null leaves them plain. */
+    onOpenStatus: ((ContentStatus) -> Unit)? = null
 ) {
     // The page paints its own background in every state (as Content and Analytics), whatever draws behind it.
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -94,7 +112,7 @@ fun DashboardScreen(
                 ) {
                     // Identity lives only in the navigation (the header avatar or the rail), never on the page. No "you can
                     // upload" note: it told nothing (the Upload tab says so), and without uploads there is none either.
-                    state.counts?.let { c -> Counts(c, columns) }
+                    state.counts?.let { c -> Counts(c, columns, onOpenStatus) }
                     val recent: @Composable (Modifier) -> Unit = {
                         VideosSection(
                             it,
@@ -103,7 +121,8 @@ fun DashboardScreen(
                             state.recent,
                             onRetry,
                             onOpenVideo,
-                            "recent"
+                            "recent",
+                            onOpenStatus?.let { open -> { open(ContentStatus.ALL) } }
                         )
                     }
                     val comments: @Composable (Modifier) -> Unit = {
@@ -117,7 +136,8 @@ fun DashboardScreen(
                             state.drafts,
                             onRetry,
                             onOpenVideo,
-                            "drafts"
+                            "drafts",
+                            onOpenStatus?.let { open -> { open(ContentStatus.DRAFTS) } }
                         )
                     }
                     val scheduled: @Composable (Modifier) -> Unit = {
@@ -128,7 +148,8 @@ fun DashboardScreen(
                             state.scheduled,
                             onRetry,
                             onOpenVideo,
-                            "scheduled"
+                            "scheduled",
+                            onOpenStatus?.let { open -> { open(ContentStatus.SCHEDULED) } }
                         )
                     }
                     // Tablets: recent uploads on one side, and comments, drafts and scheduled stacked on the other, so the whole
@@ -155,7 +176,7 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun Counts(c: ContentCounts, columns: Int) {
+private fun Counts(c: ContentCounts, columns: Int, onOpen: ((ContentStatus) -> Unit)?) {
     Text(
         stringResource(R.string.studio_dashboard_counts),
         style = MaterialTheme.typography.titleMedium,
@@ -164,21 +185,26 @@ private fun Counts(c: ContentCounts, columns: Int) {
     )
     // In review and Not approved only with a video in them, as Content's tabs.
     val tiles = listOfNotNull(
-        stringResource(R.string.studio_status_published) to c.published,
-        stringResource(R.string.studio_status_scheduled) to c.scheduled,
-        stringResource(R.string.studio_status_drafts) to c.drafts,
-        stringResource(R.string.studio_status_processing) to c.processing,
-        (stringResource(R.string.studio_status_in_review) to c.inReview).takeIf { c.inReview > 0 },
-        (stringResource(R.string.studio_status_not_approved) to c.notApproved).takeIf { c.notApproved > 0 },
-        stringResource(R.string.studio_status_failed) to c.failed
+        Triple(ContentStatus.PUBLISHED, R.string.studio_status_published, c.published),
+        Triple(ContentStatus.SCHEDULED, R.string.studio_status_scheduled, c.scheduled),
+        Triple(ContentStatus.DRAFTS, R.string.studio_status_drafts, c.drafts),
+        Triple(ContentStatus.PROCESSING, R.string.studio_status_processing, c.processing),
+        Triple(ContentStatus.IN_REVIEW, R.string.studio_status_in_review, c.inReview).takeIf { c.inReview > 0 },
+        Triple(ContentStatus.NOT_APPROVED, R.string.studio_status_not_approved, c.notApproved).takeIf { c.notApproved > 0 },
+        Triple(ContentStatus.FAILED, R.string.studio_status_failed, c.failed)
     )
     // Equal tiles in rows that fill the width: five across on tablets (more make two even rows), three or two on phones.
     val across = if (columns < STATUSES || tiles.size <= STATUSES) columns else (tiles.size + 1) / 2
-    tiles.chunked(across).forEachIndexed { row, chunk ->
+    tiles.chunked(across).forEach { chunk ->
         Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
-            chunk.forEachIndexed { i, (label, value) ->
-                val failed = row * across + i == tiles.lastIndex
-                StatTile(label, value, Modifier.weight(1f), alert = failed && value.toLong() > 0)
+            chunk.forEach { (status, label, value) ->
+                StatTile(
+                    stringResource(label),
+                    value,
+                    Modifier.weight(1f).testTag("dashboard-count-${status.name.lowercase()}"),
+                    alert = status == ContentStatus.FAILED && value > 0,
+                    onClick = onOpen?.let { open -> { open(status) } }
+                )
             }
             repeat(across - chunk.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -195,13 +221,14 @@ private fun SectionTitle(@StringRes title: Int) {
     )
 }
 
-/** A section card; Try again sits in the footer when it failed (the whole Dashboard reloads). */
+/** A section card; its footer has See all, or Try again when it failed (the whole Dashboard reloads). */
 @Composable
 private fun SectionCard(
     modifier: Modifier,
     @StringRes title: Int,
     failed: Boolean,
     onRetry: () -> Unit,
+    seeAll: (@Composable RowScope.() -> Unit)? = null,
     body: @Composable () -> Unit
 ) {
     FanousCard(
@@ -209,7 +236,7 @@ private fun SectionCard(
         actions = if (failed) {
             { FanousButton(stringResource(net.alummahnow.design.R.string.aun_retry), onRetry, kind = FanousButtonKind.Ghost) }
         } else {
-            null
+            seeAll
         }
     ) {
         SectionTitle(title)
@@ -230,10 +257,24 @@ private fun VideosSection(
     section: DashboardSection<List<StudioVideo>>,
     onRetry: () -> Unit,
     onOpenVideo: ((String) -> Unit)?,
-    tag: String
+    tag: String,
+    onSeeAll: (() -> Unit)?
 ) {
     if (section == DashboardSection.Hidden) return
-    SectionCard(modifier.testTag("dashboard-$tag"), title, section is DashboardSection.Failed, onRetry) {
+    val seeAll: (@Composable RowScope.() -> Unit)? = onSeeAll
+        ?.takeIf { (section as? DashboardSection.Ready)?.value?.isNotEmpty() == true }
+        ?.let { open ->
+            {
+                val label = aunString(R.string.studio_dashboard_see_all_cd, stringResource(title))
+                FanousButton(
+                    stringResource(R.string.studio_dashboard_see_all),
+                    open,
+                    Modifier.testTag("dashboard-$tag-all").semantics { contentDescription = label },
+                    kind = FanousButtonKind.Ghost
+                )
+            }
+        }
+    SectionCard(modifier.testTag("dashboard-$tag"), title, section is DashboardSection.Failed, onRetry, seeAll) {
         when (section) {
             is DashboardSection.Failed -> {
                 QuietLine(stringResource(R.string.studio_dashboard_section_failed))
@@ -358,29 +399,56 @@ private fun CommentsSection(
 /**
  * A count: the number large, the status under it, on the card material; `alert` turns the number red. A count of 1,000 or
  * more is compact ("4.8K", «٤٫٨ ألف»; owner 2026-11-21); `exact` shows the full value of measures such as watch hours.
+ * With [onClick] it is a button to what it counts: a chevron, and the hover material while pressed or pointed at.
  */
 @Composable
-fun StatTile(label: String, value: Number, modifier: Modifier = Modifier, alert: Boolean = false, exact: Boolean = false) {
+fun StatTile(
+    label: String,
+    value: Number,
+    modifier: Modifier = Modifier,
+    alert: Boolean = false,
+    exact: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
     val f = LocalFanous.current
-    Column(
-        modifier
-            .fanousMaterial(FanousMaterialKind.Card, RoundedCornerShape(FanousTokens.Radius.lg))
-            .semantics(mergeDescendants = true) {}
-            .padding(FanousTokens.Spacing.lg)
-    ) {
+    val shape = RoundedCornerShape(FanousTokens.Radius.lg)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val opens = if (onClick == null) {
+        Modifier.semantics(mergeDescendants = true) {}
+    } else {
+        Modifier
+            .heightIn(min = 48.dp)
+            .then(if (pressed || hovered) Modifier.fanousLayers(f.material.hover, shape) else Modifier)
+            .clip(shape)
+            .clickable(interaction, LocalIndication.current, role = Role.Button, onClick = onClick)
+    }
+    Column(modifier.fanousMaterial(FanousMaterialKind.Card, shape).then(opens).padding(FanousTokens.Spacing.lg)) {
         // Fixed line heights: the Arabic font's taller metrics otherwise make Arabic tiles taller than English ones.
-        Text(
-            when {
-                exact && value is Double -> AunFormat.number(value, currentLocale(), minFraction = 1)
-                exact || value.toLong() < COMPACT_FROM -> numberLabel(value.toLong())
-                else -> compactCount(value.toLong())
-            },
-            fontSize = 26.sp,
-            lineHeight = 32.sp,
-            style = LocalTextStyle.current.copy(lineHeightStyle = TIGHT),
-            fontWeight = FontWeight.Bold,
-            color = if (alert) f.colors.errorText.color else f.colors.textPrimary.color
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    exact && value is Double -> AunFormat.number(value, currentLocale(), minFraction = 1)
+                    exact || value.toLong() < COMPACT_FROM -> numberLabel(value.toLong())
+                    else -> compactCount(value.toLong())
+                },
+                fontSize = 26.sp,
+                lineHeight = 32.sp,
+                style = LocalTextStyle.current.copy(lineHeightStyle = TIGHT),
+                fontWeight = FontWeight.Bold,
+                color = if (alert) f.colors.errorText.color else f.colors.textPrimary.color,
+                modifier = Modifier.weight(1f)
+            )
+            if (onClick != null) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = f.colors.textSecondary.color,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         Text(
             label,
             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp, lineHeightStyle = TIGHT),

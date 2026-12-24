@@ -49,6 +49,12 @@ interface StudioRepository {
 
     /** Asks for a new check of a video that was turned down, after it was edited. */
     suspend fun resubmitReview(id: String)
+
+    /** Processes a failed video again from its stored original (needs `video.upload`). */
+    suspend fun reprocess(id: String, channelId: String): ReprocessOutcome
+
+    /** Publishes a video whose scheduled publish failed (needs `video.schedule`). */
+    suspend fun publishNow(id: String, channelId: String)
     suspend fun playlists(channelId: String): List<StudioPlaylist>
     suspend fun schedule(videoId: String, channelId: String, publishAtIso: String, timezone: String)
     suspend fun addToPlaylists(videoId: String, channelId: String, playlistIds: List<String>, orderKey: String)

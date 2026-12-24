@@ -41,6 +41,7 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.HeldComment
+import net.alummahnow.core.bridge.studio.ReprocessOutcome
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioPlaylist
@@ -428,6 +429,16 @@ class CoreStudioRepository(
 
     override suspend fun resubmitReview(id: String) {
         call("POST", "/api/videos/{id}/review/resubmit", mapOf("id" to id))
+    }
+
+    override suspend fun reprocess(id: String, channelId: String): ReprocessOutcome {
+        val body = buildJsonObject { put("videoId", id) }
+        val answer = call("POST", "/api/channels/{id}/content/reprocess", mapOf("id" to channelId), body = body, channelId = channelId)
+        return ReprocessOutcome.from(J.parse(answer).unwrap().obj()?.a("results")?.firstOrNull()?.obj()?.s("outcome"))
+    }
+
+    override suspend fun publishNow(id: String, channelId: String) {
+        call("POST", "/api/videos/{id}/publish-now", mapOf("id" to id), channelId = channelId)
     }
 
     override suspend fun playlists(channelId: String): List<StudioPlaylist> {
