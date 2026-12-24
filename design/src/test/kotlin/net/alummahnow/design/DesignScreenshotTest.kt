@@ -67,6 +67,42 @@ class DesignScreenshotTest {
 
     @Test fun railArLight() = shoot("rail_ar_light", "ar-ldrtl", ThemeMode.LIGHT, arItems, "الأكثر رواجاً")
 
+    // A short title beside a long one, in both languages, and a video with no channel name: the cards end on one line.
+    private val mixedItems = listOf(
+        enItems[1],
+        VideoCardData(
+            "8",
+            "Patience in hardship: what the companions taught their families, part two of the series",
+            "${FIXTURE_THUMBS}patience.jpg",
+            980,
+            "Al Ummah Now",
+            1_504,
+            "2026-12-18T07:00:00Z"
+        ),
+        arItems[0],
+        VideoCardData(
+            "4",
+            "الصبر عند الشدائد وما علّمه الصحابة لأهليهم من الثبات والرضا، الجزء الثاني من السلسلة",
+            "${FIXTURE_THUMBS}patience.jpg",
+            980,
+            "الأمة الآن",
+            1_504,
+            "2026-12-18T07:00:00Z"
+        ),
+        VideoCardData("5", "Fiqh of Prayer", "${FIXTURE_THUMBS}fiqh.jpg", 3_725, null, 0, "2026-12-15T10:00:00Z")
+    )
+
+    private fun shootMixed(name: String, qualifier: String, mode: ThemeMode, title: String) =
+        shoot("rail_mixed_$name", "$qualifier-w1400dp-h320dp-xhdpi", mode, mixedItems, title)
+
+    @Test fun mixedRailEnDark() = shootMixed("en_dark", "en-ldltr", ThemeMode.DARK, "Trending")
+
+    @Test fun mixedRailEnLight() = shootMixed("en_light", "en-ldltr", ThemeMode.LIGHT, "Trending")
+
+    @Test fun mixedRailArDark() = shootMixed("ar_dark", "ar-ldrtl", ThemeMode.DARK, "الأكثر رواجاً")
+
+    @Test fun mixedRailArLight() = shootMixed("ar_light", "ar-ldrtl", ThemeMode.LIGHT, "الأكثر رواجاً")
+
     /** Every button kind, enabled and disabled, on the page and on a card. */
     private fun shootButtons(name: String, qualifier: String, mode: ThemeMode, label: String) {
         RuntimeEnvironment.setQualifiers("+$qualifier")
