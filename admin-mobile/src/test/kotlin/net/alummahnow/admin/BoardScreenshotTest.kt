@@ -93,7 +93,7 @@ class BoardScreenshotTest {
         window: String = PHONE,
         sample: SampleBoard.State = SampleBoard.State.USUAL,
         profile: StaffProfile = admin,
-        modes: List<ThemeMode> = listOf(ThemeMode.DARK),
+        modes: List<ThemeMode> = both,
         server: SampleServer.() -> Unit = {},
         reads: Boolean = true,
         push: PushState = PushState.ON,
@@ -125,7 +125,7 @@ class BoardScreenshotTest {
     private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, open = {}, deviceSettings = {}, turnAlerts = {})
 
     private fun sheet(name: String, content: @Composable (BoardState) -> Unit) =
-        eachLanguage("sheet_$name", PHONE, listOf(ThemeMode.DARK)) { arabic, mode, file ->
+        eachLanguage("sheet_$name", PHONE, both) { arabic, mode, file ->
             val state = state(SampleServer(NOON), arabic, admin)
             runBlocking {
                 state.read()
@@ -138,18 +138,16 @@ class BoardScreenshotTest {
         AnswerForm(state, checkNotNull(state.decisions.listed(id)), answer, draft) {}
     }
 
-    private val both = listOf(ThemeMode.DARK, ThemeMode.LIGHT)
-
-    @Test fun overview() = shoot("overview", modes = both) {}
+    @Test fun overview() = shoot("overview") {}
 
     @Test fun `overview when all is well`() = shoot("overview_quiet", sample = SampleBoard.State.QUIET) {}
 
     /** On a phone's first screen: what is broken over what waits. */
-    @Test fun `overview in trouble`() = shoot("overview_trouble", modes = both, sample = SampleBoard.State.TROUBLE) {}
+    @Test fun `overview in trouble`() = shoot("overview_trouble", sample = SampleBoard.State.TROUBLE) {}
 
     @Test fun `overview in trouble, in full`() = shoot("overview_trouble_long", LONG, SampleBoard.State.TROUBLE) {}
 
-    @Test fun decisions() = shoot("decisions", modes = both) { go(BoardSection.DECISIONS) }
+    @Test fun decisions() = shoot("decisions") { go(BoardSection.DECISIONS) }
 
     @Test fun `a check that is off says so`() = shoot("check_off") {
         go(BoardSection.DECISIONS)
@@ -163,7 +161,7 @@ class BoardScreenshotTest {
     }
 
     @Test fun `an answer the server refuses says why above the answers`() {
-        eachLanguage("refusal", PHONE, listOf(ThemeMode.DARK)) { arabic, mode, file ->
+        eachLanguage("refusal", PHONE, both) { arabic, mode, file ->
             val site = SampleServer(NOON).apply { refusals += AdminRefusal("different_reviewer") }
             val state = state(site, arabic, admin)
             runBlocking {
@@ -261,6 +259,20 @@ class BoardScreenshotTest {
 
     @Test fun `decisions on a tablet`() = shoot("tablet_decisions", TABLET) { go(BoardSection.DECISIONS) }
 
+    @Test fun `errors on a tablet`() = shoot("tablet_errors", TABLET) { go(BoardSection.ERRORS) }
+
+    @Test fun `people on a tablet`() = shoot("tablet_people", TABLET) { go(BoardSection.PEOPLE) }
+
+    @Test fun `one person on a tablet`() = shoot("tablet_person", TABLET) {
+        go(BoardSection.PEOPLE)
+        show(BoardPage.Person("p-2"))
+        people.loadPerson("p-2")
+    }
+
+    @Test fun `figures on a tablet`() = shoot("tablet_figures", TABLET) { open(AdminFigure.VISITS) }
+
+    @Test fun `settings on a tablet`() = shoot("tablet_settings", TABLET) { show(BoardPage.Settings) }
+
     @Test fun `alerts turned off`() = shoot("alerts_off", push = PushState.OFF) { show(BoardPage.Alerts) }
 
     @Test fun `alerts blocked by the device`() = shoot("alerts_blocked", push = PushState.BLOCKED) { show(BoardPage.Alerts) }
@@ -295,11 +307,12 @@ class BoardScreenshotTest {
         go(BoardSection.DECISIONS)
     }
 
-    @Test fun `needs a passkey`() = eachLanguage("needs_passkey", PHONE, listOf(ThemeMode.DARK)) { _, mode, file ->
+    @Test fun `needs a passkey`() = eachLanguage("needs_passkey", PHONE, both) { _, mode, file ->
         captureRoboImage(file) { AunTheme(mode = mode) { PasskeyNeededScreen(false, onPasskey = {}, onAdd = {}, onSignOut = {}) } }
     }
 
     private companion object {
+        val both = listOf(ThemeMode.DARK, ThemeMode.LIGHT)
         const val PHONE = "w411dp-h891dp-port-xxhdpi"
 
         /** The same phone with room for the whole page. */
