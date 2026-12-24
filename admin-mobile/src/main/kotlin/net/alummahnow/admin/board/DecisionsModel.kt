@@ -96,6 +96,18 @@ class DecisionsModel(private val board: BoardContext) {
         if (kind in kinds) detail(id).load { service.detail(kind, ref, board.language) }
     }
 
+    private var watched: Pair<String, DecisionVideo>? = null
+
+    /** The video of an item. There is one at a time: the one before it is closed. */
+    fun video(id: String): DecisionVideo {
+        watched?.let { (of, video) -> if (of == id) return video else video.close() }
+        return DecisionVideo { detail(id).value?.let { service.video(it) } }.also { watched = id to it }
+    }
+
+    fun stopWatching() {
+        watched?.second?.close()
+    }
+
     /** The row of an item, for its page to show at once. */
     fun listed(id: String): AdminDecision? = lists.values.firstNotNullOfOrNull { list -> list.value?.items?.firstOrNull { it.id == id } }
 
@@ -179,4 +191,6 @@ internal fun AdminAnswer.isAskedAgain(item: AdminDecision): Boolean =
 
 /** The server may want a sign-in from the last 15 minutes for these. */
 internal fun AdminAnswer.mayNeedSignIn(item: AdminDecision): Boolean =
-    this == AdminAnswer.BAN || (this == AdminAnswer.APPROVE && item.kind == Kind.APPROVALS)
+    this == AdminAnswer.BAN ||
+        (this == AdminAnswer.APPROVE && item.kind == Kind.APPROVALS) ||
+        (this == AdminAnswer.SUITABLE && item.isHeld)

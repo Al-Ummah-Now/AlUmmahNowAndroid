@@ -10,7 +10,7 @@ import net.alummahnow.core.bridge.SafeInput
  * admin-api's queues, each read as it is on the web admin: what waits, one item, and the answer. Child-safety cases are left out or
  * withheld by the server; nothing here asks for them.
  */
-class HttpAdminDecisions(http: AdminHttp, review: ReviewService) : AdminDecisionService {
+class HttpAdminDecisions(private val http: AdminHttp, review: ReviewService) : AdminDecisionService {
     private val queues: Map<AdminDecision.Kind, AdminQueue> = mapOf(
         AdminDecision.Kind.VIDEOS to VideoQueue(review),
         AdminDecision.Kind.REPORTS to ReportQueue(http),
@@ -26,6 +26,11 @@ class HttpAdminDecisions(http: AdminHttp, review: ReviewService) : AdminDecision
     override suspend fun list(kind: AdminDecision.Kind, language: String) = queues.getValue(kind).list(language)
 
     override suspend fun detail(kind: AdminDecision.Kind, ref: String, language: String) = queues.getValue(kind).item(ref, language)
+
+    override suspend fun video(item: AdminDecision): String? {
+        val id = item.videoId.takeUnless { item.isHeld } ?: return null
+        return http.get(VideoAddress.serializer(), "content/videos/*", listOf(id)).url
+    }
 
     override suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome =
         queues.getValue(item.kind).decide(item, answer, text.filled(), choice)
@@ -54,8 +59,8 @@ internal interface AdminQueue {
             return ref?.takeIf(SafeInput::isSafeId)?.let { "$page/$it" }
         }
 
-        /** A picture's address, if it is a public https one. */
-        fun picture(address: String?): String? = address?.takeIf { it.startsWith("https://") && SafeInput.isSafeBrowserUrl(it) }
+        /** The address of a picture or a video, if it is a public https one. */
+        fun address(address: String?): String? = address?.takeIf { it.startsWith("https://") && SafeInput.isSafeBrowserUrl(it) }
 
         /** An answer this kind of item does not have. */
         fun unknown(): Nothing = throw CoreError.NotFound("answer")

@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import net.alummahnow.admin.R
+import net.alummahnow.admin.board.PlayFrom
+import net.alummahnow.admin.media.PlayAt
 import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.admin.media.PrivateVideoPlayer
 import net.alummahnow.admin.ui.Labels
@@ -133,7 +135,8 @@ fun ReviewScreen(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = FanousTokens.Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
-            MediaBlock(detail, state, blurred, onShow)
+            var playAt by remember(detail.item.id) { mutableStateOf<PlayAt?>(null) }
+            MediaBlock(detail, state, blurred, playAt, onShow)
             Column(
                 Modifier.padding(horizontal = FanousTokens.Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
@@ -160,7 +163,8 @@ fun ReviewScreen(
             Section(stringResource(R.string.section_reasons)) {
                 item.holdCause?.let { Text(aunString(R.string.held_because, stringResource(Labels.holdCause(it)))) }
                 item.risk?.let { Text(aunString(R.string.overall_risk, percentLabel(it))) }
-                detail.findings.forEach { FindingRow(it, blurred) }
+                val play = { ms: Long -> playAt = PlayAt(ms) }.takeIf { detail.stream != null && !blurred }
+                detail.findings.forEach { FindingRow(it, blurred, play) }
             }
             detail.subject?.let { subject ->
                 Section(stringResource(R.string.section_metadata)) {
@@ -205,6 +209,7 @@ fun ReviewScreen(
     }
 }
 
+private const val MS = 1000L
 private const val SHEET_REJECT = "reject"
 private const val SHEET_CHANGES = "changes"
 
@@ -224,7 +229,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Boolean, onShow: () -> Unit) {
+private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Boolean, playAt: PlayAt?, onShow: () -> Unit) {
     val stream = detail.stream
     when {
         blurred -> Box(
@@ -257,7 +262,7 @@ private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Bool
             // The poster is the video's opening frame (sharp: this item is not blurred), until the stream draws.
             val opening = detail.frames.minByOrNull { it.atMs }?.let { state.frames[it.key] }
             val poster = remember(opening) { opening?.let { PrivateMedia.decode(it, blurred = false)?.asImageBitmap() } }
-            PrivateVideoPlayer(stream.url, poster = poster)
+            PrivateVideoPlayer(stream.url, poster = poster, playAt = playAt)
         }
         else -> Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.no_stream), modifier = Modifier.padding(FanousTokens.Spacing.lg))
@@ -329,7 +334,7 @@ private fun FrameThumb(frame: ReviewFrame, bytes: ByteArray?, blurred: Boolean, 
 }
 
 @Composable
-private fun FindingRow(finding: ReviewFinding, blurred: Boolean) {
+private fun FindingRow(finding: ReviewFinding, blurred: Boolean, onPlay: ((Long) -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(vertical = FanousTokens.Spacing.xs)) {
         Text(
             joinMeta(
@@ -342,6 +347,7 @@ private fun FindingRow(finding: ReviewFinding, blurred: Boolean) {
             ),
             style = MaterialTheme.typography.bodyMedium
         )
+        if (onPlay != null) finding.atMs?.let { at -> PlayFrom(at / MS) { onPlay(at) } }
         // Flagged transcript or metadata text can be explicit: hidden with the media until "Show".
         finding.text?.let { if (!blurred) Text(aunString(R.string.quoted, isolate(it)), style = MaterialTheme.typography.bodySmall) }
         finding.quranRef?.let { Text(aunString(R.string.quran_ref, it), style = MaterialTheme.typography.bodySmall) }

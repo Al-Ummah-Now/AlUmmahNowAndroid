@@ -61,6 +61,10 @@ data class AdminDecision(
     val proposal: String? = null,
     /** Taken down for child safety, and this account may not see what it is. */
     val isWithheld: Boolean = false,
+    /** Sent to child safety: its picture and its video are shown to nobody here. */
+    val isHeld: Boolean = false,
+    /** The video a person watches before deciding; null where there is none to watch. */
+    val videoId: String? = null,
     /** The two answers most items get, yes then no. */
     val answers: List<AdminAnswer> = emptyList(),
     /** The rest, behind the More button. */
@@ -76,8 +80,11 @@ data class AdminDecision(
 ) {
     enum class Kind { VIDEOS, APPEALS, KIDS, REPORTS, TEXT, ACCESS, APPROVALS, MESSAGES, CATEGORIES }
 
-    /** A line of what the check or the person said, and where in the video it was; without [by] it is the item's own words. */
-    data class Evidence(val text: String, val by: String? = null, val seconds: Long? = null)
+    /**
+     * A line of what the check or the person said, and where in the video it was; without [by] it is the item's own words. A moment that
+     * nothing was said at has no [text], only its [reason], a code like those of the item.
+     */
+    data class Evidence(val text: String, val by: String? = null, val seconds: Long? = null, val reason: String? = null)
 
     data class Change(val name: String, val before: Value, val after: Value)
 
@@ -159,6 +166,9 @@ interface AdminDecisionService {
 
     /** One item with all it takes to decide it. */
     suspend fun detail(kind: AdminDecision.Kind, ref: String, language: String): AdminDecision
+
+    /** Where to watch the item's video now; null when it has nothing to play. Never kept. */
+    suspend fun video(item: AdminDecision): String?
 
     /** Returns once the server has taken the answer. [text] is a reply or a reason, [choice] one of the item's choices. */
     suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome

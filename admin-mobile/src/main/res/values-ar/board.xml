@@ -926,6 +926,10 @@
     <string name="board_state_unknown">غير معروف</string>
     <string name="board_still">مموّه حتى تفتحه</string>
     <string name="board_still_hide">تمويهه مجددًا</string>
+    <string name="board_video_watch">شاهد المرئي</string>
+    <string name="board_video_play_at">التشغيل من %1$s</string>
+    <string name="board_video_failed">تعذّر فتح المرئي. حاول مرة أخرى.</string>
+    <string name="board_held">أُرسل هذا إلى بلاغات سلامة الأطفال، فلا تُعرض صورته هنا. انظر فيه هناك قبل أن تقرّر.</string>
     <string name="board_today">اليوم</string>
     <string name="board_today_users">مستخدمون جدد اليوم</string>
     <string name="board_today_views">مشاهدات اليوم</string>

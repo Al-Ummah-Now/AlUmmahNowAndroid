@@ -344,6 +344,7 @@ private fun StaffHome(
     LaunchedEffect(Unit) {
         captures.collect {
             reblurTick++
+            boardState?.decisions?.stopWatching()
             val shown = if (board != null) boardState?.openReviewId(isWide) else openId
             runCatching { services.review.recordCapture(CaptureEvent.SCREENSHOT, shown, services.prefs.installId) }
                 .onFailure { AunLog.w("audit", "capture not recorded", "type" to it.javaClass.simpleName) }

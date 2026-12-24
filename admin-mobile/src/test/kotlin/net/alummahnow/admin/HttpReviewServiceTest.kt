@@ -121,17 +121,42 @@ class HttpReviewServiceTest {
         assertEquals("ar", body["locale"]!!.jsonPrimitive.content)
     }
 
+    private fun review(type: String, subject: String = "{}") =
+        json(body = """{"result":{"review":{"id":"r1","subject_id":"v1","subject_type":"$type"},"subject":$subject,"findings":[]}}""")
+
     @Test fun `the stream URL never reaches toString`() = runTest {
-        server.enqueue(
-            json(
-                body =
-                """{"result":{"review":{"id":"r1","subject_id":"v1"},"findings":[],""" +
-                    """"stream":{"url":"https://stream.example/v1?sig=SECRET","preview":true}}}"""
-            )
-        )
+        server.enqueue(review("video"))
+        server.enqueue(json(body = """{"result":{"id":"v1","playUrl":"https://stream.example/v1?sig=SECRET"}}"""))
         val detail = service.detail("r1")
         assertFalse(detail.toString().contains("SECRET"))
-        assertTrue(detail.stream!!.preview)
+        assertEquals("https://stream.example/v1?sig=SECRET", detail.stream!!.url)
+    }
+
+    @Test fun `each kind of review is watched where the web admin watches it`() = runTest {
+        server.enqueue(review("video"))
+        server.enqueue(json(body = """{"result":{"id":"v1","playUrl":null,"videoUrl":"https://stream.example/v1"}}"""))
+        assertEquals("https://stream.example/v1", service.detail("r1").stream?.url)
+        assertEquals(listOf("/api/review/r1", "/api/content/videos/v1"), List(2) { server.takeRequest().path })
+
+        server.enqueue(review("livestream", """{"playUrl":"https://stream.example/live"}"""))
+        assertEquals("https://stream.example/live", service.detail("r1").stream?.url)
+        server.enqueue(review("audio_track", """{"audioUrl":"https://stream.example/audio"}"""))
+        assertNull(service.detail("r1").stream)
+        assertEquals("a recording is signed with its review", 4, server.requestCount)
+    }
+
+    @Test fun `a review opens without its video`() = runTest {
+        for (answer in listOf(
+            json(500, "{}"),
+            json(body = """{"result":{"id":"v1"}}"""),
+            json(body = """{"result":{"playUrl":"http://a/b"}}""")
+        )) {
+            server.enqueue(review("video"))
+            server.enqueue(answer)
+            val detail = service.detail("r1")
+            assertEquals("v1", detail.item.subjectId)
+            assertNull(detail.stream)
+        }
     }
 
     @Test fun `the private client has no cache and refuses plain HTTP off loopback`() {

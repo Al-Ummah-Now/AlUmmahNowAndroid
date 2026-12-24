@@ -53,6 +53,7 @@ internal class KidsQueue(private val http: AdminHttp) : AdminQueue {
         val thumbnailUrl: String? = null,
         val channelName: String? = null,
         val restricted: Boolean? = null,
+        val held: Boolean? = null,
         val askedAt: Double? = null,
         val updatedAt: Double? = null,
         val video: Video? = null,
@@ -79,6 +80,7 @@ internal class KidsQueue(private val http: AdminHttp) : AdminQueue {
 
     private fun decision(item: Row, language: String, isWhole: Boolean): AdminDecision {
         val restricted = item.restricted == true
+        val isHeld = restricted || item.held == true
         val reasons = item.reasons?.rows.orEmpty()
         // A held video is a senior reviewer's; the server says the same to anyone else.
         val canAnswer = isWhole && !restricted && item.contentKey != null
@@ -89,11 +91,14 @@ internal class KidsQueue(private val http: AdminHttp) : AdminQueue {
             what = "video",
             by = item.channelName.orEmpty(),
             reasons = reasons.map { "kids.${it.code}" }.distinct(),
-            evidence = reasons.mapNotNull { reason ->
-                reason.quote.filled()?.let { AdminDecision.Evidence(it, seconds = reason.atMs?.let { at -> (at / MILLIS).toLong() }) }
+            evidence = reasons.filter { it.quote.filled() != null || it.atMs != null }.map { reason ->
+                val seconds = reason.atMs?.let { (it / MILLIS).toLong() }
+                AdminDecision.Evidence(reason.quote.orEmpty(), seconds = seconds, reason = "kids.${reason.code}")
             },
             since = AdminHttp.date(item.askedAt ?: item.updatedAt),
             isWithheld = restricted,
+            isHeld = isHeld,
+            videoId = item.videoId.takeIf { isWhole && !isHeld },
             answers = listOfNotNull(
                 AdminAnswer.SUITABLE.takeIf { canAnswer && item.video?.ageRestricted != true },
                 AdminAnswer.NOT_SUITABLE.takeIf { canAnswer }
@@ -102,7 +107,7 @@ internal class KidsQueue(private val http: AdminHttp) : AdminQueue {
             choices = item.categories.orEmpty().filter { it.kids != true && it.retired != true }.map { it.choice(language) },
             closed = "senior".takeIf { isWhole && restricted },
             seen = item.contentKey,
-            picture = AdminQueue.picture(item.video?.thumbnailUrl ?: item.thumbnailUrl).takeUnless { restricted },
+            picture = AdminQueue.address(item.video?.thumbnailUrl ?: item.thumbnailUrl).takeUnless { isHeld },
             sitePath = AdminQueue.sitePath("video", item.videoId).takeUnless { restricted }
         )
     }
@@ -497,7 +502,7 @@ internal class CategoryQueue(private val http: AdminHttp) : AdminQueue {
         ),
         choices = choices,
         closed = if (canEdit) null else "adminsOnly",
-        picture = AdminQueue.picture(item.video?.thumbnailUrl),
+        picture = AdminQueue.address(item.video?.thumbnailUrl),
         sitePath = AdminQueue.sitePath("video", item.videoId)
     )
 

@@ -142,9 +142,10 @@ class HttpAdminDecisionsTest {
         assertEquals("a server from before appeals has none", 0, api().decisions().list(AdminDecision.Kind.APPEALS, "en").total)
     }
 
-    private fun kids(extra: String) = """
-        {"videoId":"v1","category":"kids","state":"waiting","held":false,"contentKey":"k1","askedAt":1797930000000,
-        "reasons":[{"code":"violence","level":"high","quote":"The wolf ate","atMs":74000},{"code":"violence"}],
+    private fun kids(extra: String, held: Boolean = false) = """
+        {"videoId":"v1","category":"kids","state":"waiting","held":$held,"contentKey":"k1","askedAt":1797930000000,
+        "reasons":[{"code":"violence","level":"high","quote":"The wolf ate","atMs":74000},{"code":"violence"},
+        {"code":"violence","atMs":9500}],
         "title":"Boats","titleLocalized":{"en":"Boats","ar":"قوارب"},"channelName":"Garden",
         "categories":[{"value":"kids","label":{"en":"Kids","ar":"أطفال"},"kids":true,"retired":false},
         {"value":"family","label":{"en":"Family","ar":"الأسرة"},"kids":false,"retired":false}],$extra}
@@ -161,7 +162,9 @@ class HttpAdminDecisionsTest {
         val item = server.decisions().detail(AdminDecision.Kind.KIDS, "v1", "ar")
         assertEquals("قوارب", item.title)
         assertEquals(listOf("kids.violence"), item.reasons)
-        assertEquals(74L, item.evidence.first().seconds)
+        // A moment without words is a place to watch too; a reason with neither is only in the list of reasons.
+        assertEquals(listOf("The wolf ate" to 74L, "" to 9L), item.evidence.map { it.text to it.seconds })
+        assertEquals(setOf("kids.violence"), item.evidence.map { it.reason }.toSet())
         assertEquals(listOf(AdminChoice("family", "الأسرة")), item.choices)
         assertEquals(Instant.ofEpochSecond(1_797_930_000), item.since)
         server.decide(item, AdminAnswer.SUITABLE)
@@ -170,6 +173,32 @@ class HttpAdminDecisionsTest {
         assertEquals(json("""{"category":"family"}"""), server.lastBody())
         server.decide(item, AdminAnswer.CHECK_AGAIN)
         assertEquals("POST $path/recheck", server.lines.last())
+    }
+
+    private val pictured = """"restricted":false,"video":{"ageRestricted":false,"thumbnailUrl":"https://a.example/p.jpg"}"""
+
+    @Test fun `a kids video is watched before it is decided`() = runTest {
+        val server = api(
+            "/api/review/kids/v1" to kids(pictured),
+            "/api/content/videos/v1" to """{"id":"v1","playUrl":"https://a.example/v1.m3u8"}"""
+        )
+        val decisions = server.decisions()
+        val item = decisions.detail(AdminDecision.Kind.KIDS, "v1", "en")
+        assertEquals("https://a.example/p.jpg", item.picture)
+        assertEquals("the address is asked for when it is wanted", 1, server.lines.size)
+        assertEquals("https://a.example/v1.m3u8", decisions.video(item))
+        assertEquals("GET /api/content/videos/v1", server.lines.last())
+        val broken = api("/api/content/videos/v1" to """{"playUrl":"http://a.example/v1","videoUrl":null}""")
+        assertNull("only https plays", broken.decisions().video(item))
+    }
+
+    @Test fun `what went to child safety has no picture and no video`() = runTest {
+        val server = api("/api/review/kids/v1" to kids(pictured, held = true))
+        val item = server.decisions().detail(AdminDecision.Kind.KIDS, "v1", "en")
+        assertTrue(item.isHeld && !item.isWithheld && item.answers.isNotEmpty())
+        assertEquals(listOf(null, null), listOf(item.picture, item.videoId))
+        assertNull(server.decisions().video(item.copy(videoId = "v1")))
+        assertEquals("nothing is asked for it", 1, server.lines.size)
     }
 
     @Test fun `a kids video with something in the way`() = runTest {

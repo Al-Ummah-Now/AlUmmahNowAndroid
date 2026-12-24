@@ -15,6 +15,7 @@ class AdminRoutesTest {
         assertTrue(AdminRoutes.has("GET /api/review/r1"))
         assertTrue(AdminRoutes.has("GET /api/review/r1/media?key=a/b"))
         assertTrue(AdminRoutes.has("POST /api/review/audit/capture"))
+        assertTrue(AdminRoutes.has("GET /api/content/videos/v1"))
         assertFalse(AdminRoutes.has("POST /api/review/audit/recording"))
         assertFalse(AdminRoutes.has("DELETE /api/review/r1"))
         assertFalse(AdminRoutes.has("GET /api/review/"))

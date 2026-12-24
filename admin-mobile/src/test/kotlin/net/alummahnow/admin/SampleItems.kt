@@ -92,6 +92,13 @@ private fun SampleBoard.texts(): List<AdminDecision> {
     )
 }
 
+/** A video for the kids' section that went to child safety; no list has it, so that the usual numbers stay as they are. */
+internal fun SampleBoard.held() = AdminDecision(
+    Kind.KIDS, "held", say("A walk by the river", "نزهة عند النهر"), "video", garden, reasons = listOf("kids.unsure"),
+    evidence = listOf(Evidence("", seconds = 18, reason = "kids.unsure")), since = ago(3 * HOUR), answers = SUITABLE,
+    moreAnswers = listOf(AdminAnswer.CHECK_AGAIN, AdminAnswer.CHOOSE_OTHER), choices = categories(), seen = "1", isHeld = true
+)
+
 private fun SampleBoard.kids(): List<AdminDecision> {
     val more = listOf(AdminAnswer.CHECK_AGAIN, AdminAnswer.CHOOSE_OTHER)
     return listOf(
@@ -99,16 +106,17 @@ private fun SampleBoard.kids(): List<AdminDecision> {
             Kind.KIDS, "1", say("Paper boats and rivers", "قوارب من ورق وأنهار"), "video", garden,
             reasons = listOf("kids.violence", "kids.unsure"),
             evidence = listOf(
-                Evidence(say("The river took the little boat away forever.", "أخذ النهر القارب الصغير إلى الأبد."), seconds = 74)
+                Evidence(say("The river took the little boat away forever.", "أخذ النهر القارب الصغير إلى الأبد."), seconds = 74),
+                Evidence("", seconds = 131, reason = "kids.violence")
             ),
             since = ago(20 * HOUR), answers = SUITABLE, moreAnswers = more, choices = categories(), seen = "1",
-            picture = "https://pictures.example/1", sitePath = "video/demo-6"
+            picture = "https://pictures.example/1", sitePath = "video/demo-6", videoId = "demo-6"
         ),
         AdminDecision(
             Kind.KIDS, "2", say("Counting with dates", "نعدّ بالتمر"), "video", kitchen, reasons = listOf("kids.advertising"),
             evidence = listOf(Evidence(say("Ask your parents to buy this box.", "اطلب من والديك شراء هذه العلبة."), seconds = 201)),
             since = ago(5 * HOUR), answers = SUITABLE, moreAnswers = more, choices = categories(), seen = "1",
-            picture = "https://pictures.example/2", sitePath = "video/demo-7"
+            picture = "https://pictures.example/2", sitePath = "video/demo-7", videoId = "demo-7"
         )
     )
 }

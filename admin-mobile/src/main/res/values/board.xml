@@ -878,6 +878,10 @@
     <string name="board_state_unknown">Not known</string>
     <string name="board_still">Blurred until you open it</string>
     <string name="board_still_hide">Blur it again</string>
+    <string name="board_video_watch">Watch the video</string>
+    <string name="board_video_play_at">Play from %1$s</string>
+    <string name="board_video_failed">The video could not be opened. Try again.</string>
+    <string name="board_held">This was sent to child safety reports, so its picture is not shown here. Look at it there before you decide.</string>
     <string name="board_today">Today</string>
     <string name="board_today_users">New users today</string>
     <string name="board_today_views">Views today</string>
