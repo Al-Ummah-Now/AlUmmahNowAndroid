@@ -1,0 +1,146 @@
+package net.alummahnow.admin
+
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import net.alummahnow.admin.board.AdminFailure
+import net.alummahnow.admin.board.BoardState
+import net.alummahnow.admin.board.ServerAction
+import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.admin.AdminAnswer
+import net.alummahnow.core.bridge.admin.AdminCheck
+import net.alummahnow.core.bridge.admin.AdminDecision
+import net.alummahnow.core.bridge.admin.AdminDecision.Kind
+import net.alummahnow.core.bridge.admin.AdminOutcome
+import net.alummahnow.core.bridge.admin.AdminRefusal
+import net.alummahnow.core.bridge.admin.ReviewError
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Nothing leaves the screen before the server has taken the answer. */
+class DecisionsModelTest {
+    private val server = SampleServer(NOON)
+    private val state: BoardState = boardOf(server)
+    private val model = state.decisions
+
+    @Before fun quiet() {
+        AunLog.enabled = false
+    }
+
+    private suspend fun first(): AdminDecision {
+        model.load()
+        model.kind = Kind.REPORTS
+        val id = model.open.first().id
+        model.loadDetail(id)
+        return model.detail(id).value!!
+    }
+
+    private val refusal: ServerAction.Refusal? get() = model.action.refusal
+
+    @Test fun `the overdue come first, then the longest wait`() = runBlocking {
+        first()
+        assertEquals(listOf("comment-1", "video-2", "channel-3"), model.open.map { it.ref })
+        assertEquals(3 to 0, model.count(Kind.REPORTS) to model.count(Kind.VIDEOS))
+    }
+
+    @Test fun `a taken answer leaves the list`() = runBlocking {
+        val item = first()
+        assertTrue(model.answer(item, AdminAnswer.TAKE_DOWN))
+        assertEquals(listOf("video-2", "channel-3"), model.open.map { it.ref })
+        assertEquals(2, model.count(Kind.REPORTS))
+        assertNull(model.action.sending)
+    }
+
+    @Test fun `a refused answer changes nothing and says why`() = runBlocking {
+        val item = first()
+        val errors = mapOf(
+            CoreError.Http(500) to "failed",
+            CoreError.Http(403) to "forbidden",
+            AdminRefusal("different_reviewer") to "different_reviewer",
+            // Nobody knows whether it arrived, so it is not called done.
+            CoreError.Network(IOException()) to "unconfirmed"
+        )
+        for ((error, name) in errors) {
+            server.refusals += error
+            assertFalse(model.answer(item, AdminAnswer.TAKE_DOWN))
+            assertEquals(ServerAction.Refusal(item.id, name), refusal)
+            assertEquals(3, model.open.size)
+        }
+    }
+
+    @Test fun `offline sends nothing`() = runBlocking {
+        val item = first()
+        model.action.isOffline = { true }
+        assertFalse(model.answer(item, AdminAnswer.LEAVE_UP))
+        assertEquals("offline", refusal?.name)
+        assertTrue(server.asked.none { it.startsWith("decide") })
+    }
+
+    @Test fun `what somebody else answered is read again`() = runBlocking {
+        val item = first()
+        server.gone += item.id
+        assertFalse(model.answer(item, AdminAnswer.LEAVE_UP))
+        assertEquals(listOf("video-2", "channel-3"), model.open.map { it.ref })
+        assertEquals(AdminFailure.MISSING, model.detail(item.id).failure)
+    }
+
+    @Test fun `a new sign-in is asked for once and the answer sent again`() = runBlocking {
+        val item = first()
+        var asked = 0
+        model.action.signInAgain = {
+            asked++
+            true
+        }
+        server.refusals += ReviewError.StepUpRequired()
+        assertTrue(model.answer(item, AdminAnswer.TAKE_DOWN))
+        assertEquals(1, asked)
+        assertEquals(2, server.asked.count { it.startsWith("decide") })
+    }
+
+    @Test fun `without the new sign-in nothing happens`() = runBlocking {
+        val item = first()
+        server.refusals += ReviewError.StepUpRequired()
+        assertFalse(model.answer(item, AdminAnswer.TAKE_DOWN))
+        assertEquals("signIn", refusal?.name)
+        assertEquals(3, model.open.size)
+    }
+
+    @Test fun `what needs a second person stays`() = runBlocking {
+        val item = first()
+        server.outcome = AdminOutcome.SENT_FOR_APPROVAL
+        assertTrue(model.answer(item, AdminAnswer.TAKE_DOWN))
+        assertEquals(3, model.open.size)
+    }
+
+    @Test fun `a broken queue hides no other`() = runBlocking {
+        server.broken = setOf(Kind.KIDS)
+        model.load()
+        assertEquals(listOf(Kind.KIDS), model.failed.map { it.kind })
+        assertNull(model.failure)
+        assertTrue(model.open.isNotEmpty())
+        model.kind = Kind.KIDS
+        assertEquals(AdminFailure.SERVER to 0, model.failure to model.open.size)
+    }
+
+    @Test fun `a moderator reads requests but does not answer them`() {
+        val request = AdminDecision(Kind.ACCESS, "1", "A", answers = listOf(AdminAnswer.APPROVE, AdminAnswer.DECLINE))
+        assertEquals("readOnly", boardOf(server, "moderator").decisions.closed(request))
+        // As the server has it: an admin's permissions do not name this one, the role is enough.
+        assertNull(boardOf(server, "admin").decisions.closed(request))
+    }
+
+    @Test fun `a check is changed once the server says so`() = runBlocking {
+        model.loadChecks()
+        server.refusals += CoreError.Http(500)
+        model.set(AdminCheck.Kind.VIDEOS, AdminCheck.State.NARROW)
+        assertEquals(AdminCheck.State.OFF, model.state(AdminCheck.Kind.VIDEOS))
+        assertEquals("failed", refusal?.name)
+        model.set(AdminCheck.Kind.VIDEOS, AdminCheck.State.NARROW)
+        assertEquals(AdminCheck.State.NARROW, model.state(AdminCheck.Kind.VIDEOS))
+        assertNull(refusal)
+    }
+}

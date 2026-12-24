@@ -3,6 +3,8 @@ package net.alummahnow.admin.ui
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +30,9 @@ sealed interface ProfileState {
     data object Loading : ProfileState
     data class Ready(val profile: StaffProfile) : ProfileState
     data object NotStaff : ProfileState
+
+    /** Staff, but the site takes nothing from this account until it has signed in with a passkey. */
+    data object PasskeyRequired : ProfileState
     data object Offline : ProfileState
     data object Failed : ProfileState
 }
@@ -46,6 +51,12 @@ class SessionViewModel(private val services: AdminServices) : ViewModel() {
     /** The action waiting for a fresh sign-in, and who must sign in. */
     private var pendingStepUp: (() -> Unit)? = null
     private var stepUpUser: String? = null
+
+    /** Someone waits for the answer of [signInAgain]. */
+    private var waiting: CompletableDeferred<Boolean>? = null
+
+    /** Whose account needed a passkey. */
+    private var passkeyUser: String? = null
 
     fun beginSignIn(): String? = try {
         services.session.beginSignIn(SignInMode.DEFAULT).also { mutableSignIn.value = SignInState.InBrowser }
@@ -77,6 +88,20 @@ class SessionViewModel(private val services: AdminServices) : ViewModel() {
         }
     }
 
+    /** A fresh sign-in of the same person, for a request that waits for it; false when it did not come. */
+    suspend fun signInAgain(open: (String) -> Unit): Boolean {
+        waiting?.complete(false)
+        val answer = CompletableDeferred<Boolean>()
+        waiting = answer
+        val url = requireStepUp(force = true) { answer.complete(true) }
+        if (url == null) answer.complete(false) else open(url)
+        return try {
+            answer.await()
+        } finally {
+            if (waiting === answer) waiting = null
+        }
+    }
+
     fun complete(redirectUrl: String) {
         mutableSignIn.value = SignInState.Completing
         viewModelScope.launch {
@@ -88,6 +113,7 @@ class SessionViewModel(private val services: AdminServices) : ViewModel() {
                     pendingStepUp = null
                     stepUpUser = null
                     if (action != null && expected != null && account.userId != expected) {
+                        waiting?.complete(false)
                         notice.value = R.string.stepup_other_account
                         return@fold
                     }
@@ -97,6 +123,7 @@ class SessionViewModel(private val services: AdminServices) : ViewModel() {
                 onFailure = { e ->
                     AunLog.e("auth", "sign-in failed", e)
                     val wasStepUp = pendingStepUp != null
+                    waiting?.complete(false)
                     pendingStepUp = null
                     stepUpUser = null
                     mutableSignIn.value = SignInState.Error(
@@ -119,23 +146,56 @@ class SessionViewModel(private val services: AdminServices) : ViewModel() {
      */
     fun browserClosed() {
         if (mutableSignIn.value == SignInState.InBrowser) mutableSignIn.value = SignInState.Idle
+        val left = waiting ?: return
+        viewModelScope.launch {
+            delay(REDIRECT_MS)
+            // No redirect came: the person closed the browser.
+            if (mutableSignIn.value != SignInState.Completing) left.complete(false)
+        }
     }
 
     /** A native passkey sign-in finished: it counts as a fresh sign-in for step-up. */
     fun passkeySignedIn() {
         services.stepUp.signedIn()
         mutableSignIn.value = SignInState.Idle
+        val before = passkeyUser ?: return
+        passkeyUser = null
+        viewModelScope.launch {
+            // Two staff sign-ins never stay side by side.
+            if (services.session.active.value?.userId != before) {
+                runCatching { services.session.signOut(before) }.onFailure { AunLog.e("auth", "sign-out failed", it) }
+            }
+            loadProfile()
+        }
+    }
+
+    /** The site takes nothing from this account until it has signed in with a passkey. */
+    fun passkeyIsNeeded() {
+        passkeyUser = services.session.active.value?.userId ?: return
+        mutableProfile.value = ProfileState.PasskeyRequired
+    }
+
+    /** The server no longer accepts the sign-in: back to the first page, which says so. */
+    suspend fun signInEnded() {
+        if (services.session.active.value == null) return
+        signOut()
+        mutableSignIn.value = SignInState.Error(R.string.board_sign_in_expired)
     }
 
     fun noBrowser() {
+        waiting?.complete(false)
         mutableSignIn.value = SignInState.Error(R.string.signin_no_browser)
     }
 
     fun loadProfile() {
         mutableProfile.value = ProfileState.Loading
         viewModelScope.launch {
+            passkeyUser = null
             mutableProfile.value = try {
                 ProfileState.Ready(services.review.profile())
+            } catch (_: ReviewError.PasskeyRequired) {
+                passkeyUser = services.session.active.value?.userId
+                ProfileState.PasskeyRequired
             } catch (_: ReviewError.NotStaff) {
                 ProfileState.NotStaff
             } catch (_: ReviewError.Offline) {
@@ -156,9 +216,16 @@ class SessionViewModel(private val services: AdminServices) : ViewModel() {
             .also {
                 pendingStepUp = null
                 stepUpUser = null
+                waiting?.complete(false)
+                passkeyUser = null
                 services.stepUp.forget()
                 services.lock.lockNow()
                 mutableProfile.value = ProfileState.Loading
             }
+    }
+
+    private companion object {
+        /** The redirect comes just before or after the app is on screen again. */
+        const val REDIRECT_MS = 1_500L
     }
 }

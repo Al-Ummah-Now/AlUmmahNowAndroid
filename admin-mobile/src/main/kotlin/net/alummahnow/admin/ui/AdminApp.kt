@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +56,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.alummahnow.admin.AdminLocale
 import net.alummahnow.admin.AdminServices
 import net.alummahnow.admin.R
-import net.alummahnow.admin.board.BoardShell
+import net.alummahnow.admin.board.AdminFailure
+import net.alummahnow.admin.board.BoardPage
+import net.alummahnow.admin.board.BoardSection
 import net.alummahnow.admin.board.BoardState
 import net.alummahnow.admin.push.AdminNotifications
 import net.alummahnow.admin.push.AdminPush
@@ -66,6 +69,7 @@ import net.alummahnow.admin.review.DecisionRequest
 import net.alummahnow.admin.review.ReviewScreen
 import net.alummahnow.admin.review.ReviewViewModel
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.core.bridge.admin.CaptureEvent
 import net.alummahnow.core.bridge.admin.ReviewDecision
 import net.alummahnow.core.bridge.admin.ReviewError
@@ -204,6 +208,22 @@ private fun AdminContent(
     )
 
     val account = active
+    val board: BoardViewModel? = services.board?.let { viewModel(key = "board") { BoardViewModel(it, clock) } }
+    SideEffect {
+        board?.onFailure = { why ->
+            when (why) {
+                AdminFailure.SIGNED_OUT -> scope.launch {
+                    AdminPush.unregister(appContext, services.push, services.prefs.installId, keepToken = services.othersSignedIn())
+                    session.signInEnded()
+                }
+                AdminFailure.PASSKEY -> session.passkeyIsNeeded()
+                else -> Unit
+            }
+        }
+    }
+    // What one account read never waits for the next.
+    val hasEnded = account == null || profile == ProfileState.NotStaff || profile == ProfileState.PasskeyRequired
+    LaunchedEffect(hasEnded) { if (hasEnded) board?.forget() }
     when {
         account == null || !secure -> {
             AdminSignInScreen(
@@ -222,18 +242,26 @@ private fun AdminContent(
         }
     }
     LaunchedEffect(account.userId) { session.loadProfile() }
+    val onAddPasskey = if (authenticator.isSupported && account.userId !in passkeyAddHidden) {
+        { passkeys.add(authenticator) }
+    } else {
+        null
+    }
     when (val p = profile) {
         ProfileState.Loading -> LoadingScreen()
+        ProfileState.PasskeyRequired -> PasskeyNeededScreen(
+            working = passkeyState is PasskeyUiState.Working,
+            onPasskey = { passkeys.signIn(authenticator) { session.passkeySignedIn() } }.takeIf { authenticator.isSupported },
+            onAdd = onAddPasskey,
+            onSignOut = signOut
+        )
         ProfileState.NotStaff -> NotStaffScreen(onSignOut = signOut)
         ProfileState.Offline, ProfileState.Failed -> ProfileErrorScreen(p == ProfileState.Offline, session::loadProfile, signOut)
         is ProfileState.Ready -> StaffHome(
-            services, session, p.profile, openTargets, captures, clock, dark, onDark, onLanguage, signOut,
+            services, session, board, p.profile, openTargets, captures, clock, dark, onDark, onLanguage, signOut,
             requireStepUp = { force, action -> open(session.requireStepUp(force, action)) },
-            onAddPasskey = if (authenticator.isSupported && account.userId !in passkeyAddHidden) {
-                { passkeys.add(authenticator) }
-            } else {
-                null
-            }
+            open = ::open,
+            onAddPasskey = onAddPasskey
         )
     }
 }
@@ -243,6 +271,7 @@ private fun AdminContent(
 private fun StaffHome(
     services: AdminServices,
     session: SessionViewModel,
+    board: BoardViewModel?,
     profile: StaffProfile,
     openTargets: MutableStateFlow<OpenTarget?>,
     captures: Flow<Unit>,
@@ -252,6 +281,7 @@ private fun StaffHome(
     onLanguage: (String?) -> Unit,
     onSignOut: () -> Unit,
     requireStepUp: (Boolean, () -> Unit) -> Unit,
+    open: (String?) -> Unit,
     onAddPasskey: (() -> Unit)?
 ) {
     val context = LocalContext.current
@@ -268,9 +298,8 @@ private fun StaffHome(
     var telemetryEnabled by remember { mutableStateOf(services.prefs.telemetryEnabled) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var reblurTick by remember { mutableLongStateOf(0L) }
-    val queue: QueueViewModel =
-        viewModel(key = "queue-${profile.userId}") { QueueViewModel(services.review, profile.isSeniorReviewer, clock) }
-    val queueState by queue.state.collectAsStateWithLifecycle()
+    var boardState by remember { mutableStateOf<BoardState?>(null) }
+    var isWide by remember { mutableStateOf(false) }
 
     // Alerts: ask for notification permission (Android 13+), then register this install with app "admin".
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -299,23 +328,28 @@ private fun StaffHome(
     }
     // A notification's Open or Claim (the device unlock has already happened to get here).
     val target by openTargets.collectAsStateWithLifecycle()
-    LaunchedEffect(target) {
-        target?.let {
-            AdminNotifications.clear(context, services.brandId, it.reviewId)
-            openId = it.reviewId
-            openTargets.value = null
+    LaunchedEffect(target, board == null, boardState) {
+        val item = target ?: return@LaunchedEffect
+        if (board != null) {
+            val state = boardState ?: return@LaunchedEffect
+            state.go(BoardSection.DECISIONS, BoardPage.Decision("${AdminDecision.Kind.VIDEOS.name.lowercase()}-${item.reviewId}"))
+        } else {
+            openId = item.reviewId
         }
+        AdminNotifications.clear(context, services.brandId, item.reviewId)
+        openTargets.value = null
     }
     // Screenshot attempts (Android 14+): already black thanks to FLAG_SECURE; the item blurs and the attempt is audited.
     LaunchedEffect(Unit) {
         captures.collect {
             reblurTick++
-            runCatching { services.review.recordCapture(CaptureEvent.SCREENSHOT, openId, services.prefs.installId) }
+            val shown = if (board != null) boardState?.openReviewId(isWide) else openId
+            runCatching { services.review.recordCapture(CaptureEvent.SCREENSHOT, shown, services.prefs.installId) }
                 .onFailure { AunLog.w("audit", "capture not recorded", "type" to it.javaClass.simpleName) }
         }
     }
 
-    fun undoToast(item: ReviewItem, decision: ReviewDecision) {
+    fun undoToast(item: ReviewItem, decision: ReviewDecision, onUndone: (ReviewItem) -> Unit) {
         scope.launch {
             val message = resources.getString(
                 when (decision) {
@@ -328,15 +362,36 @@ private fun StaffHome(
             val result = withTimeoutOrNull(UNDO_TOAST_MS) {
                 snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.undo), duration = SnackbarDuration.Indefinite)
             }
-            if (result == SnackbarResult.ActionPerformed) undo(services, queue, item, snackbar, resources)
+            if (result == SnackbarResult.ActionPerformed) undo(services, item, snackbar, resources, onUndone)
         }
     }
 
-    BackHandler(enabled = openId != null) { openId = null }
-    val board = services.board
     if (board != null) {
-        BoardShell(remember(board, profile) { BoardState(board, profile) }, onDeviceSettings = { settingsOpen = true })
+        val host = BoardHost(
+            snackbar,
+            push,
+            online,
+            signInAgain = { session.signInAgain(open) },
+            openInBrowser = open,
+            openSettings = { settingsOpen = true },
+            onWide = { isWide = it }
+        )
+        BoardHome(board, profile, host, onState = { boardState = it }) { state, id, modifier ->
+            fun readAgain() = state.launch {
+                state.decisions.load(AdminDecision.Kind.VIDEOS)
+                state.loadOverview()
+            }
+            ReviewRoute(services, id, profile, now, online, reblurTick, requireStepUp, modifier) { item, decision ->
+                state.pages.removeAll { it is BoardPage.Decision }
+                readAgain()
+                if (decision != ReviewDecision.ESCALATE || profile.isSeniorReviewer) undoToast(item, decision) { readAgain() }
+            }
+        }
     } else {
+        BackHandler(enabled = openId != null) { openId = null }
+        val queue: QueueViewModel =
+            viewModel(key = "queue-${profile.userId}") { QueueViewModel(services.review, profile.isSeniorReviewer, clock) }
+        val queueState by queue.state.collectAsStateWithLifecycle()
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -376,7 +431,7 @@ private fun StaffHome(
                     onTab = queue::setTab,
                     onQuery = queue::setQuery,
                     onOpen = { openId = it.id },
-                    onReverse = { item -> scope.launch { undo(services, queue, item, snackbar, resources) } },
+                    onReverse = { item -> scope.launch { undo(services, item, snackbar, resources, queue::replace) } },
                     onRefresh = queue::refresh,
                     onLoadMore = queue::loadMore,
                     modifier = body
@@ -385,7 +440,7 @@ private fun StaffHome(
                 ReviewRoute(services, id, profile, now, online, reblurTick, requireStepUp, body) { item, decision ->
                     openId = null
                     queue.replace(item)
-                    if (decision != ReviewDecision.ESCALATE || profile.isSeniorReviewer) undoToast(item, decision)
+                    if (decision != ReviewDecision.ESCALATE || profile.isSeniorReviewer) undoToast(item, decision, queue::replace)
                 }
             }
         }
@@ -433,13 +488,13 @@ private fun StaffHome(
 
 private suspend fun undo(
     services: AdminServices,
-    queue: QueueViewModel,
     item: ReviewItem,
     snackbar: SnackbarHostState,
-    resources: android.content.res.Resources
+    resources: android.content.res.Resources,
+    onUndone: (ReviewItem) -> Unit
 ) {
     val message = try {
-        queue.replace(services.review.decide(item.id, ReviewDecision.UNDO, null, null, item.version))
+        onUndone(services.review.decide(item.id, ReviewDecision.UNDO, null, null, item.version))
         R.string.toast_undone
     } catch (_: ReviewError.UndoExpired) {
         R.string.undo_expired

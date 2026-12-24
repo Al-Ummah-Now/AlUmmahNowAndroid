@@ -2,11 +2,19 @@ package net.alummahnow.admin
 
 import android.content.Context
 import java.io.File
+import net.alummahnow.admin.board.BoardServices
+import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.BuildBrand
-import net.alummahnow.core.bridge.admin.AdminBoard
+import net.alummahnow.core.bridge.admin.AdminHttp
+import net.alummahnow.core.bridge.admin.HttpAdminAlerts
+import net.alummahnow.core.bridge.admin.HttpAdminChecks
+import net.alummahnow.core.bridge.admin.HttpAdminDecisions
+import net.alummahnow.core.bridge.admin.HttpAdminFigures
+import net.alummahnow.core.bridge.admin.HttpAdminPeople
+import net.alummahnow.core.bridge.admin.HttpAdminWork
 import net.alummahnow.core.bridge.admin.HttpReviewService
 import net.alummahnow.core.bridge.admin.PrivateHttp
 import net.alummahnow.core.bridge.admin.PushRegistrar
@@ -39,7 +47,7 @@ interface AdminServices {
     val telemetry: TelemetryService get() = NullTelemetryService
 
     /** Every page besides the review queue; null opens the queue alone. */
-    val board: AdminBoard? get() = null
+    val board: BoardServices? get() = null
 
     /** The tenant these services belong to. */
     val brandId: String get() = AdminBrand.DEFAULT_ID
@@ -85,9 +93,11 @@ class AdminContainer(context: Context, private val brand: AdminBrand, private va
             HttpAttestationApi(brand.apiBaseUrl, USER_AGENT, PrivateHttp.client),
             PlayIntegrityTokenSource(context),
             context.packageName
-        )
+        ),
+        servesAllStaff = WHOLE
     )
     override val review: ReviewService = http
+    override val board: BoardServices? = if (WHOLE) board() else null
     override val push: PushRegistrar = http
     override val prefs = AdminPrefs(context, brand)
     override val siteTheme = SiteThemeStore(
@@ -108,7 +118,23 @@ class AdminContainer(context: Context, private val brand: AdminBrand, private va
         initialEnabled = prefs.telemetryEnabled
     )
 
+    private fun board(): BoardServices {
+        val admin = AdminHttp(brand.adminApiBaseUrl, accessToken = { session.accessToken() })
+        return BoardServices(
+            figures = HttpAdminFigures(admin),
+            decisions = HttpAdminDecisions(admin, http),
+            checks = HttpAdminChecks(admin),
+            work = HttpAdminWork(admin),
+            people = HttpAdminPeople(admin),
+            alerts = HttpAdminAlerts(admin),
+            site = brand.site,
+            picture = PrivateMedia::load
+        )
+    }
+
     companion object {
+        /** Production keeps the review queue alone until the other pages have been checked against its server. */
+        private const val WHOLE = BuildConfig.ENV_NAME == "qa"
         const val SCHEME = BuildConfig.URL_SCHEME
         const val REDIRECT_URI = "$SCHEME://auth/callback"
         private val USER_AGENT = "${BuildBrand.userAgent}-Admin-Android/${BuildConfig.VERSION_NAME}"

@@ -13,6 +13,10 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.admin.PrivateHttp
 
 /**
@@ -40,6 +44,21 @@ object PrivateMedia {
         .networkCachePolicy(CachePolicy.DISABLED)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { PrivateHttp.client })) }
         .build()
+
+    /** A picture's bytes, in memory only; null when it cannot be loaded. Never with the person's token: pictures are on another host. */
+    suspend fun load(address: String): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            PrivateHttp.client.newCall(PrivateHttp.request(address).build()).execute().use {
+                if (it.isSuccessful) it.body.bytes() else null
+            }
+        } catch (e: IOException) {
+            AunLog.w("admin", "picture not loaded", "type" to e.javaClass.simpleName)
+            null
+        } catch (e: IllegalArgumentException) {
+            AunLog.w("admin", "picture address refused", "type" to e.javaClass.simpleName)
+            null
+        }
+    }
 
     /** Decodes a frame in memory. Blurred frames keep only a tiny copy, so the sharp pixels are dropped at once. */
     fun decode(bytes: ByteArray, blurred: Boolean): Bitmap? {

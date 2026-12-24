@@ -97,7 +97,8 @@ class BrandCatalog(val brands: List<Brand>, private val sharedIds: Map<String, S
                 "adminApiBaseUrl" to at.url("adminApi"),
                 "authIssuer" to at.url("auth"),
                 "authClientId" to at.oauthClient("admin"),
-                "siteTheme" to brand.siteTheme
+                "siteTheme" to brand.siteTheme,
+                "site" to at.url("web")
             )
         }
     )

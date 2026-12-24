@@ -2,9 +2,12 @@ package net.alummahnow.admin
 
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
+import net.alummahnow.admin.board.BoardServices
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.admin.FixtureReviewService
+import net.alummahnow.core.bridge.admin.ReviewService
+import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.core.bridge.auth.passkey.PasskeyAuthenticator
 import net.alummahnow.core.bridge.auth.passkey.RegisteredPasskey
 import net.alummahnow.core.bridge.studio.AccountSession
@@ -78,11 +81,17 @@ class FakeServices(
     context: Context,
     val fixture: FixtureReviewService = FixtureReviewService(),
     override val session: FakeSession = FakeSession(),
-    unlocked: Boolean = true
+    unlocked: Boolean = true,
+    override val board: BoardServices? = null,
+    override val review: ReviewService = fixture
 ) : AdminServices {
-    override val review = fixture
     override val push = fixture
     override val prefs = AdminPrefs(context)
     override val lock = AppLock().also { if (unlocked) it.unlocked() }
     override val stepUp = StepUp()
+}
+
+/** The review queue of someone whose place on the staff the test sets. */
+class StaffReview(fixture: FixtureReviewService, var me: () -> StaffProfile) : ReviewService by fixture {
+    override suspend fun profile(): StaffProfile = me()
 }

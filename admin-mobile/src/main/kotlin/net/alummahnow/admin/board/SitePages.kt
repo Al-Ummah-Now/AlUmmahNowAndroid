@@ -21,6 +21,7 @@ import net.alummahnow.admin.R
 import net.alummahnow.core.bridge.admin.AdminHealth
 import net.alummahnow.core.bridge.admin.AdminIncident
 import net.alummahnow.core.bridge.admin.AdminLive
+import net.alummahnow.core.bridge.admin.AdminSitePart
 import net.alummahnow.core.bridge.admin.AdminStream
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
@@ -32,36 +33,44 @@ import net.alummahnow.design.format.numberLabel
 /** Each part of the site, what fails first, the open incidents and the last 90 days. */
 @Composable
 internal fun SitePage(state: BoardState) {
-    val figures = state.board.figures
-    val site = figures.site ?: return
-    CardGrid(Modifier.testTag("page-site")) {
-        item { SiteCard(site) }
-        if (site.incidents.isNotEmpty()) {
-            item {
-                BoardCard(stringResource(R.string.board_site_incidents), Icons.Filled.Warning) {
-                    DividedRows(site.incidents) {
-                        BoardRow(it.title, detail = joinMeta(stringResource(it.state.label), ago(it.startedAt, figures.asOf)), alert = true)
-                    }
-                }
+    WatchOverview(state)
+    CardGrid(Modifier.testTag("page-site"), onRefresh = { state.loadOverview() }) {
+        fetched(state.overview, onRetry = { state.launch { state.loadOverview() } }) { figures ->
+            part(figures.site) { site ->
+                item { SiteCard(site) }
+                if (site.incidents.isNotEmpty()) item { Incidents(site.incidents, figures.asOf) }
+                item { Parts(site.parts) }
             }
         }
-        item {
-            BoardCard(stringResource(R.string.board_site_parts), Icons.Outlined.MonitorHeart) {
-                DividedRows(site.parts.sortedBy { it.health == AdminHealth.OPERATIONAL }) { part ->
-                    val works = part.health == AdminHealth.OPERATIONAL
-                    BoardRow(
-                        part.name,
-                        detail = part.milliseconds?.let { aunString(R.string.board_site_ms, numberLabel(it)) },
-                        icon = if (works) Icons.Outlined.TaskAlt else Icons.Filled.Warning,
-                        alert = !works
-                    ) {
-                        Text(
-                            stringResource(part.health.label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (works) good else bad
-                        )
-                    }
-                }
+    }
+}
+
+@Composable
+private fun Incidents(incidents: List<AdminIncident>, now: Instant) {
+    val res = LocalResources.current
+    BoardCard(stringResource(R.string.board_site_incidents), Icons.Filled.Warning) {
+        DividedRows(incidents) {
+            BoardRow(it.title, detail = joinMeta(res.word(BoardCodes.INCIDENT, it.status), ago(it.startedAt, now)), alert = true)
+        }
+    }
+}
+
+@Composable
+private fun Parts(parts: List<AdminSitePart>) {
+    BoardCard(stringResource(R.string.board_site_parts), Icons.Outlined.MonitorHeart) {
+        DividedRows(parts.sortedBy { it.health == AdminHealth.OPERATIONAL }) { part ->
+            val works = part.health == AdminHealth.OPERATIONAL
+            BoardRow(
+                part.name,
+                detail = part.milliseconds?.let { aunString(R.string.board_site_ms, numberLabel(it)) },
+                icon = if (works) Icons.Outlined.TaskAlt else Icons.Filled.Warning,
+                alert = !works
+            ) {
+                Text(
+                    stringResource(part.health.label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (works) good else bad
+                )
             }
         }
     }
@@ -76,7 +85,7 @@ internal fun LiveCard(live: AdminLive, now: Instant, onClick: () -> Unit) {
         } else {
             BigFigure(
                 compactCount(live.watching),
-                aunPlural(R.plurals.board_live_watching, live.onAir.size, numberLabel(live.onAir.size.toLong()))
+                aunPlural(R.plurals.board_live_watching, live.total, numberLabel(live.total.toLong()))
             )
             DividedRows(live.onAir) { StreamRow(it, now) }
         }
@@ -86,12 +95,18 @@ internal fun LiveCard(live: AdminLive, now: Instant, onClick: () -> Unit) {
 /** Streams on air, the planned ones and the last ones. */
 @Composable
 internal fun LivePage(state: BoardState) {
-    val live = state.board.figures.live ?: return
-    val now = state.board.figures.asOf
-    CardGrid(Modifier.testTag("page-live")) {
-        item { Streams(R.string.board_live_on_air, Icons.Outlined.Sensors, live.onAir, R.string.board_live_none, now) }
-        item { Streams(R.string.board_live_next, Icons.Outlined.CalendarMonth, live.next, R.string.board_live_next_none, now) }
-        item { Streams(R.string.board_live_finished, Icons.Outlined.TaskAlt, live.finished, R.string.board_live_finished_none, now) }
+    WatchOverview(state)
+    CardGrid(Modifier.testTag("page-live"), onRefresh = { state.loadOverview() }) {
+        fetched(state.overview, onRetry = { state.launch { state.loadOverview() } }) { figures ->
+            part(figures.live) { live ->
+                val now = figures.asOf
+                item { Streams(R.string.board_live_on_air, Icons.Outlined.Sensors, live.onAir, R.string.board_live_none, now) }
+                item { Streams(R.string.board_live_next, Icons.Outlined.CalendarMonth, live.next, R.string.board_live_next_none, now) }
+                item {
+                    Streams(R.string.board_live_finished, Icons.Outlined.TaskAlt, live.finished, R.string.board_live_finished_none, now)
+                }
+            }
+        }
     }
 }
 
@@ -120,14 +135,7 @@ private fun StreamRow(stream: AdminStream, now: Instant) {
         }
     }
     BoardRow(stream.title ?: stringResource(R.string.board_live_private), detail = detail) {
-        if (ended == null && !planned) Text(compactCount(stream.viewers), style = MaterialTheme.typography.titleSmall)
+        val viewers = stream.viewers
+        if (ended == null && !planned && viewers != null) Text(compactCount(viewers), style = MaterialTheme.typography.titleSmall)
     }
 }
-
-private val AdminIncident.State.label: Int
-    get() = when (this) {
-        AdminIncident.State.INVESTIGATING -> R.string.board_incident_investigating
-        AdminIncident.State.IDENTIFIED -> R.string.board_incident_identified
-        AdminIncident.State.MONITORING -> R.string.board_incident_monitoring
-        AdminIncident.State.RESOLVED -> R.string.board_incident_resolved
-    }

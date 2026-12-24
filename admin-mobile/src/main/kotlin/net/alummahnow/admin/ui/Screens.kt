@@ -183,6 +183,36 @@ fun NotStaffScreen(onSignOut: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Staff whose account needs a passkey: sign in with it, or add one first. */
+@Composable
+fun PasskeyNeededScreen(
+    working: Boolean,
+    onPasskey: (() -> Unit)?,
+    onAdd: (() -> Unit)?,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val wide = Modifier.fillMaxWidth().heightIn(min = MinTarget)
+    CenteredPage(modifier.testTag("needs-passkey")) {
+        Logo()
+        Heading(stringResource(R.string.board_needs_passkey_title))
+        Text(stringResource(R.string.board_needs_passkey_message), textAlign = TextAlign.Center)
+        if (onPasskey == null) {
+            Text(
+                stringResource(PasskeyR.string.passkey_add_unsupported),
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center
+            )
+        } else {
+            Button(onPasskey, wide.testTag("passkey-sign-in"), enabled = !working) { Text(stringResource(PasskeyR.string.passkey_sign_in)) }
+        }
+        if (onAdd != null) {
+            OutlinedButton(onAdd, wide.testTag("passkey-add"), enabled = !working) { Text(stringResource(PasskeyR.string.passkey_add)) }
+        }
+        OutlinedButton(onSignOut, wide.testTag("sign-out")) { Text(stringResource(R.string.sign_out)) }
+    }
+}
+
 @Composable
 fun ProfileErrorScreen(offline: Boolean, onRetry: () -> Unit, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
     CenteredPage(modifier) {
