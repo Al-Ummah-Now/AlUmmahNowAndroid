@@ -916,7 +916,8 @@ class WidgetViews(
         /** The figure at its full [size] with something more under it, where there is something. */
         private fun spares(size: Float): Sequence<List<Block>> {
             if (!small || (face.spare.isEmpty() && face.line == null)) return emptySequence()
-            return (face.spare.size downTo 0).asSequence().map { count ->
+            // The words belong to the line above them: they stand alone only where there is none.
+            return (face.spare.size downTo min(1, face.spare.size)).asSequence().map { count ->
                 val above = above(size, LineParts.ALL)
                 above + spare(count, room - above.sumOf { it.height.toDouble() }.toFloat())
             }
