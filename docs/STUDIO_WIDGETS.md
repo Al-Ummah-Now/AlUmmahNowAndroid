@@ -9,8 +9,9 @@ and Audience. They look and read like the ones of Studio for Windows and for iPh
 | --- | --- |
 | What is read, how often, and the saved snapshot | `core-bridge/.../studio/widgets/` (`WidgetReader`, `WidgetStore`), `studio/core/CoreWidgetSource.kt` |
 | Words and figures of a widget (`WidgetFaces` → `WidgetFace`) | `feature-studio/.../studio/widgets/` |
-| Drawing (`WidgetViews`: RemoteViews; `WidgetDrawing`: charts and grounds as bitmaps) | same |
-| Coordinator (`StudioWidgets`), work (`WidgetSchedule`), providers, pages | same |
+| Drawing (`WidgetViews`: RemoteViews; `WidgetDrawing`: charts and grounds as bitmaps), pattern, sizes, times, common words | `widget-parts`, shared with Admin (`docs/ADMIN_WIDGETS.md`) |
+| Saving a snapshot safely (`SavedNumbers`) | `core-bridge/.../widgets/`, shared |
+| Coordinator (`StudioWidgets`), work (`WidgetSchedule`), providers, pages | `feature-studio/.../studio/widgets/` |
 | Receivers and activities | `studio-mobile/src/main/AndroidManifest.xml` |
 
 RemoteViews and not Glance: a widget follows the app's language, not the launcher's, mirrors for Arabic, keeps the site theme

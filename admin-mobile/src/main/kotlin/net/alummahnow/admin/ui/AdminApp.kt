@@ -68,6 +68,8 @@ import net.alummahnow.admin.queue.QueueViewModel
 import net.alummahnow.admin.review.DecisionRequest
 import net.alummahnow.admin.review.ReviewScreen
 import net.alummahnow.admin.review.ReviewViewModel
+import net.alummahnow.admin.widgets.AdminTap
+import net.alummahnow.admin.widgets.AdminWidgets
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.core.bridge.admin.CaptureEvent
@@ -88,8 +90,14 @@ import net.alummahnow.feature.passkey.PasskeyUiState
 import net.alummahnow.feature.passkey.PasskeyViewModel
 import net.alummahnow.feature.passkey.rememberPasskeyAuthenticator
 
-/** An item to open from a notification; [claim] when the reviewer tapped Claim. */
-data class OpenTarget(val reviewId: String, val claim: Boolean)
+/** What to open once the device is unlocked. */
+sealed interface OpenTarget {
+    /** An item from a notification; [claim] when the reviewer tapped Claim. */
+    data class Review(val reviewId: String, val claim: Boolean) : OpenTarget
+
+    /** The page a widget was tapped for. */
+    data class Page(val tap: AdminTap) : OpenTarget
+}
 
 /** How long the undo toast stays (AD8). After that, History has "Reverse decision" while the server allows it. */
 const val UNDO_TOAST_MS = 10_000L
@@ -111,6 +119,7 @@ fun AdminApp(
     openInBrowser: (String) -> Boolean,
     requestUnlock: () -> Unit,
     onLanguageChanged: () -> Unit,
+    widgets: AdminWidgets? = null,
     clock: () -> Instant = Instant::now
 ) {
     var dark by remember { mutableStateOf(services.prefs.dark) }
@@ -121,7 +130,7 @@ fun AdminApp(
         SystemBarsFollowTheme()
         CompositionLocalProvider(LocalBrandText provides services.brandText(currentLocale().language)) {
             AdminContent(
-                services, redirects, openTargets, captures, deviceSecure, openInBrowser, requestUnlock, clock,
+                services, redirects, openTargets, captures, deviceSecure, openInBrowser, requestUnlock, clock, widgets,
                 dark = isDark,
                 onDark = {
                     services.prefs.dark = it
@@ -162,6 +171,7 @@ private fun AdminContent(
     openInBrowser: (String) -> Boolean,
     requestUnlock: () -> Unit,
     clock: () -> Instant,
+    widgets: AdminWidgets?,
     dark: Boolean,
     onDark: (Boolean) -> Unit,
     onLanguage: (String?) -> Unit
@@ -258,7 +268,7 @@ private fun AdminContent(
         ProfileState.NotStaff -> NotStaffScreen(onSignOut = signOut)
         ProfileState.Offline, ProfileState.Failed -> ProfileErrorScreen(p == ProfileState.Offline, session::loadProfile, signOut)
         is ProfileState.Ready -> StaffHome(
-            services, session, alerts, board, p.profile, openTargets, captures, clock, dark, onDark, onLanguage, signOut,
+            services, session, alerts, board, p.profile, openTargets, captures, clock, widgets, dark, onDark, onLanguage, signOut,
             requireStepUp = { force, action -> open(session.requireStepUp(force, action)) },
             open = ::open,
             onAddPasskey = onAddPasskey
@@ -277,6 +287,7 @@ private fun StaffHome(
     openTargets: MutableStateFlow<OpenTarget?>,
     captures: Flow<Unit>,
     clock: () -> Instant,
+    widgets: AdminWidgets?,
     dark: Boolean,
     onDark: (Boolean) -> Unit,
     onLanguage: (String?) -> Unit,
@@ -327,10 +338,16 @@ private fun StaffHome(
             session.notice.value = null
         }
     }
-    // A notification's Open or Claim (the device unlock has already happened to get here).
+    // A notification's Open or Claim, or a widget's page (the device unlock has already happened to get here).
     val target by openTargets.collectAsStateWithLifecycle()
     LaunchedEffect(target, board == null, boardState) {
-        val item = target ?: return@LaunchedEffect
+        val wanted = target ?: return@LaunchedEffect
+        if (wanted is OpenTarget.Page) {
+            if (board != null) (boardState ?: return@LaunchedEffect).open(wanted.tap)
+            openTargets.value = null
+            return@LaunchedEffect
+        }
+        val item = wanted as OpenTarget.Review
         if (board != null) {
             val state = boardState ?: return@LaunchedEffect
             state.go(BoardSection.DECISIONS, BoardPage.Decision("${AdminDecision.Kind.VIDEOS.name.lowercase()}-${item.reviewId}"))
@@ -376,7 +393,8 @@ private fun StaffHome(
             openInBrowser = open,
             openSettings = { settingsOpen = true },
             turnAlerts = { on -> session.push.value = alerts.turn(on, language) },
-            onWide = { isWide = it }
+            onWide = { isWide = it },
+            widgets = widgets
         )
         BoardHome(board, profile, host, onState = { boardState = it }) { state, id, modifier ->
             fun readAgain() = state.launch {

@@ -195,7 +195,7 @@ class AdminFlowTest {
         val captures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         launch(services, openTargets = targets, captures = captures)
         waitForTag("queue-list")
-        targets.value = OpenTarget("fx-appeal", claim = true)
+        targets.value = OpenTarget.Review("fx-appeal", claim = true)
         compose.waitUntil(5_000) { services.fixture.claims.contains("fx-appeal") }
         captures.tryEmit(Unit)
         compose.waitUntil(5_000) { services.fixture.captures == listOf(CaptureEvent.SCREENSHOT) }

@@ -25,6 +25,16 @@ internal fun Resources.count(number: Int): String = AunFormat.number(number.toLo
 
 internal fun Resources.counted(plural: Int, number: Int): String = aunPlural(plural, number, count(number))
 
+/** Where visits came from; [brand] is whose own sites one of them is. */
+internal fun Resources.sourceName(id: String, brand: String): String = when (id) {
+    "search" -> getString(R.string.board_source_search)
+    "social" -> getString(R.string.board_source_social)
+    "direct" -> getString(R.string.board_source_direct)
+    "platform" -> aunString(R.string.board_source_platform, brand)
+    "ai" -> getString(R.string.board_source_ai)
+    else -> getString(R.string.board_source_site)
+}
+
 private fun Resources.meta(vararg parts: String?): String = AunFormat.joinMeta(parts.toList(), displayLocale())
 
 /** What to call it: its title, or what it is when it has none or may not be shown. */

@@ -11,6 +11,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import net.alummahnow.admin.widgets.AdminPagePath
+import net.alummahnow.admin.widgets.AdminTap
 import net.alummahnow.core.bridge.admin.AdminAlertService
 import net.alummahnow.core.bridge.admin.AdminCheck
 import net.alummahnow.core.bridge.admin.AdminCheckService
@@ -67,6 +69,8 @@ sealed interface BoardPage {
     data object Checks : BoardPage
 
     data object Alerts : BoardPage
+
+    data object Widgets : BoardPage
 }
 
 /** What this account may see, by the server's own permissions (`GET /api/me`). The server checks again on every call. */
@@ -313,6 +317,20 @@ class BoardState(
         if (to !in access.figures) return
         choose(to)
         go(BoardSection.FIGURES)
+    }
+
+    /** The page a widget opens; one this account may not see leaves the app as it is. */
+    fun open(tap: AdminTap) {
+        when (val page = tap.page) {
+            AdminPagePath.Overview -> go(BoardSection.OVERVIEW)
+            AdminPagePath.Site -> if (access.seesSite) go(BoardSection.OVERVIEW, BoardPage.Site)
+            AdminPagePath.Live -> go(BoardSection.OVERVIEW, BoardPage.Live)
+            is AdminPagePath.Waiting -> open(page.kind)
+            is AdminPagePath.Figures -> {
+                tap.days?.let { period = it }
+                open(page.figure)
+            }
+        }
     }
 
     fun show(page: BoardPage) {

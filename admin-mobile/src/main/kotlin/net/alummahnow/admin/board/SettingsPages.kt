@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,7 +45,7 @@ import net.alummahnow.design.theme.FanousTokens
 
 /** The app's settings: the site's checks, the alerts, then the device's own (language, appearance, sign-out). */
 @Composable
-internal fun SettingsPage(state: BoardState, onDevice: () -> Unit) {
+internal fun SettingsPage(state: BoardState, hasWidgets: Boolean, onDevice: () -> Unit) {
     LaunchedEffect(state) { state.decisions.loadChecks(ifOlderThan = LIST_FRESH_S) }
     CardGrid(Modifier.testTag("page-settings")) {
         item {
@@ -65,6 +66,16 @@ internal fun SettingsPage(state: BoardState, onDevice: () -> Unit) {
                 Modifier.testTag("settings-alerts"),
                 onClick = { state.show(BoardPage.Alerts) }
             ) { Text(stringResource(R.string.board_alerts_about), style = MaterialTheme.typography.bodyMedium, color = muted) }
+        }
+        if (hasWidgets) {
+            item {
+                BoardCard(
+                    stringResource(R.string.admin_widgets_title),
+                    Icons.Outlined.Widgets,
+                    Modifier.testTag("settings-widgets"),
+                    onClick = { state.show(BoardPage.Widgets) }
+                ) { Text(stringResource(R.string.admin_widgets_row), style = MaterialTheme.typography.bodyMedium, color = muted) }
+            }
         }
         item {
             BoardCard(

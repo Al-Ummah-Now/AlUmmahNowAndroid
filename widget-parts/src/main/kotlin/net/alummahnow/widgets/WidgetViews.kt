@@ -17,6 +17,7 @@ import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import androidx.annotation.LayoutRes
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -101,8 +102,14 @@ class WidgetViews(
     /** Room under a line for the tails of Arabic letters, which are longer than the line's own. */
     private fun foot(value: String, size: Float): Float = if (value.any(::hangs)) size * ARABIC_FOOT else 0f
 
+    /** The dots of a last ي are all under the line: without room for them it is another letter. */
+    private fun dots(value: String, size: Float): Float =
+        if (value.split(' ', '\u00A0').any { it.endsWith('\u064A') }) foot(value, size) else 0f
+
     /** An Arabic letter; the digits stand on the line. */
     private fun hangs(c: Char) = c in '\u0621'..'\u064A'
+
+    private fun ascent(size: Float, isBold: Boolean) = -pen(size, isBold).fontMetricsInt.ascent / screen
 
     private fun textWidth(value: String, size: Float, isBold: Boolean = false): Float = pen(size, isBold).measureText(value) / screen
 
@@ -154,6 +161,8 @@ class WidgetViews(
         setViewPadding(id, px(left), px(top), px(right), px(bottom))
     }
 
+    private fun whole(dp: Float) = floor(dp * screen) / screen
+
     private fun px(dp: Float) = (dp * screen).roundToInt()
 
     /**
@@ -169,6 +178,135 @@ class WidgetViews(
         val draw: (high: Float) -> Unit = {}
     )
 
+    /** Figures with their names, beside each other or a line each, over [wide]. */
+    private inner class Figures(private val wide: Float) {
+        private val quiet = 12f * text
+
+        fun row(stats: List<Stat>, columns: Int): Block {
+            val row = views(R.layout.widget_stats)
+            row.removeAllViews(R.id.widget_stats)
+            val room = wide / columns - 26f
+            var tallest = 0f
+            // The same room under every value, so the notes stand on one line.
+            val foot = stats.maxOf { foot(it.value, STAT * text) }
+            stats.forEachIndexed { i, stat ->
+                if (i > 0) {
+                    val rule = views(R.layout.widget_rule_upright)
+                    rule.color(R.id.widget_rule, "setColorFilter", WidgetInk.RULE)
+                    row.addView(R.id.widget_stats, rule)
+                }
+                val v = views(R.layout.widget_stat)
+                var size = STAT * text
+                while (textWidth(stat.value, size, true) > room && size > 11f) size -= 1f
+                v.say(R.id.widget_stat_label, stat.label, quiet, WidgetInk.MUTED)
+                v.say(R.id.widget_stat_value, stat.value, size, WidgetInk.TEXT, foot)
+                val note = stat.note
+                if (note == null) {
+                    // An empty line of the same height keeps the figures of a row on one line.
+                    v.setViewVisibility(R.id.widget_stat_note_row, if (stats.any { it.note != null }) View.INVISIBLE else View.GONE)
+                    v.setTextViewText(R.id.widget_stat_note, " ")
+                    v.setTextViewTextSize(R.id.widget_stat_note, TypedValue.COMPLEX_UNIT_DIP, quiet)
+                } else {
+                    if (stat.sign != Sign.NONE) v.sign(R.id.widget_stat_sign, signOf(stat.sign), inkOf(stat.tone))
+                    v.say(R.id.widget_stat_note, note, quiet, if (stat.sign == Sign.NONE) WidgetInk.MUTED else inkOf(stat.tone))
+                }
+                val noted = note?.let { textHeight(it, quiet) + 1f } ?: 0f
+                tallest = max(tallest, textHeight(stat.label, quiet) + textHeight("0", STAT * text, isBold = true) + foot + noted + 2f)
+                row.addView(R.id.widget_stats, v)
+            }
+            // The last row of an odd list keeps its columns.
+            repeat(columns - stats.size) {
+                val empty = views(R.layout.widget_stat)
+                listOf(R.id.widget_stat_label, R.id.widget_stat_value, R.id.widget_stat_note_row).forEach {
+                    empty.setViewVisibility(it, View.GONE)
+                }
+                row.addView(R.id.widget_stats, empty)
+            }
+            row.pad(R.id.widget_stats, top = STAT_GAP)
+            return Block(row, tallest + STAT_GAP)
+        }
+
+        /** A figure in a small widget: a line. */
+        fun line(stat: Stat): Block {
+            val v = views(R.layout.widget_stat_line)
+            v.say(R.id.widget_stat_label, stat.label, quiet, WidgetInk.MUTED)
+            v.say(R.id.widget_stat_value, stat.value, 14f * text, WidgetInk.TEXT)
+            val note = stat.note
+            val left = wide - textWidth(stat.label, quiet) - textWidth(stat.value, 14f * text, true) - 10f
+            if (note != null && textWidth(note, quiet, true) + 20f <= left) {
+                if (stat.sign != Sign.NONE) v.sign(R.id.widget_stat_sign, signOf(stat.sign), inkOf(stat.tone))
+                v.say(R.id.widget_stat_note, note, quiet, inkOf(stat.tone))
+            }
+            v.pad(R.id.widget_stat, top = 5f)
+            return Block(v, max(textHeight(stat.value, 14f * text, isBold = true), textHeight(stat.label, quiet)) + 5f)
+        }
+    }
+
+    /** Names and values under each other, in [columns] that share [wide]. */
+    private inner class Lines(private val columns: Int, private val wide: Float, private val drawing: WidgetDrawing) {
+        private val quiet = 12f * text
+        private val plain = 13f * text
+
+        fun height(line: WidgetFace.Line): Float =
+            max(textHeight(line.name, plain), textHeight(line.value, plain, isBold = true)) + if (line.share == null) 0f else LINE_BAR
+
+        fun row(lines: List<WidgetFace.Line>, step: Float): RemoteViews {
+            if (columns == 1) return line(lines.single(), wide, step)
+            val row = views(R.layout.widget_lines)
+            row.removeAllViews(R.id.widget_lines)
+            val cell = (wide - (columns - 1) * COLUMN_GAP) / columns
+            repeat(columns) { i ->
+                val v = views(R.layout.widget_line_cell)
+                // Each cell is as wide as the others, so the space between two is on their inner sides.
+                val inner = COLUMN_GAP * (columns - 1) / columns
+                val before = inner * i / (columns - 1)
+                v.pad(R.id.widget_line_cell, start = before, end = inner - before)
+                lines.getOrNull(i)?.let { v.addView(R.id.widget_line_cell, line(it, cell, step)) }
+                row.addView(R.id.widget_lines, v)
+            }
+            return row
+        }
+
+        private fun line(line: WidgetFace.Line, width: Float, step: Float): RemoteViews {
+            val v = views(R.layout.widget_line)
+            v.say(R.id.widget_line_name, line.name, plain, WidgetInk.TEXT)
+            v.say(R.id.widget_line_value, line.value, plain, if (line.alert) WidgetInk.BAD else WidgetInk.TEXT)
+            rest(v, line, width)
+            line.share?.let { share ->
+                v.setViewVisibility(R.id.widget_line_bar, View.VISIBLE)
+                v.picture(R.id.widget_line_bar) { dark -> drawing.bar(share, width, dark, line.alert) }
+            }
+            val spare = whole((step - height(line)).coerceAtLeast(0f) / 2)
+            v.pad(R.id.widget_line, top = spare, bottom = spare)
+            line.tap?.let {
+                taps.onWidget(v, R.id.widget_line, it)
+                v.setContentDescription(
+                    R.id.widget_line,
+                    listOfNotNull(line.name, line.value, line.detail).joinToString(if (rtl) "\u060C " else ", ")
+                )
+            }
+            return v
+        }
+
+        /** The value always, then the name, then as much of the rest as leaves the name whole. */
+        private fun rest(v: RemoteViews, line: WidgetFace.Line, width: Float) {
+            val name = textWidth(line.name, plain)
+            val needed = if (name <= width * SHORT_NAME) name + 1f else width / 2
+            var left = width - textWidth(line.value, plain, isBold = true) - GAP - needed
+            fun fits(part: Float) = (part <= left).also { if (it) left -= part }
+            if (line.alert && fits(LINE_SIGN)) v.sign(R.id.widget_line_sign, R.drawable.widget_sign_warning, WidgetInk.BAD)
+            val change = line.change
+            if (change != null && fits(textWidth(change.figure, quiet) + LINE_CHANGE)) {
+                v.sign(R.id.widget_line_change_sign, signOf(change.sign), inkOf(change.tone))
+                v.say(R.id.widget_line_change, change.figure, quiet, inkOf(change.tone))
+            }
+            val detail = line.detail
+            if (detail != null && fits(textWidth(detail, quiet) + GAP + 1f)) {
+                v.say(R.id.widget_line_detail, detail, quiet, if (line.alert) WidgetInk.BAD else WidgetInk.MUTED)
+            }
+        }
+    }
+
     private inner class Card(private val face: WidgetFace, private val width: Float, private val height: Float) {
         private val small = face.size == WidgetSize.SMALL
         private val large = face.size == WidgetSize.LARGE
@@ -181,6 +319,7 @@ class WidgetViews(
         /** Sizes in dp, with the person's text size. */
         private val quiet = 12f * text
         private val plain = 13f * text
+        private val figures = Figures(wide)
 
         /** The height under the header. */
         private var room = 0f
@@ -236,7 +375,8 @@ class WidgetViews(
         private fun List<Block>.fits(room: Float): Boolean {
             val (stretching, fixed) = partition { it.stretches }
             val left = room - fixed.sumOf { it.height.toDouble() }.toFloat()
-            return left >= 0 && stretching.all { it.height <= left / stretching.size }
+            // A list has many texts, and each is rounded to whole pixels.
+            return left >= (if (face.shape == Shape.LINES) ROUNDING else 0f) && stretching.all { it.height <= left / stretching.size }
         }
 
         /** From the fullest to the barest. */
@@ -401,14 +541,15 @@ class WidgetViews(
 
         private fun rows(rows: List<List<Stat>>, underChart: Boolean): List<Block> = when {
             rows.isEmpty() -> emptyList()
-            small -> listOf(rule(if (underChart) 7f else 0f)) + rows.flatten().map(::line)
-            else -> rows.flatMap { row -> listOf(rule(if (underChart) 9f else 0f), stats(row, columns)) }
+            small -> listOf(rule(if (underChart) 7f else 0f)) + rows.flatten().map(figures::line)
+            else -> rows.flatMap { row -> listOf(rule(if (underChart) 9f else 0f), figures.row(row, columns)) }
         }
 
-        private fun headline(size: Float): Block {
+        /** Without [captioned] what it is compared with stands alone, and the screen reader has the words. */
+        private fun headline(size: Float, captioned: Boolean = true): Block {
             val v = views(R.layout.widget_headline)
             val head = face.headline ?: return Block(v, 0f)
-            val aside = face.aside.takeUnless { small }
+            val aside = beside(captioned)
             val room = wide - (aside?.let(::asideWidth) ?: 0f)
             val after = head.after.trim(' ', '\u00A0')
             // What follows the number gives way first: the number is what the widget is for.
@@ -421,11 +562,31 @@ class WidgetViews(
             v.say(R.id.widget_number, head.number, fitted, if (head.alert) WidgetInk.BAD else WidgetInk.TEXT)
             if (after.isNotEmpty()) {
                 v.say(R.id.widget_after, after, fitted * lesser, WidgetInk.MUTED)
-                v.pad(R.id.widget_after, start = if (head.after.first().isWhitespace()) 3f else 0f)
+                v.pad(
+                    R.id.widget_after,
+                    start = if (head.after.first().isWhitespace()) 3f else 0f,
+                    bottom = dots(after, fitted * lesser)
+                )
             }
             val own = max(textHeight(head.number, fitted, isBold = true), textHeight(after, fitted * lesser, isBold = true))
-            v.pad(R.id.widget_headline, top = 4f)
-            return Block(v, max(own, beside(v, aside)) + 4f, words = wordsBy(aside, total(fitted, lesser)))
+            val high = max(own, beside(v, aside))
+            val row = max(own, high - ASIDE_GAP)
+            val hang = if (face.shape == Shape.LINES) (pushed(aside, fitted) + own - row).coerceAtLeast(0f) else 0f
+            v.pad(R.id.widget_headline, top = 4f, bottom = hang)
+            return Block(v, max(high, row + hang) + 4f, words = wordsBy(aside, total(fitted, lesser)))
+        }
+
+        private fun beside(captioned: Boolean): WidgetFace.Aside? {
+            val aside = face.aside.takeUnless { small }
+            return if (captioned) aside else aside?.copy(caption = "")
+        }
+
+        /** How far down a number of [size] goes to stand on the line of the words beside it; its row does not grow by itself. */
+        private fun pushed(aside: WidgetFace.Aside?, size: Float): Float {
+            if (aside == null) return 0f
+            val caption = if (aside.caption.isEmpty()) 0f else ascent(asideCaption, isBold = false)
+            val line = textHeight(aside.figure, asideFigure, isBold = true) + caption
+            return (line - ascent(size, isBold = true)).coerceAtLeast(0f)
         }
 
         /** Words of [width] that begin on the side of the name, as [Block.words] counts. */
@@ -448,8 +609,9 @@ class WidgetViews(
             v.setViewVisibility(R.id.widget_aside, View.VISIBLE)
             v.say(R.id.widget_aside_figure, aside.figure, asideFigure, inkOf(aside.tone))
             if (aside.sign != Sign.NONE) v.sign(R.id.widget_aside_sign, signOf(aside.sign), inkOf(aside.tone))
-            v.say(R.id.widget_aside_caption, aside.caption, asideCaption, WidgetInk.MUTED)
-            return textHeight(aside.figure, asideFigure, isBold = true) + textHeight(aside.caption, asideCaption) + 2f
+            // The figure stands on the number's line by this one, so it stays, with no height of its own, when there is nothing to say.
+            v.say(R.id.widget_aside_caption, aside.caption, if (aside.caption.isEmpty()) 1f else asideCaption, WidgetInk.MUTED)
+            return textHeight(aside.figure, asideFigure, isBold = true) + textHeight(aside.caption, asideCaption) + ASIDE_GAP
         }
 
         /** What the number is compared with, under it in a small widget. */
@@ -465,63 +627,6 @@ class WidgetViews(
                 v.setViewVisibility(R.id.widget_change_caption, View.GONE)
             }
             return Block(v, max(textHeight(aside.figure, plain, isBold = true), textHeight(aside.caption, quiet)))
-        }
-
-        private fun stats(stats: List<Stat>, columns: Int): Block {
-            val row = views(R.layout.widget_stats)
-            row.removeAllViews(R.id.widget_stats)
-            val room = wide / columns - 26f
-            var tallest = 0f
-            // The same room under every value, so the notes stand on one line.
-            val foot = stats.maxOf { foot(it.value, STAT * text) }
-            stats.forEachIndexed { i, stat ->
-                if (i > 0) {
-                    val rule = views(R.layout.widget_rule_upright)
-                    rule.color(R.id.widget_rule, "setColorFilter", WidgetInk.RULE)
-                    row.addView(R.id.widget_stats, rule)
-                }
-                val v = views(R.layout.widget_stat)
-                var size = STAT * text
-                while (textWidth(stat.value, size, true) > room && size > 11f) size -= 1f
-                v.say(R.id.widget_stat_label, stat.label, quiet, WidgetInk.MUTED)
-                v.say(R.id.widget_stat_value, stat.value, size, WidgetInk.TEXT, foot)
-                val note = stat.note
-                if (note == null) {
-                    // An empty line of the same height keeps the figures of a row on one line.
-                    v.setViewVisibility(R.id.widget_stat_note_row, if (stats.any { it.note != null }) View.INVISIBLE else View.GONE)
-                    v.setTextViewText(R.id.widget_stat_note, " ")
-                    v.setTextViewTextSize(R.id.widget_stat_note, TypedValue.COMPLEX_UNIT_DIP, quiet)
-                } else {
-                    if (stat.sign != Sign.NONE) v.sign(R.id.widget_stat_sign, signOf(stat.sign), inkOf(stat.tone))
-                    v.say(R.id.widget_stat_note, note, quiet, if (stat.sign == Sign.NONE) WidgetInk.MUTED else inkOf(stat.tone))
-                }
-                val noted = note?.let { textHeight(it, quiet) + 1f } ?: 0f
-                tallest = max(tallest, textHeight(stat.label, quiet) + textHeight("0", STAT * text, isBold = true) + foot + noted + 2f)
-                row.addView(R.id.widget_stats, v)
-            }
-            // The last row of an odd list keeps its columns.
-            repeat(columns - stats.size) {
-                val empty = views(R.layout.widget_stat)
-                empty.setViewVisibility(R.id.widget_stat, View.INVISIBLE)
-                row.addView(R.id.widget_stats, empty)
-            }
-            row.pad(R.id.widget_stats, top = STAT_GAP)
-            return Block(row, tallest + STAT_GAP)
-        }
-
-        /** A figure in a small widget: a line. */
-        private fun line(stat: Stat): Block {
-            val v = views(R.layout.widget_stat_line)
-            v.say(R.id.widget_stat_label, stat.label, quiet, WidgetInk.MUTED)
-            v.say(R.id.widget_stat_value, stat.value, 14f * text, WidgetInk.TEXT)
-            val note = stat.note
-            val left = wide - textWidth(stat.label, quiet) - textWidth(stat.value, 14f * text, true) - 10f
-            if (note != null && textWidth(note, quiet, true) + 20f <= left) {
-                if (stat.sign != Sign.NONE) v.sign(R.id.widget_stat_sign, signOf(stat.sign), inkOf(stat.tone))
-                v.say(R.id.widget_stat_note, note, quiet, inkOf(stat.tone))
-            }
-            v.pad(R.id.widget_stat, top = 5f)
-            return Block(v, max(textHeight(stat.value, 14f * text, isBold = true), textHeight(stat.label, quiet)) + 5f)
         }
 
         private fun space(least: Float) = Block(views(R.layout.widget_space), least, stretches = true, words = null)
@@ -563,6 +668,9 @@ class WidgetViews(
                     v.setViewVisibility(R.id.widget_axis_key, View.VISIBLE)
                     v.picture(R.id.widget_axis_key) { dark -> drawing.key(average = chart.before == null, dark) }
                 }
+            } else if (face.shape == Shape.LINES) {
+                // An empty text has the height of its own size, which would push the list down.
+                v.setViewVisibility(R.id.widget_axis_middle, View.GONE)
             }
             v.pad(R.id.widget_axis, top = 4f)
             return Block(v, max(textHeight(chart.from, quiet), textHeight(chart.to, quiet)) + 4f)
@@ -667,7 +775,7 @@ class WidgetViews(
             for (parts in LatestParts.entries) {
                 if (!large && parts != LatestParts.ALL) continue
                 for (high in pictures) {
-                    val rest = if (large) details(parts) else listOf(space(0f), stats(face.stats, 3))
+                    val rest = if (large) details(parts) else listOf(space(0f), figures.row(face.stats, 3))
                     for (lines in listOf(3, 2, 1)) yield(listOf(video(high, lines)) + rest)
                 }
             }
@@ -688,7 +796,7 @@ class WidgetViews(
 
         /** Under the video in a large widget: how it is doing, its days, and what the days add up to. */
         private fun details(parts: LatestParts): List<Block> = buildList {
-            add(stats(face.stats.take(3), 3))
+            add(figures.row(face.stats.take(3), 3))
             val chart = face.chart
             if (parts != LatestParts.TOTALS && chart != null) {
                 add(rule(9f))
@@ -698,7 +806,7 @@ class WidgetViews(
             } else {
                 add(space(0f))
             }
-            if (parts != LatestParts.TOTALS_AND_CHART) add(stats(face.stats.drop(3), 2))
+            if (parts != LatestParts.TOTALS_AND_CHART) add(figures.row(face.stats.drop(3), 2))
         }
 
         private fun section(title: String?, span: String?): Block? {
@@ -762,13 +870,20 @@ class WidgetViews(
                     for (size in sizes) yield(list(count, above(size * text, parts)))
                 }
             }
-            for (size in listOf(SMALLEST_NUMBER * text, SMALLEST_NUMBER)) yield(listOf(headline(size)))
+            // Then a list of one, and none.
+            for (count in min(most, LEAST_LINES * face.columns) - 1 downTo 0) {
+                for (parts in LineParts.entries) for (size in sizes) yield(list(count, above(size * text, parts)))
+            }
+            val least = listOf(SMALLEST_NUMBER * text, SMALLEST_NUMBER, LEAST_NUMBER, LEAST_NUMBER - 3f)
+            for (captioned in listOf(true, false)) least.forEach { yield(listOf(headline(it, captioned))) }
         }
 
         /** Everything over the list. */
         private fun above(size: Float, parts: LineParts): List<Block> = buildList {
             add(headline(size))
-            face.headlineNote?.takeIf { parts < LineParts.NO_NOTE }?.let { add(words(it, quiet, WidgetInk.MUTED)) }
+            face.headlineNote?.takeIf {
+                parts < LineParts.NO_NOTE
+            }?.let { add(words(it, quiet, WidgetInk.MUTED, lines = if (small) 2 else 1)) }
             if (small) face.aside?.let { add(change(it)) }
             face.meter?.let { add(meter(it)) }
             val chart = face.chart?.takeIf { parts < LineParts.NO_CHART }
@@ -788,67 +903,13 @@ class WidgetViews(
             val steps = (count + face.columns - 1) / face.columns
             val head = if (above.isEmpty()) emptyList() else listOfNotNull(rule(8f), section(face.linesTitle, null))
             val top = above + head
-            val least = shown.maxOf(::lineHeight) + LINE_GAP
+            val list = Lines(face.columns, wide, drawing)
+            val least = shown.maxOf(list::height) + LINE_GAP
             val left = room - top.sumOf { it.height.toDouble() }.toFloat()
-            val step = if (top.any { it.stretches }) least else (left / steps).coerceIn(least, max(least, MOST_LINE * text))
-            val rows = (0 until steps).map { row -> lineRow(shown.filterIndexed { i, _ -> i % steps == row }, step) }
+            // Whole pixels, so that what is rounded off the lines does not add up to a cut one.
+            val step = if (top.any { it.stretches }) least else whole((left / steps).coerceIn(least, max(least, MOST_LINE * text)))
+            val rows = (0 until steps).map { row -> Block(list.row(shown.filterIndexed { i, _ -> i % steps == row }, step), step) }
             return top + rows + if (top.any { it.stretches }) emptyList() else listOf(space(0f))
-        }
-
-        private fun lineHeight(line: WidgetFace.Line): Float =
-            max(textHeight(line.name, plain), textHeight(line.value, plain, isBold = true)) + if (line.share == null) 0f else LINE_BAR
-
-        private fun lineRow(lines: List<WidgetFace.Line>, step: Float): Block {
-            if (face.columns == 1) return Block(line(lines.single(), wide, step), step)
-            val row = views(R.layout.widget_lines)
-            row.removeAllViews(R.id.widget_lines)
-            val cell = (wide - (face.columns - 1) * COLUMN_GAP) / face.columns
-            repeat(face.columns) { i ->
-                val v = views(R.layout.widget_line_cell)
-                // Each cell is as wide as the others, so the space between two is on their inner sides.
-                val inner = COLUMN_GAP * (face.columns - 1) / face.columns
-                val before = inner * i / (face.columns - 1)
-                v.pad(R.id.widget_line_cell, start = before, end = inner - before)
-                lines.getOrNull(i)?.let { v.addView(R.id.widget_line_cell, line(it, cell, step)) }
-                row.addView(R.id.widget_lines, v)
-            }
-            return Block(row, step)
-        }
-
-        /** The value always, then the name, then as much of the rest as leaves the name whole. */
-        private fun line(line: WidgetFace.Line, width: Float, step: Float): RemoteViews {
-            val v = views(R.layout.widget_line)
-            val name = textWidth(line.name, plain)
-            val needed = if (name <= width * SHORT_NAME) name + 1f else width / 2
-            var left = width - textWidth(line.value, plain, isBold = true) - GAP - needed
-            fun fits(part: Float) = (part <= left).also { if (it) left -= part }
-            val ink = if (line.alert) WidgetInk.BAD else WidgetInk.TEXT
-            v.say(R.id.widget_line_name, line.name, plain, WidgetInk.TEXT)
-            v.say(R.id.widget_line_value, line.value, plain, ink)
-            if (line.alert && fits(LINE_SIGN)) v.sign(R.id.widget_line_sign, R.drawable.widget_sign_warning, WidgetInk.BAD)
-            val change = line.change
-            if (change != null && fits(textWidth(change.figure, quiet) + LINE_CHANGE)) {
-                v.sign(R.id.widget_line_change_sign, signOf(change.sign), inkOf(change.tone))
-                v.say(R.id.widget_line_change, change.figure, quiet, inkOf(change.tone))
-            }
-            val detail = line.detail
-            if (detail != null && fits(textWidth(detail, quiet) + GAP + 1f)) {
-                v.say(R.id.widget_line_detail, detail, quiet, if (line.alert) WidgetInk.BAD else WidgetInk.MUTED)
-            }
-            line.share?.let { share ->
-                v.setViewVisibility(R.id.widget_line_bar, View.VISIBLE)
-                v.picture(R.id.widget_line_bar) { dark -> drawing.bar(share, width, dark, line.alert) }
-            }
-            val spare = (step - lineHeight(line)).coerceAtLeast(0f) / 2
-            v.pad(R.id.widget_line, top = spare, bottom = spare)
-            line.tap?.let {
-                taps.onWidget(v, R.id.widget_line, it)
-                v.setContentDescription(
-                    R.id.widget_line,
-                    listOfNotNull(line.name, line.value, line.detail).joinToString(if (rtl) "\u060C " else ", ")
-                )
-            }
-            return v
         }
 
         private fun meter(meter: WidgetFace.Meter): Block {
@@ -884,7 +945,7 @@ class WidgetViews(
             val v = views(R.layout.widget_text)
             v.say(R.id.widget_text, value, size, ink)
             v.setInt(R.id.widget_text, "setMaxLines", lines)
-            v.pad(R.id.widget_text, top = top)
+            v.pad(R.id.widget_text, top = top, bottom = if (face.shape == Shape.LINES) dots(value, size) else 0f)
             return Block(v, textHeight(value, size, wide, lines = lines) + top)
         }
     }
@@ -945,10 +1006,13 @@ class WidgetViews(
         const val LOGO = 30f
         const val GAP = 8f
         const val STAMP = 19f
+        const val ASIDE_GAP = 2f
         const val TITLE = 14f
         const val PILL = 11.5f
         const val STAT = 18f
         const val SMALLEST_NUMBER = 24f
+        const val LEAST_NUMBER = 18f
+        const val ROUNDING = 2f
         const val LEAST_NAME = 56f
         const val LEAST_CLIPS = 4
         const val LEAST_LINES = 2

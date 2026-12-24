@@ -175,7 +175,7 @@ private fun LazyStaggeredGridScope.shares(
         val total = shares.sumOf { it.amount }
         BoardCard(stringResource(title), icon) {
             Text(
-                aunString(R.string.board_last_days, numberLabel(state.period.toLong())),
+                aunPlural(R.plurals.board_last_days, state.period, numberLabel(state.period.toLong())),
                 style = MaterialTheme.typography.bodySmall,
                 color = muted
             )
@@ -244,7 +244,10 @@ private fun TrendCard(state: BoardState, title: Int, days: AdminDays, moreIsWors
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            BigFigure(compactCount(shown.total.toLong()), aunString(R.string.board_last_days, numberLabel(state.period.toLong())))
+            BigFigure(
+                compactCount(shown.total.toLong()),
+                aunPlural(R.plurals.board_last_days, state.period, numberLabel(state.period.toLong()))
+            )
             BigFigure(compactCount(days.today.toLong()), stringResource(R.string.board_today), small = true)
         }
         ChangeMark(days.change(state.period), moreIsWorse)
@@ -259,16 +262,9 @@ private fun TrendCard(state: BoardState, title: Int, days: AdminDays, moreIsWors
 }
 
 @Composable
-private fun sourceName(id: String): String = when (id) {
-    "search" -> stringResource(R.string.board_source_search)
-    "social" -> stringResource(R.string.board_source_social)
-    "direct" -> stringResource(R.string.board_source_direct)
-    "platform" -> aunString(R.string.board_source_platform, brandText().name)
-    "ai" -> stringResource(R.string.board_source_ai)
-    else -> stringResource(R.string.board_source_site)
-}
+private fun sourceName(id: String): String = LocalResources.current.sourceName(id, brandText().name)
 
-private const val WEEK = 7
+internal const val WEEK = 7
 internal const val MONTH = 30
-private const val QUARTER = 90
-private val PERIODS = listOf(WEEK, MONTH, QUARTER)
+internal const val QUARTER = 90
+internal val PERIODS = listOf(WEEK, MONTH, QUARTER)

@@ -22,8 +22,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.admin.media.LocalReviewPlayerFactory
 import net.alummahnow.admin.ui.AdminApp
 import net.alummahnow.admin.ui.OpenTarget
+import net.alummahnow.admin.widgets.AdminPagePath
+import net.alummahnow.admin.widgets.AdminTap
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.admin.AdminFigure
+import net.alummahnow.core.bridge.admin.AdminWaitingKind
 import net.alummahnow.core.bridge.admin.CaptureEvent
 import net.alummahnow.core.bridge.admin.FixtureReviewService
 import net.alummahnow.core.bridge.admin.ReviewError
@@ -207,7 +211,7 @@ class BoardFlowTest {
     @Test fun `a notification opens the video's review, and a screenshot names it`() {
         launch()
         waitFor("page-overview")
-        targets.value = OpenTarget("fx-appeal", claim = true)
+        targets.value = OpenTarget.Review("fx-appeal", claim = true)
         waitFor("page-review")
         compose.waitUntil(WAIT) { fixture.claims.contains("fx-appeal") }
         captures.tryEmit(Unit)
@@ -215,10 +219,32 @@ class BoardFlowTest {
         assertTrue(targets.value == null)
     }
 
+    @Test fun `a widget opens its own page with its own period`() {
+        launch()
+        waitFor("page-overview")
+        targets.value = OpenTarget.Page(AdminTap(AdminPagePath.Figures(AdminFigure.VISITS), 7))
+        compose.waitUntil(WAIT) { "figures VISITS 7" in server.asked }
+        targets.value = OpenTarget.Page(AdminTap(AdminPagePath.Waiting(AdminWaitingKind.REPORTS)))
+        waitFor("page-decisions")
+        targets.value = OpenTarget.Page(AdminTap(AdminPagePath.Overview))
+        waitFor("page-overview")
+        assertTrue(targets.value == null)
+    }
+
+    @Test fun `a widget tapped on a locked device opens its page after the unlock`() {
+        services.lock.lockNow()
+        targets.value = OpenTarget.Page(AdminTap(AdminPagePath.Figures(AdminFigure.COSTS)))
+        launch()
+        waitFor("unlock")
+        assertTrue("nothing is read while it is locked", server.asked.none { "COSTS" in it })
+        tap("unlock")
+        compose.waitUntil(WAIT) { server.asked.any { it.startsWith("figures COSTS") } }
+    }
+
     @Test fun `a video approved in the board goes back to the list`() {
         launch()
         waitFor("page-overview")
-        targets.value = OpenTarget("fx-risk", claim = false)
+        targets.value = OpenTarget.Review("fx-risk", claim = false)
         waitFor("approve")
         compose.waitUntil(WAIT) { fixture.claims.contains("fx-risk") }
         server.asked.clear()

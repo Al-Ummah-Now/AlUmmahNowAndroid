@@ -14,6 +14,8 @@ android {
     namespace = "net.alummahnow.admin"
     // A paused player for the screenshot tests (the review player in its settled state).
     sourceSets.getByName("test").kotlin.directories.add("../player/src/test/fixtures")
+    // Draws widgets as a launcher does.
+    sourceSets.getByName("test").kotlin.directories.add("../widget-parts/src/test/fixtures")
     defaultConfig {
         // Internal app (AUN-ADMIN-NATIVE AD10): Play internal testing only. No GitHub Releases, no public APK.
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
@@ -34,6 +36,7 @@ dependencies {
     implementation(project(":design"))
     implementation(project(":player"))
     implementation(project(":feature-passkey"))
+    implementation(project(":widget-parts"))
     implementation(libs.androidx.browser)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -55,6 +58,7 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
     testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.kotlinx.serialization.json)
@@ -63,6 +67,7 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.okhttp.mockwebserver)
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }
 
 roborazzi {

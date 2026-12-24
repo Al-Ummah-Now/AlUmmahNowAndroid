@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QA has every page, so it has the widgets too. -->
+<resources>
+    <bool name="admin_widgets">true</bool>
+</resources>
