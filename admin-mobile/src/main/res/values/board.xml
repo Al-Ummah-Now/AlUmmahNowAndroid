@@ -655,7 +655,10 @@
     <string name="board_landing_shorts">Shorts</string>
     <string name="board_landing_videos">Videos list</string>
     <string name="board_landing_watch">Watch page</string>
-    <string name="board_last_days">Last %1$s days</string>
+    <plurals name="board_last_days">
+        <item quantity="one">Last %1$s day</item>
+        <item quantity="other">Last %1$s days</item>
+    </plurals>
     <string name="board_late">Overdue</string>
     <string name="board_list_more">Only the newest are listed here.</string>
     <string name="board_live_finished">Finished</string>

@@ -138,7 +138,7 @@ class AdminContainer(context: Context, private val brand: AdminBrand, private va
 
     companion object {
         /** Production keeps the review queue alone until the other pages have been checked against its server. */
-        private const val WHOLE = BuildConfig.ENV_NAME == "qa"
+        const val WHOLE = BuildConfig.ENV_NAME == "qa"
         const val SCHEME = BuildConfig.URL_SCHEME
         const val REDIRECT_URI = "$SCHEME://auth/callback"
         private val USER_AGENT = "${BuildBrand.userAgent}-Admin-Android/${BuildConfig.VERSION_NAME}"

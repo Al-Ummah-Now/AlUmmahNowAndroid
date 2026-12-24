@@ -358,10 +358,13 @@ object AunFormat {
         RelativeDateTimeFormatter.RelativeUnit.MINUTES to 60L
     )
 
-    /** Money: "$12.69" in English; in Arabic the amount with ٠–٩ and the currency's Arabic name ("١٢٫٦٩ دولار أمريكي"). */
-    fun money(amount: Double, currencyCode: String, locale: Locale): String {
+    /**
+     * Money: "$12.69" in English; in Arabic the amount with ٠–٩ and the currency's Arabic name ("١٢٫٦٩ دولار أمريكي"). [whole]:
+     * without cents.
+     */
+    fun money(amount: Double, currencyCode: String, locale: Locale, whole: Boolean = false): String {
         val currency = Currency.getInstance(currencyCode)
-        val fraction = currency.defaultFractionDigits.coerceAtLeast(0)
+        val fraction = if (whole) 0 else currency.defaultFractionDigits.coerceAtLeast(0)
         if (isArabic(locale)) {
             val name = ARABIC_CURRENCY_NAMES[currency.currencyCode] ?: currency.getDisplayName(locale)
             return "${number(amount, locale, maxFraction = fraction, minFraction = fraction)} $name"

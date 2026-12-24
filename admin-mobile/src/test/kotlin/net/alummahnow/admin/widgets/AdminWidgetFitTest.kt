@@ -1,0 +1,137 @@
+package net.alummahnow.admin.widgets
+
+import android.util.SizeF
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.RemoteViews
+import android.widget.TextView
+import androidx.core.view.children
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import net.alummahnow.admin.SampleBoard
+import net.alummahnow.admin.widgets.WidgetFixture.Lang
+import net.alummahnow.admin.widgets.WidgetFixture.NOW
+import net.alummahnow.admin.widgets.WidgetFixture.ZONE
+import net.alummahnow.core.bridge.admin.AdminWidgetSnapshot
+import net.alummahnow.widgets.R as WidgetR
+import net.alummahnow.widgets.WidgetShots
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Lays every widget out at many sizes and text sizes: nothing may stick out of the card, and no figure may be cut. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = android.app.Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AdminWidgetFitTest {
+    private fun cutsAt(scale: Float) {
+        val cuts = mutableListOf<String>()
+        for (lang in Lang.entries) {
+            val context = WidgetShots.context(lang.qualifier, dark = true, fontScale = scale)
+            val faces = AdminWidgetFaces(context.resources, NOW, if (lang == Lang.AR) "الأمة الآن" else "Al Ummah Now", ZONE)
+            val held =
+                SampleBoard.State.entries.associate { it.name to WidgetFixture.snapshot(lang, it) } + ("out" to AdminWidgetSnapshot())
+            for ((size, kind) in SIZES.flatMap { size -> AdminWidgetKind.entries.map { size to it } }) {
+                val (width, height) = size
+                for ((said, snapshot) in held) {
+                    val face = faces.face(kind, kind.sizeFor(width, height), AdminWidgetChoice(days = 90), snapshot)
+                    val view = WidgetShots.view(context, face, width, height)
+                    cuts += cuts(view).map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), cuts)
+    }
+
+    @Test fun `nothing is cut in small text`() = cutsAt(0.85f)
+
+    @Test fun `nothing is cut in usual text`() = cutsAt(1f)
+
+    @Test fun `nothing is cut in large text`() = cutsAt(1.3f)
+
+    @Test fun `nothing is cut in the largest text`() = cutsAt(2f)
+
+    /** The system refuses a widget whose pictures take more than one and a half screens of four bytes a pixel. */
+    @Test
+    fun `a widget in every size a foldable asks for is far below what the system takes`() {
+        val context = WidgetShots.context(Lang.EN.qualifier, dark = true).also { RuntimeEnvironment.setQualifiers("+xxhdpi") }
+        val faces = AdminWidgetFaces(context.resources, NOW, "", ZONE)
+        val sizes = listOf(SizeF(172f, 223f), SizeF(360f, 223f), SizeF(360f, 460f), SizeF(640f, 420f))
+        val heaviest = AdminWidgetKind.entries.maxOf { kind ->
+            val all = RemoteViews(
+                sizes.associateWith {
+                    val face = faces.face(kind, kind.sizeFor(it.width, it.height), AdminWidgetChoice(), WidgetFixture.snapshot(Lang.EN))
+                    WidgetShots.views(context, face, it.width, it.height)
+                }
+            )
+            RemoteViews::class.java.getMethod("estimateMemoryUsage").invoke(all) as Int
+        }
+        val most = 6 * 1080 * 2400
+        assertTrue("${heaviest / 1024} KB of ${most / 1024} KB", heaviest < most / 2)
+    }
+
+    private fun cuts(view: View): List<String> {
+        val body = view.findViewById<ViewGroup>(WidgetR.id.widget_body)
+        val inside = body.height - body.paddingBottom
+        val low = body.children.filter { it.visibility == View.VISIBLE && it.bottom > inside + 1 }
+            .map { "${name(it)} ends ${it.bottom - inside} px too low" }.toList()
+        val (given, asked) = body.children.filter { it.visibility == View.VISIBLE }.map { it.height to wanted(it) }.toList().unzip()
+        // The last line gets what the ones above leave, so it is asked how much it wants.
+        val squeezed = body.children.filter { it.visibility == View.VISIBLE }.toList().filterIndexed { i, _ -> asked[i] > given[i] + 1 }
+            .map { "${name(it)} has ${it.height} px of the ${wanted(it)} it needs" }
+        val out = texts(body).filter { it.text.isNotEmpty() }.mapNotNull { text ->
+            // Without the room kept for tails: the letters themselves.
+            var bottom = text.bottom - text.paddingBottom
+            var over = 0
+            generateSequence(text.parent as? ViewGroup) { it.parent as? ViewGroup }.takeWhile { it !== body }.forEach {
+                over = maxOf(over, bottom - it.height)
+                bottom += it.top
+            }
+            "${name(text)} “${text.text}” hangs $over px out of its row".takeIf { over > 1 }
+        }
+        return low + squeezed + out + texts(body).filter { it.id in FIGURES }
+            .filter { it.layout.getEllipsisCount(0) > 0 || it.layout.height > it.height + 1 }
+            .map { "${name(it)} “${it.text}” is cut" }
+    }
+
+    private fun wanted(view: View): Int {
+        if ((view.layoutParams as LinearLayout.LayoutParams).weight > 0) return 0
+        val given = view.measuredHeight
+        val width = View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY)
+        view.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val wanted = view.measuredHeight
+        view.measure(width, View.MeasureSpec.makeMeasureSpec(given, View.MeasureSpec.EXACTLY))
+        return wanted
+    }
+
+    /** The texts that are seen; `isShown` is always false for a view that is in no window. */
+    private fun texts(view: View): List<TextView> = when {
+        view.visibility != View.VISIBLE -> emptyList()
+        view is TextView -> listOf(view)
+        view is ViewGroup -> view.children.flatMap(::texts).toList()
+        else -> emptyList()
+    }
+
+    private fun name(view: View): String =
+        if (view.id == View.NO_ID) view.javaClass.simpleName else view.resources.getResourceEntryName(view.id)
+
+    private companion object {
+        val SIZES = listOf(
+            130f to 102f, 168f to 176f, 210f to 210f, 250f to 110f, 352f to 176f, 172f to 223f, 360f to 223f,
+            352f to 376f, 640f to 420f
+        )
+
+        /** A name or a title may end in “…”; these never. */
+        val FIGURES = setOf(
+            WidgetR.id.widget_number, WidgetR.id.widget_after, WidgetR.id.widget_aside_figure,
+            WidgetR.id.widget_aside_caption, WidgetR.id.widget_change_figure, WidgetR.id.widget_change_caption,
+            WidgetR.id.widget_stat_value, WidgetR.id.widget_stat_note, WidgetR.id.widget_axis_from, WidgetR.id.widget_axis_to,
+            WidgetR.id.widget_axis_middle, WidgetR.id.widget_stamp, WidgetR.id.widget_context, WidgetR.id.widget_button_text,
+            WidgetR.id.widget_line_value, WidgetR.id.widget_line_change, WidgetR.id.widget_line_detail
+        )
+    }
+}

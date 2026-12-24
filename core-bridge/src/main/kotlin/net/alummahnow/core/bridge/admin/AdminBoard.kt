@@ -27,7 +27,9 @@ sealed interface AdminPart<out T> {
 }
 
 /** A moment, saved as the milliseconds since 1970. */
-typealias Moment = @Serializable(MomentSerializer::class) Instant
+typealias Moment =
+    @Serializable(MomentSerializer::class)
+    Instant
 
 internal object MomentSerializer : KSerializer<Instant> {
     override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Moment", PrimitiveKind.LONG)

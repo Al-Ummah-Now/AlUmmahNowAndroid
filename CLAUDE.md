@@ -19,7 +19,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21   # macOS (brew install openjdk@21
 ## Layout
 
 `build-logic/` convention plugins · `gradle/libs.versions.toml` versions · `core-bridge` (interfaces in front
-of aun-core) · `design` (Fanous theme) · `player` (Media3) · `feature-*` · apps `viewer-mobile`,
+of aun-core) · `design` (Fanous theme) · `player` (Media3) · `widget-parts` (home screen widgets, shared by Studio and Admin) · `feature-*` · apps `viewer-mobile`,
 `viewer-tv` (store flavours google/amazon), `studio-mobile`, `admin-mobile` (staff-only Admin app: Play internal
 testing only, never a public APK; owner media rule: nothing cached or downloaded, FLAG_SECURE everywhere). Every app has `env` flavours `qa` / `prod`.
 `brands/`: what each brand (tenant) changes. Al Ummah Now is the default; `-Paun.brand=<id>` builds another (`docs/BRANDS.md`).

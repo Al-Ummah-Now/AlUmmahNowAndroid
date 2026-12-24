@@ -691,7 +691,14 @@
     <string name="board_landing_shorts">المقاطع القصيرة</string>
     <string name="board_landing_videos">قائمة المرئيات</string>
     <string name="board_landing_watch">صفحة المرئي</string>
-    <string name="board_last_days">آخر %1$s يومًا</string>
+    <plurals name="board_last_days">
+        <item quantity="zero">آخر %1$s يوم</item>
+        <item quantity="one">آخر يوم</item>
+        <item quantity="two">آخر يومين</item>
+        <item quantity="few">آخر %1$s أيام</item>
+        <item quantity="many">آخر %1$s يومًا</item>
+        <item quantity="other">آخر %1$s يوم</item>
+    </plurals>
     <string name="board_late">متأخر</string>
     <string name="board_list_more">تُعرض هنا الأحدث فقط.</string>
     <string name="board_live_finished">انتهى</string>

@@ -72,6 +72,187 @@
             </intent-filter>
         </service>
 
+        <!-- Home screen widgets, only in a build with the pages they are of (res/values/widgets_on.xml). The launcher opens the settings
+             page, which takes only this app's own widgets and shows no figure; the rest is not open to other apps. WorkManager
+             updates them in this process: no service, alarm or permission. -->
+        <activity
+            android:name=".widgets.AdminWidgetConfigActivity"
+            android:enabled="@bool/admin_widgets"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".widgets.AdminWidgetReceiver"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".widgets.OverviewWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_overview">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_overview" />
+        </receiver>
+        <receiver
+            android:name=".widgets.AttentionWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_attention">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_attention" />
+        </receiver>
+        <receiver
+            android:name=".widgets.HealthWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_health">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_health" />
+        </receiver>
+        <receiver
+            android:name=".widgets.LiveWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_live">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_live" />
+        </receiver>
+        <receiver
+            android:name=".widgets.JobsWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_jobs">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_jobs" />
+        </receiver>
+        <receiver
+            android:name=".widgets.UsersWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_users">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_users" />
+        </receiver>
+        <receiver
+            android:name=".widgets.VisitsWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_visits">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_visits" />
+        </receiver>
+        <receiver
+            android:name=".widgets.ViewsWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_views">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_views" />
+        </receiver>
+        <receiver
+            android:name=".widgets.PlaybackWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_playback">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_playback" />
+        </receiver>
+        <receiver
+            android:name=".widgets.ContentWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_content">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_content" />
+        </receiver>
+        <receiver
+            android:name=".widgets.CostsWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_costs">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_costs" />
+        </receiver>
+        <receiver
+            android:name=".widgets.CloudWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_cloud">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_cloud" />
+        </receiver>
+        <receiver
+            android:name=".widgets.NewsletterWidget"
+            android:enabled="@bool/admin_widgets"
+            android:exported="false"
+            android:label="@string/admin_widget_newsletter">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/admin_widget_newsletter" />
+        </receiver>
+
         <!-- Review alerts carry no images; the default channel is the review queue. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

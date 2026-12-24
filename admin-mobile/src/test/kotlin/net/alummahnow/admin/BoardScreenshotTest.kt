@@ -140,7 +140,7 @@ class BoardScreenshotTest {
         if (access.isModerator) alerts.load()
     }
 
-    private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, open = {}, deviceSettings = {}, turnAlerts = {})
+    private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, open = {}, deviceSettings = {}, turnAlerts = {}, widgets = {})
 
     private fun sheet(name: String, content: @Composable (BoardState) -> Unit) =
         eachLanguage("sheet_$name", PHONE, both) { arabic, mode, file ->

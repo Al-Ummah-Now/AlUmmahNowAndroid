@@ -158,3 +158,16 @@ private const val HOURS_FROM = 7200.0
 private const val SECONDS_IN_HOUR = 3600.0
 private const val SECONDS_IN_MINUTE = 60.0
 private const val MINUTES_IN_HOUR = 60L
+
+/** [net.alummahnow.design.format.fileSizeLabel] outside composition. */
+fun Resources.fileSizeLabel(bytes: Long): String {
+    val size = AunFormat.fileSize(bytes, displayLocale())
+    val unit = when (size.unit) {
+        AunFormat.SizeUnit.BYTE -> R.string.aun_size_bytes
+        AunFormat.SizeUnit.KILO -> R.string.aun_size_kb
+        AunFormat.SizeUnit.MEGA -> R.string.aun_size_mb
+        AunFormat.SizeUnit.GIGA -> R.string.aun_size_gb
+        AunFormat.SizeUnit.TERA -> R.string.aun_size_tb
+    }
+    return isolate(aunString(unit, size.number))
+}
