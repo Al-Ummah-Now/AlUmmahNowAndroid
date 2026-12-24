@@ -180,16 +180,35 @@ class LiveScreensShotsTest {
         ingest = LiveIngest("rtmps", "rtmps://live.alummahnow.net/app", LiveStreamKey("fixture-key"))
     )
 
+    private val https = ready.copy(
+        ingest = LiveIngest(LiveIngest.HTTPS_HLS, "https://live.example.test/ingest/s1", LiveStreamKey("fixture-key"))
+    )
+
     @Test fun encoderSetup() = encoder("setup", state = LiveEncoderState())
 
     @Test fun encoderWaiting() = encoder("waiting", state = ready)
 
     @Test fun encoderWaitingLargeFont() = encoder("waiting_large_font", fontScale = 2f, state = ready)
 
+    @Test fun encoderHttps() = encoder("https", state = https)
+
+    @Test fun encoderNext() = encoder("next", state = ready.copy(step = EncoderStep.ON_AIR))
+
+    @Test fun encoderNextHttps() = encoder("next_https", state = https.copy(step = EncoderStep.ON_AIR))
+
     @Test fun encoderReceiving() = encoder("receiving", state = ready.copy(isReceiving = true))
 
     @Test fun encoderOnAir() =
-        encoder("onair", state = ready.copy(step = EncoderStep.ON_AIR, isReceiving = true, startedAtMs = NOW - 754_000, viewers = 128))
+        encoder(
+            "onair",
+            state = ready.copy(
+                step = EncoderStep.ON_AIR,
+                isReceiving = true,
+                hasPicture = true,
+                startedAtMs = NOW - 754_000,
+                viewers = 128
+            )
+        )
 
     private companion object {
         const val NOW = 1_798_000_000_000L

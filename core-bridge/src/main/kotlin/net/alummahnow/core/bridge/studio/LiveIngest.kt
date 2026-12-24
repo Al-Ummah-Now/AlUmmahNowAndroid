@@ -97,6 +97,9 @@ data class LiveIngest(
         /** The only protocol the app itself can send (`docs/live-broadcast/APP-GO-LIVE.md`). */
         const val HTTPS_HLS = "https-hls"
 
+        /** What most encoders send, plain or encrypted. */
+        val RTMP = setOf("rtmp", "rtmps")
+
         private fun isSafeSegment(value: String): Boolean =
             value.isNotEmpty() &&
                 !value.all { it == '.' } &&

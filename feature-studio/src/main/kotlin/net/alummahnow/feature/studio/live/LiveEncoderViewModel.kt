@@ -39,6 +39,8 @@ data class LiveEncoderState(
     val ingest: LiveIngest? = null,
     /** The encoder's picture arrives at the server. */
     val isReceiving: Boolean = false,
+    /** The picture has arrived at least once: without it now, the encoder lost its connection or was stopped. */
+    val hasPicture: Boolean = false,
     val viewers: Long? = null,
     val peakViewers: Long? = null,
     val startedAtMs: Long? = null,
@@ -119,6 +121,7 @@ class LiveEncoderViewModel(
                 },
                 draft = LiveStreamDraft(stream.title, stream.isPrivate, stream.allowChat),
                 ingest = ingest,
+                hasPicture = it.hasPicture || stream.status == LiveStreamStatus.LIVE,
                 startedAtMs = msOf(stream.startedAt),
                 endedAtMs = msOf(stream.endedAt),
                 peakViewers = listOfNotNull(it.peakViewers, stream.peakViewers).maxOrNull(),
@@ -137,6 +140,10 @@ class LiveEncoderViewModel(
         work("start stream") {
             repository.startLiveStream(id, channelId)
             onAir()
+            // Starting can move the stream to another server, with another address and key.
+            attempt(AREA, "encoder settings") { repository.encoderIngest(id, channelId) }.onSuccess { fresh ->
+                if (fresh != null) mutableState.update { if (it.step == EncoderStep.ON_AIR) it.copy(ingest = fresh) else it }
+            }
         }
     }
 
@@ -204,8 +211,12 @@ class LiveEncoderViewModel(
         attempt(AREA, "live state") { repository.liveState(id, channelId) }.fold(
             onSuccess = { live ->
                 mutableState.update {
+                    val isFirst = live.isReceiving && !it.hasPicture
                     it.copy(
                         isReceiving = live.isReceiving,
+                        hasPicture = it.hasPicture || live.isReceiving,
+                        // On air from the first picture, not from the press of Go live
+                        startedAtMs = if (isFirst && it.step == EncoderStep.ON_AIR) nowMs() else it.startedAtMs,
                         viewers = live.viewers,
                         peakViewers = listOfNotNull(it.peakViewers, live.viewers).maxOrNull()
                     )

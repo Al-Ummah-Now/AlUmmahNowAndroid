@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,8 @@ import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousMaterialKind
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.fanousMaterial
+import net.alummahnow.design.format.AunFormat
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
@@ -200,7 +203,7 @@ private fun ColumnScope.EncoderBody(state: LiveEncoderState, actions: EncoderAct
                 LiveNote(stringResource(R.string.studio_encoder_setup_note))
             }
         } else {
-            state.ingest?.let { ServerAndKey(it) }
+            state.ingest?.let { ServerAndKey(it, hasSteps = state.step == EncoderStep.READY || !state.hasPicture) }
             EncoderStatus(state)
         }
         state.problem?.let { LiveProblemText(stringResource(it.text())) }
@@ -218,7 +221,7 @@ private fun ColumnScope.EncoderBody(state: LiveEncoderState, actions: EncoderAct
                 actions.onGoLive,
                 Modifier.fillMaxWidth().testTag("encoder-go"),
                 icon = Icons.Outlined.Sensors,
-                enabled = state.isReceiving && !state.isWorking
+                enabled = !state.isWorking
             )
             else -> LiveButton(
                 stringResource(R.string.studio_live_end),
@@ -239,11 +242,11 @@ private fun EncoderCard(content: @Composable ColumnScope.() -> Unit) = Column(
 )
 
 @Composable
-private fun ServerAndKey(ingest: LiveIngest) {
+private fun ServerAndKey(ingest: LiveIngest, hasSteps: Boolean) {
     val context = LocalContext.current
     var isKeyShown by remember { mutableStateOf(false) }
     EncoderCard {
-        LiveDialogText(stringResource(R.string.studio_encoder_intro))
+        if (hasSteps) EncoderSteps(EncoderWay.of(ingest)) else LiveDialogText(stringResource(R.string.studio_encoder_intro))
         CopyRow(
             label = stringResource(R.string.studio_encoder_server),
             value = ingest.url,
@@ -272,6 +275,41 @@ private fun ServerAndKey(ingest: LiveIngest) {
     }
 }
 
+/** How the other encoder sends. OBS sends over RTMP with Start Streaming, and over HTTPS with Start Recording. */
+internal enum class EncoderWay(@param:StringRes val setUp: Int, @param:StringRes val start: Int, @param:StringRes val next: Int) {
+    RTMP(R.string.studio_encoder_step_rtmp, R.string.studio_encoder_step_rtmp_start, R.string.studio_encoder_next_rtmp),
+    HTTPS(R.string.studio_encoder_step_https, R.string.studio_encoder_step_https_start, R.string.studio_encoder_next_https),
+    OTHER(R.string.studio_encoder_step_other, R.string.studio_encoder_step_other_start, R.string.studio_encoder_next_other);
+
+    companion object {
+        fun of(ingest: LiveIngest) = when (ingest.transport) {
+            in LiveIngest.RTMP -> RTMP
+            LiveIngest.HTTPS_HLS -> HTTPS
+            else -> OTHER
+        }
+    }
+}
+
+/** In the order they are done: the server takes the picture once Go live was pressed. */
+@Composable
+private fun EncoderSteps(way: EncoderWay) {
+    val f = LocalFanous.current
+    Column(Modifier.testTag("encoder-steps"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(way.setUp, R.string.studio_encoder_step_go, way.start).forEachIndexed { index, step ->
+            Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    AunFormat.number(index + 1L, currentLocale()) + ".",
+                    color = f.colors.textPrimary.color,
+                    fontSize = 15.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(stringResource(step), Modifier.weight(1f), color = f.colors.textPrimary.color, fontSize = 15.sp, lineHeight = 24.sp)
+            }
+        }
+    }
+}
+
 /** A value to copy. It is always read from left to right; long ones take more lines. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -280,18 +318,26 @@ private fun CopyRow(
     value: String,
     copyLabel: String,
     tag: String,
-    onCopy: () -> Unit,
+    onCopy: () -> Boolean,
     spoken: String? = null,
     extra: @Composable () -> Unit = {}
 ) {
     val f = LocalFanous.current
     var copies by remember { mutableIntStateOf(0) }
+    var isCopied by remember { mutableStateOf(false) }
     LaunchedEffect(copies) {
         if (copies > 0) {
             delay(COPIED_MS)
             copies = 0
         }
     }
+    val word = stringResource(
+        when {
+            copies == 0 -> R.string.studio_encoder_copy
+            isCopied -> R.string.studio_encoder_copied
+            else -> R.string.studio_encoder_copy_failed
+        }
+    )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LiveLabel(label, Modifier.clearAndSetSemantics { })
         FlowRow(
@@ -321,12 +367,18 @@ private fun CopyRow(
             }
             extra()
             LiveButton(
-                stringResource(if (copies > 0) R.string.studio_encoder_copied else R.string.studio_encoder_copy),
+                word,
                 {
-                    onCopy()
+                    isCopied = onCopy()
                     copies++
                 },
-                Modifier.semantics { contentDescription = copyLabel }.testTag("$tag-copy"),
+                Modifier.semantics {
+                    contentDescription = copyLabel
+                    if (copies > 0) {
+                        stateDescription = word
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                }.testTag("$tag-copy"),
                 LiveButtonKind.OUTLINE,
                 minHeight = 48
             )
@@ -334,14 +386,18 @@ private fun CopyRow(
     }
 }
 
-/** The key is marked as sensitive, so Android does not show it in its "Copied" preview. */
-internal fun Context.copyLiveText(text: String, isSecret: Boolean) {
+/**
+ * Whether the text is on the clipboard now: a work profile can refuse it. The key is marked as sensitive, so Android does
+ * not show it in its "Copied" preview.
+ */
+internal fun Context.copyLiveText(text: String, isSecret: Boolean): Boolean {
     val clip = ClipData.newPlainText("", text)
     if (isSecret) {
         val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ClipDescription.EXTRA_IS_SENSITIVE else SENSITIVE_BEFORE_13
         clip.description.extras = PersistableBundle().apply { putBoolean(flag, true) }
     }
-    getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+    val clipboard = getSystemService(ClipboardManager::class.java) ?: return false
+    return runCatching { clipboard.setPrimaryClip(clip) }.isSuccess
 }
 
 @Composable
@@ -350,6 +406,8 @@ private fun EncoderStatus(state: LiveEncoderState) {
     val isOnAir = state.step == EncoderStep.ON_AIR
     val (title, note) = when {
         isOnAir && state.isReceiving -> R.string.studio_encoder_on_air to R.string.studio_encoder_on_air_note
+        isOnAir && !state.hasPicture ->
+            R.string.studio_encoder_waiting to (state.ingest?.let { EncoderWay.of(it) } ?: EncoderWay.OTHER).next
         isOnAir -> R.string.studio_encoder_lost to R.string.studio_encoder_lost_note
         state.isReceiving -> R.string.studio_encoder_receiving to R.string.studio_encoder_receiving_note
         else -> R.string.studio_encoder_waiting to R.string.studio_encoder_waiting_note
@@ -371,7 +429,7 @@ private fun EncoderStatus(state: LiveEncoderState) {
                 LiveDialogText(stringResource(note))
             }
         }
-        if (isOnAir) {
+        if (isOnAir && state.hasPicture) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OnAirPill(state.startedAtMs)
                 state.viewers?.let { ViewersPill(it, Icons.Outlined.Visibility) }
