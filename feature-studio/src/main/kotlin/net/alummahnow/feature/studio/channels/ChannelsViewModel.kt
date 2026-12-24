@@ -81,6 +81,36 @@ class ChannelsViewModel(
         if (openId != null) select(openId)
     }
 
+    /**
+     * Reads the channels again behind the page: a role changed, an invitation was accepted or a channel left. The current
+     * channel stays, with its new role; when it is gone the person picks another. A failed read changes nothing.
+     */
+    fun refresh() {
+        val startedUserId = accountUserId ?: session.active.value?.userId ?: return
+        if (session.active.value?.userId != startedUserId) return
+        if (mutableState.value !is ChannelsUiState.Content) return load()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val channels = attempt("studio", "channels again") { repository.channels() }.getOrNull() ?: return@launch
+            if (session.active.value?.userId == startedUserId) replace(channels)
+        }
+    }
+
+    /** [channelId] left this account: it goes from the list at once, whatever the next read says. */
+    fun left(channelId: String) {
+        val s = mutableState.value as? ChannelsUiState.Content ?: return
+        replace(s.channels.filter { it.id != channelId })
+        refresh()
+    }
+
+    private fun replace(channels: List<StudioChannel>) {
+        val before = (mutableState.value as? ChannelsUiState.Content)?.selectedId
+        val selected = before?.takeIf { id -> channels.any { it.id == id } }
+        mutableState.value = ChannelsUiState.Content(channels, selected)
+        // Gone, with one channel left: that one opens, as at the start.
+        if (before != null && selected == null) channels.singleOrNull()?.let { select(it.id) }
+    }
+
     fun select(channelId: String) {
         if (accountUserId != null && session.active.value?.userId != accountUserId) return
         val s = mutableState.value as? ChannelsUiState.Content ?: return

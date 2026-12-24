@@ -16,11 +16,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Palette
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,6 +73,14 @@ import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.feature.account.R as AccountR
 import net.alummahnow.feature.studio.R
+
+/** What the account sheet offers for the channel's team and the person's invitations; null or zero hides a row. */
+class TeamRows(
+    val onPermissions: (() -> Unit)? = null,
+    val onLeave: (() -> Unit)? = null,
+    val invitations: Int = 0,
+    val onInvitations: () -> Unit = {}
+)
 
 /** Accounts (switch, add, sign out) and the current channel (switch). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,7 +106,8 @@ fun AccountSheet(
     /** Opens "Theme and language"; null hides the row. */
     onThemeAndLanguage: (() -> Unit)? = null,
     telemetryEnabled: Boolean = false,
-    onTelemetryChanged: ((Boolean) -> Unit)? = null
+    onTelemetryChanged: ((Boolean) -> Unit)? = null,
+    team: TeamRows = TeamRows()
 ) {
     var confirmSignOut by remember { mutableStateOf<StudioAccount?>(null) }
     val sheetState = rememberModalBottomSheetState()
@@ -123,7 +135,8 @@ fun AccountSheet(
             onWidgets = onWidgets,
             onThemeAndLanguage = onThemeAndLanguage,
             telemetryEnabled = telemetryEnabled,
-            onTelemetryChanged = onTelemetryChanged
+            onTelemetryChanged = onTelemetryChanged,
+            team = team
         )
     }
     confirmSignOut?.let { a ->
@@ -162,7 +175,8 @@ internal fun AccountSheetContent(
     /** Opens "Theme and language"; null hides the row. */
     onThemeAndLanguage: (() -> Unit)? = null,
     telemetryEnabled: Boolean = false,
-    onTelemetryChanged: ((Boolean) -> Unit)? = null
+    onTelemetryChanged: ((Boolean) -> Unit)? = null,
+    team: TeamRows = TeamRows()
 ) {
     val lang = currentLocale().language
     Column(
@@ -190,6 +204,31 @@ internal fun AccountSheetContent(
                 modifier = Modifier.clickable(role = Role.Button) {
                     shareLink(context, title, StudioShareLinks.channel(channel, webHost, lang))
                 }.testTag("share-channel")
+            )
+            team.onPermissions?.let { open ->
+                SheetRow(
+                    icon = { RowIcon(Icons.Filled.Group) },
+                    title = stringResource(R.string.studio_team_permissions),
+                    subtitle = null,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = open).testTag("channel-permissions")
+                )
+            }
+            team.onLeave?.let { leave ->
+                SheetRow(
+                    icon = { RowIcon(Icons.AutoMirrored.Filled.ExitToApp) },
+                    title = stringResource(R.string.studio_team_leave),
+                    subtitle = null,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = leave).testTag("channel-leave")
+                )
+            }
+            HorizontalDivider()
+        }
+        if (team.invitations > 0) {
+            SheetRow(
+                icon = { RowIcon(Icons.Filled.MailOutline) },
+                title = aunString(R.string.studio_team_invitations_count, team.invitations),
+                subtitle = null,
+                modifier = Modifier.clickable(role = Role.Button, onClick = team.onInvitations).testTag("channel-invitations")
             )
             HorizontalDivider()
         }
@@ -357,6 +396,11 @@ internal fun AccountSheetContent(
             )
         }
     }
+}
+
+@Composable
+private fun RowIcon(icon: ImageVector) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp).padding(8.dp))
 }
 
 @Composable

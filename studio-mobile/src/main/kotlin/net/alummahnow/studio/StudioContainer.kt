@@ -9,6 +9,7 @@ import net.alummahnow.core.bridge.notifications.PushRegistration
 import net.alummahnow.core.bridge.playlistsuggest.DemoPlaylistSuggestRepository
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.ChannelTeamRepository
 import net.alummahnow.core.bridge.studio.StudioLiveRepository
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadQueue
@@ -63,6 +64,9 @@ interface StudioContainer {
 
     /** The live streams [userId] may manage. */
     fun liveRepositoryFor(userId: String): StudioLiveRepository? = null
+
+    /** The channel teams and invitations [userId] may see. Null hides both. */
+    fun teamRepositoryFor(userId: String): ChannelTeamRepository? = null
 
     fun pushLocale(): String = Locale.getDefault().toLanguageTag()
 

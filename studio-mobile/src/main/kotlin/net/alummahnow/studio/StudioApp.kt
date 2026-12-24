@@ -88,7 +88,9 @@ import net.alummahnow.core.bridge.studio.StudioShareLinks
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UserFeatures
+import net.alummahnow.core.bridge.studio.canLeave
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
+import net.alummahnow.core.bridge.studio.showsPermissions
 import net.alummahnow.core.bridge.studio.widgets.WidgetPeriod
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
@@ -141,6 +143,7 @@ import net.alummahnow.feature.studio.channels.ChannelsUiState
 import net.alummahnow.feature.studio.channels.ChannelsViewModel
 import net.alummahnow.feature.studio.channels.FirstChannelRoute
 import net.alummahnow.feature.studio.channels.FirstChannelViewModel
+import net.alummahnow.feature.studio.channels.TeamRows
 import net.alummahnow.feature.studio.content.ContentRoute
 import net.alummahnow.feature.studio.content.ContentViewModel
 import net.alummahnow.feature.studio.create.CreateActions
@@ -160,6 +163,8 @@ import net.alummahnow.feature.studio.signin.SignInNotice
 import net.alummahnow.feature.studio.signin.SignInScreen
 import net.alummahnow.feature.studio.studioMessage
 import net.alummahnow.feature.studio.studioText
+import net.alummahnow.feature.studio.team.InvitationsRoute
+import net.alummahnow.feature.studio.team.LeaveChannelDialog
 import net.alummahnow.feature.studio.terms.CreatorTermsError
 import net.alummahnow.feature.studio.terms.CreatorTermsGate
 import net.alummahnow.feature.studio.terms.CreatorTermsLoading
@@ -222,6 +227,7 @@ fun StudioApp(
     // An App Link waits here until the person is signed in and the link's channel is loaded.
     var pendingLink by remember { mutableStateOf<AppLink.Studio?>(null) }
     var pendingLinkUrl by remember { mutableStateOf<String?>(null) }
+    var invitationsWanted by remember { mutableStateOf(false) }
     val notificationLanguage = currentLocale().language
     fun openTarget(url: String) {
         if (!isStudioWebTarget(url)) return
@@ -233,8 +239,13 @@ fun StudioApp(
         }
         val target = AppPushNotifications.openUri(BuildConfig.WEB_HOST, localizeStudioNotificationPath(path, notificationLanguage))
             ?.toString() ?: return
-        val link = AppLinkParser.parse(target, BuildConfig.WEB_HOST)
-        if (link is AppLink.Studio && hasNativeStudioDestination(Uri.parse(target).path.orEmpty())) {
+        val team = teamDestination(Uri.parse(target).path.orEmpty())
+        if (team == TeamDestination.Invitations) {
+            invitationsWanted = true
+            return
+        }
+        val link = (team as? TeamDestination.Permissions)?.link ?: AppLinkParser.parse(target, BuildConfig.WEB_HOST)
+        if (link is AppLink.Studio && (team != null || hasNativeStudioDestination(Uri.parse(target).path.orEmpty()))) {
             pendingLinkUrl = target
             pendingLink = link
         } else {
@@ -297,6 +308,9 @@ fun StudioApp(
         ChannelsViewModel(session, pinnedRepo, current.userId)
     }
     val channelsState by channels.state.collectAsStateWithLifecycle()
+    val teamRepository = remember(container, current.userId) { container.teamRepositoryFor(current.userId) }
+    val invitations = teamRepository?.let { rememberInvitations(it, accountStoreOwner, current.userId, channels::refresh) }
+    val invitationsState = invitations?.state?.collectAsStateWithLifecycle()?.value
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -386,6 +400,11 @@ fun StudioApp(
     var tab by rememberSaveable(current.userId, selected?.id) { mutableStateOf(StudioTab.DASHBOARD) }
     var editing by rememberSaveable(current.userId, selected?.id) { mutableStateOf<String?>(null) }
     var createPage by rememberSaveable(current.userId, selected?.id) { mutableStateOf(CreatePage.HOME) }
+    val teamPages = rememberTeamPages(current.userId, selected?.id)
+    LaunchedEffect(invitationsWanted) {
+        if (invitationsWanted) teamPages.invitations = true
+        invitationsWanted = false
+    }
     fun openUpload() {
         createPage = CreatePage.UPLOAD
         tab = StudioTab.CREATE
@@ -423,6 +442,8 @@ fun StudioApp(
             tab = link.section?.toTab() ?: if (video == null) StudioTab.DASHBOARD else StudioTab.CONTENT
             editing = video?.takeIf { canEdit }
             livePage = null
+            teamPages.invitations = false
+            if (link.section == StudioSection.PERMISSIONS) teamPages.openPermissions() else teamPages.permissions = false
             if (video != null && !canEdit) pendingLinkUrl?.let(::openExternalLink)
             linkedRange = link.range
             pendingLink = null
@@ -591,6 +612,23 @@ fun StudioApp(
         )
         return
     }
+    val permissionsOf = channelScope?.takeIf { teamPages.permissions }
+    if (invitations != null && (teamPages.invitations || permissionsOf != null)) {
+        if (teamPages.invitations) {
+            InvitationsRoute(
+                invitations,
+                channels = (channelsState as? ChannelsUiState.Content)?.channels.orEmpty(),
+                onOpenChannel = { id ->
+                    teamPages.invitations = false
+                    channels.select(id)
+                },
+                onBack = { teamPages.invitations = false }
+            )
+        } else if (permissionsOf != null) {
+            StudioPermissionsPage(teamRepository, permissionsOf.channel, current.userId, teamPages, permissionsOf.storeOwner, channels)
+        }
+        return
+    }
     fun openEncoder(streamId: String?) {
         encoderStream = streamId
         encoderVisit++
@@ -652,7 +690,9 @@ fun StudioApp(
                             termsModel,
                             onOpenUrl = ::openExternalLink,
                             onCreateProfile = onCreateProfile,
-                            webHost = BuildConfig.WEB_HOST
+                            webHost = BuildConfig.WEB_HOST,
+                            invitations = invitationsState?.count ?: 0,
+                            onInvitations = { teamPages.invitations = true }
                         )
                     },
                     modifier = body.consumeWindowInsets(padding)
@@ -913,10 +953,34 @@ fun StudioApp(
             onTelemetryChanged = { enabled ->
                 val ok = container.setTelemetryEnabled(enabled)
                 telemetryEnabled = if (ok) enabled else container.isTelemetryEnabled()
+            },
+            team = if (teamRepository == null) {
+                TeamRows()
+            } else {
+                fun closing(open: () -> Unit): () -> Unit = {
+                    sheetOpen = false
+                    open()
+                }
+                TeamRows(
+                    onPermissions = if (selected?.showsPermissions == true) closing(teamPages::openPermissions) else null,
+                    onLeave = if (selected?.canLeave == true) closing { teamPages.leaving = true } else null,
+                    invitations = invitationsState?.count ?: 0,
+                    onInvitations = closing { teamPages.invitations = true }
+                )
             }
         )
     }
     if (themeOpen) ThemeAndLanguageSheet(container.displayPrefs, onDismiss = { themeOpen = false })
+    if (teamRepository != null && selected != null && teamPages.leaving) {
+        LeaveChannelDialog(
+            selected,
+            onLeave = {
+                attempt("team", "leave") { teamRepository.removeMember(selected.id, current.userId) }
+                    .onSuccess { channels.left(selected.id) }.isSuccess
+            },
+            onDismiss = { teamPages.leaving = false }
+        )
+    }
     if (deletionState.target != null) {
         DeleteAccountDialog(deletionState, onConfirm = { deletion.confirm(openInBrowser) }, onClose = deletion::close)
     }
@@ -931,10 +995,11 @@ private fun deletionNoticeText(notice: DeletionNotice): String {
     return if (notice.withPurge) text + " " + aunString(AccountR.string.studio_delete_done_purge, PURGE_DAYS) else text
 }
 
-private fun StudioSection.toTab(): StudioTab = when (this) {
+private fun StudioSection.toTab(): StudioTab? = when (this) {
     StudioSection.DASHBOARD -> StudioTab.DASHBOARD
     StudioSection.CONTENT -> StudioTab.CONTENT
     StudioSection.ANALYTICS -> StudioTab.ANALYTICS
+    StudioSection.PERMISSIONS -> null
 }
 
 /** Shell of the pages that publish: renders the fail-closed Terms gate until [termsState] is [CreatorTermsUiState.Accepted]. */
