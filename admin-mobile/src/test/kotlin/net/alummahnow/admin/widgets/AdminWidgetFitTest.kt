@@ -41,7 +41,8 @@ class AdminWidgetFitTest {
                 for ((said, snapshot) in held) {
                     val face = faces.face(kind, kind.sizeFor(width, height), AdminWidgetChoice(days = 90), snapshot)
                     val view = WidgetShots.view(context, face, width, height)
-                    cuts += (cuts(view) + unnamed(face, view)).map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
+                    val found = cuts(view) + unnamed(face, view) + namesCut(face, view)
+                    cuts += found.map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
                 }
             }
         }
@@ -106,6 +107,14 @@ class AdminWidgetFitTest {
         return listOf("“$figure” does not say what it is").filter {
             face.aside?.named == true && WidgetR.id.widget_change_caption !in shown
         }
+    }
+
+    /** The widget's own name and the names of its lines are whole at any size; only somebody's own title may end in “…”. */
+    private fun namesCut(face: WidgetFace, view: View): List<String> {
+        val titles = (face.lines + face.spare).filter { it.isTitle }.map { it.name }
+        return texts(view).filter { it.id == WidgetR.id.widget_label || it.id == WidgetR.id.widget_line_name }
+            .filter { it.text.isNotEmpty() && it.text.toString() !in titles && it.layout.getEllipsisCount(0) > 0 }
+            .map { "“${it.text}” is cut" }
     }
 
     private fun wanted(view: View): Int {
