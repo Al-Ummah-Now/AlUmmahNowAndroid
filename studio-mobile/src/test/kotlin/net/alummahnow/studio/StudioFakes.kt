@@ -15,7 +15,11 @@ import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.AccountStanding
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
+import net.alummahnow.core.bridge.studio.ChannelInvitation
 import net.alummahnow.core.bridge.studio.ChannelRefusal
+import net.alummahnow.core.bridge.studio.ChannelRole
+import net.alummahnow.core.bridge.studio.ChannelTeam
+import net.alummahnow.core.bridge.studio.ChannelTeamRepository
 import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentQuery
@@ -35,6 +39,8 @@ import net.alummahnow.core.bridge.studio.StudioLiveStream
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.TeamMember
+import net.alummahnow.core.bridge.studio.TeamRefusal
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadQueue
@@ -92,7 +98,7 @@ class FakeSession(vararg ids: String) : AccountSession {
 }
 
 /** One account's server side. */
-class FakeStudioRepository(private val channel: StudioChannel) : StudioRepository by unused() {
+class FakeStudioRepository(var channel: StudioChannel) : StudioRepository by unused() {
     var termsAccepted: Boolean? = true
     var termsVersion: String? = "v1"
     var canUpload = true
@@ -107,7 +113,10 @@ class FakeStudioRepository(private val channel: StudioChannel) : StudioRepositor
     var withoutChannel = false
     var createError: Exception? = null
     val created = mutableListOf<String>()
-    override suspend fun channels() = if (withoutChannel) emptyList() else listOf(channel)
+
+    /** Channels joined besides the account's own. */
+    val joined = mutableListOf<StudioChannel>()
+    override suspend fun channels() = (if (withoutChannel) emptyList() else listOf(channel)) + joined
     override suspend fun accountStanding() = AccountStanding.GOOD
     override suspend fun createChannel(name: String): StudioChannel {
         created += name
@@ -176,6 +185,30 @@ class FakeLiveStreams(var streams: List<StudioLiveStream> = emptyList()) : Studi
     override suspend fun liveChat(streamId: String, channelId: String, afterId: String?) = LiveChatPage(emptyList())
     override suspend fun endLiveStream(streamId: String, channelId: String?) {
         log += "end $streamId"
+    }
+}
+
+/** The team of [repository]'s channel and what the person was invited to. */
+class FakeTeams(private val repository: FakeStudioRepository) : ChannelTeamRepository by unused() {
+    var received = emptyList<ChannelInvitation>()
+    var leaveError: Exception? = null
+    val removed = mutableListOf<String>()
+    override suspend fun team(channelId: String) = when (repository.channel.role) {
+        ChannelRole.OWNER, ChannelRole.ADMIN ->
+            ChannelTeam(listOf(TeamMember("u-owner", ChannelRole.OWNER, "Amina", isYou = repository.channel.role == ChannelRole.OWNER)))
+        else -> throw StudioError.TeamRefused(TeamRefusal.FORBIDDEN)
+    }
+    override suspend fun invitations() = received
+    override suspend fun accept(inviteId: String): ChannelRole {
+        val invitation = received.first { it.id == inviteId }
+        received = received - invitation
+        repository.joined += invitation.channel.copy(role = invitation.role)
+        return invitation.role
+    }
+    override suspend fun removeMember(channelId: String, userId: String) {
+        leaveError?.let { throw it }
+        removed += "$channelId $userId"
+        repository.withoutChannel = true
     }
 }
 
@@ -301,6 +334,10 @@ class FakeContainer(base: File, override val session: FakeSession, private val r
     override var live: LiveSession? = null
     var liveRepository: StudioLiveRepository? = null
     override fun liveRepositoryFor(userId: String) = liveRepository
+
+    /** The channel's team and the person's invitations, absent unless a test gives them. */
+    var teams: ChannelTeamRepository? = null
+    override fun teamRepositoryFor(userId: String) = teams
     override fun forget(userId: String) {
         forgotten += userId
     }

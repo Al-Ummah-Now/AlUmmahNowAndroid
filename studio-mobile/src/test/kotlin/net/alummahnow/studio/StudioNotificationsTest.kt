@@ -84,6 +84,8 @@ class StudioNotificationsTest {
         assertEquals(true, hasNativeStudioDestination("/app/studio/channel/analytics"))
         assertEquals(false, hasNativeStudioDestination("/ar/studio/channel/content/live/stream"))
         assertEquals(false, hasNativeStudioDestination("/en/studio/channel/content/youtube"))
+        assertEquals(true, hasNativeStudioDestination("/en/studio/channel/settings/permissions"))
+        assertEquals(false, hasNativeStudioDestination("/en/studio/channel/settings/customization"))
     }
 
     @Test

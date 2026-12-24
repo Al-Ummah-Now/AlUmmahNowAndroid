@@ -25,9 +25,11 @@ import net.alummahnow.core.bridge.notifications.SharedPrefsInstallIdStore
 import net.alummahnow.core.bridge.playlistsuggest.CorePlaylistSuggestRepository
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
+import net.alummahnow.core.bridge.studio.ChannelTeamRepository
 import net.alummahnow.core.bridge.studio.StudioLiveRepository
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
+import net.alummahnow.core.bridge.studio.core.CoreChannelTeamRepository
 import net.alummahnow.core.bridge.studio.core.CoreStudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreUploadQueue
 import net.alummahnow.core.bridge.studio.core.CoreWidgetSource
@@ -108,6 +110,9 @@ class AppContainer(context: Context) : StudioContainer {
     override fun repositoryFor(userId: String): StudioRepository = CoreStudioRepository({ clientFor(userId) }, proofs)
 
     override fun liveRepositoryFor(userId: String): StudioLiveRepository = CoreStudioRepository({ clientFor(userId) }, proofs)
+
+    override fun teamRepositoryFor(userId: String): ChannelTeamRepository =
+        CoreChannelTeamRepository(CoreStudioRepository({ clientFor(userId) }, proofs))
 
     override val live: LiveSession by lazy { LiveSession.create(context, appScope, ::liveRepositoryFor) }
 

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,7 +88,10 @@ fun FirstChannelRoute(
     onOpenUrl: (String) -> Unit,
     onCreateProfile: () -> Unit,
     webHost: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Channels that invited this person; 0 hides the way to them. */
+    invitations: Int = 0,
+    onInvitations: () -> Unit = {}
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val termsState by terms.state.collectAsStateWithLifecycle()
@@ -103,7 +107,9 @@ fun FirstChannelRoute(
                 onRetry = model::load,
                 onReviewTerms = model::reviewTerms,
                 onCreateProfile = onCreateProfile,
-                onOpenUrl = onOpenUrl
+                onOpenUrl = onOpenUrl,
+                invitations = invitations,
+                onInvitations = onInvitations
             ),
             webHost,
             modifier
@@ -137,7 +143,9 @@ class FirstChannelActions(
     val onRetry: () -> Unit = {},
     val onReviewTerms: () -> Unit = {},
     val onCreateProfile: () -> Unit = {},
-    val onOpenUrl: (String) -> Unit = {}
+    val onOpenUrl: (String) -> Unit = {},
+    val invitations: Int = 0,
+    val onInvitations: () -> Unit = {}
 )
 
 @Composable
@@ -190,6 +198,15 @@ private fun Page(state: FirstChannelUiState.Page, actions: FirstChannelActions, 
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (actions.invitations > 0) {
+                WideButton(
+                    aunString(R.string.studio_team_invitations_count, actions.invitations),
+                    "first-channel-invitations",
+                    actions.onInvitations,
+                    kind = FanousButtonKind.Secondary,
+                    icon = Icons.Filled.MailOutline
+                )
+            }
             RefreshRow(state, actions.onRefresh)
         }
     }
