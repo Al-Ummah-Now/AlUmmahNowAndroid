@@ -81,6 +81,18 @@ class BoardStateTest {
         assertTrue("overview en" in server.asked)
     }
 
+    @Test fun `back closes the page, then leads to the first section, then leaves the app`() {
+        val state = loaded("super_admin")
+        assertFalse(state.canGoBack)
+        state.go(BoardSection.ERRORS, BoardPage.Cause("any"))
+        state.back()
+        assertEquals(BoardSection.ERRORS to 0, state.section to state.pages.size)
+        assertTrue(state.canGoBack)
+        state.back()
+        assertEquals(BoardSection.OVERVIEW, state.section)
+        assertFalse(state.canGoBack)
+    }
+
     @Test fun `errors count failed jobs too, and the badge falls back on the overview`() = runBlocking {
         val state = boardOf(server)
         state.loadOverview()

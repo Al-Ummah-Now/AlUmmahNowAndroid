@@ -2,6 +2,7 @@ package net.alummahnow.admin
 
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
+import net.alummahnow.admin.push.PushDevice
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.admin.FixtureReviewService
@@ -47,6 +48,14 @@ class FakeServices(
 ) : AdminServices {
     override val review = fixture
     override val push = fixture
+    override val pushDevice = object : PushDevice {
+        override val isConfigured = false
+        override val isAllowed = false
+
+        override suspend fun token(): String? = null
+
+        override suspend fun dropToken() = Unit
+    }
     override val prefs = AdminPrefs(context)
     override val lock = AppLock().also { if (unlocked) it.unlocked() }
     override val stepUp = StepUp()

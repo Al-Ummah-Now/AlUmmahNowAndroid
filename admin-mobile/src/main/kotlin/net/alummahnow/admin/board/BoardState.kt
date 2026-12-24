@@ -319,8 +319,11 @@ class BoardState(
         pages += page
     }
 
+    /** Back closes the page on top; on another section's first page it leads to the app's first section, then out of the app. */
+    val canGoBack: Boolean get() = pages.isNotEmpty() || section != access.sections.first()
+
     fun back() {
-        pages.removeLastOrNull()
+        if (pages.removeLastOrNull() == null) section = access.sections.first()
     }
 
     /** The review of a video on screen now, for the record of screenshots; [wide] when an item lies beside its list. */
