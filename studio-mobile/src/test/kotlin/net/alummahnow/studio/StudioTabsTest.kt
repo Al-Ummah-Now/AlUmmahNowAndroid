@@ -24,16 +24,20 @@ class StudioTabsTest {
         assertEquals(StudioTab.entries, studioTabs(UserFeatures(setOf(UserFeatures.UPLOAD)), analyticsVisible = true))
     }
 
-    @Test fun `no Upload without the upload feature`() {
+    @Test fun `no Create for someone who can neither upload nor go live`() {
         assertEquals(
             listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.ANALYTICS, StudioTab.EDITOR),
             studioTabs(UserFeatures(setOf("live")), analyticsVisible = true)
         )
     }
 
+    @Test fun `going live alone is enough for Create`() {
+        assertEquals(StudioTab.entries, studioTabs(UserFeatures(setOf(UserFeatures.LIVE)), analyticsVisible = true, canGoLive = true))
+    }
+
     @Test fun `no Analytics when the server said it is not there`() {
         assertEquals(
-            listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.UPLOAD, StudioTab.EDITOR),
+            listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.CREATE, StudioTab.EDITOR),
             studioTabs(UserFeatures(setOf(UserFeatures.UPLOAD)), analyticsVisible = false)
         )
     }
@@ -57,34 +61,34 @@ class StudioTabsTest {
         compose.onAllNodesWithTag("tab-content").assertCountEquals(0)
     }
 
-    @Test fun `the navigation bar has no Upload or Analytics item when they are off`() {
+    @Test fun `the navigation bar has no Create or Analytics item when they are off`() {
         RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h891dp")
         compose.setContent {
             AunTheme { StudioHome(studioTabs(UserFeatures.NONE, false), StudioTab.DASHBOARD, onSelect = {}) { } }
         }
         compose.onNodeWithTag("tab-dashboard").assertExists()
         compose.onNodeWithTag("tab-content").assertExists()
-        compose.onAllNodesWithTag("tab-upload").assertCountEquals(0)
+        compose.onAllNodesWithTag("tab-create").assertCountEquals(0)
         compose.onAllNodesWithTag("tab-analytics").assertCountEquals(0)
     }
 
-    @Test fun `the navigation bar has Upload and Analytics when they are on`() {
+    @Test fun `the navigation bar has Create and Analytics when they are on`() {
         RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h891dp")
         compose.setContent {
             AunTheme { StudioHome(studioTabs(UserFeatures(setOf(UserFeatures.UPLOAD)), true), StudioTab.DASHBOARD, onSelect = {}) { } }
         }
-        compose.onNodeWithTag("tab-upload").assertExists()
+        compose.onNodeWithTag("tab-create").assertExists()
         compose.onNodeWithTag("tab-analytics").assertExists()
     }
 
-    @Test fun `role capabilities gate Upload and Analytics even when server features are on`() {
+    @Test fun `role capabilities gate Create and Analytics even when server features are on`() {
         val allOn = UserFeatures(setOf(UserFeatures.UPLOAD))
         assertEquals(
             listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.ANALYTICS, StudioTab.EDITOR),
             studioTabs(allOn, analyticsVisible = true, canUpload = false, canViewAnalytics = true)
         )
         assertEquals(
-            listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.UPLOAD, StudioTab.EDITOR),
+            listOf(StudioTab.DASHBOARD, StudioTab.CONTENT, StudioTab.CREATE, StudioTab.EDITOR),
             studioTabs(allOn, analyticsVisible = true, canUpload = true, canViewAnalytics = false)
         )
         assertEquals(

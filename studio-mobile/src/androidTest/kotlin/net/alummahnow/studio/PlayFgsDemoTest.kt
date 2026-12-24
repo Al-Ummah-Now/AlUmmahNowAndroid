@@ -1,22 +1,33 @@
 package net.alummahnow.studio
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
+import java.util.regex.Pattern
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
@@ -24,6 +35,7 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.UploadPhase
+import net.alummahnow.feature.studio.live.LiveStep
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -32,9 +44,9 @@ import org.junit.runner.Description
 import org.junit.runner.RunWith
 
 /**
- * The screen recording for Google Play's FOREGROUND_SERVICE_DATA_SYNC declaration, against QA. Run only by
+ * QA recordings for Google Play’s upload and camera/microphone foreground service declarations. Run only by
  * play-fgs-video.yml (by hand), one method per `am instrument` call so the network can be throttled between them:
- * [signIn] (not recorded: the password never shows), [recordUpload] (recorded), then [cleanUp] (deletes the clip for good).
+ * [signIn] (not recorded: the password never shows), [recordUpload] or [recordLive], then [cleanUp].
  * Skipped unless `-e playFgsDemo true` is passed, so the PR and release emulator runs never do it.
  */
 @RunWith(AndroidJUnit4::class)
@@ -45,6 +57,7 @@ class PlayFgsDemoTest {
     @get:Rule(order = 1)
     val screenshotOnFailure = object : TestWatcher() {
         override fun failed(e: Throwable?, description: Description) {
+            if (description.methodName == "signIn") return
             val dir = args.getString("additionalTestOutputDir") ?: OUT_DIR
             runCatching { device.takeScreenshot(File(dir, "${description.methodName}-failure.png")) }
         }
@@ -91,6 +104,10 @@ class PlayFgsDemoTest {
             val access = app.container.repository.creatorAccess()
             if (access.termsAccepted == false) access.termsVersion?.let { app.container.repository.acceptCreatorTerms(it) }
         }
+        if (args.getString("liveDemo") == "true") {
+            LiveDemoPlayback(app).checkChannel()
+            return
+        }
         // A clip an earlier, failed run left behind would show up in the recording's lists.
         removeLeftovers()
     }
@@ -100,7 +117,10 @@ class PlayFgsDemoTest {
         requireDemo()
         compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") }
         pickChannel()
-        compose.onNodeWithTag("tab-upload").performClick()
+        compose.onNodeWithTag("tab-create").performClick()
+        // The upload page itself for someone who cannot go live here
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("create-upload") || has("upload-pick") }
+        if (has("create-upload")) compose.onNodeWithTag("create-upload").performClick()
         compose.waitUntil(LIST_TIMEOUT_MS) { has("upload-pick") }
         compose.waitForIdle()
 
@@ -166,9 +186,135 @@ class PlayFgsDemoTest {
     }
 
     @Test
+    fun recordLive() {
+        requireDemo()
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") }
+        pickChannel()
+        val playback = LiveDemoPlayback(app)
+        playback.prepare()
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("tab-create") }
+        dismissNotResponding()
+        // Preview and the timer keep changing the accessibility tree. Wait for specific controls
+        // instead of spending up to ten seconds waiting for a static window before each device action.
+        val config = Configurator.getInstance()
+        val idleTimeout = config.waitForIdleTimeout
+        config.waitForIdleTimeout = 300
+        val recording = startRecording("studio-go-live")
+        AunLog.i(TAG, "recording started")
+        try {
+            hold(900)
+            compose.onNodeWithTag("tab-create").performClick()
+            compose.waitUntil(LIST_TIMEOUT_MS) { has("create-live") }
+            hold(900)
+            compose.onNodeWithTag("create-live").performClick()
+            // The Compose test clock must advance to launch Android's permission request.
+            compose.waitForIdle()
+            val allow = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
+            // Both dialogs reuse the same button. Wait for each distinct question before touching it.
+            for (question in listOf("take pictures and record video", "record audio")) {
+                val prompt = By.textContains(question)
+                compose.waitUntil(PERMISSION_MS) { device.hasObject(prompt) && device.hasObject(allow) }
+                Thread.sleep(1_500)
+                device.findObject(allow).click()
+            }
+            val context = instrumentation.targetContext
+            compose.waitUntil(PERMISSION_MS) {
+                context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+                    !device.hasObject(allow)
+            }
+            val state = app.container.live.state
+            AunLog.i(TAG, "camera and microphone granted", "step" to state.value.step)
+            compose.waitUntil(LIST_TIMEOUT_MS) { state.value.camera != null || has("live-camera-retry") }
+            check(state.value.camera != null) { "Preview failed: ${state.value.problem}" }
+            hold(1_300)
+            AunLog.i(TAG, "preview ready")
+            val title = compose.onNodeWithTag("live-title")
+            title.performTextInput(LiveDemoPlayback.TITLE)
+            hold(600)
+            title.performImeAction()
+            compose.onNode(hasAnyAncestor(hasTestTag("live-who")) and hasClickAction()).performScrollTo().performClick()
+            hold(700)
+            compose.onNode(hasText("Private")).performClick()
+            hold(900)
+            check(state.value.draft.isPrivate && state.value.draft.title == LiveDemoPlayback.TITLE)
+            val go = compose.onNodeWithTag("live-go").performScrollTo()
+            hold(600)
+            AunLog.i(TAG, "starting stream")
+            go.performClick()
+            compose.waitUntil(LIST_TIMEOUT_MS) { state.value.streamId != null || state.value.problem != null }
+            state.value.streamId?.let(playback::remember)
+            compose.waitUntil(LIST_TIMEOUT_MS) { state.value.step == LiveStep.ON_AIR || state.value.problem != null }
+            check(state.value.step == LiveStep.ON_AIR) { "Go live failed: ${state.value.problem}" }
+            AunLog.i(TAG, "on air")
+            val id = checkNotNull(state.value.streamId)
+            runBlocking {
+                // Read the baseline while the creator sees the timer advance.
+                val before = async(Dispatchers.IO) { playback.beforeHome(id) }
+                watchTimer(3_500)
+                val last = before.await()
+                showNotification()
+                playback.verifyBackground(id, last)
+            }
+            check(state.value.step == LiveStep.ON_AIR)
+            device.findObject(By.text(LiveDemoPlayback.TITLE)).click()
+            check(device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), PERMISSION_MS))
+            compose.waitUntil(LIST_TIMEOUT_MS) { has("live-end") }
+            watchTimer(2_500)
+            check(state.value.step == LiveStep.ON_AIR && state.value.streamId == id)
+            compose.onNodeWithTag("live-end").performClick()
+            hold(900)
+            compose.onNodeWithTag("live-end-confirm").performClick()
+            compose.waitUntil(LIST_TIMEOUT_MS) { has("live-ended") }
+            AunLog.i(TAG, "stream ended")
+            hold(2_500)
+        } finally {
+            config.waitForIdleTimeout = idleTimeout
+            stopRecording(recording)
+        }
+    }
+
+    private fun hold(ms: Long) {
+        compose.waitForIdle()
+        Thread.sleep(ms)
+    }
+
+    /** Give the on-air clock real time between ticks, including after returning through the notification. */
+    private fun watchTimer(ms: Long) {
+        val end = SystemClock.elapsedRealtime() + ms
+        do {
+            Thread.sleep(200)
+            compose.mainClock.advanceTimeBy(200)
+            compose.waitForIdle()
+        } while (SystemClock.elapsedRealtime() < end)
+    }
+
+    private fun showNotification() {
+        device.pressHome()
+        Thread.sleep(1_600)
+        device.openNotification()
+        val title = By.text(LiveDemoPlayback.TITLE)
+        check(device.wait(Until.hasObject(title), PERMISSION_MS)) { "Missing live notification" }
+        val end = By.text(Pattern.compile("End stream", Pattern.CASE_INSENSITIVE))
+        if (!device.wait(Until.hasObject(end), 1_500)) {
+            val bounds = device.findObject(title).visibleBounds
+            device.swipe(bounds.centerX(), bounds.centerY(), bounds.centerX(), bounds.centerY() + 350, 30)
+        }
+        check(device.wait(Until.hasObject(end), 3_000)) { "Missing End stream action" }
+        check(device.hasObject(By.text("On air")))
+        Thread.sleep(2_800)
+    }
+
+    @Test
     fun cleanUp() {
         requireDemo()
         compose.waitUntil(LIST_TIMEOUT_MS) { has("account-button") || has("signin-button") }
+        if (args.getString("liveDemo") == "true") {
+            check(has("account-button")) { "Signed out before live cleanup" }
+            pickChannel()
+            LiveDemoPlayback(app).cleanUp()
+            return
+        }
         if (!has("account-button")) return
         pickChannel()
         val queued = app.container.uploads.items.value.filter { it.title == TITLE }
@@ -216,16 +362,16 @@ class PlayFgsDemoTest {
         device.waitForIdle()
     }
 
-    private fun startRecording(): ParcelFileDescriptor {
+    private fun startRecording(name: String = "studio-upload-dataSync"): ParcelFileDescriptor {
         val pfd = instrumentation.uiAutomation.executeShellCommand(
-            "screenrecord --bit-rate 8000000 --time-limit 120 $RECORDING"
+            "sh /data/local/tmp/record-studio.sh $name"
         )
         Thread.sleep(1_000)
         return pfd
     }
 
     private fun stopRecording(pfd: ParcelFileDescriptor) {
-        instrumentation.uiAutomation.executeShellCommand("pkill -INT screenrecord").close()
+        instrumentation.uiAutomation.executeShellCommand("sh /data/local/tmp/stop-studio.sh").close()
         // screenrecord exits (and closes its output) once the file is finalised.
         runCatching { ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() } }
         Thread.sleep(1_500)
@@ -244,7 +390,7 @@ class PlayFgsDemoTest {
     }.getOrDefault(false)
 
     private fun pickChannel() {
-        compose.waitUntil(LIST_TIMEOUT_MS) { has("channel-list") || has("dashboard") || has("tab-upload") }
+        compose.waitUntil(LIST_TIMEOUT_MS) { has("channel-list") || has("dashboard") || has("tab-create") }
         if (has("channel-list")) {
             compose.onNode(hasText("Al Ummah Now QA —", substring = true) and channelRow).performClick()
         }
@@ -261,7 +407,7 @@ class PlayFgsDemoTest {
         const val THROTTLE_MARK = "throttle now"
         const val THROTTLE_SETTLE_MS = 1_500L
         const val CLIP_NAME = "qa-video-sample"
-        const val RECORDING = "/data/local/tmp/studio-upload-dataSync.mp4"
+        const val PERMISSION_MS = 10_000L
         const val OUT_DIR = "/sdcard/Download"
         const val SIGN_IN_TIMEOUT_MS = 90_000L
         const val LIST_TIMEOUT_MS = 30_000L

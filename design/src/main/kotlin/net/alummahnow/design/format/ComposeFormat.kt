@@ -180,6 +180,20 @@ fun exactDateTimeLabel(isoDate: String?, zone: ZoneId = ZoneId.systemDefault()):
     return AunFormat.exactDateTime(at.atZone(zone), currentLocale())
 }
 
+/** [AunFormat.shortDate] of the API's [isoDate] on this device's calendar; null when there is none. */
+@Composable
+fun shortDateLabel(isoDate: String?, zone: ZoneId = ZoneId.systemDefault()): String? {
+    val at = AunFormat.parseInstant(isoDate) ?: return null
+    return AunFormat.shortDate(at.atZone(zone), Instant.ofEpochMilli(LocalNowMs.current()).atZone(zone), currentLocale())
+}
+
+/** [AunFormat.shortDateTime] of the API's [isoDate] on this device's clock; null when there is none. */
+@Composable
+fun shortDateTimeLabel(isoDate: String?, zone: ZoneId = ZoneId.systemDefault()): String? {
+    val at = AunFormat.parseInstant(isoDate) ?: return null
+    return AunFormat.shortDateTime(at.atZone(zone), Instant.ofEpochMilli(LocalNowMs.current()).atZone(zone), currentLocale())
+}
+
 @Composable
 fun durationLabel(seconds: Long): String = AunFormat.duration(seconds, currentLocale())
 

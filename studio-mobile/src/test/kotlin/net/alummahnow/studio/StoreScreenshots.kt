@@ -18,6 +18,7 @@ import net.alummahnow.core.bridge.studio.UploadPhase.DONE
 import net.alummahnow.core.bridge.studio.UploadPhase.UPLOADING
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.studio.R as StudioR
 import net.alummahnow.feature.studio.analytics.AnalyticsScreen
 import net.alummahnow.feature.studio.analytics.AnalyticsUiState
 import net.alummahnow.feature.studio.content.ContentActions
@@ -101,7 +102,7 @@ class StoreScreenshots {
         Scaffold(
             topBar = {
                 StudioTopBar(
-                    title = stringResource(tab.label),
+                    title = stringResource(if (tab == StudioTab.CREATE) StudioR.string.studio_tab_upload else tab.label),
                     identity = if (wide) null else channel,
                     railAligned = wide,
                     onAccount = {}
@@ -124,7 +125,7 @@ class StoreScreenshots {
             inStudio(StudioTab.CONTENT) {
                 ContentScreen(ContentUiState(videos = videos, loading = false, softDelete = true), contentActions)
             },
-        "upload" to inStudio(StudioTab.UPLOAD) { UploadInLanguage() },
+        "upload" to inStudio(StudioTab.CREATE) { UploadInLanguage() },
         "analytics" to inStudio(StudioTab.ANALYTICS) { AnalyticsScreen(analytics, onRange = {}, onRetry = {}) }
     )
 
