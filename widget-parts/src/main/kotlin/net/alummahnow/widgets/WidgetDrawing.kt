@@ -101,17 +101,18 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
     }
 
     /** A track that is all of the views, and the part of them this row has. */
-    fun bar(share: Double, width: Float, dark: Boolean): Bitmap = canvas(width, BAR) { w, h ->
+    fun bar(share: Double, width: Float, dark: Boolean, alert: Boolean = false): Bitmap = canvas(width, BAR) { w, h ->
         val radius = h / 2
         drawRoundRect(RectF(0f, 0f, w, h), radius, radius, paint(WidgetPalette.alpha(palette.of(dark).outline.argb, if (dark) 72 else 60)))
         if (share <= 0) return@canvas
         val filled = mirrored(RectF(0f, 0f, max(h, w * min(1.0, share).toFloat()), h), w)
-        drawRoundRect(filled, radius, radius, shade(0f, h, lit(dark)))
+        drawRoundRect(filled, radius, radius, if (alert) paint(palette.ink(WidgetInk.BAD, dark)) else shade(0f, h, lit(dark)))
     }
 
     /** The days. [head] is the room kept above the highest one for its figure. */
     fun chart(chart: WidgetFace.Chart, width: Float, height: Float, head: Float, dark: Boolean): Bitmap = canvas(width, height) { w, h ->
         val area = RectF(0f, head, w, h - 1)
+        if (chart.strip.isNotEmpty()) return@canvas strip(area, chart.strip, dark)
         val c = palette.of(dark)
         val most = max(1.0, max(chart.values.max(), chart.before?.max() ?: 0.0))
         if (chart.top != null) {
@@ -125,6 +126,21 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         if (average != null && average > 0) {
             val y = area.bottom - (area.height() - TOP_ROOM) * (average / most).toFloat()
             drawLine(0f, y, w, y, averageLine(dark))
+        }
+    }
+
+    /** A mark a day: how it went, or a faint one where nothing was measured. */
+    private fun Canvas.strip(area: RectF, days: List<Double?>, dark: Boolean) {
+        val step = area.width() / days.size
+        val gap = (step * 0.28f).coerceIn(0.8f, 3f)
+        days.forEachIndexed { i, day ->
+            val color = when {
+                day == null -> WidgetPalette.alpha(palette.of(dark).outline.argb, if (dark) 90 else 80)
+                day < WHOLE_DAY -> palette.ink(WidgetInk.BAD, dark)
+                else -> palette.ink(WidgetInk.GOOD, dark)
+            }
+            val mark = mirrored(RectF(i * step + gap / 2, area.top, (i + 1) * step - gap / 2, area.bottom), area.width())
+            drawRoundRect(mark, 1.5f, 1.5f, paint(color))
         }
     }
 
@@ -290,6 +306,9 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         const val BAR = 7f
         const val KEY_WIDTH = 17f
         const val KEY_HEIGHT = 8f
+
+        /** A day with less than this up is not a whole one. */
+        const val WHOLE_DAY = 0.99
         private const val GROUND = 64
         private const val LAMP_REACH = 0.8f
         private const val LIGHT_FOOT = 0.45f

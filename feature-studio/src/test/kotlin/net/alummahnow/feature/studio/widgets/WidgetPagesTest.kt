@@ -21,6 +21,8 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.studio.Lang
 import net.alummahnow.feature.studio.R
+import net.alummahnow.widgets.R as WidgetR
+import net.alummahnow.widgets.WidgetPace
 import net.alummahnow.widgets.WidgetShots
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -73,7 +75,7 @@ class WidgetPagesTest {
     @Test
     fun `a launcher that takes no widgets from apps gets words instead of a button`() {
         compose.setContent { AunTheme { Page(onAdd = null) } }
-        compose.onNodeWithText(text(R.string.studio_widget_add_by_hand)).assertIsDisplayed()
+        compose.onNodeWithText(text(WidgetR.string.widget_add_by_hand)).assertIsDisplayed()
         compose.onNodeWithTag("add-CHANNEL").assertDoesNotExist()
     }
 

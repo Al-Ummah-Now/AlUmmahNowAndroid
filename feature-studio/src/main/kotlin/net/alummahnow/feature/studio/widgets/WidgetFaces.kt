@@ -5,7 +5,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import net.alummahnow.core.bridge.studio.widgets.ChannelDays
@@ -34,6 +33,7 @@ import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.format.watchTimeInHours
 import net.alummahnow.design.format.watchTimeLabel
 import net.alummahnow.feature.studio.R
+import net.alummahnow.widgets.R as WidgetR
 import net.alummahnow.widgets.WidgetFace
 import net.alummahnow.widgets.WidgetFace.Aside
 import net.alummahnow.widgets.WidgetFace.Chart
@@ -44,11 +44,11 @@ import net.alummahnow.widgets.WidgetFace.Message
 import net.alummahnow.widgets.WidgetFace.Owner
 import net.alummahnow.widgets.WidgetFace.Row
 import net.alummahnow.widgets.WidgetFace.Sign
-import net.alummahnow.widgets.WidgetFace.Stamp
 import net.alummahnow.widgets.WidgetFace.Stat
 import net.alummahnow.widgets.WidgetFace.Tap
 import net.alummahnow.widgets.WidgetFace.Tone
 import net.alummahnow.widgets.WidgetSize
+import net.alummahnow.widgets.WidgetWords
 
 /**
  * Turns the saved numbers into what each widget says, with the sums and formatters of the Analytics page, so a number on
@@ -60,22 +60,16 @@ class WidgetFaces(
     private val zone: ZoneId = ZoneId.systemDefault()
 ) {
     private val locale: Locale = res.displayLocale()
-    private val comma = if (AunFormat.isArabic(locale)) "\u060C " else ", "
+    private val words = WidgetWords(res, now, zone)
 
     /** What a placed widget shows. */
     fun face(kind: WidgetKind, size: WidgetSize, choice: WidgetChoice, snapshot: WidgetSnapshot): WidgetFace {
         val face = Maker(kind, size, choice, snapshot).face()
-        return face.copy(spoken = spoken(face))
+        return face.copy(spoken = words.spoken(face))
     }
 
     /** While an update the person asked for is on its way. */
-    fun updating(face: WidgetFace): WidgetFace {
-        val word = res.getString(R.string.studio_widget_updating)
-        return face.copy(
-            stamp = face.stamp?.copy(text = word, long = word),
-            message = face.message?.let { if (face.tap == Tap.Refresh) it.copy(button = word) else it }
-        )
-    }
+    fun updating(face: WidgetFace): WidgetFace = words.updating(face)
 
     private inner class Maker(
         private val kind: WidgetKind,
@@ -108,8 +102,8 @@ class WidgetFaces(
                 snapshot.session != WidgetSession.SIGNED_IN -> says(signedOut(snapshot.session == WidgetSession.EXPIRED))
                 channels == null -> when (snapshot.channelsProblem) {
                     null -> blank.copy(loading = true)
-                    WidgetProblem.OFFLINE -> says(offline(), Tap.Refresh)
-                    else -> says(failed(), Tap.Refresh)
+                    WidgetProblem.OFFLINE -> says(words.offline(), Tap.Refresh)
+                    else -> says(words.failed(), Tap.Refresh)
                 }
                 channels.isEmpty() -> says(noChannel())
                 channel == null -> says(gone(), Tap.Choose)
@@ -153,23 +147,19 @@ class WidgetFaces(
             if (value == null) {
                 return when (part?.problem ?: snapshot.channelsProblem) {
                     null -> face.copy(loading = true)
-                    WidgetProblem.OFFLINE -> face.copy(message = offline(), tap = Tap.Refresh)
-                    WidgetProblem.FAILED -> face.copy(message = failed(), tap = Tap.Refresh)
+                    WidgetProblem.OFFLINE -> face.copy(message = words.offline(), tap = Tap.Refresh)
+                    WidgetProblem.FAILED -> face.copy(message = words.failed(), tap = Tap.Refresh)
                     WidgetProblem.NO_ACCESS -> face.copy(message = if (kind == WidgetKind.LIVE) noLive() else noAccess())
                 }
             }
             // The server may say that its own counters are older than its answer.
-            val at = Instant.ofEpochMilli(minOf(part.at, countedAt ?: Long.MAX_VALUE)).atZone(zone)
-            val time = res.clockLabel(at)
-            val today = at.toLocalDate() == now.atZone(zone).toLocalDate()
-            val day = AunFormat.dayMonth(at.toLocalDate(), locale)
+            val at = Instant.ofEpochMilli(minOf(part.at, countedAt ?: Long.MAX_VALUE))
             val sign = when (part.problem) {
                 null -> Sign.CLOCK
                 WidgetProblem.OFFLINE -> Sign.OFFLINE
                 else -> Sign.WARNING
             }
-            val full = if (today) isolate(time) else isolate(day) + comma + isolate(time)
-            return make(value).copy(stamp = Stamp(sign, if (today) time else day, res.aunString(R.string.studio_widget_updated, full)))
+            return make(value).copy(stamp = words.stamp(at, sign))
         }
 
         // The period
@@ -211,7 +201,7 @@ class WidgetFaces(
                 was?.averageViewSeconds
             )
             return face.copy(
-                headline = split(res.viewsLabel(sum.views)),
+                headline = Headline.of(res.viewsLabel(sum.views)),
                 aside = change(sum.views, was?.views),
                 chart = chart(days, { it.views.toDouble() }) { count(it.toLong()) },
                 stats = when (size) {
@@ -262,7 +252,7 @@ class WidgetFaces(
                     Stat(res.getString(R.string.studio_widget_all_time), count(data.totalViews))
                 )
             }
-            return face.copy(headline = split(count(sum.views)), aside = change(sum.views, was?.views), chart = chart, stats = stats)
+            return face.copy(headline = Headline.of(count(sum.views)), aside = change(sum.views, was?.views), chart = chart, stats = stats)
         }
 
         private fun subscribers(data: ChannelDays, days: List<WidgetDay>, sum: WidgetSum, face: WidgetFace): WidgetFace {
@@ -270,7 +260,7 @@ class WidgetFaces(
             val chart = chart(days, { it.subscribers.toDouble() }) { count(it.toLong()) }
             val gained = sum.subscribers > 0
             return face.copy(
-                headline = split(count(data.totalSubscribers)),
+                headline = Headline.of(count(data.totalSubscribers)),
                 aside = Aside(
                     if (gained) Sign.UP else Sign.LEVEL,
                     AunFormat.number(sum.subscribers, locale),
@@ -291,7 +281,7 @@ class WidgetFaces(
             val chart = chart(days, { it.watchSeconds.toDouble() }) { res.watchTimeLabel(it, hours) }
             val average = readout(res.getString(R.string.studio_widget_average_view), length(sum.averageViewSeconds))
             return face.copy(
-                headline = split(watched(sum.watchSeconds)),
+                headline = Headline.of(watched(sum.watchSeconds)),
                 aside = change(sum.watchSeconds, before?.let { WidgetSum.of(it).watchSeconds }),
                 chart = if (small) chart else chart?.copy(middle = average)
             )
@@ -382,7 +372,7 @@ class WidgetFaces(
             val at = start.atZone(zone)
             return face.copy(
                 label = res.getString(R.string.studio_widget_next_live),
-                headline = split(AunFormat.dayMonth(at.toLocalDate(), locale)),
+                headline = Headline.of(AunFormat.dayMonth(at.toLocalDate(), locale)),
                 aside = Aside(Sign.NONE, res.clockLabel(at), Tone.QUIET, until(Duration.between(now, start))),
                 line = titleOf(next)
             )
@@ -395,7 +385,7 @@ class WidgetFaces(
             val viewers = stream.viewers
             return face.copy(
                 onAir = res.getString(R.string.studio_widget_on_air),
-                headline = if (viewers != null) Headline(AunFormat.number(viewers, locale)) else lasted?.let(::split),
+                headline = if (viewers != null) Headline(AunFormat.number(viewers, locale)) else lasted?.let(Headline::of),
                 headlineNote = when {
                     viewers != null -> res.getString(R.string.studio_widget_watching_now)
                     lasted != null -> res.getString(R.string.studio_widget_on_air_for)
@@ -425,8 +415,8 @@ class WidgetFaces(
         private fun change(current: Long, previous: Long?): Aside? {
             val change = percent(current.toDouble(), previous?.toDouble())
                 ?: return if (saysPeriod) Aside(Sign.NONE, "", Tone.QUIET, period) else null
-            val than = if (saysPeriod) period else res.getString(R.string.studio_widget_than_before)
-            return Aside(arrow(change), percentOf(change), mood(change), than)
+            val than = if (saysPeriod) period else res.getString(WidgetR.string.widget_than_before)
+            return Aside(words.arrow(change), words.percent(change), words.mood(change), than)
         }
 
         private fun compared(label: Int, current: Long, previous: Long?): Stat =
@@ -434,27 +424,15 @@ class WidgetFaces(
 
         private fun compared(label: Int, value: String, current: Double, previous: Double?): Stat {
             val change = percent(current, previous) ?: return Stat(res.getString(label), value)
-            return Stat(res.getString(label), value, percentOf(change), arrow(change), mood(change))
+            return Stat(res.getString(label), value, words.percent(change), words.arrow(change), words.mood(change))
         }
 
         private fun chart(days: List<WidgetDay>, value: (WidgetDay) -> Double, say: (Double) -> String): Chart? {
             if (days.size < 2) return null
             val values = days.map(value)
-            // Numbers saved yesterday end on yesterday: that day is over, and is called by its date.
-            val unfinished = days.last().day == now.atZone(zone).toLocalDate()
-            val last = say(values.last())
-            return Chart(
-                values,
-                bars = days.size <= MOST_BARS,
-                from = dayOf(days.first()),
-                to = if (unfinished) {
-                    res.aunString(R.string.studio_widget_today, last)
-                } else {
-                    res.aunString(R.string.studio_widget_day_value, isolate(dayOf(days.last())), last)
-                },
-                unfinished = unfinished,
-                top = if (large && values.max() > 0) say(values.max()) else null
-            )
+            val last = days.last()
+            return words.chart(values, dayOf(days.first()), last.day, dayOf(last), now.atZone(zone).toLocalDate(), say)
+                .copy(top = if (large && values.max() > 0) say(values.max()) else null)
         }
     }
 
@@ -471,29 +449,11 @@ class WidgetFaces(
 
     private fun dayOf(day: WidgetDay): String = day.day?.let { AunFormat.dayMonth(it, locale) } ?: day.date
 
-    private fun readout(name: String, value: String): String = res.aunString(R.string.studio_widget_day_value, name, value)
+    private fun readout(name: String, value: String): String = words.readout(name, value)
 
     /** A whole percent, as the web's `changePercent`: none when there was nothing before to compare with. */
     private fun percent(current: Double, previous: Double?): Int? =
         if (previous == null || previous <= 0) null else ((current - previous) / previous * PERCENT).roundToInt()
-
-    private fun percentOf(change: Int): String = AunFormat.percent(abs(change) / PERCENT, locale)
-
-    private fun arrow(change: Int): Sign = if (change > 0) {
-        Sign.UP
-    } else if (change < 0) {
-        Sign.DOWN
-    } else {
-        Sign.LEVEL
-    }
-
-    private fun mood(change: Int): Tone = if (change > 0) {
-        Tone.GOOD
-    } else if (change < 0) {
-        Tone.BAD
-    } else {
-        Tone.QUIET
-    }
 
     private fun share(row: WidgetAudience.Row): String = if (row.share < UNDER_ONE) {
         res.aunString(R.string.studio_widget_less_than, AunFormat.percent(ONE_PERCENT, locale))
@@ -538,48 +498,7 @@ class WidgetFaces(
 
     private fun noLive() = message(Sign.LOCK, R.string.studio_widget_no_live_title, R.string.studio_widget_no_live_body)
 
-    private fun offline() =
-        message(Sign.OFFLINE, R.string.studio_widget_offline_title, R.string.studio_widget_offline_body, R.string.studio_widget_retry)
-
-    private fun failed() =
-        message(Sign.WARNING, R.string.studio_widget_failed_title, R.string.studio_widget_failed_body, R.string.studio_widget_retry)
-
     private fun noVideos() = message(Sign.FILM, R.string.studio_widget_empty_title, R.string.studio_widget_empty_body)
-
-    // For a screen reader
-
-    private fun spoken(face: WidgetFace): String {
-        val parts = buildList {
-            add(face.label)
-            add(face.owner?.line?.let(::isolate))
-            add(face.longContext ?: face.context)
-            add(face.onAir)
-            if (face.loading) add(res.getString(R.string.studio_widget_loading))
-            face.message?.let {
-                add(it.title)
-                add(it.body)
-            }
-            face.headline?.let { add(listOfNotNull(it.number + it.after, face.headlineNote).joinToString(" ")) }
-            add(face.line?.let(::isolate))
-            add(face.note)
-            face.aside?.let { add(listOf(changed(it.sign, it.figure), it.caption).filter(String::isNotEmpty).joinToString(" ")) }
-            face.stats.forEach { s -> add(readout(s.label, s.value) + (s.note?.let { " " + changed(s.sign, it) } ?: "")) }
-            face.groups.forEach { g ->
-                add(g.title)
-                g.rows.forEach { add(readout(it.name, it.value)) }
-            }
-            face.clips.forEach { c -> add(c.note?.let { readout(isolate(c.title), it) } ?: isolate(c.title)) }
-            add(face.chart?.to)
-            add(face.stamp?.long)
-        }
-        return parts.filterNot { it.isNullOrBlank() }.distinct().joinToString(comma)
-    }
-
-    private fun changed(sign: Sign, figure: String): String = when (sign) {
-        Sign.UP -> res.aunString(R.string.studio_widget_spoken_up, figure)
-        Sign.DOWN -> res.aunString(R.string.studio_widget_spoken_down, figure)
-        else -> figure
-    }
 
     companion object {
         private const val LARGE_SOURCES = 4
@@ -590,7 +509,6 @@ class WidgetFaces(
         private const val PERCENT = 100.0
         private const val ONE_PERCENT = 0.01
         private const val UNDER_ONE = 0.005
-        private const val MOST_BARS = 31
 
         private val SOURCES = mapOf(
             "home" to R.string.studio_widget_source_home,
@@ -614,12 +532,5 @@ class WidgetFaces(
             "tv" to R.string.studio_widget_device_tv,
             "unknown" to R.string.studio_widget_device_unknown
         )
-
-        /** "15.6K views" is a number and what follows it; a word on its own («ألفان») is the number. */
-        internal fun split(text: String): Headline {
-            val plain = text.filterNot { it in '\u2066'..'\u2069' || it == '\u200F' }
-            val end = plain.indexOfFirst { !it.isDigit() && it !in ".,\u066B\u066C" }.let { if (it < 0) plain.length else it }
-            return if (end == 0) Headline(plain) else Headline(plain.substring(0, end), plain.substring(end))
-        }
     }
 }

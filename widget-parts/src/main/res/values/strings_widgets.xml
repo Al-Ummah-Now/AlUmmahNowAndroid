@@ -1,4 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_refresh_cd">Refresh the widgets</string>
+    <string name="widget_pace_live">Near real time</string>
+    <string name="widget_pace_15">Every %1$d minutes</string>
+    <string name="widget_pace_30">Every %1$d minutes</string>
+    <string name="widget_pace_60">Every hour</string>
+    <string name="widget_pace_180">Every %1$d hours</string>
+    <string name="widget_pace_manual">Only when I refresh</string>
+    <string name="widget_updated">Updated %1$s</string>
+    <string name="widget_updating">Updating…</string>
+    <string name="widget_today">Today: %1$s</string>
+    <string name="widget_day_value">%1$s: %2$s</string>
+    <string name="widget_than_before">from previous period</string>
+    <string name="widget_spoken_up">up %1$s</string>
+    <string name="widget_spoken_down">down %1$s</string>
+    <string name="widget_loading">Loading</string>
+    <string name="widget_offline_title">You\'re offline</string>
+    <string name="widget_offline_body">Your numbers come back with the connection.</string>
+    <string name="widget_failed_title">Couldn\'t update</string>
+    <string name="widget_failed_body">It tries again by itself soon.</string>
+    <string name="widget_retry">Try again</string>
+    <string name="widget_add">Add to home screen</string>
+    <string name="widget_add_cd">Add %1$s to home screen</string>
+    <string name="widget_add_by_hand">To add one, touch and hold an empty place on your home screen, then choose Widgets.</string>
+    <string name="widget_on_home">On your home screen: %1$s</string>
+    <string name="widget_pace_title">Update widgets</string>
+    <string name="widget_pace_note">For all your widgets on this device. Each one shows when its numbers are from, and you can refresh it at any time.</string>
+    <string name="widget_update_now">Update now</string>
+    <string name="widget_config_title">Choose what it shows</string>
+    <string name="widget_config_save">Save</string>
+    <string name="widget_config_period">Period</string>
 </resources>

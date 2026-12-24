@@ -68,6 +68,7 @@ import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.dashboard.StatTile
 import net.alummahnow.feature.studio.studioText
+import net.alummahnow.widgets.R as WidgetR
 
 private val ranges = listOf(
     AnalyticsRange.LAST_7 to R.string.studio_range_7,
@@ -138,7 +139,7 @@ private fun WidgetsCard(onWidgets: () -> Unit) {
             color = LocalFanous.current.colors.textSecondary.color,
             modifier = Modifier.padding(top = FanousTokens.Spacing.xs, bottom = FanousTokens.Spacing.md)
         )
-        FanousButton(stringResource(R.string.studio_widget_add), onWidgets, Modifier.testTag("analytics-widgets"))
+        FanousButton(stringResource(WidgetR.string.widget_add), onWidgets, Modifier.testTag("analytics-widgets"))
     }
 }
 

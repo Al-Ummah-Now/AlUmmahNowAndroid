@@ -2,21 +2,16 @@ package net.alummahnow.feature.studio.widgets
 
 import android.app.Activity
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentCallbacks
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.annotation.IdRes
-import androidx.core.os.BundleCompat
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.studio.widgets.ChannelSnapshot
 import net.alummahnow.core.bridge.studio.widgets.WidgetAsk
@@ -46,8 +40,11 @@ import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.widgets.WidgetFace
+import net.alummahnow.widgets.WidgetHome
+import net.alummahnow.widgets.WidgetPace
 import net.alummahnow.widgets.WidgetPalette
 import net.alummahnow.widgets.WidgetTaps
+import net.alummahnow.widgets.WidgetUpdates
 import net.alummahnow.widgets.WidgetViews
 
 /** Implemented by the app: the one [StudioWidgets] of its process. */
@@ -85,9 +82,9 @@ class StudioWidgets(
     private val now: () -> Long = System::currentTimeMillis,
     folder: File = File(context.applicationContext.noBackupFilesDir, "studio-widgets"),
     fetch: (suspend (String) -> Bitmap?)? = null
-) {
+) : WidgetUpdates {
     private val context = context.applicationContext
-    private val manager: AppWidgetManager? = AppWidgetManager.getInstance(this.context)
+    private val home = WidgetHome(this.context)
     val settings = WidgetSettings(this.context)
     private val store = WidgetStore(folder, settings::salt)
     private val reader = WidgetReader(store, now, pause = { delay(PAUSE_MS) })
@@ -164,15 +161,17 @@ class StudioWidgets(
     // Reading
 
     /** The placed widgets and what each shows. */
-    fun widgets(): List<Placed> = manager?.let { m ->
-        WidgetKind.entries.flatMap { kind ->
-            m.getAppWidgetIds(ComponentName(context, kind.provider)).map { Placed(it, kind, settings.choice(it)) }
-        }
-    }.orEmpty()
+    fun widgets(): List<Placed> = WidgetKind.entries.flatMap { kind ->
+        home.ids(kind.provider).map { Placed(it, kind, settings.choice(it)) }
+    }
 
     data class Placed(val id: Int, val kind: WidgetKind, val choice: WidgetChoice) {
         val ask get() = WidgetAsk(choice.channelId, kind.need, if (kind.hasPeriod) choice.period else WidgetPeriod.DEFAULT)
     }
+
+    override suspend fun update(round: WidgetRound, askedAt: Long?): WidgetOutcome = refresh(round, askedAt ?: now())
+
+    override suspend fun draw() = draw(null)
 
     /** Reads what the placed widgets need, once for all of them, and draws them. */
     suspend fun refresh(round: WidgetRound, askedAt: Long = now()): WidgetOutcome = reading.withLock {
@@ -292,24 +291,17 @@ class StudioWidgets(
     private fun plan(changed: Boolean) = WidgetSchedule.plan(context, settings.pace.value, widgets().isNotEmpty(), changed)
 
     /** The kind of the placed widget [id] if it is one of this app's: a settings page is open to any launcher. */
-    fun kindOf(id: Int): WidgetKind? {
-        val provider = manager?.getAppWidgetInfo(id)?.provider?.takeIf { it.packageName == context.packageName } ?: return null
-        return WidgetKind.entries.firstOrNull { it.provider.name == provider.className }
-    }
+    fun kindOf(id: Int): WidgetKind? = home.providerOf(id)?.let { name -> WidgetKind.entries.firstOrNull { it.provider.name == name } }
 
     fun openStudio(from: Activity) = from.startActivity(Intent(context, app.activity))
 
     /** Whether the launcher lets an app offer it a widget. */
-    val canAdd: Boolean get() = manager?.isRequestPinAppWidgetSupported == true
+    val canAdd: Boolean get() = home.canAdd
 
     /** Asks the launcher to add a widget; it asks the person. The widget starts with [choice]. */
     fun add(kind: WidgetKind, choice: WidgetChoice): Boolean {
         val pinned = Intent(context, StudioWidgetReceiver::class.java).setAction(StudioWidgetReceiver.ACTION_PINNED).put(choice)
-        // The system adds the new widget's id to it, which only a mutable intent can take; it names our receiver.
-        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-        val done = PendingIntent.getBroadcast(context, kind.ordinal, pinned, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
-        val preview = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(kind)) }
-        return manager?.requestPinAppWidget(ComponentName(context, kind.provider), preview, done) == true
+        return home.add(kind.provider, kind.ordinal, pinned, preview(kind))
     }
 
     // Drawing
@@ -322,25 +314,16 @@ class StudioWidgets(
     private val palette get() = app.siteTheme?.id?.value ?: FanousThemeId.FALLBACK
 
     /** Draws the widgets [ids], or all of them. */
-    suspend fun draw(ids: Set<Int>? = null) = withContext(Dispatchers.Default) {
+    suspend fun draw(ids: Set<Int>?) = withContext(Dispatchers.Default) {
         drawing.withLock {
-            val manager = manager ?: return@withLock
             if (ids == null) drawnFor = look()
             val wrapped = AppLanguage.wrap(context)
             val faces = WidgetFaces(wrapped.resources, Instant.ofEpochMilli(now()))
             val held = store.snapshot.value
             widgets().filter { ids == null || it.id in ids }.forEach { w ->
-                val sizes = sizes(manager.getAppWidgetOptions(w.id), w.kind)
                 val taps = Taps(wrapped, w.id)
                 val maker = WidgetViews(wrapped, WidgetPalette(palette.tokens), art, taps)
-                try {
-                    manager.updateAppWidget(w.id, sized(sizes) { maker.of(face(faces, w, it, held), it.width, it.height) })
-                } catch (
-                    // One launcher's refusal (pictures too large for it) must not keep the other widgets from being drawn.
-                    @Suppress("TooGenericExceptionCaught") e: RuntimeException
-                ) {
-                    AunLog.w("widgets", "not drawn", "type" to e.javaClass.simpleName)
-                }
+                home.draw(w.id, w.kind) { maker.of(face(faces, w, it, held), it.width, it.height) }
             }
         }
     }
@@ -348,27 +331,6 @@ class StudioWidgets(
     private fun face(faces: WidgetFaces, w: Placed, size: SizeF, held: WidgetSnapshot): WidgetFace {
         val face = faces.face(w.kind, w.kind.sizeFor(size.width, size.height), w.choice, held)
         return if (updating) faces.updating(face) else face
-    }
-
-    /** The launcher picks the views for the size it shows: a phone turned on its side, a fold opened. */
-    private fun sized(sizes: List<SizeF>, make: (SizeF) -> RemoteViews): RemoteViews = when {
-        sizes.size == 1 -> make(sizes[0])
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RemoteViews(sizes.associateWith(make))
-        else -> RemoteViews(make(sizes[1]), make(sizes[0]))
-    }
-
-    /** The sizes in dp the launcher shows the widget in; before Android 12 the upright one, then the one on its side. */
-    private fun sizes(options: Bundle, kind: WidgetKind): List<SizeF> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val given = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
-            if (!given.isNullOrEmpty()) return given.distinct().take(MOST_SIZES)
-        }
-        val narrow = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat()
-        val wide = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH).toFloat()
-        val low = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).toFloat()
-        val high = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).toFloat()
-        if (narrow <= 0 || high <= 0) return listOf(kind.usual)
-        return listOf(SizeF(narrow, high), SizeF(maxOf(wide, narrow), if (low > 0) low else high)).distinct()
     }
 
     /** The widget as it looks with made-up numbers. */
@@ -380,26 +342,15 @@ class StudioWidgets(
         return WidgetViews(wrapped, WidgetPalette(palette.tokens)).of(face, size.width, size.height)
     }
 
-    /** The sample for a launcher's own dialogs, whose cells may be taller than usual: the system takes the one that fits. */
-    private fun preview(kind: WidgetKind): RemoteViews = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        RemoteViews(listOf(kind.usual, kind.taller).associateWith { sample(kind, it) })
-    } else {
-        sample(kind)
-    }
+    private fun preview(kind: WidgetKind): RemoteViews = home.preview(kind) { sample(kind, it) }
 
     /** Android 15's picker shows the widget itself, in the app's language and theme; older ones have a picture. */
     private suspend fun previews() = withContext(Dispatchers.Default) {
-        val manager = manager ?: return@withContext
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return@withContext
         val of = "${app.version} ${AppLanguage.locale(context).toLanguageTag()} ${palette.wire}"
         WidgetKind.entries.filter { settings.previewOf(it) != of }.forEach { kind ->
-            val shown = manager.setWidgetPreview(
-                ComponentName(context, kind.provider),
-                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
-                preview(kind)
-            )
             // The system takes a few an hour: what it refused is offered again the next time Studio opens.
-            if (shown) settings.setPreview(kind, of)
+            if (home.setPreview(kind.provider, preview(kind))) settings.setPreview(kind, of)
         }
     }
 
@@ -444,9 +395,6 @@ class StudioWidgets(
     private companion object {
         const val PAUSE_MS = 250L
         const val MINUTE_MS = 60_000L
-
-        /** A foldable has four: upright and on its side, closed and open. */
-        const val MOST_SIZES = 4
     }
 }
 
