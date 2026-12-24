@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import net.alummahnow.core.bridge.viewer.LibraryVideo
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.Thumbnail
+import net.alummahnow.design.components.VideoCardText
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.numberLabel
@@ -297,25 +299,18 @@ private fun LoadingRow() {
 private fun VideoTile(video: LibraryVideo, showProgress: Boolean, onClick: () -> Unit) {
     Column(Modifier.width(TILE_WIDTH.dp).clickable(onClick = onClick).testTag("library-hub-video")) {
         Thumbnail(video.thumbnailUrl, video.durationSeconds)
-        if (showProgress) video.progress?.takeIf { it > 0f }?.let { WatchedBar(it) }
-        Text(
-            video.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        if (showProgress) {
+            val watched = video.progress?.takeIf { it > 0f }
+            // A video with no progress keeps the bar's room, so the titles along the row stay on one line.
+            if (watched != null) WatchedBar(watched) else Spacer(Modifier.height((WATCHED_GAP + WATCHED_HEIGHT).dp))
+        }
+        VideoCardText(
+            title = video.title,
+            channel = video.channelName,
+            // A history entry carries neither views nor a date, so its row keeps no line for them.
+            meta = if (showProgress) null else videoCardMeta(video.views, video.publishedAt),
             modifier = Modifier.padding(top = FanousTokens.Spacing.xs)
         )
-        video.channelName?.takeIf { it.isNotBlank() }?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        LibraryVideoMeta(video)
     }
 }
 
@@ -365,7 +360,7 @@ internal fun WatchedBar(progress: Float) {
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp)
+            .padding(top = WATCHED_GAP.dp)
             .height(WATCHED_HEIGHT.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
     ) {
@@ -381,4 +376,5 @@ internal fun WatchedBar(progress: Float) {
 private const val TILE_WIDTH = 168
 private const val LOADING_TILES = 3
 private const val HEADER_MIN = 48
+private const val WATCHED_GAP = 2
 private const val WATCHED_HEIGHT = 4

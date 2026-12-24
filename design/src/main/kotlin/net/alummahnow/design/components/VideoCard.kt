@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,15 +20,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,29 +80,69 @@ fun VideoCard(
             .padding(bottom = FanousTokens.Spacing.sm)
     ) {
         Thumbnail(data.thumbnailUrl, data.durationSeconds)
-        Text(
-            text = data.title,
-            style = MaterialTheme.typography.titleSmall.ownDirection(),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        VideoCardText(
+            title = data.title,
+            channel = data.channelName,
+            meta = videoCardMeta(data.views, data.publishedAt),
             modifier = Modifier.padding(top = FanousTokens.Spacing.sm, start = FanousTokens.Spacing.xs, end = FanousTokens.Spacing.xs)
         )
-        // The channel has its own line, as on the website, so a long name never cuts the views and the date.
-        data.channelName?.takeIf { it.isNotBlank() }?.let { CardLine(it) }
-        videoCardMeta(data.views, data.publishedAt).takeIf { it.isNotEmpty() }?.let { CardLine(it) }
     }
 }
 
+/**
+ * The text of a video card: the title (up to two lines), the channel, then the views and the date. Every card keeps the
+ * room of all four lines, as on the website, so cards side by side are the same height with the channel and the date on
+ * the same lines, whatever the title's length or language. The room grows with the text size.
+ *
+ * The channel has its own line, so a long name never cuts the views and the date. A null [meta] keeps no line: for a row
+ * whose videos never carry one.
+ */
 @Composable
-private fun CardLine(text: String) = Text(
-    text = text,
-    style = MaterialTheme.typography.bodySmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
-    modifier = Modifier.padding(horizontal = FanousTokens.Spacing.xs)
-)
+fun VideoCardText(title: String, channel: String?, meta: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        val style = MaterialTheme.typography.titleSmall.ownDirection()
+        Text(
+            text = title,
+            style = style,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = TITLE_LINES,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.heightIn(min = roomFor(style, TITLE_LINES))
+        )
+        CardLine(channel.orEmpty())
+        meta?.let { CardLine(it) }
+    }
+}
+
+/** One line under the title. With nothing to say it keeps its room, and a screen reader does not stop on it. */
+@Composable
+private fun CardLine(text: String) {
+    val style = MaterialTheme.typography.bodySmall
+    Text(
+        text = text,
+        style = style,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .heightIn(min = roomFor(style, lines = 1))
+            .then(if (text.isBlank()) Modifier.clearAndSetSemantics {} else Modifier)
+    )
+}
+
+/**
+ * The height of [lines] lines that hold both scripts. `minLines` measures Latin letters only, and the platform draws
+ * Arabic from a taller font, so an Arabic title was still taller than the room kept for it.
+ */
+@Composable
+private fun roomFor(style: TextStyle, lines: Int): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(measurer, density, style, lines) {
+        val sample = List(lines) { BOTH_SCRIPTS }.joinToString("\n")
+        with(density) { measurer.measure(sample, style).size.height.toDp() }
+    }
+}
 
 /**
  * A video's thumbnail with its duration. Until the image loads, or when the video has none (or it fails), a designed
@@ -157,6 +203,8 @@ fun VideoPoster(url: String?, modifier: Modifier = Modifier) {
     }
 }
 
+private const val TITLE_LINES = 2
+private const val BOTH_SCRIPTS = "Hع"
 private val PLAY_GLYPH = 32.dp
 private const val PLACEHOLDER_TINT = 0.16f
 private val SMALL_THUMB = 100.dp

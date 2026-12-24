@@ -25,11 +25,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
+import net.alummahnow.design.components.VideoCardText
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.relativeTimeLabel
+import net.alummahnow.design.format.videoCardMeta
 import net.alummahnow.design.format.viewerViewsLabel
 import net.alummahnow.feature.viewer.R
 
@@ -92,29 +94,39 @@ internal fun DiscoveryCard(
                 if (channelAvatar && type in listOf("video", "short", "post") && channelName != null) {
                     DiscoveryAvatar(entity.channelAvatarUrl ?: channel?.avatarUrl, channelName, Modifier.size(34.dp))
                 }
-                Column {
-                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val details = if (type == "channel") {
-                        joinMeta(
-                            entity.handle?.let { "@$it" },
-                            entity.subscribersCount?.let {
-                                countLabel(R.plurals.collection_subscriber_count, it)
-                            }
-                        )
-                    } else {
-                        joinMeta(channelName, viewerViewsLabel(entity.views), relativeTimeLabel(entity.shownDate))
-                    }
-                    if (details.isNotEmpty()) {
-                        Text(
-                            details,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                if (type in VIDEO_TYPES) {
+                    VideoCardText(title, channelName, videoCardMeta(entity.views, entity.shownDate))
+                } else {
+                    DiscoveryText(entity, type, title, channelName)
                 }
             }
+        }
+    }
+}
+
+/** The text of a card that is not a video: a channel, a playlist or a post. */
+@Composable
+private fun DiscoveryText(entity: DiscoveryEntity, type: String, title: String, channelName: String?) {
+    Column {
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val details = if (type == "channel") {
+            joinMeta(
+                entity.handle?.let { "@$it" },
+                entity.subscribersCount?.let {
+                    countLabel(R.plurals.collection_subscriber_count, it)
+                }
+            )
+        } else {
+            joinMeta(channelName, viewerViewsLabel(entity.views), relativeTimeLabel(entity.shownDate))
+        }
+        if (details.isNotEmpty()) {
+            Text(
+                details,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -129,3 +141,6 @@ internal fun DiscoveryAvatar(url: String?, name: String, modifier: Modifier) {
         }
     }
 }
+
+/** Cards that show a video. They always sit in a row or a grid, so they keep [VideoCardText]'s even height. */
+private val VIDEO_TYPES = setOf("video", "short", "live")
