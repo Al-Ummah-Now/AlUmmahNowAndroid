@@ -20,7 +20,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -85,9 +84,7 @@ import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.language.AppLanguage
-import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.design.theme.SystemBarsFollowTheme
-import net.alummahnow.design.theme.rememberSiteTheme
+import net.alummahnow.design.theme.AppTheme
 import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
@@ -145,12 +142,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as AunViewerApp).container
         if (savedInstanceState == null) handle(intent)
         setContent {
-            val theme by container.displayPrefs.theme.collectAsState(initial = null)
-            val deviceDark = isSystemInDarkTheme()
-            LaunchedEffect(Unit) { container.displayPrefs.adoptDeviceMode(deviceDark) }
-            val site = rememberSiteTheme(container.siteTheme)
-            AunTheme(mode = theme, site = site) {
-                SystemBarsFollowTheme()
+            AppTheme(container.displayPrefs, container.siteTheme) {
                 val active by container.session.active.collectAsStateWithLifecycle()
                 val profileSetup = remember(active?.userId) { active?.userId?.let(container::profileSetupFor) }
                 ProfilePrompt(active, profileSetup)

@@ -28,6 +28,7 @@ import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.viewer.CommentAuthor
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.fixtures.BrandChannel
 import net.alummahnow.fixtures.FakeViewerRepository

@@ -69,7 +69,9 @@ class WidgetHomeScreenTest {
     /** The app's widgets with a made-up session: the launcher cannot tell it from the app's own. */
     private val demo = StudioWidgets(
         app,
-        StudioWidgetsApp(session, { Demo }, app.container.siteTheme, BuildConfig.WEB_HOST, "demo", MainActivity::class.java),
+        StudioWidgetsApp(session, {
+            Demo
+        }, app.container.siteTheme, app.container.displayPrefs, BuildConfig.WEB_HOST, "demo", MainActivity::class.java),
         scope,
         folder = File(app.cacheDir, "demo-widgets"),
         fetch = ::picture

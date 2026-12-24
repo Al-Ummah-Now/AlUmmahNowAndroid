@@ -36,6 +36,7 @@ import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.ThemeMode
 import org.junit.After
 import org.junit.Assert.assertEquals

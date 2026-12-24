@@ -47,6 +47,7 @@ import net.alummahnow.core.bridge.studio.widgets.WidgetRound
 import net.alummahnow.core.bridge.studio.widgets.WidgetSession
 import net.alummahnow.core.bridge.studio.widgets.WidgetSource
 import net.alummahnow.core.bridge.studio.widgets.WidgetVideo
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.feature.studio.R
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,7 +99,7 @@ class StudioWidgetsTest {
 
     private fun create() = StudioWidgets(
         app,
-        StudioWidgetsApp(session, { sources.getValue(it) }, null, "studio.example.org", "1", Activity::class.java),
+        StudioWidgetsApp(session, { sources.getValue(it) }, null, DisplayPrefsStore(app), "studio.example.org", "1", Activity::class.java),
         scope,
         now = { clock },
         fetch = { createBitmap(4, 4, Bitmap.Config.ARGB_8888) }

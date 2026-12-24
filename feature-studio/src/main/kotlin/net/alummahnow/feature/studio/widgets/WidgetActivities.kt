@@ -21,8 +21,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.studio.widgets.WidgetRound
 import net.alummahnow.design.language.AppLanguage
-import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.design.theme.rememberSiteTheme
+import net.alummahnow.design.theme.AppTheme
 import net.alummahnow.feature.studio.R
 
 /** "Home screen widgets" in Studio: adds widgets, and has the one setting they share. */
@@ -36,7 +35,7 @@ class StudioWidgetsActivity : ComponentActivity() {
         val choice = intent.widgetChoice()
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { widgets.whileOpen() } }
         setContent {
-            AunTheme(site = rememberSiteTheme(widgets.siteTheme)) {
+            AppTheme(widgets.displayPrefs, widgets.siteTheme) {
                 val pace by widgets.settings.pace.collectAsStateWithLifecycle()
                 var placed by remember { mutableStateOf(emptyMap<WidgetKind, Int>()) }
                 // The launcher's own dialog is over this page while it adds one.
@@ -84,7 +83,7 @@ class StudioWidgetConfigActivity : ComponentActivity() {
         val kind = widgets.kindOf(id) ?: return finish()
         enableEdgeToEdge()
         setContent {
-            AunTheme(site = rememberSiteTheme(widgets.siteTheme)) {
+            AppTheme(widgets.displayPrefs, widgets.siteTheme) {
                 val snapshot by widgets.snapshot.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) { widgets.refresh(WidgetRound.OPENED) }
                 WidgetConfigScreen(

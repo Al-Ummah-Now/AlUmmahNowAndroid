@@ -94,6 +94,7 @@ import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.components.FanousHeaderTitle
 import net.alummahnow.design.components.FanousTabRow
+import net.alummahnow.design.components.ThemeAndLanguageSheet
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
@@ -300,6 +301,7 @@ fun StudioApp(
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     var sheetOpen by remember { mutableStateOf(false) }
+    var themeOpen by rememberSaveable { mutableStateOf(false) }
     var telemetryEnabled by remember { mutableStateOf(container.isTelemetryEnabled()) }
     val termsModel: CreatorTermsViewModel = viewModel(viewModelStoreOwner = accountStoreOwner, key = "terms-${current.userId}") {
         // Pinned to this account: an acceptance can never be recorded for another one after a switch.
@@ -903,6 +905,10 @@ fun StudioApp(
                     open(WidgetChoice())
                 }
             },
+            onThemeAndLanguage = {
+                sheetOpen = false
+                themeOpen = true
+            },
             telemetryEnabled = telemetryEnabled,
             onTelemetryChanged = { enabled ->
                 val ok = container.setTelemetryEnabled(enabled)
@@ -910,6 +916,7 @@ fun StudioApp(
             }
         )
     }
+    if (themeOpen) ThemeAndLanguageSheet(container.displayPrefs, onDismiss = { themeOpen = false })
     if (deletionState.target != null) {
         DeleteAccountDialog(deletionState, onConfirm = { deletion.confirm(openInBrowser) }, onClose = deletion::close)
     }

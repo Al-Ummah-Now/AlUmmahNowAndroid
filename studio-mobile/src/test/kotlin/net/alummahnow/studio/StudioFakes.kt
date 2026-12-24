@@ -46,7 +46,9 @@ import net.alummahnow.core.bridge.studio.deletion.DeletionDevice
 import net.alummahnow.core.bridge.studio.deletion.DeletionRecord
 import net.alummahnow.core.bridge.studio.deletion.DeletionRecords
 import net.alummahnow.core.bridge.studio.deletion.DeletionToken
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.feature.studio.live.LiveSession
+import org.robolectric.RuntimeEnvironment
 
 /** A `T` whose every call fails: the fakes below answer only what the app's shell needs. */
 private inline fun <reified T : Any> unused(): T =
@@ -270,6 +272,7 @@ class FakeContainer(base: File, override val session: FakeSession, private val r
     override val exports = PendingExports(File(base, "editor-exports"), File(base, "pending.json"))
     val forgotten = mutableListOf<String>()
     override val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    override val displayPrefs by lazy { DisplayPrefsStore(RuntimeEnvironment.getApplication()) }
     override val deletionRecords = MemoryRecords()
     val deletionApi = FakeDeletionApi()
     override val deletion = AccountDeletion(

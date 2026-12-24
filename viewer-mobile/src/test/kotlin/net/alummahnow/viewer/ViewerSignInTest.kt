@@ -25,6 +25,7 @@ import net.alummahnow.core.bridge.viewer.ProfileSetup
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.account.profile.ProfilePrompt
 import org.junit.Assert.assertEquals

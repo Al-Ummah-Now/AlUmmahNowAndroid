@@ -186,4 +186,9 @@
     <string name="aun_ok">حسنًا</string>
     <string name="aun_events_live_now">مباشر الآن</string>
     <string name="aun_events_hijri">%1$s هـ</string>
+    <string name="aun_theme_and_language">المظهر واللغة</string>
+    <string name="aun_theme">المظهر</string>
+    <string name="aun_theme_dark">الليل (داكن)</string>
+    <string name="aun_theme_light">الرَّق (فاتح)</string>
+    <string name="aun_language">اللغة</string>
 </resources>
