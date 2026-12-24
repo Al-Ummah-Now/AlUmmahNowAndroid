@@ -1,5 +1,6 @@
 package net.alummahnow.feature.studio.team
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.studio.ChannelRole
@@ -108,5 +110,33 @@ class TeamScreenTest {
         tap("team-tab-activity")
         compose.waitForIdle()
         assertEquals(listOf("activity false"), done)
+    }
+
+    @Test
+    fun `a failed load names what did not load, in English`() =
+        failedLoads("en-ldltr", "We couldn’t load the activity. Please try again.", "We couldn’t load your invitations. Please try again.")
+
+    @Test
+    fun `a failed load names what did not load, in Arabic`() =
+        failedLoads("ar-ldrtl", "تعذّر تحميل النشاط. حاول مرة أخرى.", "تعذّر تحميل دعواتك. حاول مرة أخرى.")
+
+    private fun failedLoads(language: String, activity: String, invitations: String) {
+        RuntimeEnvironment.setQualifiers("$language-w411dp-h2400dp")
+        val page = mutableStateOf("team")
+        val state = TeamUiState(ChannelTeam(emptyList(), emptyList()), activity = TeamActivityState(failed = true))
+        val channel = StudioChannel("c1", "C", role = ChannelRole.OWNER, capabilities = teamCapabilities(ChannelRole.OWNER))
+        compose.setContent {
+            AunTheme {
+                if (page.value == "team") {
+                    TeamScreen(state, channel, TeamActions(), {})
+                } else {
+                    InvitationsScreen(InvitationsUiState(failed = true), emptySet(), InvitationsActions(), {})
+                }
+            }
+        }
+        tap("team-tab-activity")
+        compose.onNodeWithText(activity).assertIsDisplayed()
+        page.value = "invitations"
+        compose.onNodeWithText(invitations).assertIsDisplayed()
     }
 }

@@ -104,7 +104,7 @@ fun InvitationsScreen(
         if (state.failed) {
             FanousCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
-                    TeamLoadFailure(stringResource(R.string.studio_team_errors_load_failed), actions.onRetry)
+                    TeamLoadFailure(stringResource(R.string.studio_team_errors_invitations_load_failed), actions.onRetry)
                 }
             }
         }

@@ -107,6 +107,8 @@
     <string name="studio_team_errors_invite_not_found">هذه الدعوة لم تعد متاحة.</string>
     <string name="studio_team_errors_invalid_email">أدخل بريدًا إلكترونيًا صحيحًا أو معرّفًا @.</string>
     <string name="studio_team_errors_load_failed">تعذّر تحميل الفريق. حاول مرة أخرى.</string>
+    <string name="studio_team_errors_activity_load_failed">تعذّر تحميل النشاط. حاول مرة أخرى.</string>
+    <string name="studio_team_errors_invitations_load_failed">تعذّر تحميل دعواتك. حاول مرة أخرى.</string>
     <string name="studio_team_errors_generic">حدث خطأ ما. حاول مرة أخرى.</string>
     <string name="studio_team_via">عبر %1$s</string>
     <string name="studio_team_via_studio">عبر %1$s في الاستوديو</string>
