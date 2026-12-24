@@ -849,7 +849,7 @@
     <string name="board_section_figures">Figures</string>
     <string name="board_section_overview">Overview</string>
     <string name="board_section_people">People</string>
-    <string name="board_settings_look">Language and appearance</string>
+    <string name="board_settings_look">Account, language and appearance</string>
     <string name="board_sign_in_expired">Your session ended. Sign in again.</string>
     <string name="board_site_all_work">All working</string>
     <string name="board_site_incidents">Open incidents</string>
