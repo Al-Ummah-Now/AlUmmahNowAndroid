@@ -82,7 +82,7 @@ class CoreStudioRepository(
 ) : StudioRepository,
     StudioLiveRepository {
 
-    private suspend fun call(
+    internal suspend fun call(
         method: String,
         path: String,
         params: Map<String, String> = emptyMap(),

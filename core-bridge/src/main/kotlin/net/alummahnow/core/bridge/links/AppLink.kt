@@ -46,7 +46,7 @@ sealed interface AppLink {
     ) : AppLink
 }
 
-enum class StudioSection { DASHBOARD, CONTENT, ANALYTICS }
+enum class StudioSection { DASHBOARD, CONTENT, ANALYTICS, PERMISSIONS }
 
 /** Parsed link together with optional playback query parameters (`?t=`, `?list=`, `?index=`, `?lang=`). */
 data class AppLinkInvocation(
@@ -161,7 +161,8 @@ object AppLinkParser {
 
     /**
      * The web Studio's routes: `/studio`, `/studio/video/{id}/{action}`, `/studio/go/…`, `/studio/{channel}`,
-     * `/studio/{channel}/{dashboard|analytics}`, `/studio/{channel}/content/videos[/{id}/edit]`.
+     * `/studio/{channel}/{dashboard|analytics}`, `/studio/{channel}/content/videos[/{id}/edit]`,
+     * `/studio/{channel}/settings/permissions`.
      */
     private fun studio(s: List<String>, lang: String?): AppLink.Studio {
         val first = s.firstOrNull()?.takeIf(::isSafeId) ?: return AppLink.Studio(lang = lang)
@@ -183,6 +184,7 @@ object AppLinkParser {
                     val video = if (s.getOrNull(2) == "videos") s.getOrNull(3)?.takeIf(::isSafeId) else null
                     AppLink.Studio(first, StudioSection.CONTENT, video, lang)
                 }
+                "settings" -> AppLink.Studio(first, StudioSection.PERMISSIONS.takeIf { s.getOrNull(2) == "permissions" }, lang = lang)
                 else -> AppLink.Studio(first, lang = lang)
             }
         }

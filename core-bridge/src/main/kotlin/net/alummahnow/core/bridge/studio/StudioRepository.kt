@@ -103,6 +103,9 @@ sealed class StudioError(message: String) : Exception(message) {
     /** The server does not let this person go live, or write in the live chat, now. */
     class LiveRefused(val reason: LiveRefusal) : StudioError("live refused: ${reason.code}")
 
+    /** The server did not change the channel's team, or answer the invitation, and said why. */
+    class TeamRefused(val reason: TeamRefusal) : StudioError("team refused: ${reason.code}")
+
     /** Validation error with the server's message. */
     class Invalid(val detail: String) : StudioError(detail)
 }
