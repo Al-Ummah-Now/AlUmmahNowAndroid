@@ -5,6 +5,7 @@
 # on PRs, main or a schedule.
 set -euo pipefail
 source "$(dirname "$0")/qa-deployed-tests.sh"
+"$(dirname "$0")/emulator-ready.sh"
 ./gradlew :viewer-mobile:connectedQaDebugAndroidTest :studio-mobile:connectedQaDebugAndroidTest :admin-mobile:connectedQaDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.notClass="$QA_DEPLOYED_TESTS" --continue
 mkdir -p emulator-screenshots
