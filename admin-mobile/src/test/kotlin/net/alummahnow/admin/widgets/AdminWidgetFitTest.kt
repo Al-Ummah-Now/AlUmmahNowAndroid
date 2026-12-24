@@ -14,6 +14,7 @@ import net.alummahnow.admin.widgets.WidgetFixture.NOW
 import net.alummahnow.admin.widgets.WidgetFixture.ZONE
 import net.alummahnow.core.bridge.admin.AdminWidgetSnapshot
 import net.alummahnow.widgets.R as WidgetR
+import net.alummahnow.widgets.WidgetFace
 import net.alummahnow.widgets.WidgetShots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,7 +41,7 @@ class AdminWidgetFitTest {
                 for ((said, snapshot) in held) {
                     val face = faces.face(kind, kind.sizeFor(width, height), AdminWidgetChoice(days = 90), snapshot)
                     val view = WidgetShots.view(context, face, width, height)
-                    cuts += cuts(view).map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
+                    cuts += (cuts(view) + unnamed(face, view)).map { "$lang ×$scale ${width.toInt()}×${height.toInt()} $kind $said: $it" }
                 }
             }
         }
@@ -96,6 +97,15 @@ class AdminWidgetFitTest {
         return low + squeezed + out + texts(body).filter { it.id in FIGURES }
             .filter { it.layout.getEllipsisCount(0) > 0 || it.layout.height > it.height + 1 }
             .map { "${name(it)} “${it.text}” is cut" }
+    }
+
+    /** An amount, a share or a count that needs its name is never shown without it. */
+    private fun unnamed(face: WidgetFace, view: View): List<String> {
+        val shown = texts(view).filter { it.text.isNotEmpty() }.associateBy { it.id }
+        val figure = shown[WidgetR.id.widget_change_figure]?.text ?: return emptyList()
+        return listOf("“$figure” does not say what it is").filter {
+            face.aside?.named == true && WidgetR.id.widget_change_caption !in shown
+        }
     }
 
     private fun wanted(view: View): Int {
