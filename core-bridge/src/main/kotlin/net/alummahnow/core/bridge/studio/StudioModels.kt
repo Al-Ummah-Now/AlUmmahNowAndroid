@@ -232,11 +232,39 @@ data class StudioVideo(
     val failureKind: String? = null,
     /** What fixes a failed video: "process_again", "upload_again" or "contact_team". */
     val failureRecovery: String? = null,
+    /** Why it failed, the web's reason code; a newer server can send one this app doesn't know. */
+    val failureReason: String? = null,
     val channelId: String? = null
 ) {
+    /** What a failed video can be asked to do again without its file. */
+    val failureRetry: FailureRetry?
+        get() = when {
+            status != ContentStatus.FAILED -> null
+            failureKind == "publish" -> FailureRetry.PUBLISH_AGAIN
+            failureKind == "upload" && failureRecovery == "process_again" -> FailureRetry.PROCESS_AGAIN
+            else -> null
+        }
+
     /** A failed upload whose only fix is sending the file again (Studio's "Upload again", as on the web and Desktop). */
     val needsUploadAgain: Boolean
         get() = failureKind == "upload" && failureRecovery == "upload_again" && (status ?: ContentStatus.FAILED) == ContentStatus.FAILED
+}
+
+enum class FailureRetry { PROCESS_AGAIN, PUBLISH_AGAIN }
+
+/** What the server did when asked to process a failed video again. */
+enum class ReprocessOutcome(val wire: String) {
+    QUEUED("queued"),
+    COOLDOWN("cooldown"),
+    TEAM_REVIEW("team_review"),
+    UPLOAD_AGAIN("upload_again"),
+    SKIPPED("skipped"),
+    UNAVAILABLE("unavailable");
+
+    companion object {
+        /** One this app doesn't know reads as a video the server could not take. */
+        fun from(wire: String?): ReprocessOutcome = entries.firstOrNull { it.wire == wire } ?: SKIPPED
+    }
 }
 
 data class ContentPage(

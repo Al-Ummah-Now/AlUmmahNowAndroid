@@ -131,6 +131,7 @@ object StudioMappers {
             fileSize = v.l("fileSize").takeIf { it > 0 },
             failureKind = v.s("failureKind"),
             failureRecovery = v.o("processingFailure")?.s("recovery"),
+            failureReason = v.o("processingFailure")?.s("reason"),
             channelId = v.s("channelId")
         )
     }

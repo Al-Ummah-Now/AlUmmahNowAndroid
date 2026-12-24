@@ -80,6 +80,7 @@ import net.alummahnow.core.bridge.studio.AttentionReason
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.ContentSort
 import net.alummahnow.core.bridge.studio.ContentStatus
+import net.alummahnow.core.bridge.studio.FailureRetry
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.design.components.ConfirmDialog
@@ -169,7 +170,9 @@ class ContentActions(
     /** "Upload again" on a failed upload; null where this role or plan can't upload. */
     val onUploadAgain: ((StudioVideo) -> Unit)? = null,
     /** The queue's row of a file going back into a video, while there is one. */
-    val reuploadOf: (String) -> UploadItem? = { null }
+    val reuploadOf: (String) -> UploadItem? = { null },
+    /** Processes a failed video again, or publishes it again. */
+    val onRetryFailed: (StudioVideo) -> Unit = {}
 )
 
 fun ContentViewModel.actions(
@@ -221,7 +224,8 @@ fun ContentViewModel.actions(
             state.value.canEdit
     },
     onUploadAgain = onUploadAgain,
-    reuploadOf = reuploadOf
+    reuploadOf = reuploadOf,
+    onRetryFailed = ::retry
 )
 
 @Composable
@@ -259,6 +263,11 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
                                 state.query.isNotBlank() -> aunString(R.string.studio_content_empty_search, isolate(state.query))
                                 else -> stringResource(
                                     when (state.status) {
+                                        ContentStatus.PUBLISHED -> R.string.studio_empty_published
+                                        ContentStatus.SCHEDULED -> R.string.studio_empty_scheduled
+                                        ContentStatus.DRAFTS -> R.string.studio_empty_drafts
+                                        ContentStatus.PROCESSING -> R.string.studio_empty_processing
+                                        ContentStatus.FAILED -> R.string.studio_empty_failed
                                         ContentStatus.IN_REVIEW -> R.string.studio_empty_in_review
                                         ContentStatus.NOT_APPROVED -> R.string.studio_empty_not_approved
                                         ContentStatus.NEEDS_ATTENTION -> R.string.studio_empty_needs_attention
@@ -458,6 +467,7 @@ private fun VideoList(state: ContentUiState, actions: ContentActions, onDeleteFo
                 // A list that mixes statuses (All, Needs attention) says each row's own (VIDEO-FILTERS.md §2)
                 showStatus = state.status == ContentStatus.ALL || state.status == ContentStatus.NEEDS_ATTENTION,
                 showReasons = state.showsReasons,
+                retry = state.retryOffered(v),
                 actions = actions,
                 onDeleteForever = { onDeleteForever(v) }
             )
@@ -484,6 +494,7 @@ private fun VideoRow(
     queueMinutes: Int?,
     showStatus: Boolean,
     showReasons: Boolean,
+    retry: FailureRetry?,
     actions: ContentActions,
     onDeleteForever: () -> Unit
 ) {
@@ -582,6 +593,9 @@ private fun VideoRow(
                 AttentionChips(v.attention, { actions.canOpenReason(v, it) }, { actions.onReason(v, it) }, "attention-${v.id}")
             }
             if (!selecting && canEdit && v.status == ContentStatus.NOT_APPROVED) ReviewActions(v, enabled = !busy, actions)
+            if (!deleted) {
+                FailureNotice(v, retry.takeIf { !selecting }, enabled = !busy, FailureRowPadding) { actions.onRetryFailed(v) }
+            }
             val uploadAgain = actions.onUploadAgain != null && v.needsUploadAgain
             if (!selecting && !deleted && uploadAgain) UploadAgainAction(v, actions)
         }

@@ -83,7 +83,9 @@ fun AnalyticsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     /** Opens "Home screen widgets" with this channel and period; null hides the way there. */
-    onWidgets: (() -> Unit)? = null
+    onWidgets: (() -> Unit)? = null,
+    /** Opens the channel's videos from their count; null leaves it plain. */
+    onVideos: (() -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -113,7 +115,7 @@ fun AnalyticsScreen(
                         CircularProgressIndicator()
                     }
                     data == null -> ErrorState(studioText(state.error ?: net.alummahnow.design.R.string.aun_error_generic), onRetry)
-                    else -> Content(data, wide, columns = if (wide) WIDE_TILES else 2)
+                    else -> Content(data, wide, columns = if (wide) WIDE_TILES else 2, onVideos)
                 }
                 if (data != null && onWidgets != null) WidgetsCard(onWidgets)
             }
@@ -141,7 +143,8 @@ private fun WidgetsCard(onWidgets: () -> Unit) {
 }
 
 @Composable
-private fun Content(data: ChannelAnalytics, wide: Boolean, columns: Int) {
+private fun Content(data: ChannelAnalytics, wide: Boolean, columns: Int, onVideos: (() -> Unit)?) {
+    val videos = stringResource(R.string.studio_stat_videos)
     val watchHours = stringResource(R.string.studio_stat_watch_hours)
     val tiles = listOf(
         stringResource(R.string.studio_stat_views) to data.periodViews,
@@ -149,11 +152,14 @@ private fun Content(data: ChannelAnalytics, wide: Boolean, columns: Int) {
         stringResource(R.string.studio_stat_subscribers) to data.totalSubscribers,
         stringResource(R.string.studio_stat_likes) to data.periodLikes,
         stringResource(R.string.studio_stat_comments) to data.periodComments,
-        stringResource(R.string.studio_stat_videos) to data.totalVideos
+        videos to data.totalVideos
     )
     tiles.chunked(columns).forEach { chunk ->
         Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
-            chunk.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f), exact = label == watchHours) }
+            chunk.forEach { (label, value) ->
+                val open = onVideos.takeIf { label == videos }
+                StatTile(label, value, Modifier.weight(1f), exact = label == watchHours, onClick = open)
+            }
             repeat(columns - chunk.size) { Spacer(Modifier.weight(1f)) }
         }
     }
