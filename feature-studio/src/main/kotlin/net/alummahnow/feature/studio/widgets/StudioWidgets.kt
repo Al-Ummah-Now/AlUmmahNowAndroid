@@ -179,12 +179,15 @@ class StudioWidgets(
     }
 
     private suspend fun read(placed: List<Placed>, round: WidgetRound): WidgetOutcome {
+        var changed = false
         val (userId, ticket) = synchronized(this) {
             val account = app.session.value
-            follow(account)
+            changed = follow(account)
             account?.takeUnless { it.needsReauth }?.userId to store.ticket
         }
         if (userId == null) return WidgetOutcome.SIGNED_OUT
+        // This read saw the new account first, so nobody else draws the widgets without the one before.
+        if (changed) draw()
         val asks = placed.map { it.ask }.toSet()
         val outcome = reader.read(app.sourceFor(userId), asks, round, ticket)
         if (outcome != WidgetOutcome.OFFLINE && store.ticket == ticket) {

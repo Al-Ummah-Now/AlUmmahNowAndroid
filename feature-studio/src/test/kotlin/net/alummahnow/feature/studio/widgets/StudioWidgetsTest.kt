@@ -154,6 +154,22 @@ class StudioWidgetsTest {
     }
 
     @Test
+    fun `an update that is the first to see another account clears the widgets before it asks`() = runBlocking {
+        val id = place(WidgetKind.TOP)
+        widgets.refresh(WidgetRound.BACKGROUND)
+        assertEquals("Video of $MINE", said(id, R.id.widget_clip_title))
+        val theirs = sources.getValue("u2")
+        theirs.gate = CompletableDeferred()
+        session.value = account("u2", THEIRS)
+        val reading = async(Dispatchers.Default) { widgets.refresh(WidgetRound.BACKGROUND) }
+        eventually("asked") { theirs.asked.isNotEmpty() }
+        assertNull("nothing of the account before", said(id, R.id.widget_clip_title))
+        theirs.gate!!.complete(Unit)
+        reading.await()
+        assertEquals("Video of $THEIRS", said(id, R.id.widget_clip_title))
+    }
+
+    @Test
     fun `an answer that comes after signing out is dropped`() = runBlocking {
         val mine = sources.getValue("u1")
         val id = place(WidgetKind.VIEWS)
