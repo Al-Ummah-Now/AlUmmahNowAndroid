@@ -1,4 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_refresh_cd">تحديث الأدوات الآن</string>
+    <string name="widget_pace_live">شبه فوري</string>
+    <string name="widget_pace_15">كل %1$d دقيقة</string>
+    <string name="widget_pace_30">كل %1$d دقيقة</string>
+    <string name="widget_pace_60">كل ساعة</string>
+    <string name="widget_pace_180">كل %1$d ساعات</string>
+    <string name="widget_pace_manual">عند تحديثي لها فقط</string>
+    <string name="widget_updated">آخر تحديث: %1$s</string>
+    <string name="widget_updating">جارٍ التحديث…</string>
+    <string name="widget_today">اليوم: %1$s</string>
+    <string name="widget_day_value">%1$s: %2$s</string>
+    <string name="widget_than_before">عن الفترة السابقة</string>
+    <string name="widget_spoken_up">زيادة %1$s</string>
+    <string name="widget_spoken_down">انخفاض %1$s</string>
+    <string name="widget_loading">جارٍ التحميل</string>
+    <string name="widget_offline_title">لا يوجد اتصال</string>
+    <string name="widget_offline_body">تعود أرقامك عند عودة الاتصال.</string>
+    <string name="widget_failed_title">تعذّر التحديث</string>
+    <string name="widget_failed_body">ستُعاد المحاولة تلقائيًا بعد قليل.</string>
+    <string name="widget_retry">حاول مرة أخرى</string>
+    <string name="widget_add">إضافة إلى الشاشة الرئيسية</string>
+    <string name="widget_add_cd">إضافة «%1$s» إلى الشاشة الرئيسية</string>
+    <string name="widget_add_by_hand">لإضافة أداة، المس مكانًا فارغًا في الشاشة الرئيسية مطولًا، ثم اختر الأدوات.</string>
+    <string name="widget_on_home">على شاشتك الرئيسية: %1$s</string>
+    <string name="widget_pace_title">تحديث الأدوات</string>
+    <string name="widget_pace_note">لكل أدواتك على هذا الجهاز. تعرض كل أداة وقت آخر تحديث لأرقامها، ويمكنك تحديثها في أي وقت.</string>
+    <string name="widget_update_now">التحديث الآن</string>
+    <string name="widget_config_title">اختر ما تعرضه الأداة</string>
+    <string name="widget_config_save">حفظ</string>
+    <string name="widget_config_period">الفترة</string>
 </resources>

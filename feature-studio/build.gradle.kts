@@ -15,7 +15,7 @@ android {
 dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":design"))
-    implementation(project(":widget-parts"))
+    api(project(":widget-parts"))
     api(project(":feature-passkey"))
     api(project(":feature-account"))
     implementation(libs.androidx.lifecycle.viewmodel.compose)

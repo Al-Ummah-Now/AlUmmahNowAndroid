@@ -182,6 +182,9 @@ class WidgetViews(
         private val quiet = 12f * text
         private val plain = 13f * text
 
+        /** The height under the header. */
+        private var room = 0f
+
         fun build(): RemoteViews {
             val root = views(R.layout.widget_root)
             root.setInt(android.R.id.background, "setLayoutDirection", if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR)
@@ -224,7 +227,7 @@ class WidgetViews(
         /** The fullest layout that fits the height, the header first: no line is ever cut by the card's edge. */
         private fun layout(): List<Block> {
             val header = header()
-            val room = tall - header.height
+            room = tall - header.height
             val body = bodies().firstOrNull { it.fits(room) } ?: bodies().last()
             return listOf(header) + body
         }
@@ -244,13 +247,14 @@ class WidgetViews(
             face.shape == Shape.CLIPS -> top()
             face.shape == Shape.LIVE -> live()
             face.shape == Shape.GROUPS -> audience()
+            face.shape == Shape.LINES -> lines()
             else -> figures()
         }
 
         // The first line
 
         private fun header(): Block {
-            val rows = face.clips.isNotEmpty() || face.groups.isNotEmpty()
+            val rows = face.clips.isNotEmpty() || face.groups.isNotEmpty() || (face.lines.isNotEmpty() && face.headline == null)
             val gap = if (rows && face.message == null) 5f else 0f
             val time = face.stamp?.let { textWidth(it.text, quiet) + GAP + STAMP } ?: 0f
             val label = textWidth(face.label, TITLE * text, isBold = true)
@@ -414,7 +418,7 @@ class WidgetViews(
             while (total(size, lesser) > room && lesser > 0.34f) lesser -= 0.04f
             var fitted = size
             while (total(fitted, lesser) > room && fitted > 12f) fitted -= 1f
-            v.say(R.id.widget_number, head.number, fitted, WidgetInk.TEXT)
+            v.say(R.id.widget_number, head.number, fitted, if (head.alert) WidgetInk.BAD else WidgetInk.TEXT)
             if (after.isNotEmpty()) {
                 v.say(R.id.widget_after, after, fitted * lesser, WidgetInk.MUTED)
                 v.pad(R.id.widget_after, start = if (head.after.first().isWhitespace()) 3f else 0f)
@@ -537,6 +541,13 @@ class WidgetViews(
             return Block(v, least + top + head, stretches = true, words = null) { high ->
                 v.picture(R.id.widget_chart) { dark -> drawing.chart(chart, wide, min(high - top, MOST_CHART), head, dark) }
             }
+        }
+
+        private fun strip(chart: WidgetFace.Chart): Block {
+            val v = views(R.layout.widget_strip)
+            v.picture(R.id.widget_strip) { dark -> drawing.chart(chart, wide, STRIP, 0f, dark) }
+            v.pad(R.id.widget_strip_box, top = 7f)
+            return Block(v, STRIP + 7f, words = null)
         }
 
         private fun axis(chart: WidgetFace.Chart): Block {
@@ -732,6 +743,121 @@ class WidgetViews(
             }
         }
 
+        // Lines
+
+        /** A list alone, or a figure with a meter or a chart, more figures and a list under it. */
+        private fun lines(): Sequence<List<Block>> = sequence {
+            val most = face.lines.size
+            if (face.headline == null) {
+                for (count in most downTo 1) yield(list(count, emptyList()))
+                return@sequence
+            }
+            val sizes = when (face.size) {
+                WidgetSize.SMALL -> listOf(36f, 30f, 25f)
+                WidgetSize.MEDIUM -> listOf(36f, 30f, 25f)
+                WidgetSize.LARGE -> listOf(40f, 34f, 28f)
+            }
+            for (parts in LineParts.entries) {
+                for (count in most downTo min(most, LEAST_LINES * face.columns)) {
+                    for (size in sizes) yield(list(count, above(size * text, parts)))
+                }
+            }
+            for (size in listOf(SMALLEST_NUMBER * text, SMALLEST_NUMBER)) yield(listOf(headline(size)))
+        }
+
+        /** Everything over the list. */
+        private fun above(size: Float, parts: LineParts): List<Block> = buildList {
+            add(headline(size))
+            face.headlineNote?.takeIf { parts < LineParts.NO_NOTE }?.let { add(words(it, quiet, WidgetInk.MUTED)) }
+            if (small) face.aside?.let { add(change(it)) }
+            face.meter?.let { add(meter(it)) }
+            val chart = face.chart?.takeIf { parts < LineParts.NO_CHART }
+            if (chart != null) {
+                // A strip says the same at any height: it leaves the room to the list.
+                val isLow = chart.strip.isNotEmpty() && face.lines.isNotEmpty()
+                add(if (isLow) strip(chart) else chart(chart, if (large) 48f else 22f, top = 7f))
+                if (!small && parts < LineParts.NO_AXIS) add(axis(chart))
+            }
+            if (face.stats.isNotEmpty() && parts < LineParts.NO_STATS) addAll(rows(listOf(face.stats), underChart = chart != null))
+        }
+
+        /** [above] with the first [count] lines under it; without a chart they share the room, as far as they still read as one list. */
+        private fun list(count: Int, above: List<Block>): List<Block> {
+            if (count == 0) return if (above.any { it.stretches }) above else above + space(0f)
+            val shown = face.lines.take(count)
+            val steps = (count + face.columns - 1) / face.columns
+            val head = if (above.isEmpty()) emptyList() else listOfNotNull(rule(8f), section(face.linesTitle, null))
+            val top = above + head
+            val least = shown.maxOf(::lineHeight) + LINE_GAP
+            val left = room - top.sumOf { it.height.toDouble() }.toFloat()
+            val step = if (top.any { it.stretches }) least else (left / steps).coerceIn(least, max(least, MOST_LINE * text))
+            val rows = (0 until steps).map { row -> lineRow(shown.filterIndexed { i, _ -> i % steps == row }, step) }
+            return top + rows + if (top.any { it.stretches }) emptyList() else listOf(space(0f))
+        }
+
+        private fun lineHeight(line: WidgetFace.Line): Float =
+            max(textHeight(line.name, plain), textHeight(line.value, plain, isBold = true)) + if (line.share == null) 0f else LINE_BAR
+
+        private fun lineRow(lines: List<WidgetFace.Line>, step: Float): Block {
+            if (face.columns == 1) return Block(line(lines.single(), wide, step), step)
+            val row = views(R.layout.widget_lines)
+            row.removeAllViews(R.id.widget_lines)
+            val cell = (wide - (face.columns - 1) * COLUMN_GAP) / face.columns
+            repeat(face.columns) { i ->
+                val v = views(R.layout.widget_line_cell)
+                // Each cell is as wide as the others, so the space between two is on their inner sides.
+                val inner = COLUMN_GAP * (face.columns - 1) / face.columns
+                val before = inner * i / (face.columns - 1)
+                v.pad(R.id.widget_line_cell, start = before, end = inner - before)
+                lines.getOrNull(i)?.let { v.addView(R.id.widget_line_cell, line(it, cell, step)) }
+                row.addView(R.id.widget_lines, v)
+            }
+            return Block(row, step)
+        }
+
+        /** The value always, then the name, then as much of the rest as leaves the name whole. */
+        private fun line(line: WidgetFace.Line, width: Float, step: Float): RemoteViews {
+            val v = views(R.layout.widget_line)
+            val name = textWidth(line.name, plain)
+            val needed = if (name <= width * SHORT_NAME) name + 1f else width / 2
+            var left = width - textWidth(line.value, plain, isBold = true) - GAP - needed
+            fun fits(part: Float) = (part <= left).also { if (it) left -= part }
+            val ink = if (line.alert) WidgetInk.BAD else WidgetInk.TEXT
+            v.say(R.id.widget_line_name, line.name, plain, WidgetInk.TEXT)
+            v.say(R.id.widget_line_value, line.value, plain, ink)
+            if (line.alert && fits(LINE_SIGN)) v.sign(R.id.widget_line_sign, R.drawable.widget_sign_warning, WidgetInk.BAD)
+            val change = line.change
+            if (change != null && fits(textWidth(change.figure, quiet) + LINE_CHANGE)) {
+                v.sign(R.id.widget_line_change_sign, signOf(change.sign), inkOf(change.tone))
+                v.say(R.id.widget_line_change, change.figure, quiet, inkOf(change.tone))
+            }
+            val detail = line.detail
+            if (detail != null && fits(textWidth(detail, quiet) + GAP + 1f)) {
+                v.say(R.id.widget_line_detail, detail, quiet, if (line.alert) WidgetInk.BAD else WidgetInk.MUTED)
+            }
+            line.share?.let { share ->
+                v.setViewVisibility(R.id.widget_line_bar, View.VISIBLE)
+                v.picture(R.id.widget_line_bar) { dark -> drawing.bar(share, width, dark, line.alert) }
+            }
+            val spare = (step - lineHeight(line)).coerceAtLeast(0f) / 2
+            v.pad(R.id.widget_line, top = spare, bottom = spare)
+            line.tap?.let {
+                taps.onWidget(v, R.id.widget_line, it)
+                v.setContentDescription(
+                    R.id.widget_line,
+                    listOfNotNull(line.name, line.value, line.detail).joinToString(if (rtl) "\u060C " else ", ")
+                )
+            }
+            return v
+        }
+
+        private fun meter(meter: WidgetFace.Meter): Block {
+            val v = views(R.layout.widget_meter)
+            v.picture(R.id.widget_meter) { dark -> drawing.bar(meter.share, wide, dark, meter.alert) }
+            v.pad(R.id.widget_meter_box, top = 7f)
+            return Block(v, WidgetDrawing.BAR + 7f, words = null)
+        }
+
         // Live
 
         private fun live(): Sequence<List<Block>> = sequence {
@@ -766,6 +892,9 @@ class WidgetViews(
     /** What a message says when there is less and less room: the sign goes first, the title never. */
     private data class Said(val sign: Boolean, val button: Boolean, val lines: Int, val title: Float)
 
+    /** What a list's widget leaves out when there is less and less room: each leaves out what those before it do. */
+    private enum class LineParts { ALL, NO_AXIS, NO_STATS, NO_CHART, NO_NOTE }
+
     private enum class LatestParts { ALL, TOTALS_AND_CHART, TOTALS }
 
     private fun inkOf(tone: Tone) = when (tone) {
@@ -792,6 +921,14 @@ class WidgetViews(
         Sign.EYE -> R.drawable.widget_sign_eye
         Sign.PEOPLE -> R.drawable.widget_sign_people
         Sign.WATCH -> R.drawable.widget_sign_watch
+        Sign.GRID -> R.drawable.widget_sign_grid
+        Sign.BELL -> R.drawable.widget_sign_bell
+        Sign.PULSE -> R.drawable.widget_sign_pulse
+        Sign.JOBS -> R.drawable.widget_sign_jobs
+        Sign.WAVE -> R.drawable.widget_sign_wave
+        Sign.CARD -> R.drawable.widget_sign_card
+        Sign.GAUGE -> R.drawable.widget_sign_gauge
+        Sign.MAIL -> R.drawable.widget_sign_mail
     }
 
     private companion object {
@@ -814,6 +951,21 @@ class WidgetViews(
         const val SMALLEST_NUMBER = 24f
         const val LEAST_NAME = 56f
         const val LEAST_CLIPS = 4
+        const val LEAST_LINES = 2
+
+        /** `widget_strip`'s height. */
+        const val STRIP = 26f
+        const val LINE_GAP = 4f
+        const val MOST_LINE = 36f
+        const val LINE_SIGN = 19f
+        const val LINE_CHANGE = 20f
+
+        /** A share's bar and the space over it. */
+        const val LINE_BAR = 10f
+        const val COLUMN_GAP = 18f
+
+        /** A name that takes no more than this part of a line is never cut for what stands beside it. */
+        const val SHORT_NAME = 0.62f
         const val ARABIC_FOOT = 0.2f
         const val LINE_SPACING = 1.12f
 

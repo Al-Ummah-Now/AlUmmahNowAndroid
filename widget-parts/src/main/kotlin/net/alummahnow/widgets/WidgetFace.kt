@@ -29,6 +29,11 @@ data class WidgetFace(
     val stats: List<Stat> = emptyList(),
     val groups: List<Group> = emptyList(),
     val clips: List<Clip> = emptyList(),
+    val meter: Meter? = null,
+    val lines: List<Line> = emptyList(),
+    val linesTitle: String? = null,
+    /** The lines stand side by side in this many columns. */
+    val columns: Int = 1,
     val line: String? = null,
     val note: String? = null,
     /** Its figures come first: the chart is only for the room a taller cell leaves. */
@@ -37,10 +42,36 @@ data class WidgetFace(
     /** What a screen reader says for the whole widget. */
     val spoken: String = ""
 ) {
-    /** How its parts are laid out: a number with figures and a chart, one video, several, a stream, or groups of shares. */
-    enum class Shape { FIGURES, CLIP, CLIPS, LIVE, GROUPS }
+    /** How its parts are laid out: a number with figures and a chart, one video, several, a stream, groups of shares, or lines. */
+    enum class Shape { FIGURES, CLIP, CLIPS, LIVE, GROUPS, LINES }
 
-    enum class Sign { NONE, UP, DOWN, LEVEL, CLOCK, OFFLINE, WARNING, KEY, CHANNEL, LOCK, FILM, RANK, GLOBE, AIR, EYE, PEOPLE, WATCH }
+    enum class Sign {
+        NONE,
+        UP,
+        DOWN,
+        LEVEL,
+        CLOCK,
+        OFFLINE,
+        WARNING,
+        KEY,
+        CHANNEL,
+        LOCK,
+        FILM,
+        RANK,
+        GLOBE,
+        AIR,
+        EYE,
+        PEOPLE,
+        WATCH,
+        GRID,
+        BELL,
+        PULSE,
+        JOBS,
+        WAVE,
+        CARD,
+        GAUGE,
+        MAIL
+    }
 
     enum class Tone { QUIET, GOOD, BAD }
 
@@ -53,7 +84,16 @@ data class WidgetFace(
     data class Message(val sign: Sign, val title: String, val body: String, val button: String? = null)
 
     /** "15.6" and "K views". A word on its own («ألفان») is the number. */
-    data class Headline(val number: String, val after: String = "")
+    data class Headline(val number: String, val after: String = "", val alert: Boolean = false) {
+        companion object {
+            /** "15.6K views" is a number and what follows it; a word on its own («ألفان») is the number. */
+            fun of(text: String): Headline {
+                val plain = text.filterNot { it in '\u2066'..'\u2069' || it == '\u200F' }
+                val end = plain.indexOfFirst { !it.isDigit() && it !in ".,\u066B\u066C" }.let { if (it < 0) plain.length else it }
+                return if (end == 0) Headline(plain) else Headline(plain.substring(0, end), plain.substring(end))
+            }
+        }
+    }
 
     /** What the headline is compared with. */
     data class Aside(val sign: Sign, val figure: String, val tone: Tone, val caption: String)
@@ -78,7 +118,9 @@ data class WidgetFace(
         /** The busiest day's figure, at the top of the scale. */
         val top: String? = null,
         val average: Double? = null,
-        val before: List<Double>? = null
+        val before: List<Double>? = null,
+        /** Instead of [values], how each day went: 1 is a whole day, null one that was not measured. */
+        val strip: List<Double?> = emptyList()
     )
 
     data class Group(val title: String, val rows: List<Row>)
@@ -91,6 +133,20 @@ data class WidgetFace(
         val picture: String?,
         val hidden: Boolean = false,
         /** What it opens where the widget shows several. */
+        val tap: Tap? = null
+    )
+
+    /** How much of something is used. */
+    data class Meter(val share: Double, val alert: Boolean = false)
+
+    /** One of several things: its name and value, and where there is room what is behind it, its change and its [share] of the whole. */
+    data class Line(
+        val name: String,
+        val value: String,
+        val detail: String? = null,
+        val share: Double? = null,
+        val change: Aside? = null,
+        val alert: Boolean = false,
         val tap: Tap? = null
     )
 

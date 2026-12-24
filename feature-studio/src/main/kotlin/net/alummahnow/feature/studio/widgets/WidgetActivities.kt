@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.studio.widgets.WidgetRound
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AppTheme
-import net.alummahnow.feature.studio.R
+import net.alummahnow.widgets.R as WidgetR
 
 /** "Home screen widgets" in Studio: adds widgets, and has the one setting they share. */
 class StudioWidgetsActivity : ComponentActivity() {
@@ -58,7 +58,7 @@ class StudioWidgetsActivity : ComponentActivity() {
         }
     }
 
-    private fun sayHow() = Toast.makeText(this, R.string.studio_widget_add_by_hand, Toast.LENGTH_LONG).show()
+    private fun sayHow() = Toast.makeText(this, WidgetR.string.widget_add_by_hand, Toast.LENGTH_LONG).show()
 
     companion object {
         /** [choice]: what a widget added from here starts with. */

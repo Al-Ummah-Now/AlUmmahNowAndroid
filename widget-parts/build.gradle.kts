@@ -8,5 +8,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-bridge"))
     implementation(project(":design"))
+    implementation(libs.androidx.core.ktx)
+    api(libs.androidx.work.runtime)
 }
