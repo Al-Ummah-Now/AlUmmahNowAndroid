@@ -467,7 +467,13 @@ class AdminWidgetFaces(
                 troubled?.name ?: res.getString(R.string.board_site_all_work),
                 troubled?.let { res.getString(it.health.label) } ?: res.aunString(R.string.board_site_working, works, all),
                 uptime?.let {
-                    Aside(Sign.NONE, it, Tone.QUIET, res.aunString(R.string.admin_widget_uptime_caption, number(site.days.size.toLong())))
+                    Aside(
+                        Sign.NONE,
+                        it,
+                        Tone.QUIET,
+                        res.aunString(R.string.admin_widget_uptime_caption, number(site.days.size.toLong())),
+                        named = true
+                    )
                 },
                 isAlert = troubled != null,
                 short = res.aunString(R.string.board_meter_of, works, all),
@@ -489,7 +495,7 @@ class AdminWidgetFaces(
             return Told(
                 words.count(live.watching),
                 res.counted(R.plurals.board_live_watching, live.total),
-                peak?.let { Aside(Sign.NONE, it, Tone.QUIET, res.getString(R.string.admin_widget_peak)) },
+                peak?.let { Aside(Sign.NONE, it, Tone.QUIET, res.getString(R.string.admin_widget_peak), named = true) },
                 detail = peak?.let { res.aunString(R.string.board_live_peak, it) }
             )
         }
@@ -557,7 +563,8 @@ class AdminWidgetFaces(
                     if (costs.isOver) Sign.WARNING else Sign.NONE,
                     forecast,
                     if (costs.isOver) Tone.BAD else Tone.QUIET,
-                    res.getString(R.string.admin_widget_forecast)
+                    res.getString(R.string.admin_widget_forecast),
+                    named = true
                 ),
                 isAlert = costs.isOver,
                 short = money(costs.monthToDate, whole = true),
