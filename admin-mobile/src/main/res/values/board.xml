@@ -24,6 +24,7 @@
     <string name="board_alerts_device">On this device</string>
     <string name="board_alerts_device_about">Arrives at once, with nothing sensitive in the text.</string>
     <string name="board_alerts_device_blocked">Android does not let this app\'s alerts through. Turn them on in its settings.</string>
+    <string name="board_alerts_device_failed">This device could not be registered. Turn the alerts on to try again.</string>
     <string name="board_alerts_device_open">Open the settings</string>
     <string name="board_alerts_email">By email</string>
     <string name="board_alerts_email_about">At most one email an hour, with what is new. These do not reach this app yet.</string>

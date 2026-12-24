@@ -54,6 +54,7 @@ internal class BoardHost(
     val signInAgain: suspend () -> Boolean,
     val openInBrowser: (String) -> Unit,
     val openSettings: () -> Unit,
+    val turnAlerts: suspend (Boolean) -> Unit,
     val onWide: (Boolean) -> Unit
 )
 
@@ -79,7 +80,8 @@ internal fun BoardHome(
         BoardWays(
             review = { id, modifier -> review(state, id, modifier) },
             open = host.openInBrowser,
-            deviceSettings = host.openSettings
+            deviceSettings = host.openSettings,
+            turnAlerts = host.turnAlerts
         ),
         host.push,
         snackbar = host.snackbar,

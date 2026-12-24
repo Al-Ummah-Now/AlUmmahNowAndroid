@@ -128,7 +128,7 @@ private fun CheckCard(state: BoardState, check: AdminCheck, onChange: (AdminChec
 
 /** What this person gets told about, on this device and by email. */
 @Composable
-internal fun AlertsPage(state: BoardState, push: PushState?) {
+internal fun AlertsPage(state: BoardState, push: PushState?, turn: suspend (Boolean) -> Unit) {
     val alerts = state.alerts
     val hasEmails = state.access.isModerator
     LaunchedEffect(state) {
@@ -136,7 +136,7 @@ internal fun AlertsPage(state: BoardState, push: PushState?) {
         if (hasEmails) alerts.load()
     }
     CardGrid(Modifier.testTag("page-alerts"), onRefresh = { if (hasEmails) alerts.load() }) {
-        item { DeviceAlerts(push) }
+        item { DeviceAlerts(state, push, turn) }
         if (hasEmails) {
             fetched(alerts.emails, onRetry = { state.launch { alerts.load() } }) { emails ->
                 val (hourly, own) = AdminAlert.entries.filter { it in emails }.partition { it.isHourly }
@@ -162,24 +162,27 @@ internal fun AlertsPage(state: BoardState, push: PushState?) {
     }
 }
 
+private const val DEVICE = "device"
+
 /** Alerts about reviews, which are pushed to this device. */
 @Composable
-private fun DeviceAlerts(push: PushState?) {
+private fun DeviceAlerts(state: BoardState, push: PushState?, turn: suspend (Boolean) -> Unit) {
     val context = LocalContext.current
     BoardCard(stringResource(R.string.board_alerts_device), Icons.Outlined.NotificationsActive) {
         Text(stringResource(R.string.board_alerts_device_about), style = MaterialTheme.typography.bodyMedium, color = muted)
-        BoardRow(
-            stringResource(R.string.board_alert_reviews),
-            detail = stringResource(
-                when (push) {
-                    PushState.ON -> R.string.alerts_on
-                    PushState.NOT_CONFIGURED -> R.string.alerts_not_configured
-                    PushState.BLOCKED -> R.string.board_alerts_device_blocked
-                    PushState.FAILED -> R.string.alerts_failed
-                    null -> R.string.alerts_checking
+        when (push) {
+            PushState.ON, PushState.OFF, PushState.FAILED -> {
+                LabelledSwitch(state, DEVICE, R.string.board_alert_reviews, isOn = push == PushState.ON) { on ->
+                    state.launch { state.action.run(DEVICE) { turn(on) } }
                 }
-            )
-        )
+                if (push == PushState.FAILED && state.action.refusal?.id != DEVICE) {
+                    Text(stringResource(R.string.board_alerts_device_failed), style = MaterialTheme.typography.bodyMedium, color = bad)
+                }
+            }
+            PushState.NOT_CONFIGURED -> Status(R.string.alerts_not_configured)
+            PushState.BLOCKED -> Status(R.string.board_alerts_device_blocked)
+            null -> Status(R.string.alerts_checking)
+        }
         if (push == PushState.BLOCKED) {
             FanousButton(stringResource(R.string.board_alerts_device_open), {
                 val page = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -188,6 +191,9 @@ private fun DeviceAlerts(push: PushState?) {
         }
     }
 }
+
+@Composable
+private fun Status(text: Int) = BoardRow(stringResource(R.string.board_alert_reviews), detail = stringResource(text))
 
 @Composable
 private fun Emails(
@@ -201,25 +207,27 @@ private fun Emails(
     BoardCard(stringResource(title), icon) {
         Text(stringResource(about), style = MaterialTheme.typography.bodyMedium, color = muted)
         DividedRows(shown) { alert ->
-            AlertSwitch(state, alert, isOn = emails[alert] == true)
+            LabelledSwitch(state, alert.wire, alert.label, isOn = emails[alert] == true) { on ->
+                state.launch { state.alerts.set(alert, on) }
+            }
         }
     }
 }
 
 @Composable
-private fun AlertSwitch(state: BoardState, alert: AdminAlert, isOn: Boolean) {
+private fun LabelledSwitch(state: BoardState, id: String, label: Int, isOn: Boolean, onChange: (Boolean) -> Unit) {
     val idle = state.action.sending == null
     Column {
         Row(
             Modifier.fillMaxWidth().heightIn(min = MinTarget)
-                .toggleable(isOn, enabled = idle, role = Role.Switch) { state.launch { state.alerts.set(alert, it) } }
-                .testTag("alert-${alert.wire}"),
+                .toggleable(isOn, enabled = idle, role = Role.Switch, onValueChange = onChange)
+                .testTag("alert-$id"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
-            Text(stringResource(alert.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(isOn, onCheckedChange = null, enabled = idle)
         }
-        RefusalLine(alert.wire, state.action)
+        RefusalLine(id, state.action)
     }
 }

@@ -186,11 +186,11 @@ private fun AdminContent(
         if (url != null && !openInBrowser(url)) session.noBrowser()
     }
 
-    val appContext = LocalContext.current.applicationContext
+    val alerts = remember(services) { AdminPush(services.pushDevice, services.push, services.prefs) }
     val signOut: () -> Unit = {
         scope.launch {
             // The push device first (it needs the token), then the session.
-            AdminPush.unregister(appContext, services.push, services.prefs.installId, keepToken = services.othersSignedIn())
+            alerts.signOut(keepToken = services.othersSignedIn())
             session.signOut()?.let { openInBrowser(it) }
         }
     }
@@ -213,7 +213,7 @@ private fun AdminContent(
         board?.onFailure = { why ->
             when (why) {
                 AdminFailure.SIGNED_OUT -> scope.launch {
-                    AdminPush.unregister(appContext, services.push, services.prefs.installId, keepToken = services.othersSignedIn())
+                    alerts.signOut(keepToken = services.othersSignedIn())
                     session.signInEnded()
                 }
                 AdminFailure.PASSKEY -> session.passkeyIsNeeded()
@@ -258,7 +258,7 @@ private fun AdminContent(
         ProfileState.NotStaff -> NotStaffScreen(onSignOut = signOut)
         ProfileState.Offline, ProfileState.Failed -> ProfileErrorScreen(p == ProfileState.Offline, session::loadProfile, signOut)
         is ProfileState.Ready -> StaffHome(
-            services, session, board, p.profile, openTargets, captures, clock, dark, onDark, onLanguage, signOut,
+            services, session, alerts, board, p.profile, openTargets, captures, clock, dark, onDark, onLanguage, signOut,
             requireStepUp = { force, action -> open(session.requireStepUp(force, action)) },
             open = ::open,
             onAddPasskey = onAddPasskey
@@ -271,6 +271,7 @@ private fun AdminContent(
 private fun StaffHome(
     services: AdminServices,
     session: SessionViewModel,
+    alerts: AdminPush,
     board: BoardViewModel?,
     profile: StaffProfile,
     openTargets: MutableStateFlow<OpenTarget?>,
@@ -302,23 +303,23 @@ private fun StaffHome(
     var isWide by remember { mutableStateOf(false) }
 
     // Alerts: ask for notification permission (Android 13+), then register this install with app "admin".
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        scope.launch {
-            session.push.value = if (granted) {
-                AdminPush.register(context, services.push, services.prefs.installId, language)
-            } else {
-                PushState.BLOCKED
-            }
+    suspend fun syncAlerts() {
+        session.push.value = alerts.sync(language)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { scope.launch { syncAlerts() } }
+    LaunchedEffect(profile.userId) {
+        val mustAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (mustAsk && services.pushDevice.isConfigured && !services.prefs.alertsOff) {
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            syncAlerts()
         }
     }
-    LaunchedEffect(profile.userId) {
-        when {
-            !AdminPush.available(context) -> session.push.value = PushState.NOT_CONFIGURED
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
-                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> session.push.value = AdminPush.register(context, services.push, services.prefs.installId, language)
-        }
+    // Back from the system's settings, where this app's notifications may have been allowed or blocked.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val shown = push
+        if (shown != null && (shown == PushState.BLOCKED) == services.pushDevice.isAllowed) scope.launch { syncAlerts() }
     }
     LaunchedEffect(notice) {
         notice?.let {
@@ -374,6 +375,7 @@ private fun StaffHome(
             signInAgain = { session.signInAgain(open) },
             openInBrowser = open,
             openSettings = { settingsOpen = true },
+            turnAlerts = { on -> session.push.value = alerts.turn(on, language) },
             onWide = { isWide = it }
         )
         BoardHome(board, profile, host, onState = { boardState = it }) { state, id, modifier ->

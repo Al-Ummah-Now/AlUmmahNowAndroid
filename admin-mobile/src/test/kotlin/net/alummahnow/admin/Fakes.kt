@@ -3,6 +3,7 @@ package net.alummahnow.admin
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.admin.board.BoardServices
+import net.alummahnow.admin.push.PushDevice
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.admin.FixtureReviewService
@@ -77,6 +78,19 @@ class FakePasskeys(override val isSupported: Boolean = true) : PasskeyAuthentica
     }
 }
 
+/** A phone without Firebase, as every build without the owner's config is, until a test changes it. */
+class FakePushDevice : PushDevice {
+    override var isConfigured = false
+    override var isAllowed = true
+    var token: String? = "token-1"
+
+    override suspend fun token(): String? = token
+
+    override suspend fun dropToken() {
+        token = null
+    }
+}
+
 class FakeServices(
     context: Context,
     val fixture: FixtureReviewService = FixtureReviewService(),
@@ -86,6 +100,7 @@ class FakeServices(
     override val review: ReviewService = fixture
 ) : AdminServices {
     override val push = fixture
+    override val pushDevice = FakePushDevice()
     override val prefs = AdminPrefs(context)
     override val lock = AppLock().also { if (unlocked) it.unlocked() }
     override val stepUp = StepUp()

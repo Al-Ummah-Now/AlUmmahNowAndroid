@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -117,6 +119,23 @@ class BoardFlowTest {
         waitFor("refused")
         compose.onNodeWithTag("page-decision").assertIsDisplayed()
         assertFalse("reports-comment-1" in server.gone)
+    }
+
+    @Test fun `alerts are turned off and on again for this device`() {
+        services.pushDevice.isConfigured = true
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        launch()
+        compose.waitUntil(WAIT) { fixture.registeredInstalls.isNotEmpty() }
+        tap("settings")
+        tap("settings-alerts")
+        waitFor("alert-device")
+        compose.onNodeWithTag("alert-device").assertIsOn().performClick()
+        compose.waitUntil(WAIT) { fixture.registeredInstalls.isEmpty() }
+        compose.waitUntil(WAIT) { services.prefs.alertsOff }
+        compose.onNodeWithTag("alert-device").assertIsOff().performClick()
+        compose.waitUntil(WAIT) { fixture.registeredInstalls.values.toList() == listOf("token-1") }
+        compose.waitForIdle()
+        compose.onNodeWithTag("alert-device").assertIsOn()
     }
 
     @Test fun `a reply cannot be sent empty`() {

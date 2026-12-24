@@ -21,7 +21,7 @@ class AdminMessagingService : FirebaseMessagingService() {
         val app = application as AdminApplication
         app.brands.all.map(app::containerOf).filter { it.session.active.value != null }.forEach { brand ->
             val language = AdminLocale.locale(this, brand.prefs).language
-            scope.launch { AdminPush.register(applicationContext, brand.push, brand.prefs.installId, language) }
+            scope.launch { AdminPush(brand.pushDevice, brand.push, brand.prefs).sync(language) }
         }
     }
 

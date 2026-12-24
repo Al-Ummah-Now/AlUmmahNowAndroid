@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.Tracks
@@ -123,6 +124,8 @@ internal class PausedPlayer(
         lastSeekMs = positionMs
         return done()
     }
+
+    override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> = done()
 
     override fun handleRelease(): ListenableFuture<*> = done()
 

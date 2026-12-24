@@ -49,11 +49,12 @@ import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.LocalFanous
 
-/** The ways out of the board: the review page of a video, a page in the browser, the device's own settings. */
+/** The ways out of the board: the review page of a video, a page in the browser, the device's own settings and its alerts. */
 class BoardWays(
     val review: @Composable (String, Modifier) -> Unit,
     val open: (String) -> Unit,
-    val deviceSettings: () -> Unit
+    val deviceSettings: () -> Unit,
+    val turnAlerts: suspend (Boolean) -> Unit
 )
 
 /** The whole Admin app: five sections in a bar on a phone and a rail on a wide window, pages over them, settings. */
@@ -138,7 +139,7 @@ private fun Page(state: BoardState, wide: Boolean, ways: BoardWays, push: PushSt
         BoardPage.Site -> SitePage(state)
         BoardPage.Settings -> SettingsPage(state, ways.deviceSettings)
         BoardPage.Checks -> ChecksPage(state)
-        BoardPage.Alerts -> AlertsPage(state, push)
+        BoardPage.Alerts -> AlertsPage(state, push, ways.turnAlerts)
     }
 }
 

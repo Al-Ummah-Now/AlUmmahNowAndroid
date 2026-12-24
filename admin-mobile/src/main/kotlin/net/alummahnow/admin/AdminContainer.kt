@@ -4,6 +4,8 @@ import android.content.Context
 import java.io.File
 import net.alummahnow.admin.board.BoardServices
 import net.alummahnow.admin.media.PrivateMedia
+import net.alummahnow.admin.push.FirebaseDevice
+import net.alummahnow.admin.push.PushDevice
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.AunClient
@@ -41,6 +43,7 @@ interface AdminServices {
     val session: AccountSession
     val review: ReviewService
     val push: PushRegistrar
+    val pushDevice: PushDevice
     val prefs: AdminPrefs
     val lock: AppLock
     val stepUp: StepUp
@@ -99,6 +102,7 @@ class AdminContainer(context: Context, private val brand: AdminBrand, private va
     override val review: ReviewService = http
     override val board: BoardServices? = if (WHOLE) board() else null
     override val push: PushRegistrar = http
+    override val pushDevice: PushDevice = FirebaseDevice(context.applicationContext)
     override val prefs = AdminPrefs(context, brand)
     override val siteTheme = SiteThemeStore(
         HttpSiteThemeService(brand.adminApiBaseUrl, PrivateHttp.client)::siteTheme,
