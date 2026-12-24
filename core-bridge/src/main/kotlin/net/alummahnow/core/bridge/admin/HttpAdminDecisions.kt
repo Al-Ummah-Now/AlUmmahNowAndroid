@@ -27,9 +27,9 @@ class HttpAdminDecisions(private val http: AdminHttp, review: ReviewService) : A
 
     override suspend fun detail(kind: AdminDecision.Kind, ref: String, language: String) = queues.getValue(kind).item(ref, language)
 
-    override suspend fun video(item: AdminDecision): String? {
-        val id = item.videoId.takeUnless { item.isHeld } ?: return null
-        return http.get(VideoAddress.serializer(), "content/videos/*", listOf(id)).url
+    override suspend fun video(item: AdminDecision): List<String> {
+        val id = item.videoId.takeUnless { item.isHeld } ?: return emptyList()
+        return http.get(VideoAddress.serializer(), "content/videos/*", listOf(id)).urls
     }
 
     override suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome =

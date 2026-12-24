@@ -262,7 +262,7 @@ private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Bool
             // The poster is the video's opening frame (sharp: this item is not blurred), until the stream draws.
             val opening = detail.frames.minByOrNull { it.atMs }?.let { state.frames[it.key] }
             val poster = remember(opening) { opening?.let { PrivateMedia.decode(it, blurred = false)?.asImageBitmap() } }
-            PrivateVideoPlayer(stream.url, poster = poster, playAt = playAt)
+            PrivateVideoPlayer(stream.urls, poster = poster, playAt = playAt)
         }
         else -> Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.no_stream), modifier = Modifier.padding(FanousTokens.Spacing.lg))

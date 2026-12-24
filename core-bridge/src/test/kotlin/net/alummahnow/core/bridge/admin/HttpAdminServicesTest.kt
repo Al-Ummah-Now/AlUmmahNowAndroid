@@ -30,6 +30,17 @@ class HttpAdminServicesTest {
 
     // Figures: `admin-summary*.json` are answers of admin-api's own code over made-up rows.
 
+    @Test fun `visits are grouped by the kind of place they came from`() {
+        val parts = listOf("search:bing" to 3, "social:x" to 4, "search:google" to 5, "search:ai" to 2, "email" to 1, "site" to 1)
+        val recorded = json(recorded("admin-summary")).jsonObject.getValue("result").toString()
+        val sources = parts.joinToString(prefix = "\"sources\":[", postfix = "]") { """{"key":"${it.first}","count":${it.second}}""" }
+        val answer = recorded.replaceFirst(Regex(""""sources":\[[^]]*]"""), sources)
+        assertEquals(
+            listOf(AdminShare("search", 8.0), AdminShare("social", 4.0), AdminShare("ai", 2.0), AdminShare("site", 2.0)),
+            figures(answer).visits.value!!.sources
+        )
+    }
+
     @Test fun `every section of the server is read`() {
         val all = summary()
         // The newest of the sections, not the moment of reading.

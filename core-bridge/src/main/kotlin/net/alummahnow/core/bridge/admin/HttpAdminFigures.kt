@@ -57,7 +57,7 @@ class HttpAdminFigures(private val http: AdminHttp, private val clock: () -> Ins
             costs = all.part("costs", Costs.serializer()) { costs(it, meters) },
             visits = all.part("visits", Visits.serializer()) {
                 val daily = before?.part("visits", Visits.serializer()) { old -> old.daily }?.value ?: it.daily
-                AdminVisits(days(daily, it.compared, it.days), shares(it.sources), shares(it.landing), shares(it.devices))
+                AdminVisits(days(daily, it.compared, it.days), sources(it.sources), shares(it.landing), shares(it.devices))
             },
             views = all.part("videos", Videos.serializer()) {
                 val daily = before?.part("videos", Videos.serializer()) { old -> old.daily }?.value ?: it.daily
@@ -148,6 +148,17 @@ class HttpAdminFigures(private val http: AdminHttp, private val clock: () -> Ins
         fun days(daily: List<Day>, compared: Compared, period: Int) = AdminDays(daily.map(Day::count), changes(compared, period))
 
         fun shares(parts: List<Part>) = parts.map { AdminShare(it.key, it.count) }
+
+        /** The server names each engine and network ("search:google", "social:x"); staff see each group once, the largest first. */
+        fun sources(parts: List<Part>) = parts.groupBy { source(it.key) }.map { (group, all) -> AdminShare(group, all.sumOf(Part::count)) }
+            .sortedWith(compareByDescending(AdminShare::amount).thenBy(AdminShare::id))
+
+        private fun source(key: String): String {
+            if (key == "search:ai") return "ai"
+            return key.substringBefore(':').takeIf { it in SOURCES } ?: "site"
+        }
+
+        private val SOURCES = setOf("search", "social", "direct", "platform", "ai")
 
         fun pipeline(line: Pipeline) = AdminPipeline(line.id, line.running, line.queued, line.failed)
 

@@ -78,6 +78,7 @@ class AdminQaAnswerTest {
         assertEquals(11, all.waiting.value?.size)
         assertEquals(30, all.users.value?.joined?.counts?.size)
         assertEquals(30, all.visits.value?.visits?.counts?.size)
+        assertEquals(listOf("direct", "platform", "search"), all.visits.value?.sources?.map { it.id })
         assertNotNull(all.views.value)
         assertNotNull(all.live.value)
         assertNotNull(all.jobs.value)

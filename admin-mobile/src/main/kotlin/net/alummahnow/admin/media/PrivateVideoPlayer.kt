@@ -61,14 +61,14 @@ val LocalReviewPlayerFactory = staticCompositionLocalOf<(Context) -> Player> { {
 class PlayAt(val ms: Long)
 
 /**
- * The review player: streams [url] (short-lived, signed, held only by this composable) through [PrivateMedia]. The
+ * The review player: streams the first of [urls] that plays (short-lived, signed, held only by this composable) through [PrivateMedia]. The
  * player is released when the item closes; nothing is cached or downloaded. [poster] (the first frame, decoded in
  * memory) shows until the video draws its first frame. A new [playAt] plays from there; [onFailed] is told when it cannot play.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun PrivateVideoPlayer(
-    url: String,
+    urls: List<String>,
     modifier: Modifier = Modifier,
     poster: ImageBitmap? = null,
     playAt: PlayAt? = null,
@@ -76,9 +76,10 @@ fun PrivateVideoPlayer(
 ) {
     val context = LocalContext.current
     val factory = LocalReviewPlayerFactory.current
-    val player = remember(url) {
+    val left = remember(urls) { ArrayDeque(urls) }
+    val player = remember(urls) {
         factory(context).apply {
-            setMediaItem(MediaItem.fromUri(url))
+            setMediaItem(MediaItem.fromUri(left.removeFirst()))
             prepare()
         }
     }
@@ -94,7 +95,10 @@ fun PrivateVideoPlayer(
 
             override fun onPlayerError(error: PlaybackException) {
                 AunLog.w("admin", "the video stopped", "code" to error.errorCodeName)
-                failed()
+                val next = left.removeFirstOrNull() ?: return failed()
+                // Another copy of the same video goes on from the same moment.
+                player.setMediaItem(MediaItem.fromUri(next), player.currentPosition)
+                player.prepare()
             }
         }
         player.addListener(listener)

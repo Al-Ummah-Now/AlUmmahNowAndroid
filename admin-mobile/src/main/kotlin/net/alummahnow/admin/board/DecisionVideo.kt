@@ -32,14 +32,14 @@ import net.alummahnow.design.format.durationLabel
 
 private const val MILLIS = 1000L
 
-/** The video of the open item. Its address is asked for when somebody opens the video, and goes with the page. */
+/** The video of the open item. Its copies' addresses are asked for when somebody opens it, and go with the page. */
 @Stable
-class DecisionVideo(private val address: suspend () -> String?) {
+class DecisionVideo(private val addresses: suspend () -> List<String>) {
     enum class State { CLOSED, OPENING, OPEN, NOTHING, FAILED }
 
     var state by mutableStateOf(State.CLOSED)
         private set
-    var url: String? = null
+    var urls: List<String> = emptyList()
         private set
     var playAt by mutableStateOf<PlayAt?>(null)
         private set
@@ -49,14 +49,14 @@ class DecisionVideo(private val address: suspend () -> String?) {
         playAt = PlayAt(seconds * MILLIS)
         if (state == State.OPEN || state == State.OPENING) return
         state = State.OPENING
-        val found = runCatching { address() }
+        val found = runCatching { addresses() }
         // Closed while the answer was on its way.
         if (state != State.OPENING) return
-        url = found.getOrNull()
+        urls = found.getOrDefault(emptyList())
         val error = found.exceptionOrNull()
         state = when {
             error != null -> State.FAILED
-            url == null -> State.NOTHING
+            urls.isEmpty() -> State.NOTHING
             else -> State.OPEN
         }
         if (error is CancellationException) {
@@ -68,7 +68,7 @@ class DecisionVideo(private val address: suspend () -> String?) {
 
     /** Back to the covered picture, with nothing of the video left. */
     fun close() {
-        url = null
+        urls = emptyList()
         playAt = null
         state = State.CLOSED
     }
@@ -82,9 +82,13 @@ class DecisionVideo(private val address: suspend () -> String?) {
 /** The picture, covered, until somebody opens the video; then the private player in its place. */
 @Composable
 internal fun DecisionVideoBox(video: DecisionVideo, picture: String?, load: suspend (String) -> ByteArray?, onOpen: () -> Unit) {
-    val url = video.url
-    if (video.state == DecisionVideo.State.OPEN && url != null) {
-        PrivateVideoPlayer(url, Modifier.clip(FanousCardShape).testTag("decision-player"), playAt = video.playAt, onFailed = video::fail)
+    if (video.state == DecisionVideo.State.OPEN) {
+        PrivateVideoPlayer(
+            video.urls,
+            Modifier.clip(FanousCardShape).testTag("decision-player"),
+            playAt = video.playAt,
+            onFailed = video::fail
+        )
         return
     }
     val (icon, words) = when (video.state) {

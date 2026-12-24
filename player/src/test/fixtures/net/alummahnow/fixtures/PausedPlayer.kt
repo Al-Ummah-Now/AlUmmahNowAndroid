@@ -31,7 +31,7 @@ internal class PausedPlayer(
     /** The video has played to its end: the watch page shows its end screen. */
     private var ended: Boolean = false,
     /** Playback failed: the player shows its error screen. */
-    private val failed: Boolean = false,
+    private var failed: Boolean = false,
     /** The renditions, audio and caption tracks the stream offers (the settings sheet lists them). */
     tracks: Tracks = Tracks.EMPTY,
     /** The rendition playing now (Quality shows "Auto (720p)" for a 720-line one); unknown by default. */
@@ -51,6 +51,15 @@ internal class PausedPlayer(
     /** Plays to the end now: what the end screen sees when a video finishes. */
     fun end() {
         ended = true
+        invalidateState()
+    }
+
+    /** The addresses it was given, in order. */
+    val loaded = mutableListOf<String>()
+
+    /** What it plays stops with an error; the next item starts well. */
+    fun fail() {
+        failed = true
         invalidateState()
     }
 
@@ -117,8 +126,11 @@ internal class PausedPlayer(
 
     override fun handlePrepare(): ListenableFuture<*> = done()
 
-    override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> =
-        done()
+    override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        mediaItems.mapNotNullTo(loaded) { it.localConfiguration?.uri?.toString() }
+        failed = false
+        return done()
+    }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         lastSeekMs = positionMs

@@ -186,10 +186,10 @@ class HttpAdminDecisionsTest {
         val item = decisions.detail(AdminDecision.Kind.KIDS, "v1", "en")
         assertEquals("https://a.example/p.jpg", item.picture)
         assertEquals("the address is asked for when it is wanted", 1, server.lines.size)
-        assertEquals("https://a.example/v1.m3u8", decisions.video(item))
+        assertEquals(listOf("https://a.example/v1.m3u8"), decisions.video(item))
         assertEquals("GET /api/content/videos/v1", server.lines.last())
         val broken = api("/api/content/videos/v1" to """{"playUrl":"http://a.example/v1","videoUrl":null}""")
-        assertNull("only https plays", broken.decisions().video(item))
+        assertTrue("only https plays", broken.decisions().video(item).isEmpty())
     }
 
     @Test fun `what went to child safety has no picture and no video`() = runTest {
@@ -197,7 +197,7 @@ class HttpAdminDecisionsTest {
         val item = server.decisions().detail(AdminDecision.Kind.KIDS, "v1", "en")
         assertTrue(item.isHeld && !item.isWithheld && item.answers.isNotEmpty())
         assertEquals(listOf(null, null), listOf(item.picture, item.videoId))
-        assertNull(server.decisions().video(item.copy(videoId = "v1")))
+        assertTrue(server.decisions().video(item.copy(videoId = "v1")).isEmpty())
         assertEquals("nothing is asked for it", 1, server.lines.size)
     }
 

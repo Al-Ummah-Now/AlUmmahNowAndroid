@@ -118,13 +118,13 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
             ?: throw CoreError.NotFound("item")
     }
 
-    /** What the item's video is watched at; null for one with nothing to play. */
-    var address: String? = "https://stream.example/video.m3u8"
+    /** What the item's video is watched at; none for one with nothing to play. */
+    var addresses = listOf("https://stream.example/video.m3u8")
 
-    override suspend fun video(item: AdminDecision): String? {
+    override suspend fun video(item: AdminDecision): List<String> {
         asked += "video ${item.id}"
         take()
-        return address
+        return addresses
     }
 
     override suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome {

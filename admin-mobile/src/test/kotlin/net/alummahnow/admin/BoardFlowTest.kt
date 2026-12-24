@@ -137,6 +137,21 @@ class BoardFlowTest {
         assertTrue(compose.onAllNodesWithTag("decision-player").fetchSemanticsNodes().isEmpty())
     }
 
+    @Test fun `a copy that does not play gives way to the next, and the page says when none is left`() {
+        server.addresses = listOf("https://a.example/1", "https://b.example/2")
+        launch()
+        tap("section-decisions")
+        tap("decision-kids-1")
+        tap("decision-video")
+        waitFor("decision-player")
+        players.single().fail()
+        compose.waitForIdle()
+        assertEquals(listOf("https://a.example/1", "https://b.example/2"), players.single().loaded)
+        compose.onNodeWithTag("decision-player").assertIsDisplayed()
+        players.single().fail()
+        waitForText(context.getString(R.string.board_video_failed))
+    }
+
     @Test fun `a refused answer stays on the page and says why`() {
         server.refusals += CoreError.Http(403)
         openReport()
