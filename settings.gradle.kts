@@ -34,6 +34,7 @@ include(":design")
 include(":player")
 include(":integrity-play")
 include(":push")
+include(":widget-parts")
 
 // Features
 include(":feature-home")

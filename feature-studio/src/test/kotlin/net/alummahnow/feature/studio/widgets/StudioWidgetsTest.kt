@@ -49,6 +49,7 @@ import net.alummahnow.core.bridge.studio.widgets.WidgetSource
 import net.alummahnow.core.bridge.studio.widgets.WidgetVideo
 import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.feature.studio.R
+import net.alummahnow.widgets.R as WidgetR
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,12 +109,12 @@ class StudioWidgetsTest {
     private val widgets get() = app.studioWidgets
 
     private fun place(kind: WidgetKind, choice: WidgetChoice = WidgetChoice()): Int =
-        manager.createWidget(kind.provider, R.layout.studio_widget_starting).also { widgets.settings.choose(it, choice) }
+        manager.createWidget(kind.provider, WidgetR.layout.widget_starting).also { widgets.settings.choose(it, choice) }
 
     private fun said(id: Int, @IdRes view: Int): String? =
         manager.getViewFor(id).findViewById<TextView>(view)?.takeIf { it.isShown || it.visibility == TextView.VISIBLE }?.text?.toString()
 
-    private fun number(id: Int) = said(id, R.id.widget_number)
+    private fun number(id: Int) = said(id, WidgetR.id.widget_number)
 
     /** For what is drawn by the app's own work: a view that is being replaced has no text for a moment. */
     private fun eventually(what: String, check: () -> Boolean) = runBlocking {
@@ -139,7 +140,7 @@ class StudioWidgetsTest {
         widgets.refresh(WidgetRound.BACKGROUND)
         assertEquals("28 days of 11", "308", number(open))
         assertEquals("7 days of 22", "154", number(other))
-        assertEquals("Channel $OTHER", said(other, R.id.widget_owner))
+        assertEquals("Channel $OTHER", said(other, WidgetR.id.widget_owner))
         assertNotNull(number(same))
         assertEquals(listOf("channels", "days $MINE", "days $OTHER"), sources.getValue("u1").asked)
     }
@@ -153,29 +154,29 @@ class StudioWidgetsTest {
         val theirs = sources.getValue("u2")
         theirs.gate = CompletableDeferred()
         session.value = account("u2", THEIRS)
-        eventually("empty until the new account's numbers are here") { said(id, R.id.widget_clip_title) == null }
+        eventually("empty until the new account's numbers are here") { said(id, WidgetR.id.widget_clip_title) == null }
         val saved = folder.walk().filter { it.isFile }.toList()
         assertEquals(listOf("snapshot.json"), saved.map { it.name })
         assertFalse(MINE in saved.single().readText())
         assertFalse("no account is named", "u2" in saved.single().readText())
         theirs.gate!!.complete(Unit)
-        eventually("the new account's own video") { said(id, R.id.widget_clip_title) == "Video of $THEIRS" }
+        eventually("the new account's own video") { said(id, WidgetR.id.widget_clip_title) == "Video of $THEIRS" }
     }
 
     @Test
     fun `an update that is the first to see another account clears the widgets before it asks`() = runBlocking {
         val id = place(WidgetKind.TOP)
         widgets.refresh(WidgetRound.BACKGROUND)
-        assertEquals("Video of $MINE", said(id, R.id.widget_clip_title))
+        assertEquals("Video of $MINE", said(id, WidgetR.id.widget_clip_title))
         val theirs = sources.getValue("u2")
         theirs.gate = CompletableDeferred()
         session.value = account("u2", THEIRS)
         val reading = async(Dispatchers.Default) { widgets.refresh(WidgetRound.BACKGROUND) }
         eventually("asked") { theirs.asked.isNotEmpty() }
-        assertNull("nothing of the account before", said(id, R.id.widget_clip_title))
+        assertNull("nothing of the account before", said(id, WidgetR.id.widget_clip_title))
         theirs.gate!!.complete(Unit)
         reading.await()
-        assertEquals("Video of $THEIRS", said(id, R.id.widget_clip_title))
+        assertEquals("Video of $THEIRS", said(id, WidgetR.id.widget_clip_title))
     }
 
     @Test
@@ -188,13 +189,15 @@ class StudioWidgetsTest {
         val reading = async(Dispatchers.Default) { widgets.refresh(WidgetRound.MANUAL) }
         eventually("on its way") { mine.asked.isNotEmpty() }
         session.value = null
-        eventually("signed out") { said(id, R.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
+        eventually("signed out") { said(id, WidgetR.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
         mine.gate!!.complete(Unit)
         reading.await()
         assertEquals(WidgetSession.SIGNED_OUT, widgets.snapshot.value.session)
         assertNull(widgets.snapshot.value.channels)
         assertTrue(widgets.snapshot.value.byChannel.isEmpty())
-        eventually("still signed out") { said(id, R.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
+        eventually("still signed out") {
+            said(id, WidgetR.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title)
+        }
     }
 
     @Test
@@ -205,7 +208,7 @@ class StudioWidgetsTest {
         widgets.start()
         eventually("on its way") { mine.asked.isNotEmpty() }
         session.value = null
-        eventually("signed out") { said(id, R.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
+        eventually("signed out") { said(id, WidgetR.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
         mine.gate!!.complete(Unit)
         assertEquals(WidgetSession.SIGNED_OUT, widgets.snapshot.value.session)
     }
@@ -220,7 +223,7 @@ class StudioWidgetsTest {
         app.held = create()
         widgets.start()
         assertFalse("before anything is drawn", MINE in folder.resolve("snapshot.json").readText())
-        eventually("drawn") { said(id, R.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
+        eventually("drawn") { said(id, WidgetR.id.widget_message_title) == app.getString(R.string.studio_widget_signed_out_title) }
     }
 
     @Test
@@ -228,7 +231,7 @@ class StudioWidgetsTest {
         val id = place(WidgetKind.VIEWS)
         session.value = account("u1", MINE, reauth = true)
         widgets.refresh(WidgetRound.MANUAL)
-        assertEquals(app.getString(R.string.studio_widget_expired_title), said(id, R.id.widget_message_title))
+        assertEquals(app.getString(R.string.studio_widget_expired_title), said(id, WidgetR.id.widget_message_title))
         assertTrue(sources.getValue("u1").asked.isEmpty())
     }
 
@@ -239,14 +242,14 @@ class StudioWidgetsTest {
         sources.getValue("u1").failing += OTHER
         widgets.refresh(WidgetRound.BACKGROUND)
         assertEquals("308", number(open))
-        assertEquals(app.getString(R.string.studio_widget_failed_title), said(other, R.id.widget_message_title))
+        assertEquals(app.getString(R.string.studio_widget_failed_title), said(other, WidgetR.id.widget_message_title))
     }
 
     @Test
     fun `a widget of a channel the account does not have offers to choose another`() = runBlocking {
         val id = place(WidgetKind.VIEWS, WidgetChoice("gone"))
         widgets.refresh(WidgetRound.BACKGROUND)
-        assertEquals(app.getString(R.string.studio_widget_gone_title), said(id, R.id.widget_message_title))
+        assertEquals(app.getString(R.string.studio_widget_gone_title), said(id, WidgetR.id.widget_message_title))
         widgets.choose(id, WidgetChoice(OTHER))
         widgets.refresh(WidgetRound.BACKGROUND)
         assertEquals("616", number(id))
@@ -259,13 +262,13 @@ class StudioWidgetsTest {
         val mine = sources.getValue("u1")
         mine.asked.clear()
         widgets.refreshNow()
-        assertTrue("Updating…", app.getString(R.string.studio_widget_updating) in listOf(said(id, R.id.widget_stamp)))
+        assertTrue("Updating…", app.getString(R.string.studio_widget_updating) in listOf(said(id, WidgetR.id.widget_stamp)))
         val at = clock
         clock += 500
         widgets.refresh(WidgetRound.MANUAL, askedAt = at)
         widgets.refresh(WidgetRound.MANUAL, askedAt = at + 200)
         assertEquals(1, mine.asked.count { it == "days $MINE" })
-        assertFalse(said(id, R.id.widget_stamp) == app.getString(R.string.studio_widget_updating))
+        assertFalse(said(id, WidgetR.id.widget_stamp) == app.getString(R.string.studio_widget_updating))
     }
 
     @Test

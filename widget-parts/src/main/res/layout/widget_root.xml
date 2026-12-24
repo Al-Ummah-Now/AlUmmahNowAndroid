@@ -7,7 +7,7 @@
         android:id="@+id/widget_edge"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:src="@drawable/studio_widget_shape"
+        android:src="@drawable/widget_shape"
         android:importantForAccessibility="no"
         android:scaleType="fitXY" />
     <ImageView
@@ -15,7 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_margin="1dp"
-        android:src="@drawable/studio_widget_shape"
+        android:src="@drawable/widget_shape"
         android:importantForAccessibility="no"
         android:scaleType="fitXY" />
     <ImageView

@@ -1,10 +1,13 @@
-package net.alummahnow.feature.studio.widgets
+package net.alummahnow.widgets
 
-import net.alummahnow.core.bridge.studio.widgets.WidgetPeriod
+/** How much a widget has room for. */
+enum class WidgetSize { SMALL, MEDIUM, LARGE }
 
 /** Everything a widget says, in the app's language. How it is drawn is [WidgetViews]'s. */
 data class WidgetFace(
-    val kind: WidgetKind,
+    /** The mark of the widget's kind, before its name. */
+    val sign: Sign,
+    val shape: Shape,
     val size: WidgetSize,
     val label: String,
     /** The period, where the widget has one and says it beside its name. */
@@ -28,11 +31,16 @@ data class WidgetFace(
     val clips: List<Clip> = emptyList(),
     val line: String? = null,
     val note: String? = null,
+    /** Its figures come first: the chart is only for the room a taller cell leaves. */
+    val spares: Boolean = false,
     val tap: Tap = Tap.App,
     /** What a screen reader says for the whole widget. */
     val spoken: String = ""
 ) {
-    enum class Sign { NONE, UP, DOWN, LEVEL, CLOCK, OFFLINE, WARNING, KEY, CHANNEL, LOCK, FILM, RANK, GLOBE, AIR }
+    /** How its parts are laid out: a number with figures and a chart, one video, several, a stream, or groups of shares. */
+    enum class Shape { FIGURES, CLIP, CLIPS, LIVE, GROUPS }
+
+    enum class Sign { NONE, UP, DOWN, LEVEL, CLOCK, OFFLINE, WARNING, KEY, CHANNEL, LOCK, FILM, RANK, GLOBE, AIR, EYE, PEOPLE, WATCH }
 
     enum class Tone { QUIET, GOOD, BAD }
 
@@ -78,21 +86,19 @@ data class WidgetFace(
     data class Row(val name: String, val value: String, val share: Double, val note: String)
 
     data class Clip(
-        val videoId: String,
         val title: String,
         val note: String?,
         val picture: String?,
-        val hidden: Boolean = false
+        val hidden: Boolean = false,
+        /** What it opens where the widget shows several. */
+        val tap: Tap? = null
     )
 
-    /** What a tap opens. */
-    sealed interface Tap {
+    /** What a tap opens. An app adds its own pages. */
+    interface Tap {
         data object App : Tap
-        data class Analytics(val channelId: String, val period: WidgetPeriod) : Tap
-        data class Video(val channelId: String, val videoId: String) : Tap
-        data class Live(val channelId: String) : Tap
 
-        /** The widget's own channel and period. */
+        /** The widget's own settings. */
         data object Choose : Tap
         data object Refresh : Tap
     }

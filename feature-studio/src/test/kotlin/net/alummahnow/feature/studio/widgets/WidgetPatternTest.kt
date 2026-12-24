@@ -14,7 +14,12 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import kotlin.math.roundToInt
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.studio.Lang
-import net.alummahnow.feature.studio.R
+import net.alummahnow.widgets.R as WidgetR
+import net.alummahnow.widgets.WidgetInk
+import net.alummahnow.widgets.WidgetPalette
+import net.alummahnow.widgets.WidgetPattern
+import net.alummahnow.widgets.WidgetShots
+import net.alummahnow.widgets.WidgetSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +36,10 @@ class WidgetPatternTest {
     private fun pattern(rtl: Boolean = true) = WidgetPattern(DENSITY, rtl)
 
     /** As fine as the finest picture a widget draws. */
-    private fun phone(lang: Lang, dark: Boolean) = WidgetShots.context(lang, dark).also { RuntimeEnvironment.setQualifiers("+xxhdpi") }
+    private fun phone(
+        lang: Lang,
+        dark: Boolean
+    ) = WidgetShots.context(lang.qualifier, dark).also { RuntimeEnvironment.setQualifiers("+xxhdpi") }
 
     /** How much of the ornament there is at a place in dp, from 0 to 1. In Arabic the far corner is at 0, 0. */
     private fun Bitmap.at(x: Float, y: Float) = (get((x * DENSITY).roundToInt(), (y * DENSITY).roundToInt()) ushr 24) / 255f
@@ -77,8 +85,8 @@ class WidgetPatternTest {
         val context = phone(lang, dark = true)
         val faces = WidgetFaces(context.resources, WidgetFixture.NOW, WidgetFixture.ZONE)
         val face = faces.face(WidgetKind.VIEWS, WidgetSize.MEDIUM, WidgetChoice(), WidgetFixture.two())
-        val whole = WidgetShots.view(context, face, 360f, 234f).findViewById<ImageView>(R.id.widget_lattice)
-        val less = WidgetShots.view(context, face, 360f, 234f, given = 223f).findViewById<ImageView>(R.id.widget_lattice)
+        val whole = WidgetShots.view(context, face, 360f, 234f).findViewById<ImageView>(WidgetR.id.widget_lattice)
+        val less = WidgetShots.view(context, face, 360f, 234f, given = 223f).findViewById<ImageView>(WidgetR.id.widget_lattice)
         val (a, b) = listOf(whole, less).map { view -> createBitmap(view.width, view.height).also { view.draw(Canvas(it)) } }
         assertEquals("$lang: as wide", a.width, b.width)
         assertTrue("$lang: only shorter", b.height < a.height)

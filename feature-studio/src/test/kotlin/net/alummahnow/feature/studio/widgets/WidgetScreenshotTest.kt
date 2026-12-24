@@ -14,6 +14,9 @@ import net.alummahnow.feature.studio.Lang
 import net.alummahnow.feature.studio.widgets.WidgetFixture.NOW
 import net.alummahnow.feature.studio.widgets.WidgetFixture.ZONE
 import net.alummahnow.feature.studio.widgets.WidgetFixture.with
+import net.alummahnow.widgets.Place
+import net.alummahnow.widgets.WidgetShots
+import net.alummahnow.widgets.WidgetSize
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -33,7 +36,7 @@ class WidgetScreenshotTest {
 
     @Test
     fun everyKindAndSize() = everywhere { lang, dark ->
-        val context = WidgetShots.context(lang, dark)
+        val context = WidgetShots.context(lang.qualifier, dark)
         val faces = WidgetFaces(context.resources, NOW, ZONE)
         WidgetKind.entries.forEach { kind ->
             val widgets = WidgetSize.entries.filter { it in kind.smallest..kind.largest }.map { size ->
@@ -45,7 +48,7 @@ class WidgetScreenshotTest {
 
     @Test
     fun eachWithItsOwnChannel() = everywhere { lang, dark ->
-        val context = WidgetShots.context(lang, dark)
+        val context = WidgetShots.context(lang.qualifier, dark)
         val faces = WidgetFaces(context.resources, NOW, ZONE)
         val journeys = WidgetChoice(WidgetFixture.JOURNEYS, WidgetPeriod.DAYS_7)
         val snapshot = WidgetFixture.two().with(WidgetFixture.JOURNEYS) { it.copy(live = WidgetFixture.part(WidgetFixture.onAir)) }
@@ -64,7 +67,7 @@ class WidgetScreenshotTest {
 
     @Test
     fun whatIsTheMatter() = everywhere { lang, dark ->
-        val context = WidgetShots.context(lang, dark)
+        val context = WidgetShots.context(lang.qualifier, dark)
         val faces = WidgetFaces(context.resources, NOW, ZONE)
         val old = NOW.minusSeconds(26 * 3_600)
         val two = WidgetFixture.two()
@@ -86,7 +89,7 @@ class WidgetScreenshotTest {
 
     @Test
     fun largeText() = Lang.entries.forEach { lang ->
-        val context = WidgetShots.context(lang, dark = true, fontScale = 2f)
+        val context = WidgetShots.context(lang.qualifier, dark = true, fontScale = 2f)
         val faces = WidgetFaces(context.resources, NOW, ZONE)
         val widgets = listOf(
             WidgetKind.CHANNEL to WidgetSize.SMALL,
@@ -102,7 +105,7 @@ class WidgetScreenshotTest {
 
     @Test
     fun tinyAndTablet() = Lang.entries.forEach { lang ->
-        val context = WidgetShots.context(lang, dark = true)
+        val context = WidgetShots.context(lang.qualifier, dark = true)
         val faces = WidgetFaces(context.resources, NOW, ZONE)
         val widgets = listOf(
             Triple(WidgetKind.VIEWS, WidgetSize.SMALL, Place.NARROW),
@@ -119,7 +122,7 @@ class WidgetScreenshotTest {
     /** The cells of a taller phone, such as a Pixel: the spare room is used, not left empty. */
     @Test
     fun tallerPhone() = Lang.entries.forEach { lang ->
-        val context = WidgetShots.context(lang, dark = true)
+        val context = WidgetShots.context(lang.qualifier, dark = true)
         val faces = WidgetFaces(context.resources, NOW, ZONE)
         val places = mapOf(WidgetSize.SMALL to Place.TALL_SMALL, WidgetSize.MEDIUM to Place.TALL_MEDIUM)
         val widgets = places.flatMap { (size, place) ->
@@ -133,7 +136,7 @@ class WidgetScreenshotTest {
     /** The picker's pictures before Android 15 (`previewImage`): `scripts/widget-previews.py` copies them to `res/`. */
     @Test
     fun pickerPictures() = everywhere { lang, dark ->
-        val context = WidgetShots.context(lang, dark)
+        val context = WidgetShots.context(lang.qualifier, dark)
         val faces = WidgetFaces(context.resources, NOW, ZONE)
         val sample = WidgetSample.snapshot(context.resources, NOW, ZONE)
         WidgetKind.entries.forEach { kind ->

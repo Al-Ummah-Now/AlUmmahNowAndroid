@@ -100,7 +100,6 @@
     <string name="studio_widget_no_audience_body">لم تُحتسب مصادر في هذه الفترة.</string>
     <string name="studio_widget_no_stream_title">لا بث الآن</string>
     <string name="studio_widget_no_stream_body">لا يوجد بث جارٍ أو مجدول.</string>
-    <string name="studio_widget_refresh_cd">تحديث الأدوات الآن</string>
     <string name="studio_widget_sample_channel">قناتك</string>
     <string name="studio_widget_sample_video">مرئي %1$d</string>
     <string name="studio_widget_sample_stream">بثك المباشر</string>

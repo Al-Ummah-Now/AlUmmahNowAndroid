@@ -1,4 +1,4 @@
-package net.alummahnow.feature.studio.widgets
+package net.alummahnow.widgets
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
