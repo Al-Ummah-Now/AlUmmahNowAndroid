@@ -9,6 +9,7 @@ import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.ChannelRefusal
 import net.alummahnow.core.bridge.studio.LiveRefusal
 import net.alummahnow.core.bridge.studio.StudioError
+import net.alummahnow.core.bridge.studio.TeamRefusal
 
 /** Maps aun-core errors to the bridge's error types the UI understands. */
 internal fun mapCoreError(e: Throwable): Throwable = when (e) {
@@ -100,6 +101,21 @@ internal fun mapLiveError(e: Throwable): Throwable {
         else -> null
     }
     return refusal?.let { StudioError.LiveRefused(it) } ?: mapCoreError(e)
+}
+
+/** [mapCoreError] for the team and invitation routes, whose refusals show beside the control that caused them. */
+internal fun mapTeamError(e: Throwable): Throwable {
+    val refusal = when (e) {
+        is AunException.Forbidden -> TeamRefusal.from(e.code, e.detail)
+        is AunException.NotFound -> TeamRefusal.from(e.code, e.detail)
+        is AunException.Conflict -> TeamRefusal.from(e.code, e.detail)
+        is AunException.InvalidInput -> TeamRefusal.from(e.code, e.detail)
+        is AunException.Http -> TeamRefusal.from(e.code, e.detail)
+        is AunException.Api -> TeamRefusal.from(e.body.code)
+        is AunException.RateLimited -> TeamRefusal.RATE_LIMITED
+        else -> null
+    }
+    return refusal?.let(StudioError::TeamRefused) ?: mapCoreError(e)
 }
 
 /** Runs [block], rethrowing aun-core errors as bridge errors. */

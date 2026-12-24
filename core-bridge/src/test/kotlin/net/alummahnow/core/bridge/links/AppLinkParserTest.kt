@@ -95,6 +95,8 @@ class AppLinkParserTest {
         assertEquals(AppLink.Studio(videoId = "v9", lang = "en"), parse("/en/studio/video/v9/edit"))
         assertEquals(AppLink.Studio(lang = "en"), parse("/en/studio/go/upload"))
         assertEquals(AppLink.Studio("ch1", lang = "en"), parse("/en/studio/ch1/site"))
+        assertEquals(AppLink.Studio("ch1", StudioSection.PERMISSIONS, lang = "ar"), parse("/ar/studio/ch1/settings/permissions"))
+        assertEquals(AppLink.Studio("ch1", lang = "en"), parse("/en/studio/ch1/settings/customization"))
     }
 
     @Test fun `a widget opens Analytics with its own period`() {
