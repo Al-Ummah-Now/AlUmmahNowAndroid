@@ -44,6 +44,7 @@ import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
 import net.alummahnow.design.language.AppLanguage
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
@@ -122,6 +123,8 @@ class AppContainer(context: Context) : StudioContainer {
         suggestRepos.getOrPut(userId) { CorePlaylistSuggestRepository { clientFor(userId) } }
     }
 
+    override val displayPrefs = DisplayPrefsStore(context)
+
     /** The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`). */
     val siteTheme = SiteThemeStore(
         HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme,
@@ -182,6 +185,7 @@ class AppContainer(context: Context) : StudioContainer {
             session = session.active,
             sourceFor = { userId -> CoreWidgetSource { call -> clientFor(userId).requestPath(call).body } },
             siteTheme = siteTheme,
+            displayPrefs = displayPrefs,
             webHost = BuildConfig.WEB_HOST,
             version = BuildConfig.VERSION_NAME,
             activity = MainActivity::class.java

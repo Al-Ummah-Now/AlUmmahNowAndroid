@@ -42,6 +42,7 @@ import net.alummahnow.core.bridge.studio.widgets.WidgetSnapshot
 import net.alummahnow.core.bridge.studio.widgets.WidgetSource
 import net.alummahnow.core.bridge.studio.widgets.WidgetStore
 import net.alummahnow.design.language.AppLanguage
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId
 
@@ -57,6 +58,11 @@ class StudioWidgetsApp(
     val session: StateFlow<StudioAccount?>,
     val sourceFor: (userId: String) -> WidgetSource,
     val siteTheme: SiteThemeStore?,
+    /**
+     * For the widgets' pages in the app only. A widget itself follows the phone's own dark setting: it stands on the home
+     * screen among the launcher's and other apps' widgets, and from Android 12 the launcher switches its colours by itself.
+     */
+    val displayPrefs: DisplayPrefsStore,
     val webHost: String,
     val version: String,
     val activity: Class<out Activity>
@@ -94,6 +100,7 @@ class StudioWidgets(
 
     val snapshot: StateFlow<WidgetSnapshot> = store.snapshot
     val siteTheme: SiteThemeStore? get() = app.siteTheme
+    val displayPrefs: DisplayPrefsStore get() = app.displayPrefs
 
     /** Called once, as the app starts: before anything is drawn, the numbers of an account that is gone are too. */
     fun start() {

@@ -56,6 +56,7 @@ import net.alummahnow.core.bridge.viewer.GuestTokens
 import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.language.AppLanguage
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.fanous.FanousThemeId

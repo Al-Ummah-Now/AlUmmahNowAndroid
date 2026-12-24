@@ -34,6 +34,7 @@ import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.FakeViewerRepository
 import org.junit.Rule

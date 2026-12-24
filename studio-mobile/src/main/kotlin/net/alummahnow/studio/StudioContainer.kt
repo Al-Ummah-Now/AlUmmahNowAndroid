@@ -16,6 +16,7 @@ import net.alummahnow.core.bridge.studio.deletion.AccountDeletion
 import net.alummahnow.core.bridge.studio.deletion.DeletionRecords
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
+import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.feature.studio.live.LiveSession
 
 /** What [StudioApp] needs. [AppContainer] is the real one; tests hand in fakes. */
@@ -39,6 +40,9 @@ interface StudioContainer {
     /** Deletions that started on this device, and the one way to run them. */
     val deletionRecords: DeletionRecords
     val deletion: AccountDeletion
+
+    /** Light or Dark, the person's choice on this device, whoever is signed in. */
+    val displayPrefs: DisplayPrefsStore
 
     /** Opt-in diagnostics & crash reports (off by default). */
     val telemetry: TelemetryService get() = NullTelemetryService

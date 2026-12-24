@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Share
@@ -89,6 +90,8 @@ fun AccountSheet(
     deletionStarted: Set<String> = emptySet(),
     /** Opens "Home screen widgets"; null hides the row. */
     onWidgets: (() -> Unit)? = null,
+    /** Opens "Theme and language"; null hides the row. */
+    onThemeAndLanguage: (() -> Unit)? = null,
     telemetryEnabled: Boolean = false,
     onTelemetryChanged: ((Boolean) -> Unit)? = null
 ) {
@@ -113,6 +116,7 @@ fun AccountSheet(
             onDeleteAccount = onDeleteAccount,
             deletionStarted = deletionStarted,
             onWidgets = onWidgets,
+            onThemeAndLanguage = onThemeAndLanguage,
             telemetryEnabled = telemetryEnabled,
             onTelemetryChanged = onTelemetryChanged
         )
@@ -150,6 +154,8 @@ internal fun AccountSheetContent(
     deletionStarted: Set<String> = emptySet(),
     /** Opens "Home screen widgets"; null hides the row. */
     onWidgets: (() -> Unit)? = null,
+    /** Opens "Theme and language"; null hides the row. */
+    onThemeAndLanguage: (() -> Unit)? = null,
     telemetryEnabled: Boolean = false,
     onTelemetryChanged: ((Boolean) -> Unit)? = null
 ) {
@@ -179,6 +185,16 @@ internal fun AccountSheetContent(
                 modifier = Modifier.clickable(role = Role.Button) {
                     shareLink(context, title, StudioShareLinks.channel(channel, webHost, lang))
                 }.testTag("share-channel")
+            )
+            HorizontalDivider()
+        }
+        // Above the accounts, so it is in sight while the sheet is half open.
+        if (onThemeAndLanguage != null) {
+            SheetRow(
+                icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(40.dp).padding(8.dp)) },
+                title = stringResource(DesignR.string.aun_theme_and_language),
+                subtitle = null,
+                modifier = Modifier.clickable(role = Role.Button, onClick = onThemeAndLanguage).testTag("theme-language")
             )
             HorizontalDivider()
         }

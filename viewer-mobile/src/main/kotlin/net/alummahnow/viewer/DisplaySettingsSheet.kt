@@ -6,13 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,9 +22,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.SupportLinks
 import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.ThemeAndLanguageChoices
 import net.alummahnow.design.format.currentLocale
-import net.alummahnow.design.language.AppLanguage
-import net.alummahnow.design.language.matchDeviceLabel
 import net.alummahnow.design.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,17 +77,7 @@ internal fun DisplaySettingsSheetContent(
 ) {
     val langCode = language ?: currentLocale().language
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Title(stringResource(R.string.settings_theme))
-        Option(stringResource(R.string.settings_theme_dark), theme == ThemeMode.DARK) { onTheme(ThemeMode.DARK) }
-        Option(stringResource(R.string.settings_theme_light), theme == ThemeMode.LIGHT) { onTheme(ThemeMode.LIGHT) }
-        if (languageSwitchSupported) {
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Title(stringResource(R.string.settings_language))
-            Option(matchDeviceLabel(deviceLanguage), language == null) { onLanguage(null) }
-            // Language names are shown in their own script so either speaker can find theirs.
-            Option("English", language == AppLanguage.ENGLISH) { onLanguage(AppLanguage.ENGLISH) }
-            Option("العربية", language == AppLanguage.ARABIC) { onLanguage(AppLanguage.ARABIC) }
-        }
+        ThemeAndLanguageChoices(theme, language, deviceLanguage, languageSwitchSupported, onTheme, onLanguage)
         if (onTelemetryChanged != null) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Row(
@@ -152,25 +139,6 @@ internal fun DisplaySettingsSheetContent(
                 onOpenUrl(SupportLinks.termsUrl(langCode, webHost))
             }
         }
-    }
-}
-
-@Composable
-private fun Title(text: String) =
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-
-@Composable
-private fun Option(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(
-            selected,
-            role = Role.RadioButton,
-            onClick = onClick
-        ).padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp))
     }
 }
 

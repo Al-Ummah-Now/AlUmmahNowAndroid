@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 
-/** Studio has no language setting: the device's main language decides, although Android would pick Arabic from its list. */
+/** With no language picked for Studio the device's main one decides, although Android would pick Arabic from its list. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "ar", application = Application::class, shadows = [FrenchThenArabic::class])
 class StudioLanguageTest {

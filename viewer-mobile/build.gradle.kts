@@ -62,7 +62,6 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.splashscreen)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.media3.session)
     implementation(libs.media3.cast)
     implementation(libs.compose.material3.window.size)

@@ -174,4 +174,9 @@
     <string name="aun_ok">OK</string>
     <string name="aun_events_live_now">Live now</string>
     <string name="aun_events_hijri">%1$s AH</string>
+    <string name="aun_theme_and_language">Theme and language</string>
+    <string name="aun_theme">Theme</string>
+    <string name="aun_theme_dark">Night (dark)</string>
+    <string name="aun_theme_light">Parchment (light)</string>
+    <string name="aun_language">Language</string>
 </resources>

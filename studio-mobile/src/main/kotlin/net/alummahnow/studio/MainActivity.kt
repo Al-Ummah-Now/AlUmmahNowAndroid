@@ -26,8 +26,8 @@ import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.design.language.AppLanguage
-import net.alummahnow.design.theme.AunTheme
-import net.alummahnow.design.theme.rememberSiteTheme
+import net.alummahnow.design.theme.AppTheme
+import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.studio.widgets.StudioWidgetsActivity
 import net.alummahnow.feature.upload.UploadScheduler
@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     /** Studio pages opened from an App Link (`/app/studio/…`, `/{en,ar}/studio/…`), delivered once each. */
     private val links = Channel<String>(Channel.BUFFERED)
 
-    /** The device's main language, or the one picked for the app in Android's settings. */
+    /** The device's main language, or the one picked for the app here or in Android's settings. */
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { container.widgets.whileOpen() } }
         setContent {
             // Fanous brand colours only: no Material You dynamic colour. The site theme is the one the websites show.
-            AunTheme(site = rememberSiteTheme(container.siteTheme)) {
+            AppTheme(container.displayPrefs, container.siteTheme) {
                 val active by container.session.active.collectAsStateWithLifecycle()
                 val profileSetup = remember(active?.userId) { active?.userId?.let(container::profileSetupFor) }
                 var profileAsked by remember(active?.userId) { mutableIntStateOf(0) }
@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
             return false
         }
         return try {
-            val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+            val tab = customTab((application as StudioApplication).container.displayPrefs.themeNow())
             tab.intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$packageName"))
             tab.launchUrl(this, Uri.parse(url))
             true
@@ -113,3 +113,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** A browser tab whose bar is light or dark as the app is, whatever the phone's setting. */
+internal fun customTab(mode: ThemeMode?): CustomTabsIntent = CustomTabsIntent.Builder().setShowTitle(true).setColorScheme(
+    when (mode) {
+        ThemeMode.DARK -> CustomTabsIntent.COLOR_SCHEME_DARK
+        ThemeMode.LIGHT -> CustomTabsIntent.COLOR_SCHEME_LIGHT
+        null -> CustomTabsIntent.COLOR_SCHEME_SYSTEM
+    }
+).build()
