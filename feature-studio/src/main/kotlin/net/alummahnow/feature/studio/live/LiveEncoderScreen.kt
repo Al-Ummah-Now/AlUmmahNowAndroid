@@ -295,7 +295,12 @@ internal enum class EncoderWay(@param:StringRes val setUp: Int, @param:StringRes
 private fun EncoderSteps(way: EncoderWay) {
     val f = LocalFanous.current
     Column(Modifier.testTag("encoder-steps"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(way.setUp, R.string.studio_encoder_step_go, way.start).forEachIndexed { index, step ->
+        listOfNotNull(
+            way.setUp,
+            R.string.studio_encoder_step_rtmp_keyframes.takeIf { way == EncoderWay.RTMP },
+            R.string.studio_encoder_step_go,
+            way.start
+        ).forEachIndexed { index, step ->
             Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     AunFormat.number(index + 1L, currentLocale()) + ".",
