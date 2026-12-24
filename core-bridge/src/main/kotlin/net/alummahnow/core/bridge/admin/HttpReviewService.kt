@@ -224,9 +224,10 @@ class HttpReviewService(
         fun failure(status: Int, bytes: ByteArray): Exception {
             val body = runCatching { J.parse(bytes.decodeToString()).obj() }.getOrNull()
             return when {
+                // A 401 too, but the account is still signed in: only the sign-in is too old for this action.
+                body?.s("code") == "step_up_required" -> ReviewError.StepUpRequired()
                 status == HTTP_UNAUTHORIZED -> CoreError.NotSignedIn()
                 status == HTTP_FORBIDDEN && body?.s("code") == NATIVE_PROOF_REQUIRED -> NativeProofRequired()
-                body?.s("code") == "step_up_required" -> ReviewError.StepUpRequired()
                 body?.s("code") in setOf("reviewer_only", "staff_only") -> ReviewError.NotStaff()
                 body?.s("code") == "undo_expired" -> ReviewError.UndoExpired()
                 body?.s("code") == "claimed" -> ReviewError.ClaimedByOther(body.s("assignedToName"))

@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.admin.HttpReviewService
 import net.alummahnow.core.bridge.admin.PrivateHttp
 import net.alummahnow.core.bridge.admin.ReviewDecision
@@ -89,7 +90,9 @@ class HttpReviewServiceTest {
     }
 
     @Test fun `server codes map to what the app explains`() {
-        assertTrue(HttpReviewService.failure(403, """{"code":"step_up_required"}""".toByteArray()) is ReviewError.StepUpRequired)
+        val stepUp = """{"error":"step_up_required","max_age":900,"success":false,"code":"step_up_required"}"""
+        assertTrue(HttpReviewService.failure(401, stepUp.toByteArray()) is ReviewError.StepUpRequired)
+        assertTrue(HttpReviewService.failure(401, """{"success":false}""".toByteArray()) is CoreError.NotSignedIn)
         assertTrue(HttpReviewService.failure(403, """{"code":"reviewer_only"}""".toByteArray()) is ReviewError.NotStaff)
         assertTrue(HttpReviewService.failure(409, """{"code":"undo_expired"}""".toByteArray()) is ReviewError.UndoExpired)
         val claimed = HttpReviewService.failure(409, """{"code":"claimed","assignedToName":"Bilal"}""".toByteArray())
