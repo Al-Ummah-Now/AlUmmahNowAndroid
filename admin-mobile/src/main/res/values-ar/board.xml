@@ -897,7 +897,7 @@
     <string name="board_section_figures">الأرقام</string>
     <string name="board_section_overview">نظرة عامة</string>
     <string name="board_section_people">الحسابات</string>
-    <string name="board_settings_look">اللغة والمظهر</string>
+    <string name="board_settings_look">الحساب واللغة والمظهر</string>
     <string name="board_sign_in_expired">انتهت جلستك. سجّل الدخول مرة أخرى.</string>
     <string name="board_site_all_work">كل شيء يعمل</string>
     <string name="board_site_incidents">حوادث مفتوحة</string>
