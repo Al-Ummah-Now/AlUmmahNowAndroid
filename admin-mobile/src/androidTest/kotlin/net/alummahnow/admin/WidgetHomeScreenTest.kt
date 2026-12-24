@@ -7,6 +7,7 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
 import java.lang.reflect.Proxy
@@ -90,15 +91,26 @@ class WidgetHomeScreenTest {
             device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), WAIT_MS)
             assertTrue("the launcher takes widgets from apps", placed.canAdd)
             assertTrue(placed.add(kind, choice))
-            val yes = device.wait(Until.findObject(By.text(ADD)), WAIT_MS)
+            val yes = addButton()
             if (count == 1) shot("add-dialog")
             assertNotNull("the launcher asks", yes)
-            yes.click()
+            yes!!.click()
             val until = System.currentTimeMillis() + WAIT_MS
             fun there() = placed.widgets().let { all -> all.size == count && all.any { it.kind == kind && it.choice == choice } }
             while (!there() && System.currentTimeMillis() < until) Thread.sleep(POLL_MS)
             assertTrue("$kind is on the home screen with its choice", there())
         }
+    }
+
+    /** The launcher's own button. A slow emulator may say first that its launcher is not responding: it is given time. */
+    private fun addButton(): UiObject2? {
+        val until = System.currentTimeMillis() + LAUNCHER_WAIT_MS
+        while (System.currentTimeMillis() < until) {
+            val patience = device.findObject(By.res("android", "aerr_wait"))
+            if (patience != null) patience.click() else device.findObject(By.text(ADD))?.let { return it }
+            Thread.sleep(POLL_MS)
+        }
+        return null
     }
 
     /** Every page of the home screen that has widgets, one of which says [words]. */
@@ -158,6 +170,7 @@ class WidgetHomeScreenTest {
 
     private companion object {
         const val WAIT_MS = 15_000L
+        const val LAUNCHER_WAIT_MS = 60_000L
         const val SETTLE_MS = 2_000L
         const val POLL_MS = 250L
         const val SWIPE_STEPS = 20

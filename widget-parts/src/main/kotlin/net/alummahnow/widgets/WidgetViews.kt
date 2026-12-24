@@ -528,7 +528,7 @@ class WidgetViews(
 
         private fun figures(size: Float, rows: List<List<Stat>>, withChart: Boolean): List<Block> = buildList {
             add(headline(size))
-            if (small) face.aside?.let { add(change(it)) }
+            if (small) face.aside?.let(::change)?.let(::add)
             val chart = face.chart?.takeIf { withChart }
             if (chart != null) {
                 add(chart(chart, if (large) 72f else 30f, top = if (small) 6f else 8f))
@@ -615,13 +615,23 @@ class WidgetViews(
         }
 
         /** What the number is compared with, under it in a small widget. */
-        private fun change(aside: WidgetFace.Aside): Block {
+        private fun change(aside: WidgetFace.Aside): Block? {
+            var plain = plain
+            var quiet = quiet
+            val figure = { if (aside.figure.isEmpty()) 0f else textWidth(aside.figure, plain, isBold = true) + 24f }
+            val fits = { figure() + textWidth(aside.caption, quiet) <= wide }
+            if (aside.named) {
+                while (!fits() && quiet > LEAST_NAMED) {
+                    plain -= 0.5f
+                    quiet -= 0.5f
+                }
+                if (!fits()) return null
+            }
             val v = views(R.layout.widget_change)
             if (aside.sign != Sign.NONE) v.sign(R.id.widget_change_sign, signOf(aside.sign), inkOf(aside.tone))
             v.sayAny(R.id.widget_change_figure, aside.figure, plain, inkOf(aside.tone))
             // Half a caption says nothing: without its room the change stands alone, and the screen reader has the words.
-            val figure = if (aside.figure.isEmpty()) 0f else textWidth(aside.figure, plain, isBold = true) + 24f
-            if (figure + textWidth(aside.caption, quiet) <= wide) {
+            if (fits()) {
                 v.say(R.id.widget_change_caption, aside.caption, quiet, WidgetInk.MUTED)
             } else {
                 v.setViewVisibility(R.id.widget_change_caption, View.GONE)
@@ -884,7 +894,7 @@ class WidgetViews(
             face.headlineNote?.takeIf {
                 parts < LineParts.NO_NOTE
             }?.let { add(words(it, quiet, WidgetInk.MUTED, lines = if (small) 2 else 1)) }
-            if (small) face.aside?.let { add(change(it)) }
+            if (small) face.aside?.let(::change)?.let(::add)
             face.meter?.let { add(meter(it)) }
             val chart = face.chart?.takeIf { parts < LineParts.NO_CHART }
             if (chart != null) {
@@ -934,7 +944,7 @@ class WidgetViews(
         private fun live(size: Float, lines: Int, withNote: Boolean): List<Block> = buildList {
             if (face.headline != null) add(headline(size))
             face.headlineNote?.let { add(words(it, plain, WidgetInk.MUTED)) }
-            if (small) face.aside?.let { add(change(it)) }
+            if (small) face.aside?.let(::change)?.let(::add)
             add(space(4f))
             if (!small) add(rule())
             face.line?.let { add(words(it, 14f * text, WidgetInk.TEXT, lines, top = 6f)) }
@@ -1007,6 +1017,9 @@ class WidgetViews(
         const val GAP = 8f
         const val STAMP = 19f
         const val ASIDE_GAP = 2f
+
+        /** The smallest words a figure that needs its name is shown in. */
+        const val LEAST_NAMED = 10f
         const val TITLE = 14f
         const val PILL = 11.5f
         const val STAT = 18f

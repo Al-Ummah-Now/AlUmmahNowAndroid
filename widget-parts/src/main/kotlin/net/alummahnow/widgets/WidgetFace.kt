@@ -96,7 +96,14 @@ data class WidgetFace(
     }
 
     /** What the headline is compared with. */
-    data class Aside(val sign: Sign, val figure: String, val tone: Tone, val caption: String)
+    data class Aside(
+        val sign: Sign,
+        val figure: String,
+        val tone: Tone,
+        val caption: String,
+        /** The figure means nothing without its caption: a small widget shows both, smaller if need be, or neither. */
+        val named: Boolean = false
+    )
 
     data class Stat(
         val label: String,
