@@ -74,17 +74,7 @@ fun dateTimeLabel(dateTime: ZonedDateTime): String = AunFormat.dateTime(dateTime
  * neighbours into it.
  */
 @Composable
-fun fileSizeLabel(bytes: Long): String {
-    val size = AunFormat.fileSize(bytes, currentLocale())
-    val unit = when (size.unit) {
-        AunFormat.SizeUnit.BYTE -> R.string.aun_size_bytes
-        AunFormat.SizeUnit.KILO -> R.string.aun_size_kb
-        AunFormat.SizeUnit.MEGA -> R.string.aun_size_mb
-        AunFormat.SizeUnit.GIGA -> R.string.aun_size_gb
-        AunFormat.SizeUnit.TERA -> R.string.aun_size_tb
-    }
-    return isolate(aunString(unit, size.number))
-}
+fun fileSizeLabel(bytes: Long): String = LocalResources.current.fileSizeLabel(bytes)
 
 /**
  * A compact count on its own ("12K" / «١٢ ألفًا»). [beforeNoun] is for a count that a noun follows («١٢ ألف مشاهدة»):

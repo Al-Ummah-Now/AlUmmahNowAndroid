@@ -116,9 +116,11 @@ class AdminWidgetReader(private val store: AdminWidgetStore, private val now: ()
         asked: Map<Int, Set<AdminFigurePart>>,
         language: String,
         round: WidgetRound
-    ): Boolean = held.problem == null && held.language == language && asked.all { (days, parts) ->
-        held.figures(days, parts)?.let { now() - it.asOf.toEpochMilli() < round.numbersAge } == true
-    }
+    ): Boolean = held.problem == null &&
+        held.language == language &&
+        asked.all { (days, parts) ->
+            held.figures(days, parts)?.let { now() - it.asOf.toEpochMilli() < round.numbersAge } == true
+        }
 
     private fun isWaiting(): Boolean {
         if (failures == 0) return false

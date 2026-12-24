@@ -5,6 +5,7 @@
     android:id="@+id/widget_headline"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:clipToPadding="false"
     android:orientation="horizontal">
     <TextView
         android:id="@+id/widget_number"

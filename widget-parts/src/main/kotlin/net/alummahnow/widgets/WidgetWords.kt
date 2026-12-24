@@ -109,7 +109,7 @@ class WidgetWords(private val res: Resources, private val now: Instant, private 
             add(face.line?.let(::isolate))
             add(face.note)
             face.aside?.let { add(listOf(changed(it.sign, it.figure), it.caption).filter(String::isNotEmpty).joinToString(" ")) }
-            face.stats.forEach { s -> add(readout(s.label, s.value) + (s.note?.let { " " + changed(s.sign, it) } ?: "")) }
+            face.stats.forEach { add(spoken(it)) }
             face.groups.forEach { g ->
                 add(g.title)
                 g.rows.forEach { add(readout(it.name, it.value)) }
@@ -121,6 +121,8 @@ class WidgetWords(private val res: Resources, private val now: Instant, private 
         }
         return parts.filterNot { it.isNullOrBlank() }.distinct().joinToString(comma)
     }
+
+    private fun spoken(stat: WidgetFace.Stat) = readout(stat.label, stat.value) + (stat.note?.let { " " + changed(stat.sign, it) } ?: "")
 
     private fun changed(sign: Sign, figure: String): String = when (sign) {
         Sign.UP -> res.aunString(R.string.widget_spoken_up, figure)

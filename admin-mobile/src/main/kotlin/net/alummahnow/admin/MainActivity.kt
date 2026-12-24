@@ -11,15 +11,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import net.alummahnow.admin.push.AdminNotifications
 import net.alummahnow.admin.security.DeviceAuth
 import net.alummahnow.admin.security.SecureWindows
 import net.alummahnow.admin.ui.AdminApp
 import net.alummahnow.admin.ui.OpenTarget
+import net.alummahnow.admin.widgets.AdminWidgets
+import net.alummahnow.admin.widgets.adminWidgets
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 
@@ -52,6 +58,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
+        val widgets = adminWidgets
+        if (widgets != null) lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { widgets.whileOpen() } }
         setContent {
             AdminApp(
                 services = container,
@@ -61,7 +69,8 @@ class MainActivity : ComponentActivity() {
                 deviceSecure = { DeviceAuth.isDeviceSecure(this) },
                 openInBrowser = ::openInCustomTab,
                 requestUnlock = ::requestUnlock,
-                onLanguageChanged = ::recreate
+                onLanguageChanged = ::recreate,
+                widgets = widgets
             )
         }
     }
@@ -95,6 +104,10 @@ class MainActivity : ComponentActivity() {
             redirects.trySend(data.toString())
             return
         }
+        AdminWidgets.tapOf(data)?.let {
+            openTargets.value = OpenTarget.Page(it)
+            return
+        }
         intent.getStringExtra(AdminNotifications.EXTRA_REVIEW_ID)?.takeIf(SafeInput::isSafeId)?.let { id ->
             // An alert of another brand opens that brand first.
             val brand = intent.getStringExtra(AdminNotifications.EXTRA_BRAND) ?: AdminBrand.DEFAULT_ID
@@ -102,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 openBrand(brand, intent.extras)
                 return
             }
-            openTargets.value = OpenTarget(id, claim = intent.getBooleanExtra(AdminNotifications.EXTRA_CLAIM, false))
+            openTargets.value = OpenTarget.Review(id, claim = intent.getBooleanExtra(AdminNotifications.EXTRA_CLAIM, false))
         }
     }
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets show the pages' figures, which production does not have yet (`AdminContainer.WHOLE`). -->
+<resources>
+    <bool name="admin_widgets">false</bool>
+</resources>

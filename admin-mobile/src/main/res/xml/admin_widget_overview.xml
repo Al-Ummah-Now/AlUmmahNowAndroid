@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="net.alummahnow.admin.widgets.AdminWidgetConfigActivity"
+    android:description="@string/admin_widget_overview_about"
+    android:initialLayout="@layout/widget_starting"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="120dp"
+    android:minResizeHeight="102dp"
+    android:previewImage="@drawable/admin_widget_preview_overview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|not_keyguard"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    tools:targetApi="31" />

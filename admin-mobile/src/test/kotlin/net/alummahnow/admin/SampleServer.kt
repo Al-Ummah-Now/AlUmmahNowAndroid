@@ -17,16 +17,34 @@ import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.core.bridge.admin.AdminDecisionList
 import net.alummahnow.core.bridge.admin.AdminDecisionService
 import net.alummahnow.core.bridge.admin.AdminFigure
+import net.alummahnow.core.bridge.admin.AdminFigurePart
 import net.alummahnow.core.bridge.admin.AdminFigureReading
 import net.alummahnow.core.bridge.admin.AdminFigures
 import net.alummahnow.core.bridge.admin.AdminFound
 import net.alummahnow.core.bridge.admin.AdminJob
 import net.alummahnow.core.bridge.admin.AdminJobList
 import net.alummahnow.core.bridge.admin.AdminOutcome
+import net.alummahnow.core.bridge.admin.AdminPart
 import net.alummahnow.core.bridge.admin.AdminPeopleService
 import net.alummahnow.core.bridge.admin.AdminPerson
 import net.alummahnow.core.bridge.admin.AdminRefusal
 import net.alummahnow.core.bridge.admin.AdminWorkService
+
+/** As the server answers for [parts]: nobody asked for the others. */
+fun AdminFigures.only(parts: Set<AdminFigurePart>) = AdminFigures(
+    asOf,
+    waiting = waiting.takeIf { AdminFigurePart.ATTENTION in parts } ?: AdminPart.Unavailable,
+    site = site.takeIf { AdminFigurePart.HEALTH in parts } ?: AdminPart.Unavailable,
+    costs = costs.takeIf { AdminFigurePart.COSTS in parts } ?: AdminPart.Unavailable,
+    visits = visits.takeIf { AdminFigurePart.VISITS in parts } ?: AdminPart.Unavailable,
+    views = views.takeIf { AdminFigurePart.VIEWS in parts } ?: AdminPart.Unavailable,
+    users = users.takeIf { AdminFigurePart.USERS in parts } ?: AdminPart.Unavailable,
+    playback = playback.takeIf { AdminFigurePart.PLAYBACK in parts } ?: AdminPart.Unavailable,
+    content = content.takeIf { AdminFigurePart.CONTENT in parts } ?: AdminPart.Unavailable,
+    newsletter = newsletter.takeIf { AdminFigurePart.NEWSLETTER in parts } ?: AdminPart.Unavailable,
+    live = live.takeIf { AdminFigurePart.LIVE in parts } ?: AdminPart.Unavailable,
+    jobs = jobs.takeIf { AdminFigurePart.JOBS in parts } ?: AdminPart.Unavailable
+)
 
 /** The made-up site as a server: it keeps what is done to it, and refuses or fails when a test says so. */
 class SampleServer(private val now: Instant, private val state: SampleBoard.State = SampleBoard.State.USUAL) :
@@ -101,6 +119,11 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
             AdminFigure.CONTENT -> AdminFigures(all.asOf, content = all.content)
             AdminFigure.NEWSLETTER -> AdminFigures(all.asOf, newsletter = all.newsletter)
         }
+    }
+
+    override suspend fun widgets(asked: Map<Int, Set<AdminFigurePart>>, language: String): Map<Int, AdminFigures> {
+        AdminFigurePart.entries.forEach { part -> asked.filterValues { part in it }.keys.forEach { this.asked += "widgets $part $it" } }
+        return asked.mapValues { (_, parts) -> board(language).figures().only(parts) }
     }
 
     private fun items(language: String) = if (isQuiet) emptyList() else board(language).decisions().filter { it.id !in gone }
