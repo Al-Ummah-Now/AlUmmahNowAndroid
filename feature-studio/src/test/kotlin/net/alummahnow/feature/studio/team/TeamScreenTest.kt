@@ -10,12 +10,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.ChannelTeam
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.TeamInvite
 import net.alummahnow.core.bridge.studio.TeamMember
+import net.alummahnow.core.bridge.studio.TeamPerson
 import net.alummahnow.design.theme.AunTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -110,6 +112,23 @@ class TeamScreenTest {
         tap("team-tab-activity")
         compose.waitForIdle()
         assertEquals(listOf("activity false"), done)
+    }
+
+    /** A phone's keyboard leaves about this much of the page, with the field at its lower edge. */
+    @Test
+    fun `suggestions come into view above the keyboard`() {
+        RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h480dp")
+        val members = (1..4).map { TeamMember("m$it", ChannelRole.EDITOR, "Member $it") }
+        val found = listOf("huda", "hudhayfa", "hud").map { TeamPerson(it, it, it) }
+        val state = mutableStateOf(TeamUiState(ChannelTeam(members), invitee = "@hu"))
+        val channel = StudioChannel("c1", "C", role = ChannelRole.OWNER, capabilities = teamCapabilities(ChannelRole.OWNER))
+        compose.setContent { AunTheme { TeamScreen(state.value, channel, TeamActions(), {}) } }
+        compose.onNodeWithTag("team-invitee").performScrollTo()
+        compose.waitForIdle()
+        state.value = state.value.copy(people = found)
+        compose.waitForIdle()
+        compose.onNodeWithTag("team-invitee").assertIsDisplayed()
+        found.forEach { compose.onNodeWithTag("team-suggestion-${it.handle}").assertIsDisplayed() }
     }
 
     @Test
