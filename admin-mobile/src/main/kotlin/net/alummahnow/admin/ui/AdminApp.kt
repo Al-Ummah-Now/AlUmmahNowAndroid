@@ -357,7 +357,6 @@ private fun StaffHome(
                 when (decision) {
                     ReviewDecision.APPROVE -> R.string.toast_approved
                     ReviewDecision.REJECT -> R.string.toast_rejected
-                    ReviewDecision.REQUEST_CHANGES -> R.string.toast_changes
                     else -> R.string.toast_escalated
                 }
             )
@@ -555,11 +554,7 @@ private fun ReviewRoute(
         },
         onDecide = { request ->
             val reason = (request as? DecisionRequest.Reject)?.reason
-            val note = when (request) {
-                is DecisionRequest.Reject -> request.note
-                is DecisionRequest.RequestChanges -> request.note
-                else -> null
-            }
+            val note = (request as? DecisionRequest.Reject)?.note
             val done: (ReviewItem) -> Unit = { onDecided(it, request.decision) }
             val run = {
                 vm.decide(

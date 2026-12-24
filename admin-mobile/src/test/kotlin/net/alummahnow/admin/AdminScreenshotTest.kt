@@ -24,6 +24,7 @@ import net.alummahnow.core.bridge.admin.ReviewDetail
 import net.alummahnow.core.bridge.admin.ReviewItem
 import net.alummahnow.core.bridge.admin.ReviewStream
 import net.alummahnow.core.bridge.admin.ReviewTab
+import net.alummahnow.core.bridge.admin.ReviewTrack
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.PausedPlayer
@@ -146,14 +147,15 @@ class AdminScreenshotTest {
      * A review as the reviewer sees it once the stream has loaded: the frames are title-card art of the video in the
      * frame's language (scripts/title-cards.py), and the player is ready and paused on the opening frame.
      */
-    private fun review(id: String, lang: Lang, message: ReviewMessage? = null) = @Composable {
+    private fun review(id: String, lang: Lang, message: ReviewMessage? = null, track: ReviewTrack? = null) = @Composable {
         val fixed = runBlocking { fixture.detail(id) }
-        val detail = fixed.inLang(
-            lang
-        ).copy(stream = ReviewStream(listOf("https://stream.fixture.invalid/${fixed.item.subjectId}/master.m3u8")))
+        val stream = ReviewStream(listOf("https://stream.fixture.invalid/${fixed.item.subjectId}/master.m3u8"))
+        val video = fixed.inLang(lang).copy(stream = stream)
+        // An audio track has its video's title and no pictures.
+        val detail = if (track == null) video else video.copy(subject = video.subject?.copy(track = track), frames = emptyList())
         val frames = detail.frames.associate { it.key to frameArt(it.key, lang) }
         val durationMs = ((detail.subject?.durationSeconds ?: 0.0) * MS_PER_S).toLong()
-        CompositionLocalProvider(LocalReviewPlayerFactory provides { PausedPlayer(id, durationMs) }) {
+        CompositionLocalProvider(LocalReviewPlayerFactory provides { _, _ -> PausedPlayer(id, durationMs) }) {
             ReviewScreen(
                 ReviewUiState(loading = false, detail = detail, frames = frames, message = message),
                 now = now,
@@ -209,6 +211,15 @@ class AdminScreenshotTest {
     @Test fun reviewBlurredArLight() = shoot("review_nsfw", Lang.AR, ThemeMode.LIGHT, content = review("fx-nsfw", Lang.AR))
 
     @Test fun reviewBlurredArDark() = shoot("review_nsfw", Lang.AR, ThemeMode.DARK, content = review("fx-nsfw", Lang.AR))
+
+    @Test fun reviewAudioTrack() {
+        val dub = ReviewTrack("Français", "fr", "dub")
+        for (lang in Lang.entries) {
+            for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                shoot("review_audio", lang, mode, content = review("fx-risk", lang, track = dub))
+            }
+        }
+    }
 
     @Test fun reviewMinorAr() = shoot("review_minor", Lang.AR, ThemeMode.DARK, content = review("fx-minor", Lang.AR))
 

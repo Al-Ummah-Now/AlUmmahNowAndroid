@@ -79,7 +79,6 @@ object Labels {
     private val DECISIONS = mapOf(
         "approve" to R.string.decided_approve,
         "reject" to R.string.decided_reject,
-        "request_changes" to R.string.decided_request_changes,
         "escalate" to R.string.decided_escalate
     )
 
@@ -128,4 +127,14 @@ object Labels {
     private const val MINUTE = 60L
     private const val HOUR = 3600L
     private const val DAY = 86_400L
+
+    /** What an audio track is of its video; nothing for a kind newer than this app. */
+    @Composable
+    fun audioKind(kind: String): String? = when (kind) {
+        "original" -> R.string.audio_kind_original
+        "dub" -> R.string.audio_kind_dub
+        "commentary" -> R.string.audio_kind_commentary
+        "description" -> R.string.audio_kind_description
+        else -> null
+    }?.let { stringResource(it) }
 }

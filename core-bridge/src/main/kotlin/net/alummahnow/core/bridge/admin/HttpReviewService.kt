@@ -59,10 +59,7 @@ class HttpReviewService(
         body: JsonObject? = null
     ): ByteArray {
         val token = token()
-        val url = base.trimEnd('/').toHttpUrl().newBuilder().apply {
-            segments.forEach { addPathSegment(SafeInput.requirePathSegment(it, "path segment")) }
-            query.forEach { (k, v) -> addQueryParameter(k, v) }
-        }.build()
+        val url = address(base, segments, query)
         val provider = if (base == videosApi) proofs else NoNativeProof
         return try {
             sendOnce(provider, method, url, token, body)
@@ -70,6 +67,12 @@ class HttpReviewService(
             throw CoreError.Http(HTTP_FORBIDDEN) // still refused after one retry with a fresh proof
         }
     }
+
+    private fun address(base: String, segments: List<String>, query: Map<String, String> = emptyMap()): HttpUrl =
+        base.trimEnd('/').toHttpUrl().newBuilder().apply {
+            segments.forEach { addPathSegment(SafeInput.requirePathSegment(it, "path segment")) }
+            query.forEach { (k, v) -> addQueryParameter(k, v) }
+        }.build()
 
     private suspend fun sendOnce(provider: NativeProofProvider, method: String, url: HttpUrl, token: String, body: JsonObject?): ByteArray =
         withNativeProof(provider, method, { it is NativeProofRequired }) { proofHeaders ->
@@ -153,18 +156,23 @@ class HttpReviewService(
             history = r.a("history").mapNotNull { it.obj()?.let(::parseHistory) }.filter { it.id != id },
             subject = subject,
             frames = ReviewDetail.frames(findings, manifest),
-            stream = stream(r).ifEmpty { null }?.let(::ReviewStream)
+            stream = stream(id, r)
         )
     }
 
     /** What there is to watch, found the way the web admin does. The page opens without it too, and says so. */
-    private suspend fun stream(answer: JsonObject): List<String> {
+    private suspend fun stream(id: String, answer: JsonObject): ReviewStream? {
         val review = answer.o("review")
+        val subject = answer.o("subject")
         return when (review?.s("subject_type") ?: "video") {
             // A recording comes signed with the review.
-            "livestream" -> listOfNotNull(AdminQueue.address(answer.o("subject")?.s("playUrl")))
-            "video" -> review?.s("subject_id")?.let { videoAddresses(it) }.orEmpty()
-            else -> emptyList()
+            "livestream" -> AdminQueue.address(subject?.s("playUrl"))?.let { ReviewStream(listOf(it)) }
+            // No signed address: the server reads the track to whoever may review it.
+            "audio_track" -> subject?.let {
+                ReviewStream(listOf(address(adminApi, listOf("api", "review", id, "audio")).toString()), ::token)
+            }
+            "video" -> review?.s("subject_id")?.let { videoAddresses(it) }?.ifEmpty { null }?.let(::ReviewStream)
+            else -> null
         }
     }
 
@@ -327,7 +335,8 @@ class HttpReviewService(
             description = o.s("description") ?: "",
             tags = o.strList("tags"),
             channelId = o.s("channelId"),
-            durationSeconds = o.d("duration")
+            durationSeconds = o.d("duration"),
+            track = o.o("track")?.let { ReviewTrack(it.s("label").orEmpty(), it.s("language").orEmpty(), it.s("kind").orEmpty()) }
         )
 
         fun parseManifest(o: JsonObject): List<ReviewFrame> =

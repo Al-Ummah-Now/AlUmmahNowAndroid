@@ -113,7 +113,7 @@ class BoardScreenshotTest {
         site.server()
         runBlocking { state.after() }
         captureRoboImage(file) {
-            CompositionLocalProvider(LocalReviewPlayerFactory provides { PausedPlayer("demo-6", durationMs = 312_000) }) {
+            CompositionLocalProvider(LocalReviewPlayerFactory provides { _, _ -> PausedPlayer("demo-6", durationMs = 312_000) }) {
                 AunTheme(mode = mode) { BoardShell(state, ways, push) }
             }
         }

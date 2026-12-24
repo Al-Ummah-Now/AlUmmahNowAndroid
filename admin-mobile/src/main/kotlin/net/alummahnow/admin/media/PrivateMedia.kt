@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -15,9 +16,14 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.admin.PrivateHttp
+
+/** The signed-in person's token now; null when nobody is signed in. */
+typealias StaffToken = suspend () -> String?
 
 /**
  * Owner rule, absolute: "never cache or download on phone or native app ever, only encrypted stream."
@@ -31,10 +37,23 @@ import net.alummahnow.core.bridge.admin.PrivateHttp
 @OptIn(UnstableApi::class)
 object PrivateMedia {
     /** The only data source the player uses. */
-    fun dataSourceFactory(): DataSource.Factory = OkHttpDataSource.Factory(PrivateHttp.client)
+    fun dataSourceFactory(token: StaffToken? = null): DataSource.Factory {
+        val source = OkHttpDataSource.Factory(PrivateHttp.client)
+        if (token == null) return source
+        // Asked for at each request: a long track outlives a token. The player loads on its own thread.
+        return ResolvingDataSource.Factory(source) { spec ->
+            val bearer = try {
+                runBlocking { token() }
+            } catch (e: CoreError) {
+                throw IOException(e)
+            } ?: throw IOException("signed out")
+            spec.withAdditionalHeaders(mapOf("Authorization" to "Bearer $bearer"))
+        }
+    }
 
-    fun newPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory()))
+    /** With a [token] the player is only for the server's own addresses, never for another host's. */
+    fun newPlayer(context: Context, token: StaffToken? = null): ExoPlayer = ExoPlayer.Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory(token)))
         .build()
 
     /** Coil, for any image the shared design components load: memory only, over the private client. */

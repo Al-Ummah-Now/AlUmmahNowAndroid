@@ -60,9 +60,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.Instant
+import java.util.Locale
 import net.alummahnow.admin.R
 import net.alummahnow.admin.board.PlayFrom
 import net.alummahnow.admin.media.PlayAt
+import net.alummahnow.admin.media.PrivateAudioPlayer
 import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.admin.media.PrivateVideoPlayer
 import net.alummahnow.admin.ui.Labels
@@ -73,9 +75,13 @@ import net.alummahnow.core.bridge.admin.ReviewDetail
 import net.alummahnow.core.bridge.admin.ReviewFinding
 import net.alummahnow.core.bridge.admin.ReviewFrame
 import net.alummahnow.core.bridge.admin.ReviewReason
+import net.alummahnow.core.bridge.admin.ReviewStream
+import net.alummahnow.core.bridge.admin.ReviewTrack
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.listLabel
@@ -87,14 +93,12 @@ sealed interface DecisionRequest {
     data object Approve : DecisionRequest
     data object Escalate : DecisionRequest
     data class Reject(val reason: ReviewReason, val note: String) : DecisionRequest
-    data class RequestChanges(val note: String) : DecisionRequest
 
     val decision: ReviewDecision
         get() = when (this) {
             Approve -> ReviewDecision.APPROVE
             Escalate -> ReviewDecision.ESCALATE
             is Reject -> ReviewDecision.REJECT
-            is RequestChanges -> ReviewDecision.REQUEST_CHANGES
         }
 }
 
@@ -136,7 +140,10 @@ fun ReviewScreen(
             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             var playAt by remember(detail.item.id) { mutableStateOf<PlayAt?>(null) }
-            MediaBlock(detail, state, blurred, playAt, onShow)
+            val track = detail.subject?.track
+            if (track != null) AudioTrackBlock(track, detail.stream, playAt)
+            // What a track says is heard at once, as on the web admin; only pictures and quoted words are covered.
+            if (track == null || blurred) MediaBlock(detail, state, blurred, playAt, onShow)
             Column(
                 Modifier.padding(horizontal = FanousTokens.Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
@@ -163,7 +170,7 @@ fun ReviewScreen(
             Section(stringResource(R.string.section_reasons)) {
                 item.holdCause?.let { Text(aunString(R.string.held_because, stringResource(Labels.holdCause(it)))) }
                 item.risk?.let { Text(aunString(R.string.overall_risk, percentLabel(it))) }
-                val play = { ms: Long -> playAt = PlayAt(ms) }.takeIf { detail.stream != null && !blurred }
+                val play = { ms: Long -> playAt = PlayAt(ms) }.takeIf { detail.stream != null && (track != null || !blurred) }
                 detail.findings.forEach { FindingRow(it, blurred, play) }
             }
             detail.subject?.let { subject ->
@@ -202,16 +209,11 @@ fun ReviewScreen(
             sheet = null
             onDecide(DecisionRequest.Reject(reason, note))
         }
-        SHEET_CHANGES -> ChangesSheet(onDismiss = { sheet = null }) { note ->
-            sheet = null
-            onDecide(DecisionRequest.RequestChanges(note))
-        }
     }
 }
 
 private const val MS = 1000L
 private const val SHEET_REJECT = "reject"
-private const val SHEET_CHANGES = "changes"
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
@@ -266,6 +268,30 @@ private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Bool
         }
         else -> Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.no_stream), modifier = Modifier.padding(FanousTokens.Spacing.lg))
+        }
+    }
+}
+
+/** An extra audio track of a video: which one it is, its player, and what the answer decides. */
+@Composable
+private fun AudioTrackBlock(track: ReviewTrack, stream: ReviewStream?, playAt: PlayAt?) {
+    FanousCard(Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.lg)) {
+        Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+            Text(stringResource(R.string.audio_track), style = MaterialTheme.typography.titleSmall)
+            val language = Locale.forLanguageTag(track.language).getDisplayLanguage(currentLocale()).takeUnless {
+                it.equals(track.label, true)
+            }
+            Text(joinMeta(isolate(track.label), language, Labels.audioKind(track.kind)), style = MaterialTheme.typography.bodyLarge)
+            if (stream != null) {
+                PrivateAudioPlayer(stream, playAt)
+            } else {
+                Text(stringResource(R.string.audio_failed))
+            }
+            Text(
+                stringResource(R.string.audio_track_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -433,7 +459,6 @@ private fun ActionBar(
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm), modifier = Modifier.fillMaxWidth()) {
                 Answer(R.string.action_reject, "reject", enabled) { onSheet(SHEET_REJECT) }
-                Answer(R.string.action_request_changes, "request-changes", enabled) { onSheet(SHEET_CHANGES) }
                 if (!escalated) {
                     Answer(R.string.action_escalate, "escalate", enabled) { onDecide(DecisionRequest.Escalate) }
                 }
@@ -493,41 +518,6 @@ fun RejectSheet(onDismiss: () -> Unit, onReject: (ReviewReason, String) -> Unit)
                 "reject-confirm",
                 FanousButtonKind.Primary,
                 enabled = reason != null
-            )
-        }
-    }
-}
-
-/** Request changes: the video stays private and the creator is asked to edit (the note is required). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ChangesSheet(onDismiss: () -> Unit, onSend: (String) -> Unit) {
-    var note by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.xl, vertical = FanousTokens.Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
-        ) {
-            Text(
-                stringResource(R.string.changes_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics {
-                    heading()
-                }
-            )
-            Text(stringResource(R.string.changes_body))
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it.take(NOTE_MAX) },
-                label = { Text(stringResource(R.string.note_label_required)) },
-                modifier = Modifier.fillMaxWidth().testTag("changes-note")
-            )
-            WideButton(
-                stringResource(R.string.changes_send),
-                { onSend(note) },
-                "changes-confirm",
-                FanousButtonKind.Primary,
-                enabled = note.isNotBlank()
             )
         }
     }

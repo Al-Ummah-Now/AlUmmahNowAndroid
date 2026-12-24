@@ -161,7 +161,6 @@ class FixtureReviewService(
             val item = removed.copy(
                 status = when (decision) {
                     ReviewDecision.APPROVE -> "approved"
-                    ReviewDecision.REQUEST_CHANGES -> "changes_requested"
                     else -> "rejected"
                 },
                 decision = decision.wire,

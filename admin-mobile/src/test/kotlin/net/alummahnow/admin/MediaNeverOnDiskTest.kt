@@ -86,6 +86,23 @@ class MediaNeverOnDiskTest {
         assertEquals(3, server.requestCount)
     }
 
+    @Test fun `an audio track is asked for with a new token each time, and never without one`() {
+        val tokens = mutableListOf("one", "two", null)
+        val sources = PrivateMedia.dataSourceFactory { tokens.removeAt(0) }
+        fun open() = sources.createDataSource().run {
+            open(DataSpec(Uri.parse(server.url("/audio").toString())))
+            close()
+        }
+        repeat(2) {
+            server.enqueue(MockResponse().setHeader("Content-Type", "audio/mp4").setBody(body(ByteArray(4))))
+            open()
+        }
+        assertEquals(listOf("Bearer one", "Bearer two"), List(2) { server.takeRequest().getHeader("Authorization") })
+        assertTrue(runCatching { open() }.exceptionOrNull() is java.io.IOException)
+        assertEquals(2, server.requestCount)
+        assertTrue(mediaOnDisk().isEmpty())
+    }
+
     @Test fun `the app's image loader is memory only`() {
         val loader = PrivateMedia.imageLoader(context)
         assertNull(loader.diskCache)

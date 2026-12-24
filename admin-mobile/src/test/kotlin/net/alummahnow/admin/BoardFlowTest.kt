@@ -74,7 +74,7 @@ class BoardFlowTest {
     private fun launch() = compose.setContent {
         CompositionLocalProvider(
             LocalPasskeyAuthenticator provides { FakePasskeys() },
-            LocalReviewPlayerFactory provides { PausedPlayer("demo-6", durationMs = 312_000).also(players::add) }
+            LocalReviewPlayerFactory provides { _, _ -> PausedPlayer("demo-6", durationMs = 312_000).also(players::add) }
         ) {
             AdminApp(
                 services = services,
