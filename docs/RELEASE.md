@@ -267,6 +267,8 @@ Developer Console registration and an app id.
 The native Admin app (wiki AUN-ADMIN-NATIVE, AD10) ships **only** to Play internal testing. It is never
 attached to a GitHub Release, and CI never uploads its APK as an artifact: this repo is public.
 
+### Set up once
+
 1. Create `net.alummahnow.admin` in Play Console (Play App Signing on, internal testing track, testers = staff
    Google accounts). Play needs the very first bundle uploaded in Console, and CI never exposes an Admin bundle, so
    build that one on your own machine with the upload key:
@@ -275,6 +277,40 @@ attached to a GitHub Release, and CI never uploads its APK as an artifact: this 
 2. Give the Play service account "Release manager" on it, too.
 3. Set the repository variable `ADMIN_PLAY_READY` to `true`. From then on every release tag publishes it in the
    `play` job (same upload key and service account as the other apps).
+4. For alerts, add the secret `ADMIN_GOOGLE_SERVICES_JSON` ("Alerts" below). For passkeys, enter the fingerprints
+   ("Fingerprints to send" above).
+
+### Each release
+
+- The last step of the `play` job uploads the production bundle to the internal track, with the tag's version. There is
+  no listing, screenshot or release note to keep: only testers see the app. `play-promote.yml` never moves it to another track.
+- That step runs after the other apps' uploads. **If Play refuses one of them, the step is skipped** and the staff keep
+  the version they have. Fix the refusal and re-run the `play` job: bundles Play already has are noted and passed over.
+- Play may take a while to offer the update. A tester who does not want to wait opens the app's Play page and taps Update.
+
+### Who can install it
+
+- A tester needs both: their Google account in the internal testing list (Play Console → Admin → Testing → Internal
+  testing → Testers), and the list's opt-in link opened once with that account. Internal testing takes up to 100 testers.
+- Being a tester gives no access to anything. The app asks for the staff sign-in, and the server decides by role what
+  each person sees. When someone leaves the staff, remove both the role and the tester.
+- The app a tester gets talks to production. The QA build (`net.alummahnow.admin.qa`) is not on Play: build it with
+  `./gradlew :admin-mobile:installQaDebug`. Both can be installed side by side.
+
+### What Play asks
+
+While the app is on internal testing only, Play asks for no data safety form, and it has no public content rating. The
+answers are kept ready in `store/play/data-safety/net.alummahnow.admin.csv` and
+[`data-safety.md`](../store/play/data-safety.md); CI does not send Admin's. It declares no foreground service. Moving it
+to closed or open testing or to production would need all of this, a listing and a reviewer account, and is against AD10.
+
+### Alerts
+
+Alerts reach the app through Firebase Cloud Messaging. In the Firebase project of the other apps add an Android app
+`net.alummahnow.admin`, download its `google-services.json` and put the whole file in the secret
+`ADMIN_GOOGLE_SERVICES_JSON` (environment `play-release`). Without it the release still goes out, with the notice "Admin
+alerts off", and the app says under Settings that alerts are not set up. Never commit the file. The server must send with
+the same Firebase project.
 
 ## versionCode
 
