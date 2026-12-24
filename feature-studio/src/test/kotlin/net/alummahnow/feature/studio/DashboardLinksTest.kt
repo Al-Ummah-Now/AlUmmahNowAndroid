@@ -190,4 +190,18 @@ class DashboardLinksTest {
     @Test fun failedEmptyEnDark() = shoot("failed_list_empty", Lang.EN, ThemeMode.DARK, content = empty)
 
     @Test fun failedEmptyArDark() = shoot("failed_list_empty", Lang.AR, ThemeMode.DARK, content = empty)
+
+    /** At twice the text size. */
+    private fun large(name: String, lang: Lang, content: @Composable () -> Unit) {
+        RuntimeEnvironment.setFontScale(2f)
+        shoot("${name}_200pct", lang, ThemeMode.DARK, content = content)
+    }
+
+    @Test fun tilesLargeEn() = large("dashboard_tiles", Lang.EN, dashboard)
+
+    @Test fun tilesLargeAr() = large("dashboard_tiles", Lang.AR, dashboard)
+
+    @Test fun failedLargeEn() = large("failed_list", Lang.EN, list)
+
+    @Test fun failedLargeAr() = large("failed_list", Lang.AR, list)
 }
