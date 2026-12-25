@@ -11,6 +11,7 @@
     <string name="aun_player_quality">Quality</string>
     <string name="aun_player_quality_auto">Auto</string>
     <string name="aun_player_quality_p">%1$dp</string>
+    <string name="aun_player_quality_auto_p">Auto (%1$dp)</string>
     <string name="aun_player_speed">Speed</string>
     <string name="aun_player_speed_normal">Normal</string>
     <string name="aun_player_speed_x">%1$s×</string>
