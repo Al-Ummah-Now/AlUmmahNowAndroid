@@ -50,7 +50,6 @@ import net.alummahnow.core.bridge.admin.AdminFigures
 import net.alummahnow.core.bridge.admin.AdminPart
 import net.alummahnow.core.bridge.admin.AdminUsers
 import net.alummahnow.core.bridge.admin.AdminWaitingKind
-import net.alummahnow.core.bridge.admin.AdminWidgetSession
 import net.alummahnow.core.bridge.admin.AdminWidgetSnapshot
 import net.alummahnow.core.bridge.admin.ReviewError
 import net.alummahnow.core.bridge.studio.StudioAccount
@@ -138,7 +137,11 @@ class AdminWidgetsTest {
         assertEquals(what, true, seen)
     }
 
-    /** The app's process is over: what placing a widget started in it cannot draw any more once the next one runs. */
+    /**
+     * The app's process is over: what placing a widget started in it can neither draw nor read any more once the next one
+     * runs. A widget placed before the start says "signed out" until the start draws it, and a read that placing it began
+     * can ask before that: a test that then waits for "signed out" would take the old text for the new one.
+     */
     private suspend fun processEnds() {
         scope.coroutineContext.job.children.forEach { it.join() }
         val work = WorkManager.getInstance(app)
@@ -206,8 +209,9 @@ class AdminWidgetsTest {
     @Test
     fun `an answer that comes after signing out is dropped`() = runBlocking {
         val id = place(AdminWidgetKind.USERS)
+        processEnds()
         widgets.start()
-        eventually("signed in") { widgets.snapshot.value.session == AdminWidgetSession.SIGNED_IN }
+        eventually("signed in") { title(id) != text(R.string.admin_widget_signed_out) }
         server.asked.clear()
         server.gate = CompletableDeferred()
         val reading = async(Dispatchers.Default) { widgets.refresh(WidgetRound.MANUAL) }
