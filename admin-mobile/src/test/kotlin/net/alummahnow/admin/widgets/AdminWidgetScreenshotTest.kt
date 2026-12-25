@@ -113,7 +113,7 @@ class AdminWidgetScreenshotTest {
     }
 
     @Test
-    fun largeText() = Lang.entries.forEach { lang ->
+    fun largeText() = everywhere { lang, dark ->
         val shown = AdminWidgetKind.entries.map { Shown(it, WidgetSize.SMALL, WidgetFixture.snapshot(lang)) } + listOf(
             AdminWidgetKind.OVERVIEW to WidgetSize.MEDIUM,
             AdminWidgetKind.VISITS to WidgetSize.MEDIUM,
@@ -122,11 +122,11 @@ class AdminWidgetScreenshotTest {
             AdminWidgetKind.HEALTH to WidgetSize.LARGE,
             AdminWidgetKind.VIEWS to WidgetSize.LARGE
         ).map { (kind, size) -> Shown(kind, size, WidgetFixture.snapshot(lang)) }
-        shoot("large_text", lang, true, scale = 2f, shown = shown)
+        shoot("large_text", lang, dark, scale = 2f, shown = shown)
     }
 
     @Test
-    fun tinyAndTablet() = Lang.entries.forEach { lang ->
+    fun tinyAndTablet() = everywhere { lang, dark ->
         val held = WidgetFixture.snapshot(lang)
         val shown = listOf(
             Triple(AdminWidgetKind.OVERVIEW, WidgetSize.SMALL, Place.NARROW),
@@ -137,16 +137,16 @@ class AdminWidgetScreenshotTest {
             Triple(AdminWidgetKind.OVERVIEW, WidgetSize.LARGE, Place.WIDE),
             Triple(AdminWidgetKind.VIEWS, WidgetSize.LARGE, Place.WIDE)
         ).map { (kind, size, place) -> Shown(kind, size, held, place = place) }
-        shoot("tiny_and_tablet", lang, true, TABLET, shown = shown)
+        shoot("tiny_and_tablet", lang, dark, TABLET, shown = shown)
     }
 
     /** The cells of a taller phone, such as a Pixel: the spare room is used, not left empty. */
     @Test
-    fun tallerPhone() = Lang.entries.forEach { lang ->
+    fun tallerPhone() = everywhere { lang, dark ->
         val shown = listOf(WidgetSize.SMALL to Place.TALL_SMALL, WidgetSize.MEDIUM to Place.TALL_MEDIUM).flatMap { (size, place) ->
             AdminWidgetKind.entries.map { Shown(it, size, WidgetFixture.snapshot(lang), place = place) }
         }
-        shoot("taller_phone", lang, true, SHEET + 8f, shown = shown)
+        shoot("taller_phone", lang, dark, SHEET + 8f, shown = shown)
     }
 
     /** The picker's pictures before Android 15 (`previewImage`): `scripts/widget-previews.py` copies them to `res/`. */
