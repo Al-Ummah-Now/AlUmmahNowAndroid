@@ -24,7 +24,7 @@ import net.alummahnow.widgets.WidgetFace.Tone
 /** What every app's widgets say in the same words: when the numbers are from, how they compare, and what is the matter. */
 class WidgetWords(private val res: Resources, private val now: Instant, private val zone: ZoneId) {
     val locale: Locale = res.displayLocale()
-    private val comma = if (AunFormat.isArabic(locale)) "\u060C " else ", "
+    val comma = if (AunFormat.isArabic(locale)) "\u060C " else ", "
 
     /** When the numbers are from; [sign] is what came of the last update. */
     fun stamp(from: Instant, sign: Sign): Stamp {
@@ -115,7 +115,9 @@ class WidgetWords(private val res: Resources, private val now: Instant, private 
                 g.rows.forEach { add(readout(it.name, it.value)) }
             }
             face.clips.forEach { c -> add(c.note?.let { readout(isolate(c.title), it) } ?: isolate(c.title)) }
-            (face.lines + face.spare).forEach { l -> add(listOfNotNull(readout(isolate(l.name), l.value), l.detail).joinToString(" ")) }
+            (face.lines + face.spare).forEach { l ->
+                add(listOfNotNull(readout(isolate(l.name), l.spoken ?: l.value), l.detail).joinToString(" "))
+            }
             add(face.chart?.to)
             add(face.stamp?.long)
         }
