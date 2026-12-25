@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -53,10 +54,26 @@ fun rememberPasskeyAuthenticator(): PasskeyAuthenticator {
 
 private val MinTarget = 48.dp
 
+/** Draws a main button: its words, its icon, what it does, its test tag and whether it can be pressed. */
+typealias PasskeyButton = @Composable (String, ImageVector?, () -> Unit, String, Boolean) -> Unit
+
+@Composable
+private fun FilledPasskeyButton(text: String, icon: ImageVector?, onClick: () -> Unit, tag: String, enabled: Boolean) {
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag(tag), enabled) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            Text(text, modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
+        } else {
+            Text(text)
+        }
+    }
+}
+
 /**
  * The sign-in choices: "Sign in with a passkey" (the OS sheet, no browser), the explainer, and "Sign in another way"
  * (the existing browser sign-in, unchanged). Where passkeys can't work at all, only [fallbackLabel] is shown, which
  * opens the browser sign-in. [otherWayTag] tags whichever control opens the browser (the apps keep their existing tags).
+ * [button] draws the main choice in the app's own style.
  */
 @Composable
 fun PasskeySignInOptions(
@@ -67,7 +84,8 @@ fun PasskeySignInOptions(
     onPasskey: () -> Unit,
     onOtherWay: () -> Unit,
     modifier: Modifier = Modifier,
-    otherWayTag: String = "signin-other-way"
+    otherWayTag: String = "signin-other-way",
+    button: PasskeyButton = { text, icon, onClick, tag, isEnabled -> FilledPasskeyButton(text, icon, onClick, tag, isEnabled) }
 ) {
     Column(
         modifier.fillMaxWidth(),
@@ -75,11 +93,7 @@ fun PasskeySignInOptions(
         verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
     ) {
         if (!supported) {
-            Button(
-                onClick = onOtherWay,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag(otherWayTag)
-            ) { Text(fallbackLabel) }
+            button(fallbackLabel, null, onOtherWay, otherWayTag, enabled)
             return@Column
         }
         if (working) {
@@ -91,14 +105,7 @@ fun PasskeySignInOptions(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
-        Button(
-            onClick = onPasskey,
-            enabled = enabled && !working,
-            modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("signin-passkey")
-        ) {
-            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-            Text(stringResource(R.string.passkey_sign_in), modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
-        }
+        button(stringResource(R.string.passkey_sign_in), Icons.Filled.Key, onPasskey, "signin-passkey", enabled && !working)
         Text(
             stringResource(R.string.passkey_explainer),
             style = MaterialTheme.typography.bodySmall,

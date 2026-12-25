@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
@@ -31,10 +34,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import net.alummahnow.admin.R
 import net.alummahnow.admin.ui.ConfirmSheet
@@ -43,8 +51,10 @@ import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.design.components.fanousNavigationBarItemColors
 import net.alummahnow.design.components.fanousNavigationRailItemColors
 import net.alummahnow.design.components.fanousTabBarInk
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.badgeCap9Label
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.LocalFanous
 
 /** The whole Admin app: five sections in a bar on a phone and a rail on a wide window, pages over them, settings. */
@@ -192,7 +202,25 @@ private fun SectionIcon(state: BoardState, section: BoardSection) {
         BoardSection.ERRORS -> if (state.access.seesErrors) state.causes.size else 0
         else -> 0
     }
-    BadgedBox(badge = { badgeCap9Label(count)?.let { Badge { Text(it) } } }) { Icon(section.icon, contentDescription = null) }
+    BadgedBox(badge = { badgeCap9Label(count)?.let { CountBadge(it) } }) { Icon(section.icon, contentDescription = null) }
+}
+
+/**
+ * A count at the outer corner of its icon. The icons are not mirrored, so in Arabic it would lie on what tells them apart
+ * (the head of the wrench): it sits further out there. Arabic digits are small in their font and tall in their line; the
+ * pill is the same in both languages.
+ */
+@Composable
+private fun CountBadge(label: String) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val height = with(LocalDensity.current) { 16.sp.toDp() }
+    Badge(Modifier.offset(x = if (isRtl) 7.dp else 0.dp).height(height)) {
+        Text(
+            label,
+            Modifier.wrapContentHeight(unbounded = true),
+            fontSize = if (AunFormat.isArabic(currentLocale())) 13.sp else TextUnit.Unspecified
+        )
+    }
 }
 
 @Composable

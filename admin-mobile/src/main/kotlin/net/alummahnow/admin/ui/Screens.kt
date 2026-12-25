@@ -21,13 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -41,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -56,6 +55,8 @@ import net.alummahnow.admin.R
 import net.alummahnow.admin.push.PushState
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.FanousButton
+import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.brandText
 import net.alummahnow.design.language.matchDeviceLabel
@@ -87,6 +88,25 @@ private fun CenteredPage(modifier: Modifier = Modifier, content: @Composable () 
 private fun Heading(text: String) {
     Text(text, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
 }
+
+/** The app's own button across the whole width; long words take more lines. */
+@Composable
+internal fun WideButton(
+    text: String,
+    onClick: () -> Unit,
+    tag: String,
+    kind: FanousButtonKind = FanousButtonKind.Secondary,
+    enabled: Boolean = true,
+    icon: ImageVector? = null
+) = FanousButton(
+    text,
+    onClick,
+    Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag(tag),
+    kind,
+    icon,
+    enabled,
+    wrap = true
+)
 
 @Composable
 private fun Logo() {
@@ -137,7 +157,7 @@ fun AdminSignInScreen(
             onPasskey = onPasskey,
             onOtherWay = onSignIn,
             otherWayTag = "sign-in"
-        )
+        ) { text, icon, onClick, tag, enabled -> WideButton(text, onClick, tag, FanousButtonKind.Primary, enabled, icon) }
     }
 }
 
@@ -148,9 +168,7 @@ fun LockScreen(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
         Logo()
         Heading(stringResource(R.string.lock_title))
         Text(aunString(R.string.lock_body, AppLock.BACKGROUND_TIMEOUT_MS / MS_PER_MINUTE), textAlign = TextAlign.Center)
-        Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("unlock")) {
-            Text(stringResource(R.string.lock_button))
-        }
+        WideButton(stringResource(R.string.lock_button), onUnlock, "unlock", FanousButtonKind.Primary)
     }
 }
 
@@ -161,9 +179,7 @@ fun NotStaffScreen(onSignOut: () -> Unit, modifier: Modifier = Modifier) {
         Logo()
         Heading(aunString(R.string.not_staff_title, brandText().name))
         Text(stringResource(R.string.not_staff_body), textAlign = TextAlign.Center)
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("sign-out")) {
-            Text(stringResource(R.string.sign_out))
-        }
+        WideButton(stringResource(R.string.sign_out), onSignOut, "sign-out")
     }
 }
 
@@ -171,7 +187,7 @@ fun NotStaffScreen(onSignOut: () -> Unit, modifier: Modifier = Modifier) {
 fun ProfileErrorScreen(offline: Boolean, onRetry: () -> Unit, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
     CenteredPage(modifier) {
         Heading(stringResource(if (offline) R.string.error_offline else R.string.error_generic))
-        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget)) { Text(stringResource(R.string.retry)) }
+        WideButton(stringResource(R.string.retry), onRetry, "profile-retry", FanousButtonKind.Primary)
         TextButton(onClick = onSignOut, modifier = Modifier.heightIn(min = MinTarget)) { Text(stringResource(R.string.sign_out)) }
     }
 }
@@ -311,13 +327,9 @@ fun SettingsContent(
         HorizontalDivider()
         if (onAddPasskey != null) {
             Text(stringResource(PasskeyR.string.passkey_explainer), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = onAddPasskey, modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("add-passkey")) {
-                Text(stringResource(PasskeyR.string.passkey_add))
-            }
+            WideButton(stringResource(PasskeyR.string.passkey_add), onAddPasskey, "add-passkey")
         }
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("sign-out")) {
-            Text(stringResource(R.string.sign_out))
-        }
+        WideButton(stringResource(R.string.sign_out), onSignOut, "sign-out")
     }
 }
 
@@ -339,14 +351,8 @@ fun ConfirmContent(title: String, body: String, confirmLabel: String, onConfirm:
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         Text(body)
-        Button(
-            onClick = onConfirm,
-            modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("confirm"),
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-        ) { Text(confirmLabel) }
-        OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget)) {
-            Text(stringResource(R.string.cancel))
-        }
+        WideButton(confirmLabel, onConfirm, "confirm", FanousButtonKind.Destructive)
+        WideButton(stringResource(R.string.cancel), onDismiss, "cancel")
     }
 }
 

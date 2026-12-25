@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
 import net.alummahnow.admin.R
 import net.alummahnow.core.bridge.admin.AdminHealth
 import net.alummahnow.core.bridge.admin.AdminIncident
@@ -26,7 +25,6 @@ import net.alummahnow.core.bridge.admin.AdminStream
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
-import net.alummahnow.design.format.dateLabel
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.lastedLabel
 import net.alummahnow.design.format.numberLabel
@@ -115,7 +113,7 @@ private fun StreamRow(stream: AdminStream, now: Instant) {
     val peak = aunString(R.string.board_live_peak, compactCount(stream.peak))
     val detail = when {
         ended != null -> joinMeta(ago(ended, now), peak)
-        planned -> joinMeta(dateLabel(stream.startedAt.atZone(ZoneId.systemDefault()).toLocalDate()), clock(stream.startedAt))
+        planned -> joinMeta(day(stream.startedAt), clock(stream.startedAt))
         else -> {
             val lasted = LocalResources.current.lastedLabel(Duration.between(stream.startedAt, now).seconds)
             joinMeta(aunString(R.string.board_live_for, lasted), peak)

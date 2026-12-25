@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="signin_title">Sign in to review</string>
+    <string name="signin_title">Sign in to Admin</string>
     <string name="signin_body">For %1$s staff. Sign in with your staff account. This device needs a screen lock.</string>
     <string name="signin_button">Sign in</string>
     <string name="signin_failed">Sign-in didn\'t finish. Try again.</string>

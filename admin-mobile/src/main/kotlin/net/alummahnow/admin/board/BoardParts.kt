@@ -52,13 +52,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.FormatStyle
 import net.alummahnow.admin.R
 import net.alummahnow.admin.ui.MinTarget
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousCardShape
 import net.alummahnow.design.components.FanousChip
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.clockLabel
+import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.dateLabel
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.format.relativeTimeLabel
@@ -251,6 +255,11 @@ internal fun ago(at: Instant, now: Instant): String = relativeTimeLabel(at.toEpo
 
 @Composable
 internal fun clock(at: Instant): String = LocalResources.current.clockLabel(at.atZone(ZoneId.systemDefault()))
+
+/** "Aug 11, 2025" / «١١ أغسطس ٢٠٢٥»: the month by its name, as on the charts. */
+@Composable
+internal fun day(at: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
+    dateLabel(at.atZone(zone).toLocalDate(), if (AunFormat.isArabic(currentLocale())) FormatStyle.LONG else FormatStyle.MEDIUM)
 
 /** One bar a value, oldest first in reading direction; [faded] draws the last one, a day that has only begun, lighter. */
 @Composable

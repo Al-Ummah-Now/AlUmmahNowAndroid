@@ -20,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
@@ -44,6 +43,7 @@ import net.alummahnow.admin.ui.MinTarget
 import net.alummahnow.core.bridge.admin.HoldCause
 import net.alummahnow.core.bridge.admin.ReviewItem
 import net.alummahnow.core.bridge.admin.ReviewTab
+import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.theme.FanousTokens
@@ -125,9 +125,7 @@ fun QueueScreen(
                         ),
                         modifier = Modifier.testTag("queue-empty")
                     )
-                    OutlinedButton(onClick = onRefresh, modifier = Modifier.heightIn(min = MinTarget)) {
-                        Text(stringResource(R.string.refresh))
-                    }
+                    FanousButton(stringResource(R.string.refresh), onRefresh, Modifier.heightIn(min = MinTarget))
                 }
             }
             return@Column

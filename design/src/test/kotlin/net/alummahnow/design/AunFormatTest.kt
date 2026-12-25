@@ -123,6 +123,13 @@ class AunFormatTest {
         assertFalse(AunFormat.separator(ar).contains('\u00B7'))
     }
 
+    @Test fun `a joined line in a joined line keeps its order`() {
+        val inner = AunFormat.joinMeta(listOf("ترميز مرئي", "تعذّرت القراءة"), ar)
+        assertEquals("\u2066٤٢٪\u2069\u060C $inner\u060C \u2067الآن\u2069", AunFormat.joinMeta(listOf("٤٢٪", inner, "الآن"), ar))
+        val english = AunFormat.joinMeta(listOf("Encoding", "Waiting"), en)
+        assertEquals("$english \u00B7 \u2066now\u2069", AunFormat.joinMeta(listOf(english, "now"), en))
+    }
+
     @Test fun `lists use the app language's comma`() {
         assertEquals("\u2067سباحة\u2069\u060C \u2067رياضة\u2069", AunFormat.joinList(listOf("سباحة", " ", "رياضة"), ar))
         assertEquals("\u2066swimming\u2069, \u2066sport\u2069", AunFormat.joinList(listOf("swimming", "sport"), en))
