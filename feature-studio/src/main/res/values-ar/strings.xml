@@ -397,7 +397,7 @@
     <string name="studio_create_upload_hint">من الصور أو الملفات</string>
     <string name="studio_create_live">ابدأ البث</string>
     <string name="studio_create_live_hint">بكاميرا هذا الجهاز</string>
-    <string name="studio_create_encoder">برنامج بث آخر</string>
+    <string name="studio_create_encoder">OBS أو برنامج بث آخر</string>
     <string name="studio_create_encoder_hint">عنوان الخادم ومفتاح البث</string>
     <string name="studio_live_streams">البثوث المباشرة</string>
     <string name="studio_live_streams_empty">ستظهر بثوثك المباشرة هنا.</string>
@@ -493,7 +493,7 @@
     <string name="studio_live_stat_chat">رسائل المحادثة</string>
     <string name="studio_live_see_channel">عرضه في قناتك</string>
     <string name="studio_live_done">تم</string>
-    <string name="studio_encoder_intro">أرسل الصورة من برنامج بث آخر.</string>
+    <string name="studio_encoder_intro">أرسل الصورة من OBS أو من برنامج بث آخر.</string>
     <string name="studio_encoder_setup_note">ستحصل بعد ذلك على عنوان الخادم ومفتاح البث.</string>
     <string name="studio_encoder_get">عرض الخادم والمفتاح</string>
     <string name="studio_encoder_step_rtmp">في OBS افتح «الإعدادات» (Settings) ثم «البث» (Stream). اختر الخدمة «مخصّص» (Custom)، ثم الصق عنوان الخادم ومفتاح البث.</string>
@@ -531,7 +531,7 @@
     <string name="studio_live_problem_no_camera">لم يُعثر على كاميرا في هذا الجهاز.</string>
     <string name="studio_live_problem_no_microphone">لم يُعثر على ميكروفون في هذا الجهاز.</string>
     <string name="studio_live_problem_camera_failed">توقّفت الكاميرا. أغلق التطبيقات الأخرى التي تستخدمها، ثم حاول مرة أخرى.</string>
-    <string name="studio_live_problem_not_from_device">يتعذّر البث من هذا الجهاز الآن. ما زال البث من برنامج آخر ممكنًا.</string>
+    <string name="studio_live_problem_not_from_device">يتعذّر البث من هذا الجهاز الآن. ما زال بإمكانك استخدام OBS أو برنامج بث آخر.</string>
     <string name="studio_live_problem_key_refused">لم تقبل خدمة البث هذا البث. حاول مرة أخرى، أو ابدأ بثًا جديدًا.</string>
     <string name="studio_live_problem_rejected">رفضت خدمة البث الصورة. حاول مرة أخرى.</string>
     <string name="studio_live_problem_encoder">تعذّر على هذا الجهاز تجهيز الصورة. أغلق التطبيقات الأخرى، ثم حاول مرة أخرى.</string>

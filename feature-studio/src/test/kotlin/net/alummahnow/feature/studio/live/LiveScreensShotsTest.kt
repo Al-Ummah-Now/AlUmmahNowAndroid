@@ -167,11 +167,15 @@ class LiveScreensShotsTest {
     private fun ended(lang: Lang) =
         LiveEndedState(title(lang), lengthSeconds = 2_538, picture = scenePicture(), peakViewers = 164, chatMessages = 87)
 
-    private fun encoder(name: String, fontScale: Float = 1f, isEndAsked: Boolean = false, state: LiveEncoderState) =
+    /** Every state in dark on both devices and in light on the phone; [isLightOnTablet] adds light on the tablet. */
+    private fun encoder(name: String, fontScale: Float = 1f, isLightOnTablet: Boolean = false, state: LiveEncoderState) =
         eachLanguage { lang, device ->
-            shoot("live_encoder_$name", lang, ThemeMode.DARK, device) {
-                val named = if (state.step == EncoderStep.SETUP) state else state.copy(draft = LiveStreamDraft(title(lang)))
-                AtNow(fontScale) { LiveEncoderScreen(named, isEndAsked, EncoderActions()) }
+            val modes = if (device == Device.PHONE || isLightOnTablet) listOf(ThemeMode.DARK, ThemeMode.LIGHT) else listOf(ThemeMode.DARK)
+            modes.forEach { mode ->
+                shoot("live_encoder_$name", lang, mode, device) {
+                    val named = if (state.step == EncoderStep.SETUP) state else state.copy(draft = LiveStreamDraft(title(lang)))
+                    AtNow(fontScale) { LiveEncoderScreen(named, isEndAsked = false, EncoderActions()) }
+                }
             }
         }
 
@@ -186,7 +190,7 @@ class LiveScreensShotsTest {
 
     @Test fun encoderSetup() = encoder("setup", state = LiveEncoderState())
 
-    @Test fun encoderWaiting() = encoder("waiting", state = ready)
+    @Test fun encoderWaiting() = encoder("waiting", isLightOnTablet = true, state = ready)
 
     @Test fun encoderWaitingLargeFont() = encoder("waiting_large_font", fontScale = 2f, state = ready)
 
