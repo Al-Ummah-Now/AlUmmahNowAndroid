@@ -119,7 +119,7 @@ internal const val OTHER_QUANTITY = 100
 /**
  * "1.2K views" / «١٫٢ ألف مشاهدة». Small counts take the Arabic plural form of the full count («٥ مشاهدات»); a compact
  * count is counted by its scale word, so the noun stays singular («ألف مشاهدة», «٨ آلاف مشاهدة», «١٫٣ ألف مشاهدة»),
- * and exactly 2 takes the dual's construct form before the noun («ألفا مشاهدة»). Millions are «١٫٢ مليون مشاهدة».
+ * and exactly 2 takes the dual's construct form before the noun («ألفا مشاهدة»). Millions are «١٫٢ م مشاهدة».
  * Zero is a phrase, as on the website: "No views" / «لا توجد مشاهدات», never «٠ مشاهدة». For creators and staff (Studio,
  * analytics, duplicates), who need the zero; what a viewer sees uses [viewerViewsLabel].
  */
