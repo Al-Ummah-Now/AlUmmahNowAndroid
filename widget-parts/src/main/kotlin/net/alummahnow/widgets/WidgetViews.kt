@@ -250,14 +250,22 @@ class WidgetViews(
     }
 
     /** Names and values under each other, in [columns] that share [wide], all of one size: the largest that leaves every name whole. */
-    private inner class Lines(private val all: List<WidgetFace.Line>, private val columns: Int, private val wide: Float) {
+    private inner class Lines(said: List<WidgetFace.Line>, private val columns: Int, private val wide: Float) {
         private val cell = (wide - (columns - 1) * COLUMN_GAP) / columns
+        val all = said.map { if (it.brief != null && isCut(it, LEAST_WORDS)) it.copy(value = it.brief, valueAlert = false) else it }
         private val plain = generateSequence(13f * text) { it - 0.5f }
             .first { size -> size <= LEAST_WORDS || all.none { !it.isTitle && isCut(it, size) } }
         private val quiet = min(12f * text, plain)
 
         private fun isCut(line: WidgetFace.Line, size: Float) =
             textWidth(line.name, size) + textWidth(line.value, size, isBold = true) + GAP + 2f > cell
+
+        /** Red words need no sign: all of them have one, or none. A neutral value has nothing else to mark it. */
+        private val signs = all.filter { it.valueAlert }.all {
+            textWidth(it.name, plain) + textWidth(it.value, plain, isBold = true) + LINE_SIGN + GAP + 1f <= cell
+        }
+
+        private fun hasSign(line: WidgetFace.Line) = line.alert && (signs || !line.valueAlert)
 
         /** Side by side the names would be too small to read: then they stand under each other. */
         val isTight get() = columns > 1 && plain < LEAST_IN_COLUMNS
@@ -315,7 +323,7 @@ class WidgetViews(
             val needed = if (!line.isTitle || name <= width * SHORT_NAME) name + 1f else width / 2
             var left = width - textWidth(line.value, plain, isBold = true) - GAP - needed
             fun fits(part: Float) = (part <= left).also { if (it) left -= part }
-            if (line.alert && fits(LINE_SIGN)) v.sign(R.id.widget_line_sign, R.drawable.widget_sign_warning, WidgetInk.BAD)
+            if (hasSign(line) && fits(LINE_SIGN)) v.sign(R.id.widget_line_sign, R.drawable.widget_sign_warning, WidgetInk.BAD)
             val change = line.change
             if (change != null && fits(textWidth(change.figure, quiet) + LINE_CHANGE)) {
                 v.sign(R.id.widget_line_change_sign, signOf(change.sign), inkOf(change.tone))
@@ -961,19 +969,19 @@ class WidgetViews(
         /** [above] with the first [count] lines under it; without a chart they share the room, as far as they still read as one list. */
         private fun list(count: Int, above: List<Block>): List<Block> {
             if (count == 0) return if (above.any { it.stretches }) above else above + space(0f)
-            val shown = face.lines.take(count)
+            val shown = face.lines.kept(count)
             val beside = Lines(shown, face.columns, wide)
             val columns = if (beside.isTight) 1 else face.columns
             val list = if (beside.isTight) Lines(shown, 1, wide) else beside
             val steps = (count + columns - 1) / columns
             val head = if (above.isEmpty()) emptyList() else listOfNotNull(rule(8f), section(face.linesTitle, null))
             val top = above + head
-            val least = shown.maxOf(list::height) + LINE_GAP
+            val least = list.all.maxOf(list::height) + LINE_GAP
             // As much as `fits` leaves free: a list that filled all of it would lose a line for nothing.
             val left = room - top.sumOf { it.height.toDouble() }.toFloat() - ROUNDING
             // Whole pixels, so that what is rounded off the lines does not add up to a cut one.
             val step = if (top.any { it.stretches }) least else whole((left / steps).coerceIn(least, max(least, MOST_LINE * text)))
-            val rows = (0 until steps).map { row -> Block(list.row(shown.filterIndexed { i, _ -> i % steps == row }, step), step) }
+            val rows = (0 until steps).map { row -> Block(list.row(list.all.filterIndexed { i, _ -> i % steps == row }, step), step) }
             return top + rows + if (top.any { it.stretches }) emptyList() else listOf(space(0f))
         }
 

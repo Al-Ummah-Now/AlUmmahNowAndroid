@@ -102,6 +102,35 @@ class AdminWidgetFitTest {
         }
     }
 
+    /** Twenty that wait are not twenty that are late, and neither is the money spent a forecast over the budget. */
+    @Test
+    fun `a total is never red`() {
+        val faces = AdminWidgetFaces(WidgetShots.context(Lang.EN.qualifier, dark = true).resources, NOW, "", ZONE)
+        val snapshot = WidgetFixture.snapshot(Lang.EN, SampleBoard.State.TROUBLE)
+        for (size in WidgetSize.entries) {
+            val waiting = faces.face(AdminWidgetKind.ATTENTION, size, AdminWidgetChoice(), snapshot)
+            assertEquals("20" to false, waiting.headline?.let { it.number to it.alert })
+            assertEquals("1 overdue" to WidgetFace.Tone.BAD, waiting.aside?.let { it.figure to it.tone })
+            assertTrue(waiting.lines.none { it.valueAlert })
+            assertEquals(false, faces.face(AdminWidgetKind.COSTS, size, AdminWidgetChoice(), snapshot).headline?.alert)
+            val (attention, health, costs) = faces.face(AdminWidgetKind.OVERVIEW, size, AdminWidgetChoice(), snapshot).lines
+            assertEquals("1 overdue" to true, attention.value to attention.valueAlert)
+            assertEquals("20 waiting".takeIf { size == WidgetSize.LARGE } to false, attention.detail to attention.detailAlert)
+            assertTrue(listOf(health, costs).all { it.alert && it.detailAlert && !it.valueAlert })
+        }
+    }
+
+    /** The jobs are fifth of eight: where fewer fit, they take the place of a line that is well. */
+    @Test
+    fun `a line that needs attention is never left out`() {
+        val context = WidgetShots.context(Lang.EN.qualifier, dark = true, fontScale = 1.3f)
+        val faces = AdminWidgetFaces(context.resources, NOW, "", ZONE)
+        val face = faces.face(AdminWidgetKind.OVERVIEW, WidgetSize.SMALL, AdminWidgetChoice(), WidgetFixture.snapshot(Lang.EN))
+        val shown = texts(WidgetShots.view(context, face, 168f, 176f)).map { it.text.toString() }
+        assertTrue("$shown", face.lines.count { it.name in shown } < face.lines.size)
+        assertTrue("$shown", face.lines.filter { it.alert }.all { it.name in shown && it.value in shown })
+    }
+
     /** The system refuses a widget whose pictures take more than one and a half screens of four bytes a pixel. */
     @Test
     fun `a widget in every size a foldable asks for is far below what the system takes`() {

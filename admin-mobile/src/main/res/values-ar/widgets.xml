@@ -27,6 +27,7 @@
     <string name="admin_widget_costs_about">ما أُنفق هذا الشهر والمتوقّع والميزانية.</string>
     <string name="admin_widget_cloud_about">ما استُخدم من خطة Cloudflare هذا الشهر، الأقرب إلى الامتلاء أولًا.</string>
     <string name="admin_widget_newsletter_about">المشتركون المؤكَّدون والجدد كل يوم.</string>
+    <string name="admin_widget_attention_all">تنتظر %1$s</string>
     <string name="admin_widget_attention_caption">تنتظر من ينظر فيها</string>
     <string name="admin_widget_content_caption">مرئي ومقطع قصير</string>
     <string name="admin_widget_uptime">عمل %1$s</string>

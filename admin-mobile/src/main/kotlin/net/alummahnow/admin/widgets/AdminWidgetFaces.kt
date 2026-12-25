@@ -85,6 +85,8 @@ class AdminWidgetFaces(
         /** In the overview: [number] where that is too long or not what matters, and [aside] in words. */
         val short: String = number,
         val detail: String? = null,
+        /** Where even [short] has no room. */
+        val brief: String? = null,
         val isShortAlert: Boolean = isAlert,
         val isDetailAlert: Boolean = isShortAlert,
         val change: Aside? = null
@@ -205,6 +207,7 @@ class AdminWidgetFaces(
                         number(row.count.toLong()) + if (row.hasMore) "+" else "",
                         if (late) late(row.overdue) else row.oldest?.let { ago(it, asOf) },
                         alert = late,
+                        valueAlert = false,
                         tap = AdminTap(AdminPagePath.Waiting(row.kind))
                     )
                 }
@@ -435,8 +438,10 @@ class AdminWidgetFaces(
                     told.short,
                     told.detail.takeIf { large },
                     change = told.change,
-                    alert = told.isShortAlert,
+                    alert = told.isShortAlert || told.isDetailAlert,
+                    valueAlert = told.isShortAlert,
                     detailAlert = told.isDetailAlert,
+                    brief = told.brief,
                     tap = AdminTap(one.page)
                 )
             }
@@ -472,12 +477,17 @@ class AdminWidgetFaces(
             }
             val late = rows.sumOf { it.overdue }
             val oldest = rows.mapNotNull { it.oldest }.minOrNull()?.let { res.aunString(R.string.board_needs_oldest, ago(it, asOf)) }
+            val all = number(rows.sumOf { it.count }.toLong()) + if (rows.any { it.hasMore }) "+" else ""
+            // Red is for what is late, not for all that waits.
             return Told(
-                number(rows.sumOf { it.count }.toLong()) + if (rows.any { it.hasMore }) "+" else "",
+                all,
                 res.getString(R.string.admin_widget_attention_caption),
                 if (late > 0) Aside(Sign.WARNING, late(late), Tone.BAD, "") else oldest?.let { Aside(Sign.NONE, "", Tone.QUIET, it) },
-                isAlert = late > 0,
-                detail = if (late > 0) late(late) else oldest
+                short = if (late > 0) late(late) else all,
+                brief = all,
+                detail = if (late > 0) res.aunString(R.string.admin_widget_attention_all, all) else oldest,
+                isShortAlert = late > 0,
+                isDetailAlert = false
             )
         }
 
@@ -499,6 +509,8 @@ class AdminWidgetFaces(
                     )
                 },
                 isAlert = troubled != null,
+                isShortAlert = false,
+                isDetailAlert = troubled != null,
                 short = res.aunString(R.string.board_meter_of, works, all),
                 detail = troubled?.name ?: uptime?.let { res.aunString(R.string.admin_widget_uptime, it) }
             )
@@ -601,9 +613,9 @@ class AdminWidgetFaces(
                     res.getString(R.string.admin_widget_forecast),
                     named = true
                 ),
-                isAlert = costs.isOver,
                 short = money(costs.monthToDate, whole = true),
-                detail = res.aunString(R.string.admin_widget_forecast_of, forecast)
+                detail = res.aunString(R.string.admin_widget_forecast_of, forecast),
+                isDetailAlert = costs.isOver
             )
         }
 
