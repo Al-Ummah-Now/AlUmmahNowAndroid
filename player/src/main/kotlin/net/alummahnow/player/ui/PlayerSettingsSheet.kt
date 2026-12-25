@@ -79,12 +79,12 @@ fun PlayerSettingsContent(
         val qualities = TrackOptions.qualities(ui.tracks)
         val selectedQuality = TrackOptions.selectedQuality(ui.params, ui.tracks)
         val autoLabel = stringResource(R.string.aun_player_quality_auto)
-        // "Auto (720p)" while adapting, as the website's Quality row.
-        val playing = ui.playingHeight?.takeIf { selectedQuality.isAuto }?.let { aunString(R.string.aun_player_quality_p, it) }
+        // "Auto (720p)", «تلقائي، ٧٢٠ بكسل», while adapting, as the website's Quality row.
+        val playing = ui.playingHeight?.takeIf { selectedQuality.isAuto }?.let { aunString(R.string.aun_player_quality_auto_p, it) }
         SectionTitle(stringResource(R.string.aun_player_quality))
         qualities.forEach { q ->
             val label = if (q.isAuto) {
-                if (playing != null) "$autoLabel ($playing)" else autoLabel
+                playing ?: autoLabel
             } else {
                 aunString(R.string.aun_player_quality_p, q.height!!)
             }

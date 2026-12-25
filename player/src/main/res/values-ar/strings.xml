@@ -10,7 +10,8 @@
     <string name="aun_player_pip">صورة داخل صورة</string>
     <string name="aun_player_quality">الجودة</string>
     <string name="aun_player_quality_auto">تلقائي</string>
-    <string name="aun_player_quality_p">%1$dp</string>
+    <string name="aun_player_quality_p">%1$d بكسل</string>
+    <string name="aun_player_quality_auto_p">تلقائي، %1$d بكسل</string>
     <string name="aun_player_speed">السرعة</string>
     <string name="aun_player_speed_normal">عادية</string>
     <string name="aun_player_speed_x">%1$s×</string>
