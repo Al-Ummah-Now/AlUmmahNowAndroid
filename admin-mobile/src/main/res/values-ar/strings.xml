@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="signin_title">سجّل الدخول للمراجعة</string>
+    <string name="signin_title">سجّل الدخول إلى الإدارة</string>
     <string name="signin_body">لفريق عمل %1$s. سجّل الدخول بحساب الفريق. يحتاج هذا الجهاز إلى قفل للشاشة.</string>
     <string name="signin_button">تسجيل الدخول</string>
     <string name="signin_failed">لم يكتمل تسجيل الدخول. حاول مرة أخرى.</string>

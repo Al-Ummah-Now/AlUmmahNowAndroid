@@ -82,10 +82,11 @@ object AunFormat {
     /**
      * Joins the non-blank [parts] of a meta line with [separator]. Each part is a direction [isolate], so an Arabic
      * channel name in an English line (or English in an Arabic one) keeps its own order and cannot pull a neighbouring
-     * number into it ("1.5 · الأمة الآنK views").
+     * number into it ("1.5 · الأمة الآنK views"). A part that is a joined line itself is not isolated again: outside its
+     * own isolates it has only commas, which would turn it left-to-right («، ب أ» for «أ، ب»).
      */
     fun joinMeta(parts: List<String?>, locale: Locale, bullet: Boolean = false): String =
-        parts.filterNot { it.isNullOrBlank() }.joinToString(separator(locale, bullet)) { isolate(it!!) }
+        parts.filterNot { it.isNullOrBlank() }.joinToString(separator(locale, bullet)) { if (isJoined(it!!)) it else isolate(it) }
 
     /**
      * Keeps [text] in its own direction inside a line. Left-to-right text, or text with no letters (a time, «٨٢٪»), is
@@ -99,6 +100,17 @@ object AunFormat {
         !firstStrongIsRtl(text) -> LRI + text + PDI
         text.any(Char::isDigit) -> RLM + text + RLM
         else -> RLI + text + PDI
+    }
+
+    /** Every letter and digit of [text] is in an isolate already. */
+    private fun isJoined(text: String): Boolean {
+        var depth = 0
+        return text.any { it == PDI } &&
+            text.none { c ->
+                if (c == LRI || c == RLI || c == FSI) depth++
+                if (c == PDI && depth > 0) depth--
+                depth == 0 && c.isLetterOrDigit()
+            }
     }
 
     private fun firstStrongIsRtl(text: String): Boolean {

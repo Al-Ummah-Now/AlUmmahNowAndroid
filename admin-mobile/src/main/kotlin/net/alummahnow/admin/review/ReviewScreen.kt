@@ -22,16 +22,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -68,11 +65,14 @@ import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.admin.media.PrivateVideoPlayer
 import net.alummahnow.admin.ui.Labels
 import net.alummahnow.admin.ui.MinTarget
+import net.alummahnow.admin.ui.WideButton
 import net.alummahnow.core.bridge.admin.ReviewDecision
 import net.alummahnow.core.bridge.admin.ReviewDetail
 import net.alummahnow.core.bridge.admin.ReviewFinding
 import net.alummahnow.core.bridge.admin.ReviewFrame
 import net.alummahnow.core.bridge.admin.ReviewReason
+import net.alummahnow.design.components.FanousButton
+import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
@@ -119,9 +119,7 @@ fun ReviewScreen(
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     MessageText(state.message ?: ReviewMessage.Failed, now)
-                    OutlinedButton(onClick = onRetry, modifier = Modifier.heightIn(min = MinTarget)) {
-                        Text(stringResource(R.string.retry))
-                    }
+                    FanousButton(stringResource(R.string.retry), onRetry, Modifier.heightIn(min = MinTarget))
                 }
             }
         }
@@ -236,15 +234,22 @@ private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Bool
             val first = detail.frames.firstOrNull()?.let { state.frames[it.key] }
             if (first != null) BlurredImage(first, Modifier.fillMaxSize())
             Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), shape = MaterialTheme.shapes.medium) {
-                Column(Modifier.padding(FanousTokens.Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.padding(FanousTokens.Spacing.lg),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+                ) {
                     Text(
                         stringResource(if (detail.item.minor) R.string.blurred_minor else R.string.blurred_nsfw),
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Button(onClick = onShow, modifier = Modifier.heightIn(min = MinTarget).testTag("show")) {
-                        Icon(Icons.Filled.Visibility, contentDescription = null)
-                        Text(stringResource(R.string.show_item), modifier = Modifier.padding(start = FanousTokens.Spacing.sm))
-                    }
+                    FanousButton(
+                        stringResource(R.string.show_item),
+                        onShow,
+                        Modifier.heightIn(min = MinTarget).testTag("show"),
+                        FanousButtonKind.Primary,
+                        Icons.Filled.Visibility
+                    )
                 }
             }
         }
@@ -413,33 +418,27 @@ private fun ActionBar(
                 )
             }
             if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(
-                onClick = { onDecide(DecisionRequest.Approve) },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("approve")
-            ) { Text(stringResource(R.string.action_approve)) }
+            WideButton(
+                stringResource(R.string.action_approve),
+                { onDecide(DecisionRequest.Approve) },
+                "approve",
+                FanousButtonKind.Primary,
+                enabled
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = {
-                    onSheet(SHEET_REJECT)
-                }, enabled = enabled, modifier = Modifier.heightIn(min = MinTarget).testTag("reject")) {
-                    Text(stringResource(R.string.action_reject))
-                }
-                OutlinedButton(onClick = {
-                    onSheet(SHEET_CHANGES)
-                }, enabled = enabled, modifier = Modifier.heightIn(min = MinTarget).testTag("request-changes")) {
-                    Text(stringResource(R.string.action_request_changes))
-                }
+                Answer(R.string.action_reject, "reject", enabled) { onSheet(SHEET_REJECT) }
+                Answer(R.string.action_request_changes, "request-changes", enabled) { onSheet(SHEET_CHANGES) }
                 if (!escalated) {
-                    OutlinedButton(onClick = {
-                        onDecide(DecisionRequest.Escalate)
-                    }, enabled = enabled, modifier = Modifier.heightIn(min = MinTarget).testTag("escalate")) {
-                        Text(stringResource(R.string.action_escalate))
-                    }
+                    Answer(R.string.action_escalate, "escalate", enabled) { onDecide(DecisionRequest.Escalate) }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun Answer(words: Int, tag: String, enabled: Boolean, onClick: () -> Unit) =
+    FanousButton(stringResource(words), onClick, Modifier.heightIn(min = MinTarget).testTag(tag), enabled = enabled)
 
 /** Reject with a reason from the fixed list (`REVIEW_REASON_CODES`) and an optional note to the creator. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -482,11 +481,13 @@ fun RejectSheet(onDismiss: () -> Unit, onReject: (ReviewReason, String) -> Unit)
                 label = { Text(stringResource(R.string.note_label)) },
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(
-                onClick = { reason?.let { onReject(it, note) } },
-                enabled = reason != null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("reject-confirm")
-            ) { Text(stringResource(R.string.action_reject)) }
+            WideButton(
+                stringResource(R.string.action_reject),
+                { reason?.let { onReject(it, note) } },
+                "reject-confirm",
+                FanousButtonKind.Primary,
+                enabled = reason != null
+            )
         }
     }
 }
@@ -515,11 +516,13 @@ fun ChangesSheet(onDismiss: () -> Unit, onSend: (String) -> Unit) {
                 label = { Text(stringResource(R.string.note_label_required)) },
                 modifier = Modifier.fillMaxWidth().testTag("changes-note")
             )
-            Button(
-                onClick = { onSend(note) },
-                enabled = note.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = MinTarget).testTag("changes-confirm")
-            ) { Text(stringResource(R.string.changes_send)) }
+            WideButton(
+                stringResource(R.string.changes_send),
+                { onSend(note) },
+                "changes-confirm",
+                FanousButtonKind.Primary,
+                enabled = note.isNotBlank()
+            )
         }
     }
 }

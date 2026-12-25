@@ -31,7 +31,6 @@ import net.alummahnow.core.bridge.admin.AdminWaitingKind
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
-import net.alummahnow.design.format.dateLabel
 import net.alummahnow.design.format.isolate
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.numberLabel
@@ -108,7 +107,7 @@ internal fun PersonPage(state: BoardState, person: AdminPerson, onAct: (BoardAct
                 FactLine(stringResource(R.string.board_person_tier), person.tier)
                 FactLine(
                     stringResource(R.string.board_person_joined),
-                    dateLabel(person.joined.atZone(ZoneOffset.UTC).toLocalDate())
+                    day(person.joined, ZoneOffset.UTC)
                 )
                 FactLine(stringResource(R.string.board_person_videos), numberLabel(person.videos.toLong()))
                 FactLine(stringResource(R.string.board_person_comments), numberLabel(person.comments.toLong()))
@@ -177,7 +176,7 @@ internal fun ChannelPage(state: BoardState, channel: AdminChannel, onAct: (Board
                 FactLine(stringResource(R.string.board_person_videos), numberLabel(channel.videos.toLong()))
                 FactLine(
                     stringResource(R.string.board_channel_created),
-                    dateLabel(channel.created.atZone(ZoneOffset.UTC).toLocalDate())
+                    day(channel.created, ZoneOffset.UTC)
                 )
             }
         }
