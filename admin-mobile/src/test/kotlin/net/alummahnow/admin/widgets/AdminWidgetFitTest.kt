@@ -149,6 +149,40 @@ class AdminWidgetFitTest {
         assertEquals(emptyList<String>(), calm)
     }
 
+    /** The amounts of Arabic are longer: beside their names where they do not fit under them. */
+    @Test
+    fun `costs say more than one amount where there is room`() {
+        val states = listOf(SampleBoard.State.USUAL, SampleBoard.State.TROUBLE)
+        for ((lang, state) in Lang.entries.flatMap { one -> states.map { one to it } }) {
+            val context = WidgetShots.context(lang.qualifier, dark = true)
+            val faces = AdminWidgetFaces(context.resources, NOW, "", ZONE)
+            fun shown(size: WidgetSize, width: Float, height: Float): Pair<WidgetFace, View> {
+                val face = faces.face(AdminWidgetKind.COSTS, size, AdminWidgetChoice(), WidgetFixture.snapshot(lang, state))
+                return face to WidgetShots.view(context, face, width, height)
+            }
+            for ((width, height) in MEDIUM) {
+                val (face, view) = shown(WidgetSize.MEDIUM, width, height)
+                val words = texts(view).map { it.text.toString() }
+                assertEquals(2, face.stats.size)
+                assertTrue("$lang $state $height: $words", face.stats.all { it.label in words && it.value in words })
+            }
+            val (_, narrow) = shown(WidgetSize.SMALL, 140f, 118f)
+            assertTrue("$lang $state: the bar", views(narrow).any { it.id == WidgetR.id.widget_meter })
+            val (face, view) = shown(WidgetSize.SMALL, 172f, 172f)
+            assertTrue("$lang $state: today", texts(view).any { it.text == face.spare.first().name })
+        }
+    }
+
+    @Test
+    fun `the plan's meters fill a large widget`() {
+        val context = WidgetShots.context(Lang.EN.qualifier, dark = true)
+        val faces = AdminWidgetFaces(context.resources, NOW, "", ZONE)
+        val face = faces.face(AdminWidgetKind.CLOUD, WidgetSize.LARGE, AdminWidgetChoice(), WidgetFixture.snapshot(Lang.EN))
+        val body = WidgetShots.view(context, face, 352f, 376f).findViewById<ViewGroup>(WidgetR.id.widget_body)
+        val last = body.children.last { row -> views(row).any { it.id == WidgetR.id.widget_line } }
+        assertTrue("${last.bottom} of ${body.height}", last.bottom > body.height * 0.85f)
+    }
+
     /** The system refuses a widget whose pictures take more than one and a half screens of four bytes a pixel. */
     @Test
     fun `a widget in every size a foldable asks for is far below what the system takes`() {
