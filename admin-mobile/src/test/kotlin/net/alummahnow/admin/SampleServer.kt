@@ -74,6 +74,9 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
     val sent = mutableListOf<Sent>()
     val keys = mutableListOf<String>()
 
+    /** Answered items stay in the list, as a message does while its reply is on its way. */
+    var isSlow = false
+
     /** Answered or closed, by ID. */
     val gone = mutableSetOf<String>()
     private val retried = mutableSetOf<String>()
@@ -158,7 +161,7 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
     override suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome {
         asked += listOfNotNull("decide", item.id, answer.name, text, choice).joinToString(" ")
         take()
-        if (outcome == AdminOutcome.DONE && !gone.add(item.id)) throw AdminRefusal("already_decided")
+        if (outcome == AdminOutcome.DONE && !isSlow && !gone.add(item.id)) throw AdminRefusal("already_decided")
         return outcome
     }
 
