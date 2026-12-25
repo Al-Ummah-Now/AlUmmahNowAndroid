@@ -70,6 +70,33 @@ class DecisionsModelTest {
         assertEquals(3 to 3, model.open.size to model.count(Kind.REPORTS))
     }
 
+    @Test fun `an email that failed is sent again and the message shown as it is then`() = runBlocking {
+        server.isUnsent = true
+        model.load()
+        model.loadDetail("messages-1")
+        val item = model.detail("messages-1").value!!
+        val told = mutableListOf<String>()
+        model.onAnswered = { told += it }
+        assertTrue(model.answer(item, AdminAnswer.SEND_AGAIN))
+        assertFalse(model.detail("messages-1").value!!.isUnsent)
+        assertFalse(model.listed("messages-1")!!.isUnsent)
+        // Nothing was decided, so its page stays.
+        assertTrue(told.isEmpty())
+        assertTrue(model.open.any { it.id == "messages-1" })
+    }
+
+    @Test fun `a reply that was kept is not asked for twice when its email failed`() = runBlocking {
+        model.load()
+        model.loadDetail("messages-1")
+        val item = model.detail("messages-1").value!!
+        server.refusals += AdminRefusal("reply_not_sent")
+        server.isUnsent = true
+        assertTrue(model.answer(item, AdminAnswer.REPLY, "Thank you"))
+        assertEquals("reply_not_sent", refusal?.name)
+        assertTrue(model.detail("messages-1").value!!.isUnsent)
+        assertTrue(model.open.any { it.id == "messages-1" })
+    }
+
     @Test fun `any other answer is as the server has it`() = runBlocking {
         val item = first()
         server.isSlow = true

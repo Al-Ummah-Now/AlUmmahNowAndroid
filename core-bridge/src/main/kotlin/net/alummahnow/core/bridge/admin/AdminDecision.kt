@@ -23,7 +23,10 @@ enum class AdminAnswer {
     WARN,
     BAN,
     DELETE,
-    SPAM;
+    SPAM,
+
+    /** The emails about a message that failed, once more. */
+    SEND_AGAIN;
 
     /** What must be given with it. */
     enum class Needs { NOTHING, CHOICE, TEXT, TEXT_OR_NOTHING }
@@ -74,6 +77,10 @@ data class AdminDecision(
     val closed: String? = null,
     /** What was looked at, for the server to refuse an answer about something that has changed since. */
     val seen: String? = null,
+    /** An email about it failed for good. */
+    val isUnsent: Boolean = false,
+    /** Which ones; known with the whole item only. */
+    val unsent: List<Unsent> = emptyList(),
     val picture: String? = null,
     /** Its page on the site: a path after the language, like `video/<id>`. */
     val sitePath: String? = null
@@ -85,6 +92,12 @@ data class AdminDecision(
      * nothing was said at has no [text], only its [reason], a code like those of the item.
      */
     data class Evidence(val text: String, val by: String? = null, val seconds: Long? = null, val reason: String? = null)
+
+    /** An email that failed; a reply is a [note] of its message. */
+    data class Unsent(val email: Email, val note: String? = null) {
+        /** The reply, the automatic confirmation to the sender, and the alert to the team. */
+        enum class Email { REPLY, ACK, NOTIFY }
+    }
 
     data class Change(val name: String, val before: Value, val after: Value)
 
@@ -149,7 +162,7 @@ class AdminRefusal(val code: String) : Exception("refused: $code") {
     companion object {
         private val CHANGED = setOf(
             "conflict", "already_closed", "already_decided", "kids_changed_since", "request_closed", "version_conflict",
-            "tier_request_not_pending", "job_changed", "job_in_progress", "not_banned", "tier_not_found"
+            "tier_request_not_pending", "job_changed", "job_in_progress", "not_banned", "tier_not_found", "reply_not_sent"
         )
         val KNOWN: Set<String> = CHANGED + setOf(
             "different_reviewer", "kids_age_restricted", "kids_kids_category", "kids_not_marked", "kids_still_kids",

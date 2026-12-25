@@ -79,6 +79,7 @@
     <string name="board_answer_reply_ask">يُرسل ردك على «%1$s» بالبريد الإلكتروني.</string>
     <string name="board_answer_reply_done">أُرسل الرد على «%1$s».</string>
     <string name="board_answer_reply_text">ردك</string>
+    <string name="board_answer_send_again_done">يُعاد إرسال البريد الخاص بـ«%1$s».</string>
     <string name="board_answer_sent_for_approval">ينتظر «%1$s» الآن موافقة شخص آخر.</string>
     <string name="board_answer_sign_in">قد تحتاج إلى تسجيل الدخول مجددًا لهذا</string>
     <string name="board_answer_spam">وضع علامة مزعج</string>
@@ -886,7 +887,7 @@
     <string name="board_refused_offline">أنت غير متصل بالإنترنت. لم يُرسل شيء.</string>
     <string name="board_refused_passkey_required">يحتاج حسابك إلى مفتاح مرور لهذا. أضف واحدًا من الإعدادات.</string>
     <string name="board_refused_rate_limited">طلبات كثيرة في وقت قصير. انتظر قليلًا ثم أعد المحاولة.</string>
-    <string name="board_refused_reply_not_sent">حُفظ ردك، لكن تعذّر إرسال البريد. أعد إرساله من لوحة الإدارة على الويب.</string>
+    <string name="board_refused_reply_not_sent">حُفظ ردك، لكن تعذّر إرسال البريد. يمكنك أن تحاول مرة أخرى من هنا.</string>
     <string name="board_refused_request_closed">هذا الطلب مُغلق بالفعل.</string>
     <string name="board_refused_request_stale">تغيّر هذا منذ تقديم الطلب. يجب اقتراحه من جديد.</string>
     <string name="board_refused_sign_in">يحتاج هذا إلى تسجيل دخول جديد. لم يتغير شيء.</string>
@@ -942,6 +943,10 @@
     <string name="board_still_hide">تمويهه مجددًا</string>
     <string name="board_video_watch">شاهد المرئي</string>
     <string name="board_video_play_at">التشغيل من %1$s</string>
+    <string name="board_unsent">لم يُرسل البريد</string>
+    <string name="board_unsent_ack">لم تصل رسالة التأكيد التلقائية إلى المرسل.</string>
+    <string name="board_unsent_notify">لم يصل التنبيه إلى بريد الفريق.</string>
+    <string name="board_unsent_reply">لم يصل الرد إلى المرسل.</string>
     <string name="board_video_failed">تعذّر فتح المرئي. حاول مرة أخرى.</string>
     <string name="board_held">أُرسل هذا إلى بلاغات سلامة الأطفال، فلا تُعرض صورته هنا. انظر فيه هناك قبل أن تقرّر.</string>
     <string name="board_today">اليوم</string>

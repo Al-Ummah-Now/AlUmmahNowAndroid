@@ -77,6 +77,9 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
     /** Answered items stay in the list, as a message does while its reply is on its way. */
     var isSlow = false
 
+    /** The first message was answered, and its email failed. */
+    var isUnsent = false
+
     /** Answered or closed, by ID. */
     val gone = mutableSetOf<String>()
     private val retried = mutableSetOf<String>()
@@ -134,7 +137,11 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
         return asked.mapValues { (_, parts) -> board(language).figures().only(parts) }
     }
 
-    private fun items(language: String) = if (isQuiet) emptyList() else board(language).decisions().filter { it.id !in gone }
+    private fun items(language: String): List<AdminDecision> {
+        if (isQuiet) return emptyList()
+        val board = board(language)
+        return board.decisions().map { if (isUnsent && it.id == "messages-1") board.unsent() else it }.filter { it.id !in gone }
+    }
 
     override suspend fun list(kind: AdminDecision.Kind, language: String): AdminDecisionList {
         asked += "list $kind"
@@ -161,6 +168,10 @@ class SampleServer(private val now: Instant, private val state: SampleBoard.Stat
     override suspend fun decide(item: AdminDecision, answer: AdminAnswer, text: String?, choice: String?): AdminOutcome {
         asked += listOfNotNull("decide", item.id, answer.name, text, choice).joinToString(" ")
         take()
+        if (answer == AdminAnswer.SEND_AGAIN) {
+            isUnsent = false
+            return outcome
+        }
         if (outcome == AdminOutcome.DONE && !isSlow && !gone.add(item.id)) throw AdminRefusal("already_decided")
         return outcome
     }

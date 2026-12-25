@@ -99,6 +99,19 @@ internal fun SampleBoard.held() = AdminDecision(
     moreAnswers = listOf(AdminAnswer.CHECK_AGAIN, AdminAnswer.CHOOSE_OTHER), choices = categories(), seen = "1", isHeld = true
 )
 
+/** The first message once it was answered and the email with the reply failed. */
+internal fun SampleBoard.unsent(): AdminDecision {
+    val message = decisions().first { it.id == "messages-1" }
+    val reply = say("Choose “Use another way” and sign in by email.", "اختر «طريقة أخرى» وسجّل الدخول بالبريد الإلكتروني.")
+    return message.copy(
+        evidence = message.evidence + Evidence(reply),
+        answers = listOf(AdminAnswer.CLOSE),
+        moreAnswers = emptyList(),
+        isUnsent = true,
+        unsent = listOf(AdminDecision.Unsent(AdminDecision.Unsent.Email.REPLY, "n-1"))
+    )
+}
+
 private fun SampleBoard.kids(): List<AdminDecision> {
     val more = listOf(AdminAnswer.CHECK_AGAIN, AdminAnswer.CHOOSE_OTHER)
     return listOf(

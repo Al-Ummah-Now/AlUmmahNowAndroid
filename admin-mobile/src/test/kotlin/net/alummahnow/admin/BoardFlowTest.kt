@@ -197,6 +197,22 @@ class BoardFlowTest {
         compose.waitUntil(WAIT) { "decide messages-1 REPLY Use the other way to sign in." in server.asked }
     }
 
+    @Test fun `an email that failed is sent again from the message's page`() {
+        server.isUnsent = true
+        launch()
+        tap("section-decisions")
+        waitFor("chips")
+        compose.onNodeWithTag("chips").performScrollToNode(hasTestTag("chip-messages"))
+        tap("chip-messages")
+        waitFor("decision-messages-1")
+        compose.onNodeWithTag("unsent", useUnmergedTree = true).assertExists()
+        tap("decision-messages-1")
+        tap("answer-send_again")
+        compose.waitUntil(WAIT) { "decide messages-1 SEND_AGAIN" in server.asked }
+        compose.waitUntil(WAIT) { compose.onAllNodesWithTag("decision-unsent").fetchSemanticsNodes().isEmpty() }
+        waitFor("page-decision")
+    }
+
     @Test fun `an answer that needs a new sign-in goes on by itself after it`() {
         server.refusals += ReviewError.StepUpRequired()
         openReport()
