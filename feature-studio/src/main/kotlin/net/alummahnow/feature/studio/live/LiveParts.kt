@@ -327,7 +327,7 @@ internal fun LiveTextField(
         },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = f.colors.textPrimary.color),
-        cursorBrush = SolidColor(f.colors.primary.color),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction),
         keyboardActions = onImeAction?.let { KeyboardActions(onAny = { it() }) } ?: KeyboardActions.Default,
         decorationBox = { field ->
@@ -382,7 +382,7 @@ internal fun <T> LiveChoice(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(icon, contentDescription = null, tint = f.colors.primary.color, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 Text(
                     selected,
                     Modifier.weight(1f).clearAndSetSemantics { },
@@ -461,7 +461,7 @@ internal fun ChatSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
             checked = isOn,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = f.colors.primary.color,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
                 checkedThumbColor = Color.White,
                 uncheckedTrackColor = Color.Transparent,
                 uncheckedBorderColor = f.colors.outline.color,
@@ -471,11 +471,12 @@ internal fun ChatSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** A plain fact beside a mark. Material's primary, here and in the fields, is a colour that stays visible in light mode. */
 @Composable
 internal fun LiveNote(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Outlined.Info) {
     val f = LocalFanous.current
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, contentDescription = null, tint = f.colors.primary.color, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Text(text, color = f.colors.textSecondary.color, fontSize = 13.sp, lineHeight = 20.sp)
     }
 }
