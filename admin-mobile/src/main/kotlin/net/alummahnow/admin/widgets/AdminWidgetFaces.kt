@@ -442,6 +442,7 @@ class AdminWidgetFaces(
                     valueAlert = told.isShortAlert,
                     detailAlert = told.isDetailAlert,
                     brief = told.brief,
+                    spoken = listOfNotNull(told.short, told.detail).joinToString(words.comma).takeIf { !large },
                     tap = AdminTap(one.page)
                 )
             }

@@ -253,12 +253,18 @@ class WidgetViews(
     private inner class Lines(said: List<WidgetFace.Line>, private val columns: Int, private val wide: Float) {
         private val cell = (wide - (columns - 1) * COLUMN_GAP) / columns
         val all = said.map { if (it.brief != null && isCut(it, LEAST_WORDS)) it.copy(value = it.brief, valueAlert = false) else it }
+
+        /** Words go below their smallest size before a neutral value loses its sign. */
+        private val least = if (all.any { it.alert && !it.valueAlert }) LEAST_SIGNED else LEAST_WORDS
         private val plain = generateSequence(13f * text) { it - 0.5f }
-            .first { size -> size <= LEAST_WORDS || all.none { !it.isTitle && isCut(it, size) } }
+            .first { size -> size <= least || all.none { !it.isTitle && isCut(it, size) } }
         private val quiet = min(12f * text, plain)
 
-        private fun isCut(line: WidgetFace.Line, size: Float) =
-            textWidth(line.name, size) + textWidth(line.value, size, isBold = true) + GAP + 2f > cell
+        /** With the sign of a neutral value, which is never left out. */
+        private fun isCut(line: WidgetFace.Line, size: Float): Boolean {
+            val sign = if (line.alert && !line.valueAlert) LINE_SIGN else 0f
+            return textWidth(line.name, size) + textWidth(line.value, size, isBold = true) + sign + GAP + 2f > cell
+        }
 
         /** Red words need no sign: all of them have one, or none. A neutral value has nothing else to mark it. */
         private val signs = all.filter { it.valueAlert }.all {
@@ -271,7 +277,8 @@ class WidgetViews(
         val isTight get() = columns > 1 && plain < LEAST_IN_COLUMNS
 
         fun height(line: WidgetFace.Line): Float =
-            max(textHeight(line.name, plain), textHeight(line.value, plain, isBold = true)) + if (line.share == null) 0f else LINE_BAR
+            maxOf(textHeight(line.name, plain), textHeight(line.value, plain, isBold = true), if (hasSign(line)) LINE_SIGN_HEIGHT else 0f) +
+                if (line.share == null) 0f else LINE_BAR
 
         /** Every line under the one before, sharing [room] as far as they still read as one list. */
         fun under(room: Float): List<Block> {
@@ -311,7 +318,7 @@ class WidgetViews(
                 taps.onWidget(v, R.id.widget_line, it)
                 v.setContentDescription(
                     R.id.widget_line,
-                    listOfNotNull(line.name, line.value, line.detail).joinToString(if (rtl) "\u060C " else ", ")
+                    listOfNotNull(line.name, line.spoken ?: line.value, line.detail).joinToString(if (rtl) "\u060C " else ", ")
                 )
             }
             return v
@@ -1087,6 +1094,7 @@ class WidgetViews(
         /** The smallest a name gets rather than being cut. */
         const val LEAST_WORDS = 9f
         const val LEAST_IN_COLUMNS = 11f
+        const val LEAST_SIGNED = 7.5f
         const val TITLE = 14f
         const val PILL = 11.5f
         const val STAT = 18f
@@ -1102,6 +1110,7 @@ class WidgetViews(
         const val LINE_GAP = 4f
         const val MOST_LINE = 36f
         const val LINE_SIGN = 19f
+        const val LINE_SIGN_HEIGHT = 13f
         const val LINE_CHANGE = 20f
 
         /** A share's bar and the space over it. */

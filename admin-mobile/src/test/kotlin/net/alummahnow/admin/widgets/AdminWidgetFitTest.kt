@@ -131,6 +131,24 @@ class AdminWidgetFitTest {
         assertTrue("$shown", face.lines.filter { it.alert }.all { it.name in shown && it.value in shown })
     }
 
+    /** A row never looks calm when something is wrong: its words are red, or the sign stands before it, at any size. */
+    @Test
+    fun `every alarm shows in the smallest overview`() {
+        val calm = mutableListOf<String>()
+        for ((lang, scale) in Lang.entries.flatMap { one -> listOf(0.85f, 1f, 1.3f, 2f).map { one to it } }) {
+            val context = WidgetShots.context(lang.qualifier, dark = true, fontScale = scale)
+            val faces = AdminWidgetFaces(context.resources, NOW, "", ZONE)
+            for ((preset, state) in AdminWidgetPreset.entries.flatMap { one -> SampleBoard.State.entries.map { one to it } }) {
+                val choice = AdminWidgetChoice(preset = preset)
+                val face = faces.face(AdminWidgetKind.OVERVIEW, WidgetSize.SMALL, choice, WidgetFixture.snapshot(lang, state))
+                for ((width, height) in SMALL) {
+                    calm += calm(face, WidgetShots.view(context, face, width, height)).map { "$lang ×$scale $width $preset $state: $it" }
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), calm)
+    }
+
     /** The system refuses a widget whose pictures take more than one and a half screens of four bytes a pixel. */
     @Test
     fun `a widget in every size a foldable asks for is far below what the system takes`() {
@@ -220,6 +238,23 @@ class AdminWidgetFitTest {
         else -> emptyList()
     }
 
+    /** The rows that look well although they are not, and those a screen reader does not say in full. */
+    private fun calm(face: WidgetFace, view: View): List<String> =
+        views(view).filter { it.id == WidgetR.id.widget_line }.mapNotNull { row ->
+            val name = row.findViewById<TextView>(WidgetR.id.widget_line_name).text.toString()
+            val value = row.findViewById<TextView>(WidgetR.id.widget_line_value).text.toString()
+            val line = face.lines.single { it.name == name }
+            val isMarked = row.findViewById<View>(WidgetR.id.widget_line_sign).visibility == View.VISIBLE ||
+                (line.valueAlert && value == line.value)
+            when {
+                line.alert && !isMarked -> "$name $value"
+                line.value !in row.contentDescription -> "a screen reader says ${row.contentDescription}"
+                else -> null
+            }
+        }
+
+    private fun views(view: View): List<View> = listOf(view) + ((view as? ViewGroup)?.children?.flatMap(::views)?.toList() ?: emptyList())
+
     private fun name(view: View): String =
         if (view.id == View.NO_ID) view.javaClass.simpleName else view.resources.getResourceEntryName(view.id)
 
@@ -229,6 +264,7 @@ class AdminWidgetFitTest {
             352f to 376f, 640f to 420f
         )
 
+        val SMALL = listOf(130f to 102f, 168f to 176f)
         val MEDIUM = listOf(352f to 176f, 360f to 223f)
 
         /** A name or a title may end in “…”; these never. */

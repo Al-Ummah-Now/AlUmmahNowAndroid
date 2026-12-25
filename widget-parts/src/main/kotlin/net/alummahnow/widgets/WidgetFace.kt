@@ -163,7 +163,9 @@ data class WidgetFace(
         val valueAlert: Boolean = alert,
         val detailAlert: Boolean = alert,
         /** The neutral value where [value] does not fit in even the smallest words. */
-        val brief: String? = null
+        val brief: String? = null,
+        /** The value for a screen reader, with what only a sign or a colour shows. */
+        val spoken: String? = null
     )
 
     /** What a tap opens. An app adds its own pages. */
