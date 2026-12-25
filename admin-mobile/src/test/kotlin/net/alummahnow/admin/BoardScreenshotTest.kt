@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.ByteArrayOutputStream
@@ -314,6 +319,22 @@ class BoardScreenshotTest {
     @Test fun `alerts turned off`() = shoot("alerts_off", push = PushState.OFF) { show(BoardPage.Alerts) }
 
     @Test fun `alerts blocked by the device`() = shoot("alerts_blocked", push = PushState.BLOCKED) { show(BoardPage.Alerts) }
+
+    /** The last card stands clear of the bar when the page is at its end. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `the end of the alerts`() = eachLanguage("alerts_end", PHONE, both) { arabic, mode, file ->
+        val state = state(SampleServer(NOON), arabic, admin)
+        runBlocking {
+            state.read()
+            state.show(BoardPage.Alerts)
+        }
+        runComposeUiTest {
+            setContent { AunTheme(mode = mode) { BoardShell(state, ways, PushState.ON) } }
+            onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+            onRoot().captureRoboImage(file)
+        }
+    }
 
     // What a page shows when there is nothing to show.
 
