@@ -43,6 +43,7 @@
     <string name="admin_widget_peak">الذروة</string>
     <string name="admin_widget_jobs_idle">لا مهام الآن</string>
     <string name="admin_widget_jobs_caption">تعمل الآن</string>
+    <string name="admin_widget_jobs_running">تعمل %1$s</string>
     <string name="admin_widget_jobs_failed">فشلت %1$s</string>
     <string name="admin_widget_jobs_done">تمّت في %1$s ساعة</string>
     <string name="admin_widget_jobs_idle_caption">تمّت %1$s في %2$s ساعة</string>
