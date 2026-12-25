@@ -56,7 +56,10 @@ internal fun Value.text(res: Resources): String {
         is Value.Percent -> AunFormat.percent(share, locale)
         is Value.Money -> AunFormat.money(amount.toDouble(), currency, locale)
         is Value.Flag -> res.getString(if (on) R.string.board_change_yes else R.string.board_change_no)
-        is Value.Date -> AunFormat.dateTime(at.atZone(ZoneId.systemDefault()), locale)
+        // In Arabic the short form is digits only; the long one names the month.
+        is Value.Date -> at.atZone(ZoneId.systemDefault()).let {
+            if (AunFormat.isArabic(locale)) AunFormat.exactDateTime(it, locale) else AunFormat.dateTime(it, locale)
+        }
         Value.Secret -> res.getString(R.string.board_change_secret)
     }
 }

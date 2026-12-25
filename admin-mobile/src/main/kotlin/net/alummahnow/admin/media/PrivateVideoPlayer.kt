@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +50,7 @@ import net.alummahnow.admin.R
 import net.alummahnow.admin.ui.Labels
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.admin.ReviewStream
+import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
@@ -180,7 +180,7 @@ fun PrivateAudioPlayer(stream: ReviewStream, playAt: PlayAt? = null) {
     var hasFailed by remember(stream) { mutableStateOf(false) }
     if (hasFailed) {
         Text(stringResource(R.string.audio_failed))
-        OutlinedButton({ hasFailed = false }) { Text(stringResource(R.string.retry)) }
+        FanousButton(stringResource(R.string.retry), { hasFailed = false })
         return
     }
     val player = rememberPrivatePlayer(stream.urls, playAt, onFailed = { hasFailed = true }, token = stream.token)

@@ -9,11 +9,13 @@ import net.alummahnow.admin.board.kindName
 import net.alummahnow.admin.board.label
 import net.alummahnow.admin.board.name
 import net.alummahnow.admin.board.reason
+import net.alummahnow.admin.board.text
 import net.alummahnow.admin.board.why
 import net.alummahnow.admin.board.words
 import net.alummahnow.core.bridge.admin.AdminAccountAction
 import net.alummahnow.core.bridge.admin.AdminAnswer
 import net.alummahnow.core.bridge.admin.AdminCause
+import net.alummahnow.core.bridge.admin.AdminDecision.Value
 import net.alummahnow.core.bridge.admin.AdminRefusal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -51,6 +53,12 @@ class BoardWordsTest {
         assertTrue(named[1]!!.contains("فشل النشر على") && named[1]!!.contains("Telegram"))
         assertTrue(named[2]!!.contains("تعذّر إرسال الرسالة."))
         assertEquals("Something new broke", words("Something new broke")[1])
+    }
+
+    @Test fun `a date in an answer names its month`() {
+        val date = Value.Date(NOON)
+        assertTrue(Regex("[\\u0621-\\u064A]{4,}").containsMatchIn(date.text(arabic)))
+        assertTrue('/' !in date.text(arabic) && '/' !in date.text(english))
     }
 
     @Test fun `an unknown code is shown as it came`() {

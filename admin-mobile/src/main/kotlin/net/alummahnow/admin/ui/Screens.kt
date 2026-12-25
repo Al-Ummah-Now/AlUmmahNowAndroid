@@ -192,7 +192,6 @@ fun PasskeyNeededScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val wide = Modifier.fillMaxWidth().heightIn(min = MinTarget)
     CenteredPage(modifier.testTag("needs-passkey")) {
         Logo()
         Heading(stringResource(R.string.board_needs_passkey_title))
@@ -204,12 +203,18 @@ fun PasskeyNeededScreen(
                 textAlign = TextAlign.Center
             )
         } else {
-            Button(onPasskey, wide.testTag("passkey-sign-in"), enabled = !working) { Text(stringResource(PasskeyR.string.passkey_sign_in)) }
+            WideButton(
+                stringResource(PasskeyR.string.passkey_sign_in),
+                onPasskey,
+                "passkey-sign-in",
+                FanousButtonKind.Primary,
+                enabled = !working
+            )
         }
         if (onAdd != null) {
-            OutlinedButton(onAdd, wide.testTag("passkey-add"), enabled = !working) { Text(stringResource(PasskeyR.string.passkey_add)) }
+            WideButton(stringResource(PasskeyR.string.passkey_add), onAdd, "passkey-add", enabled = !working)
         }
-        OutlinedButton(onSignOut, wide.testTag("sign-out")) { Text(stringResource(R.string.sign_out)) }
+        WideButton(stringResource(R.string.sign_out), onSignOut, "sign-out")
     }
 }
 

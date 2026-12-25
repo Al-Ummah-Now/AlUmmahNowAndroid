@@ -17,15 +17,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import net.alummahnow.admin.R
 import net.alummahnow.admin.media.PlayAt
+import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.admin.media.PrivateVideoPlayer
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.design.components.FanousCardShape
@@ -85,9 +89,14 @@ class DecisionVideo(private val addresses: suspend () -> List<String>) {
 @Composable
 internal fun DecisionVideoBox(video: DecisionVideo, picture: String?, load: suspend (String) -> ByteArray?, onOpen: () -> Unit) {
     if (video.state == DecisionVideo.State.OPEN) {
+        // Its picture, uncovered now, until the video draws.
+        val poster by produceState<ImageBitmap?>(null, picture) {
+            value = picture?.let { load(it) }?.let { PrivateMedia.decode(it, blurred = false) }?.asImageBitmap()
+        }
         PrivateVideoPlayer(
             video.urls,
             Modifier.clip(FanousCardShape).testTag("decision-player"),
+            poster = poster,
             playAt = video.playAt,
             onFailed = video::fail
         )

@@ -3,7 +3,9 @@ package net.alummahnow.admin
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Surface
@@ -57,12 +59,21 @@ class BoardScreenshotTest {
     private val reviewer = StaffProfile("u-2", "Omar", listOf("content_reviewer"), listOf("review:decide"))
 
     /** A picture of a video, for the page that covers it: three bands of colour. */
+    /** Hills under an evening sky, so that a page shows how a real picture sits in it. */
     private val picture: ByteArray by lazy {
-        val image = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        val image = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
-        listOf("#1D4E6B", "#3F8F7A", "#D9B56A").forEachIndexed { index, colour ->
-            canvas.drawRect(0f, index * 60f, 320f, (index + 1) * 60f, Paint().apply { color = Color.parseColor(colour) })
-        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val sky = intArrayOf(Color.parseColor("#1D4E6B"), Color.parseColor("#D9B56A"))
+        paint.shader = LinearGradient(0f, 0f, 0f, 260f, sky, null, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, 640f, 360f, paint)
+        paint.shader = null
+        paint.color = Color.parseColor("#F7E3B0")
+        canvas.drawCircle(450f, 170f, 34f, paint)
+        paint.color = Color.parseColor("#3F8F7A")
+        canvas.drawOval(-160f, 200f, 420f, 560f, paint)
+        paint.color = Color.parseColor("#23604F")
+        canvas.drawOval(220f, 240f, 860f, 600f, paint)
         ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
