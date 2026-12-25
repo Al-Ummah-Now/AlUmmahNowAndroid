@@ -291,7 +291,7 @@ class WidgetViews(
         private fun line(line: WidgetFace.Line, width: Float, step: Float): RemoteViews {
             val v = views(R.layout.widget_line)
             v.say(R.id.widget_line_name, line.name, plain, WidgetInk.TEXT)
-            v.say(R.id.widget_line_value, line.value, plain, if (line.alert) WidgetInk.BAD else WidgetInk.TEXT)
+            v.say(R.id.widget_line_value, line.value, plain, if (line.valueAlert) WidgetInk.BAD else WidgetInk.TEXT)
             rest(v, line, width)
             line.share?.let { share ->
                 v.setViewVisibility(R.id.widget_line_bar, View.VISIBLE)
@@ -323,7 +323,7 @@ class WidgetViews(
             }
             val detail = line.detail
             if (detail != null && fits(textWidth(detail, quiet) + GAP + 1f)) {
-                v.say(R.id.widget_line_detail, detail, quiet, if (line.alert) WidgetInk.BAD else WidgetInk.MUTED)
+                v.say(R.id.widget_line_detail, detail, quiet, if (line.detailAlert) WidgetInk.BAD else WidgetInk.MUTED)
             }
         }
     }
@@ -471,7 +471,16 @@ class WidgetViews(
             v.say(R.id.widget_label, if (named) face.label else "", titleSize(face, wide - STAMP - drawn.first), WidgetInk.TEXT)
             face.stamp?.let { stamp(v, it, if (owner == null && textWidth(it.long, quiet) + drawn.first <= wide) it.long else it.text) }
             v.sayAny(R.id.widget_owner, owner?.line, quiet, WidgetInk.SECONDARY)
-            return Block(v, max(if (marked) mark - GAP else 0f, smallHeaderLines()), draw = { drawn.second() })
+            val height = max(if (marked) mark - GAP else 0f, smallHeaderLines())
+            val gap = gapToList(tall - height)
+            v.pad(R.id.widget_header, bottom = gap)
+            return Block(v, height + gap, draw = { drawn.second() })
+        }
+
+        /** A list starts right under it, and would look like its third line. One line alone needs the room [under] it itself. */
+        private fun gapToList(under: Float): Float {
+            val isList = face.shape == Shape.LINES && face.lines.isNotEmpty() && face.headline == null
+            return if (isList && under > 2 * MOST_LINE) 5f else 0f
         }
 
         /** The second line, with the least of a name that says whose the numbers are. */
@@ -960,7 +969,8 @@ class WidgetViews(
             val head = if (above.isEmpty()) emptyList() else listOfNotNull(rule(8f), section(face.linesTitle, null))
             val top = above + head
             val least = shown.maxOf(list::height) + LINE_GAP
-            val left = room - top.sumOf { it.height.toDouble() }.toFloat()
+            // As much as `fits` leaves free: a list that filled all of it would lose a line for nothing.
+            val left = room - top.sumOf { it.height.toDouble() }.toFloat() - ROUNDING
             // Whole pixels, so that what is rounded off the lines does not add up to a cut one.
             val step = if (top.any { it.stretches }) least else whole((left / steps).coerceIn(least, max(least, MOST_LINE * text)))
             val rows = (0 until steps).map { row -> Block(list.row(shown.filterIndexed { i, _ -> i % steps == row }, step), step) }

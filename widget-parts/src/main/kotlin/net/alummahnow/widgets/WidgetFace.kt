@@ -158,7 +158,10 @@ data class WidgetFace(
         val alert: Boolean = false,
         val tap: Tap? = null,
         /** Somebody's own words, of any length: they may end in "…". Any other name is always whole. */
-        val isTitle: Boolean = false
+        val isTitle: Boolean = false,
+        /** Where only one of the two is bad: [alert] still puts the sign before the name. */
+        val valueAlert: Boolean = alert,
+        val detailAlert: Boolean = alert
     )
 
     /** What a tap opens. An app adds its own pages. */
