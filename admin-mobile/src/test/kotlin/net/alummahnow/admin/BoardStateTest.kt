@@ -31,14 +31,16 @@ internal fun boardOf(
     role: String = "super_admin",
     vararg permissions: String,
     language: String = "en",
+    clock: () -> Instant = { NOON },
     onFailure: (AdminFailure) -> Unit = {}
 ) = BoardState(
     server.services,
     StaffProfile("u", null, listOf(role), permissions.toList()),
     language,
     CoroutineScope(Dispatchers.Unconfined),
-    onFailure
-) { NOON }
+    onFailure,
+    clock
+)
 
 class BoardStateTest {
     private val server = SampleServer(NOON)

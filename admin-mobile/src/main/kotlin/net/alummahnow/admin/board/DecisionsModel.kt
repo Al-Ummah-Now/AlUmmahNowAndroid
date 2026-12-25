@@ -2,7 +2,7 @@ package net.alummahnow.admin.board
 
 import android.content.res.Resources
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.time.Instant
@@ -61,8 +61,8 @@ class DecisionsModel(private val board: BoardContext) {
     /** Items read in full, by ID. */
     private val whole = mutableMapOf<String, Fetched<AdminDecision>>()
 
-    /** Answered here, and so out of the lists until these are read again. */
-    private val answered = mutableStateListOf<String>()
+    /** Answered here, and so out of the lists until these are read again after the time given. */
+    private val answered = mutableStateMapOf<String, Instant>()
 
     /** Every kind by itself, so a slow or broken one keeps nothing else from the page. */
     suspend fun load(ifOlderThan: Long = 0) = coroutineScope {
@@ -73,9 +73,10 @@ class DecisionsModel(private val board: BoardContext) {
     suspend fun load(kind: Kind) {
         val list = lists[kind] ?: return
         // What was answered before this reading is no longer in the server's list; what is answered during it may be.
-        val before = answered.filter { it.startsWith("${kind.name.lowercase()}-") }
+        val now = board.clock()
+        val settled = answered.filter { (id, until) -> until <= now && id.startsWith("${kind.name.lowercase()}-") }.keys
         list.load { service.list(kind, board.language) }
-        if (list.failure == null) answered.removeAll(before)
+        if (list.failure == null) settled.forEach(answered::remove)
     }
 
     suspend fun loadChecks(ifOlderThan: Long = 0) {
@@ -164,7 +165,7 @@ class DecisionsModel(private val board: BoardContext) {
         if (outcome == AdminOutcome.SENT_FOR_APPROVAL) {
             board.say { it.aunString(R.string.board_answer_sent_for_approval, item.name(it)) }
         } else {
-            answered += item.id
+            answered[item.id] = if (answer == AdminAnswer.REPLY) board.clock().plusSeconds(SENDING_SECONDS) else Instant.MIN
             whole.remove(item.id)
             board.say { it.aunString(answer.done, item.name(it)) }
         }
@@ -182,6 +183,11 @@ class DecisionsModel(private val board: BoardContext) {
         val all = checks.value.orEmpty().map { if (it.kind == check) now else it }
         checks.load { all }
         board.say { it.getString(R.string.board_checks_saved) }
+    }
+
+    companion object {
+        /** A message counts as answered on the server only once the reply has been sent, which takes a moment. */
+        const val SENDING_SECONDS = 60L
     }
 }
 

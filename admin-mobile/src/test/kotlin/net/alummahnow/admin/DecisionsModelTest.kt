@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import net.alummahnow.admin.board.AdminFailure
 import net.alummahnow.admin.board.BoardState
 import net.alummahnow.admin.board.DecisionVideo
+import net.alummahnow.admin.board.DecisionsModel
 import net.alummahnow.admin.board.ServerAction
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
@@ -25,7 +26,8 @@ import org.junit.Test
 /** Nothing leaves the screen before the server has taken the answer. */
 class DecisionsModelTest {
     private val server = SampleServer(NOON)
-    private val state: BoardState = boardOf(server)
+    private var now = NOON
+    private val state: BoardState = boardOf(server, clock = { now })
     private val model = state.decisions
 
     @Before fun quiet() {
@@ -54,6 +56,26 @@ class DecisionsModelTest {
         assertEquals(listOf("video-2", "channel-3"), model.open.map { it.ref })
         assertEquals(2, model.count(Kind.REPORTS))
         assertNull(model.action.sending)
+    }
+
+    @Test fun `a reply on its way does not bring the message back`() = runBlocking {
+        val item = first()
+        server.isSlow = true
+        assertTrue(model.answer(item, AdminAnswer.REPLY, "Thank you"))
+        model.load(Kind.REPORTS)
+        assertEquals(2 to 2, model.open.size to model.count(Kind.REPORTS))
+        // Still there after that time: the reply was not sent, and it is shown again.
+        now = NOON.plusSeconds(DecisionsModel.SENDING_SECONDS)
+        model.load(Kind.REPORTS)
+        assertEquals(3 to 3, model.open.size to model.count(Kind.REPORTS))
+    }
+
+    @Test fun `any other answer is as the server has it`() = runBlocking {
+        val item = first()
+        server.isSlow = true
+        assertTrue(model.answer(item, AdminAnswer.LEAVE_UP))
+        model.load(Kind.REPORTS)
+        assertEquals(3, model.open.size)
     }
 
     @Test fun `a refused answer changes nothing and says why`() = runBlocking {
