@@ -27,6 +27,7 @@
     <string name="admin_widget_costs_about">The month so far, its forecast and the budget.</string>
     <string name="admin_widget_cloud_about">How much of the Cloudflare plan is used this month, the fullest first.</string>
     <string name="admin_widget_newsletter_about">Confirmed subscribers and the new ones each day.</string>
+    <string name="admin_widget_attention_all">%1$s waiting</string>
     <string name="admin_widget_attention_caption">waiting for a person</string>
     <string name="admin_widget_content_caption">videos and Shorts</string>
     <string name="admin_widget_uptime">up %1$s</string>

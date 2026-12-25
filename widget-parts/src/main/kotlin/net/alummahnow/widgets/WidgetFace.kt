@@ -161,7 +161,9 @@ data class WidgetFace(
         val isTitle: Boolean = false,
         /** Where only one of the two is bad: [alert] still puts the sign before the name. */
         val valueAlert: Boolean = alert,
-        val detailAlert: Boolean = alert
+        val detailAlert: Boolean = alert,
+        /** The neutral value where [value] does not fit in even the smallest words. */
+        val brief: String? = null
     )
 
     /** What a tap opens. An app adds its own pages. */
@@ -172,4 +174,10 @@ data class WidgetFace(
         data object Choose : Tap
         data object Refresh : Tap
     }
+}
+
+/** As many lines as there is room for, in their order: one with an alarm is never left out for one without. */
+internal fun List<WidgetFace.Line>.kept(count: Int): List<WidgetFace.Line> {
+    val kept = indices.sortedBy { !this[it].alert }.take(count).toSet()
+    return filterIndexed { i, _ -> i in kept }
 }
