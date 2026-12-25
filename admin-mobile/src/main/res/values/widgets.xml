@@ -43,6 +43,7 @@
     <string name="admin_widget_peak">peak</string>
     <string name="admin_widget_jobs_idle">Nothing running</string>
     <string name="admin_widget_jobs_caption">running now</string>
+    <string name="admin_widget_jobs_running">%1$s running</string>
     <string name="admin_widget_jobs_failed">%1$s failed</string>
     <string name="admin_widget_jobs_done">Done in %1$s h</string>
     <string name="admin_widget_jobs_idle_caption">%1$s done in %2$s h</string>

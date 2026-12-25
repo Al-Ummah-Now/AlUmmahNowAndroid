@@ -82,9 +82,11 @@ class AdminWidgetFaces(
         val note: String?,
         val aside: Aside? = null,
         val isAlert: Boolean = false,
-        /** In the overview: [number] where that is too long, and [aside] in words. */
+        /** In the overview: [number] where that is too long or not what matters, and [aside] in words. */
         val short: String = number,
         val detail: String? = null,
+        val isShortAlert: Boolean = isAlert,
+        val isDetailAlert: Boolean = isShortAlert,
         val change: Aside? = null
     )
 
@@ -288,7 +290,8 @@ class AdminWidgetFaces(
                             res.word(BoardCodes.PIPELINE, it.id),
                             number((it.running + it.queued).toLong()),
                             if (it.failed > 0) failed(it.failed) else null,
-                            alert = it.failed > 0
+                            alert = it.failed > 0,
+                            valueAlert = false
                         )
                     }
                 } else {
@@ -432,7 +435,8 @@ class AdminWidgetFaces(
                     told.short,
                     told.detail.takeIf { large },
                     change = told.change,
-                    alert = told.isAlert,
+                    alert = told.isShortAlert,
+                    detailAlert = told.isDetailAlert,
                     tap = AdminTap(one.page)
                 )
             }
@@ -526,13 +530,25 @@ class AdminWidgetFaces(
                 number(jobs.doneByHour.size.toLong())
             )
             val idle = jobs.running + jobs.queued + jobs.waiting == 0
+            val hasFailed = jobs.failed > 0
+            val running = if (idle) {
+                res.getString(R.string.admin_widget_jobs_idle)
+            } else {
+                res.aunString(R.string.admin_widget_jobs_running, number(jobs.running.toLong()))
+            }
+            // Red is for what failed: a red number of running jobs reads as so many failures.
             return Told(
                 if (idle) res.getString(R.string.admin_widget_jobs_idle) else number(jobs.running.toLong()),
                 if (idle) done else res.getString(R.string.admin_widget_jobs_caption),
-                if (jobs.failed > 0) Aside(Sign.WARNING, failed(jobs.failed), Tone.BAD, "") else null,
-                isAlert = jobs.failed > 0,
-                short = if (idle) res.getString(R.string.admin_widget_none) else number(jobs.running.toLong()),
-                detail = if (jobs.failed > 0) failed(jobs.failed) else null
+                if (hasFailed) Aside(Sign.WARNING, failed(jobs.failed), Tone.BAD, "") else null,
+                short = when {
+                    hasFailed -> failed(jobs.failed)
+                    idle -> res.getString(R.string.admin_widget_none)
+                    else -> running
+                },
+                detail = running.takeIf { hasFailed },
+                isShortAlert = hasFailed,
+                isDetailAlert = false
             )
         }
 
@@ -676,6 +692,6 @@ class AdminWidgetFaces(
         const val SMALL_DAYS = 30
 
         /** More than this stand side by side in a medium widget. */
-        const val MEDIUM_LINES = 5
+        const val MEDIUM_LINES = 4
     }
 }

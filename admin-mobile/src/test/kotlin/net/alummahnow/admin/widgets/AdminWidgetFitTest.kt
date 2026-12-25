@@ -16,6 +16,7 @@ import net.alummahnow.core.bridge.admin.AdminWidgetSnapshot
 import net.alummahnow.widgets.R as WidgetR
 import net.alummahnow.widgets.WidgetFace
 import net.alummahnow.widgets.WidgetShots
+import net.alummahnow.widgets.WidgetSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,6 +57,50 @@ class AdminWidgetFitTest {
     @Test fun `nothing is cut in large text`() = cutsAt(1.3f)
 
     @Test fun `nothing is cut in the largest text`() = cutsAt(2f)
+
+    /** Which rows a widget shows is the person's choice: none may be missing where the usual text has room. */
+    @Test
+    fun `a medium overview shows every row of its preset`() {
+        val missing = mutableListOf<String>()
+        for (lang in Lang.entries) {
+            val context = WidgetShots.context(lang.qualifier, dark = true)
+            val faces = AdminWidgetFaces(context.resources, NOW, "", ZONE)
+            for ((preset, state) in AdminWidgetPreset.entries.flatMap { one -> SampleBoard.State.entries.map { one to it } }) {
+                for ((width, height) in MEDIUM) {
+                    val choice = AdminWidgetChoice(preset = preset)
+                    val face = faces.face(AdminWidgetKind.OVERVIEW, WidgetSize.MEDIUM, choice, WidgetFixture.snapshot(lang, state))
+                    val shown = texts(WidgetShots.view(context, face, width, height)).map { it.text.toString() }
+                    assertEquals(preset.kinds.size, face.lines.size)
+                    missing += face.lines.filter { it.name !in shown || it.value !in shown }
+                        .map { "$lang $preset $state $height: ${it.name}" }
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), missing)
+    }
+
+    /** "4 running" in red reads as four failures. */
+    @Test
+    fun `only the failed jobs are red`() {
+        for (lang in Lang.entries) {
+            val context = WidgetShots.context(lang.qualifier, dark = true)
+            val faces = AdminWidgetFaces(context.resources, NOW, "", ZONE)
+            val failed = if (lang == Lang.AR) "فشلت ٢" else "2 failed"
+            val running = if (lang == Lang.AR) "تعمل ٤" else "4 running"
+            fun face(kind: AdminWidgetKind, size: WidgetSize, state: SampleBoard.State = SampleBoard.State.USUAL) =
+                faces.face(kind, size, AdminWidgetChoice(preset = AdminWidgetPreset.CRITICAL), WidgetFixture.snapshot(lang, state))
+            for (size in WidgetSize.entries) {
+                val jobs = face(AdminWidgetKind.JOBS, size)
+                assertEquals(false, jobs.headline?.alert)
+                assertEquals(failed to WidgetFace.Tone.BAD, jobs.aside?.let { it.figure to it.tone })
+                assertTrue(jobs.lines.none { it.valueAlert })
+                val line = face(AdminWidgetKind.OVERVIEW, size).lines[3]
+                assertEquals(failed to true, line.value to line.valueAlert)
+                assertEquals(running.takeIf { size == WidgetSize.LARGE } to false, line.detail to line.detailAlert)
+                assertEquals(false, face(AdminWidgetKind.OVERVIEW, size, SampleBoard.State.QUIET).lines[3].alert)
+            }
+        }
+    }
 
     /** The system refuses a widget whose pictures take more than one and a half screens of four bytes a pixel. */
     @Test
@@ -154,6 +199,8 @@ class AdminWidgetFitTest {
             130f to 102f, 168f to 176f, 210f to 210f, 250f to 110f, 352f to 176f, 172f to 223f, 360f to 223f,
             352f to 376f, 640f to 420f
         )
+
+        val MEDIUM = listOf(352f to 176f, 360f to 223f)
 
         /** A name or a title may end in “…”; these never. */
         val FIGURES = setOf(
