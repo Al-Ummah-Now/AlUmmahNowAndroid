@@ -9,8 +9,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -119,6 +122,33 @@ class AdminWidgetPagesTest {
 
     @Test fun pagePhone() = everywhere { lang, dark -> shoot("page_phone", lang, dark, "w411dp-h4900dp-port") { Page() } }
 
+    /** The end of the page, where the last widget's card is. */
+    private fun shootEnd(lang: Lang, dark: Boolean) {
+        compose.setContent {
+            AunTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT) { androidx.compose.material3.Surface { Page() } }
+        }
+        val last = AdminWidgetKind.entries.last().name.lowercase()
+        repeat(SWIPES) { compose.onNodeWithTag("page-widgets").performTouchInput { swipeUp() } }
+        compose.onNodeWithTag("add-$last").assertIsDisplayed()
+        compose.onRoot().captureRoboImage(WidgetFixture.name("page_phone_end", lang, dark))
+    }
+
+    @Test
+    @Config(qualifiers = "en-ldltr-w411dp-h891dp-port-night-xhdpi")
+    fun pageEndDark() = shootEnd(Lang.EN, dark = true)
+
+    @Test
+    @Config(qualifiers = "en-ldltr-w411dp-h891dp-port-notnight-xhdpi")
+    fun pageEndLight() = shootEnd(Lang.EN, dark = false)
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-port-night-xhdpi")
+    fun pageEndArabicDark() = shootEnd(Lang.AR, dark = true)
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-port-notnight-xhdpi")
+    fun pageEndArabicLight() = shootEnd(Lang.AR, dark = false)
+
     @Test fun pageTablet() = everywhere { lang, dark -> shoot("page_tablet", lang, dark, "w1280dp-h2300dp-port") { Page() } }
 
     @Test fun configPhone() = everywhere { lang, dark ->
@@ -130,9 +160,14 @@ class AdminWidgetPagesTest {
         }
     }
 
-    @Test fun configTablet() = Lang.entries.forEach { lang ->
-        shoot("config_tablet", lang, true, "w1280dp-h800dp-land") {
+    @Test fun configTablet() = everywhere { lang, dark ->
+        shoot("config_tablet", lang, dark, "w1280dp-h800dp-land") {
             AdminWidgetConfigScreen(AdminWidgetKind.OVERVIEW, AdminWidgetChoice(), {}, {})
         }
+    }
+
+    private companion object {
+        /** More than the page is long. */
+        const val SWIPES = 20
     }
 }
