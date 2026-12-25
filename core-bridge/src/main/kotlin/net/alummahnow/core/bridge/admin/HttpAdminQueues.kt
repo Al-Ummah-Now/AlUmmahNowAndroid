@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.admin.AdminDecision.Unsent
 import net.alummahnow.core.bridge.studio.core.o
 import net.alummahnow.core.bridge.studio.core.obj
 import net.alummahnow.core.bridge.studio.core.s
@@ -371,7 +372,8 @@ internal class MessageQueue(private val http: AdminHttp) : AdminQueue {
         val topic: String? = null,
         val name: String? = null,
         val excerpt: String? = null,
-        val createdAt: String? = null
+        val createdAt: String? = null,
+        val sendFailed: Boolean? = null
     )
 
     @Serializable
@@ -385,14 +387,26 @@ internal class MessageQueue(private val http: AdminHttp) : AdminQueue {
         val topic: String? = null,
         val name: String? = null,
         val message: String? = null,
-        val created_at: String? = null
+        val created_at: String? = null,
+        val notify_status: String? = null,
+        val ack_status: String? = null
     )
 
     @Serializable
-    private class Note(val body: String? = null)
+    @Suppress("ConstructorParameterNaming") // the server's own names
+    private class Note(val id: String? = null, val kind: String? = null, val body: String? = null, val email_status: String? = null)
 
     @Serializable
-    private class Thread(val message: Message, val notes: Kept<Note>? = null)
+    private class Thread(val message: Message, val notes: Kept<Note>? = null) {
+        /** The emails that failed, what the sender waits for first. */
+        val unsent: List<Unsent>
+            get() = notes?.rows.orEmpty().filter { it.kind == "reply" && it.email_status == FAILED && it.id != null }
+                .map { Unsent(Unsent.Email.REPLY, it.id) } +
+                listOfNotNull(
+                    Unsent(Unsent.Email.ACK).takeIf { message.ack_status == FAILED },
+                    Unsent(Unsent.Email.NOTIFY).takeIf { message.notify_status == FAILED }
+                )
+    }
 
     override suspend fun list(language: String): AdminDecisionList {
         val page = http.get(Page.serializer(), "contact/queue", query = listOf("tab" to "action", "limit" to "${AdminQueue.LIMIT}"))
@@ -403,7 +417,8 @@ internal class MessageQueue(private val http: AdminHttp) : AdminQueue {
                 title = it.excerpt.orEmpty(),
                 by = it.name.orEmpty(),
                 reasons = listOfNotNull(it.topic?.let { topic -> "messages.$topic" }),
-                since = AdminHttp.date(it.createdAt)
+                since = AdminHttp.date(it.createdAt),
+                isUnsent = it.sendFailed == true
             )
         }
         return AdminDecisionList(items, page.total)
@@ -414,6 +429,8 @@ internal class MessageQueue(private val http: AdminHttp) : AdminQueue {
         val message = thread.message
         val words = message.message.orEmpty()
         val isOpen = (message.status ?: "open") in setOf("open", "in_progress")
+        // Closed, it is settled whatever became of its emails.
+        val unsent = if (isOpen || message.status == "replied") thread.unsent else emptyList()
         return AdminDecision(
             kind = AdminDecision.Kind.MESSAGES,
             ref = message.id,
@@ -424,9 +441,15 @@ internal class MessageQueue(private val http: AdminHttp) : AdminQueue {
             evidence = listOf(AdminDecision.Evidence(words, message.name)) +
                 thread.notes?.rows.orEmpty().mapNotNull { note -> note.body?.let { AdminDecision.Evidence(it) } },
             since = AdminHttp.date(message.created_at),
-            answers = if (isOpen) listOf(AdminAnswer.REPLY, AdminAnswer.CLOSE) else emptyList(),
+            answers = when {
+                isOpen -> listOf(AdminAnswer.REPLY, AdminAnswer.CLOSE)
+                unsent.isNotEmpty() -> listOf(AdminAnswer.CLOSE)
+                else -> emptyList()
+            },
             moreAnswers = if (isOpen) listOf(AdminAnswer.SPAM) else emptyList(),
-            closed = if (isOpen) null else "decided"
+            closed = if (isOpen || unsent.isNotEmpty()) null else "decided",
+            isUnsent = unsent.isNotEmpty(),
+            unsent = unsent
         )
     }
 
@@ -435,12 +458,19 @@ internal class MessageQueue(private val http: AdminHttp) : AdminQueue {
             AdminAnswer.REPLY -> {
                 val body = buildJsonObject { put("body", text ?: AdminQueue.unknown()) }
                 val sent = http.send("POST", "contact/messages/*/reply", listOf(item.ref), body = body)
-                // The reply is kept, but its email could not be handed over: the web's inbox sends it again.
-                if (sent.obj()?.o("result")?.o("note")?.s("email_status") == "failed") throw AdminRefusal("reply_not_sent")
+                // The reply is kept, but its email could not be handed over: it can be sent again.
+                if (sent.obj()?.o("result")?.o("note")?.s("email_status") == FAILED) throw AdminRefusal("reply_not_sent")
             }
             AdminAnswer.CLOSE, AdminAnswer.SPAM -> {
                 val body = buildJsonObject { put("status", if (answer == AdminAnswer.CLOSE) "closed" else "spam") }
                 http.send("PATCH", "contact/messages/*", listOf(item.ref), body = body)
+            }
+            AdminAnswer.SEND_AGAIN -> item.unsent.forEach { unsent ->
+                val body = buildJsonObject {
+                    put("kind", unsent.email.name.lowercase())
+                    unsent.note?.let { put("noteId", it) }
+                }
+                http.send("POST", "contact/messages/*/retry", listOf(item.ref), body = body)
             }
             else -> AdminQueue.unknown()
         }
@@ -449,6 +479,7 @@ internal class MessageQueue(private val http: AdminHttp) : AdminQueue {
 
     private companion object {
         const val MAX_TITLE = 120
+        const val FAILED = "failed"
     }
 }
 

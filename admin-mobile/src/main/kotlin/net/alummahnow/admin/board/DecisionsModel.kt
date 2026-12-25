@@ -152,7 +152,10 @@ class DecisionsModel(private val board: BoardContext) {
         else -> null
     }
 
-    /** True once the server has taken the answer. Until then, and when it refuses, everything stays as it was. */
+    /**
+     * True once the server has taken the answer. Until then, and when it refuses, everything stays as it was. A reply that was kept
+     * although its email failed is taken too: written again, it would go out twice.
+     */
     suspend fun answer(item: AdminDecision, answer: AdminAnswer, text: String? = null, choice: String? = null): Boolean {
         // Refused because it has changed: show it as it is now, next to why the answer did not count.
         val outcome = action.run(
@@ -161,7 +164,15 @@ class DecisionsModel(private val board: BoardContext) {
                 loadDetail(item.id)
                 load(item.kind)
             }
-        ) { service.decide(item, answer, text, choice) } ?: return false
+        ) { service.decide(item, answer, text, choice) }
+        if (outcome == null) return action.refusal?.name == "reply_not_sent"
+        if (answer == AdminAnswer.SEND_AGAIN) {
+            // Decides nothing: the message is shown as it is now, without the email that is on its way.
+            board.say { it.aunString(answer.done, item.name(it)) }
+            loadDetail(item.id)
+            load(item.kind)
+            return true
+        }
         if (outcome == AdminOutcome.SENT_FOR_APPROVAL) {
             board.say { it.aunString(R.string.board_answer_sent_for_approval, item.name(it)) }
         } else {

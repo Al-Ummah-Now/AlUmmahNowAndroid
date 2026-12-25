@@ -75,6 +75,7 @@
     <string name="board_answer_reply_ask">Your reply to “%1$s” goes out by email.</string>
     <string name="board_answer_reply_done">Reply to “%1$s” sent.</string>
     <string name="board_answer_reply_text">Your reply</string>
+    <string name="board_answer_send_again_done">The email about “%1$s” is being sent again.</string>
     <string name="board_answer_sent_for_approval">“%1$s” now waits for another person’s approval.</string>
     <string name="board_answer_sign_in">You may have to sign in again for this</string>
     <string name="board_answer_spam">Mark as spam</string>
@@ -838,7 +839,7 @@
     <string name="board_refused_offline">You are offline. Nothing was sent.</string>
     <string name="board_refused_passkey_required">Your account needs a passkey for this. Add one in the settings.</string>
     <string name="board_refused_rate_limited">Too many requests in a short time. Wait a moment, then try again.</string>
-    <string name="board_refused_reply_not_sent">Your reply was saved, but the email could not be sent. Send it again from the web admin.</string>
+    <string name="board_refused_reply_not_sent">Your reply was saved, but the email could not be sent. You can try again here.</string>
     <string name="board_refused_request_closed">This request is already closed.</string>
     <string name="board_refused_request_stale">This changed since the request was made. It has to be proposed again.</string>
     <string name="board_refused_sign_in">This needs a new sign-in. Nothing was changed.</string>
@@ -890,6 +891,10 @@
     <string name="board_still_hide">Blur it again</string>
     <string name="board_video_watch">Watch the video</string>
     <string name="board_video_play_at">Play from %1$s</string>
+    <string name="board_unsent">The email was not sent</string>
+    <string name="board_unsent_ack">The automatic confirmation did not reach the sender.</string>
+    <string name="board_unsent_notify">The alert did not reach the team’s inbox.</string>
+    <string name="board_unsent_reply">The reply did not reach the sender.</string>
     <string name="board_video_failed">The video could not be opened. Try again.</string>
     <string name="board_held">This was sent to child safety reports, so its picture is not shown here. Look at it there before you decide.</string>
     <string name="board_today">Today</string>

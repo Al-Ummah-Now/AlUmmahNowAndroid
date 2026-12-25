@@ -183,6 +183,18 @@ class BoardScreenshotTest {
         decisions.loadDetail("reports-comment-1")
     }
 
+    @Test fun `messages, one with an email that failed`() =
+        shoot("unsent_list", server = { isUnsent = true }, after = { decisions.load() }) {
+            go(BoardSection.DECISIONS)
+            decisions.kind = AdminDecision.Kind.MESSAGES
+        }
+
+    @Test fun `a message whose email failed`() =
+        shoot("unsent", server = { isUnsent = true }, after = { decisions.loadDetail("messages-1") }) {
+            go(BoardSection.DECISIONS)
+            show(BoardPage.Decision("messages-1"))
+        }
+
     @Test fun `an answer the server refuses says why above the answers`() {
         eachLanguage("refusal", PHONE, both) { arabic, mode, file ->
             val site = SampleServer(NOON).apply { refusals += AdminRefusal("different_reviewer") }

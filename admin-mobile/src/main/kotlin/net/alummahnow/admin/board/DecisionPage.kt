@@ -136,6 +136,7 @@ private fun ColumnScope.DecisionFacts(state: BoardState, item: AdminDecision, vi
         if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodyLarge, color = muted)
         Reasons(item)
     }
+    if (item.isUnsent) UnsentCard(state, item)
     val play = { seconds: Long -> state.launch { video.open(seconds) } }
     when {
         item.isWithheld -> Unit
@@ -196,6 +197,27 @@ internal fun CoveredStill(
 private fun HeldNotice() {
     FanousCard(Modifier.fillMaxWidth().testTag("decision-held")) {
         IconLine(Icons.Outlined.PanTool, stringResource(R.string.board_held), alert = true)
+    }
+}
+
+/** An email about the message failed: which one, and the way to send it again. */
+@Composable
+private fun UnsentCard(state: BoardState, item: AdminDecision) {
+    val decisions = state.decisions
+    FanousCard(Modifier.fillMaxWidth().testTag("decision-unsent")) {
+        Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
+            UnsentLine()
+            item.unsent.map { it.email }.distinct().forEach { Text(stringResource(it.label), style = MaterialTheme.typography.bodyMedium) }
+            if (item.unsent.isNotEmpty() && decisions.closed(item) == null) {
+                FanousButton(
+                    stringResource(AdminAnswer.SEND_AGAIN.label),
+                    { state.launch { decisions.answer(item, AdminAnswer.SEND_AGAIN) } },
+                    Modifier.testTag("answer-send_again"),
+                    kind = if (AdminAnswer.REPLY in item.answers) FanousButtonKind.Secondary else FanousButtonKind.Primary,
+                    enabled = state.action.sending == null
+                )
+            }
+        }
     }
 }
 
@@ -292,7 +314,8 @@ private fun AnswerBar(state: BoardState, item: AdminDecision, onAsk: (AdminAnswe
                     stringResource(answer.label),
                     { give(answer) },
                     Modifier.weight(1f).widthIn(max = 320.dp).testTag("answer-${answer.name.lowercase()}"),
-                    kind = if (index == 0) FanousButtonKind.Primary else FanousButtonKind.Secondary,
+                    // Closing alone is not what to do first: that is to send the email again.
+                    kind = if (index == 0 && answer != AdminAnswer.CLOSE) FanousButtonKind.Primary else FanousButtonKind.Secondary,
                     enabled = idle
                 )
             }

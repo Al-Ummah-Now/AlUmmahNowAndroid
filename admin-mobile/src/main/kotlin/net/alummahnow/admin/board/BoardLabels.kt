@@ -29,6 +29,7 @@ import net.alummahnow.core.bridge.admin.AdminAlert
 import net.alummahnow.core.bridge.admin.AdminAnswer
 import net.alummahnow.core.bridge.admin.AdminCheck
 import net.alummahnow.core.bridge.admin.AdminDecision.Kind
+import net.alummahnow.core.bridge.admin.AdminDecision.Unsent
 import net.alummahnow.core.bridge.admin.AdminFigure
 import net.alummahnow.core.bridge.admin.AdminHealth
 import net.alummahnow.core.bridge.admin.AdminJob
@@ -143,6 +144,7 @@ internal val AdminAnswer.label: Int
         AdminAnswer.BAN -> R.string.board_answer_ban
         AdminAnswer.DELETE -> R.string.board_answer_delete
         AdminAnswer.SPAM -> R.string.board_answer_spam
+        AdminAnswer.SEND_AGAIN -> R.string.retry
     }
 
 /** What the app says once the server has taken it. */
@@ -167,6 +169,7 @@ internal val AdminAnswer.done: Int
         AdminAnswer.BAN -> R.string.board_answer_ban_done
         AdminAnswer.DELETE -> R.string.board_answer_delete_done
         AdminAnswer.SPAM -> R.string.board_answer_spam_done
+        AdminAnswer.SEND_AGAIN -> R.string.board_answer_send_again_done
     }
 
 /** What it means, asked before it counts; null for those that count at once. */
@@ -337,4 +340,11 @@ internal val AdminCheck.Kind.about: Int
         AdminCheck.Kind.VIDEOS -> R.string.board_checks_videos_about
         AdminCheck.Kind.KIDS -> R.string.board_checks_kids_about
         AdminCheck.Kind.TEXT -> R.string.board_checks_text_about
+    }
+
+internal val Unsent.Email.label: Int
+    @StringRes get() = when (this) {
+        Unsent.Email.REPLY -> R.string.board_unsent_reply
+        Unsent.Email.ACK -> R.string.board_unsent_ack
+        Unsent.Email.NOTIFY -> R.string.board_unsent_notify
     }

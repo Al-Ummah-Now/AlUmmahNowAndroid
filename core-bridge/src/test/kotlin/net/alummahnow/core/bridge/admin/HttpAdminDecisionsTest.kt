@@ -4,6 +4,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.admin.AdminDecision.Unsent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -279,6 +280,27 @@ class HttpAdminDecisionsTest {
         sending.decide(item, AdminAnswer.SPAM)
         assertEquals("PATCH $path", sending.lines.last())
         assertEquals(json("""{"status":"spam"}"""), sending.lastBody())
+    }
+
+    @Test fun `every email of a message that failed is sent again`() = runTest {
+        fun thread(status: String) = """{"message":{"id":"m1","status":"$status","message":"Hello",
+            "notify_status":"failed","ack_status":"sent"},"notes":[{"id":"n1","kind":"reply","body":"Hi","email_status":"failed"},
+            {"id":"n2","kind":"reply","body":"Hi","email_status":"sent"},
+            {"id":"n3","kind":"note","body":"Seen","email_status":null}]}"""
+        val path = "/api/contact/messages/m1"
+        val queue = """{"items":[{"id":"m1","excerpt":"Hello","sendFailed":true},{"id":"m2","sendFailed":false}],"total":2}"""
+        val server = api(path to thread("replied"), "/api/contact/queue" to queue, "$path/retry" to "{}")
+        assertEquals(listOf(true, false), server.decisions().list(AdminDecision.Kind.MESSAGES, "en").items.map { it.isUnsent })
+        val item = server.decisions().detail(AdminDecision.Kind.MESSAGES, "m1", "en")
+        assertEquals(listOf(Unsent(Unsent.Email.REPLY, "n1"), Unsent(Unsent.Email.NOTIFY)), item.unsent)
+        // Answered already; what is left is to send it again or to let it be.
+        assertEquals(listOf(AdminAnswer.CLOSE), item.answers)
+        server.decide(item, AdminAnswer.SEND_AGAIN)
+        assertEquals(listOf("POST $path/retry", "POST $path/retry"), server.lines.takeLast(2))
+        assertEquals(json("""{"kind":"notify"}"""), server.lastBody())
+        // Closed, it is settled.
+        val closed = api(path to thread("closed")).decisions().detail(AdminDecision.Kind.MESSAGES, "m1", "en")
+        assertEquals(Triple(false, emptyList<AdminAnswer>(), "decided"), Triple(closed.isUnsent, closed.answers, closed.closed))
     }
 
     @Test fun `a category counts only when its video was changed`() = runTest {

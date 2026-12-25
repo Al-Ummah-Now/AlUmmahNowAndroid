@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Icon
@@ -181,7 +182,13 @@ private fun DecisionRow(item: AdminDecision, now: Instant, selected: Boolean, on
             Text(about, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Reasons(item, Modifier.padding(top = FanousTokens.Spacing.sm), limit = 2)
+        if (item.isUnsent) UnsentLine(Modifier.padding(top = FanousTokens.Spacing.sm))
     }
+}
+
+@Composable
+internal fun UnsentLine(modifier: Modifier = Modifier) {
+    IconLine(Icons.Outlined.ErrorOutline, stringResource(R.string.board_unsent), modifier.testTag("unsent"), alert = true)
 }
 
 /** Why it is here; rows show the first [limit] only. */
