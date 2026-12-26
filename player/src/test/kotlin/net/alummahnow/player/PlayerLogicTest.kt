@@ -84,6 +84,19 @@ class PlayerLogicTest {
         assertEquals(listOf("ar"), arabic.preferredTextLanguages)
     }
 
+    @Test fun `the captions button turns them off and brings the last ones back`() {
+        val (off, english, arabic) = TrackOptions.subtitles(tracks)
+        val shown = TrackSelectionParameters.DEFAULT
+        val hidden = TrackOptions.toggleSubtitle(shown, tracks, last = english)
+        assertEquals(off, TrackOptions.selectedSubtitle(hidden, tracks))
+        assertEquals(TrackOptions.applySubtitle(hidden, tracks, arabic), TrackOptions.toggleSubtitle(hidden, tracks, last = arabic))
+        // Nothing chosen yet, or a choice this video does not have: its first captions.
+        val first = TrackOptions.applySubtitle(hidden, tracks, english)
+        assertEquals(first, TrackOptions.toggleSubtitle(hidden, tracks, last = null))
+        assertEquals(first, TrackOptions.toggleSubtitle(hidden, tracks, last = SubtitleOption("fr", "Français")))
+        assertEquals(hidden, TrackOptions.toggleSubtitle(hidden, Tracks.EMPTY, last = arabic))
+    }
+
     @Test fun `a language's own and automatic captions are both offered and each can be chosen`() {
         val own = TrackGroup("en", text("en", "English"))
         val automatic = TrackGroup("en-machine", text("en", "English (auto-translated)"))
