@@ -16,7 +16,9 @@ data class AdminBrand(
     val authClientId: String,
     val siteTheme: String,
     /** The website. */
-    val site: String
+    val site: String,
+    /** Every host of the brand. */
+    val hosts: Set<String> = emptySet()
 ) {
     /** Al Ummah Now keeps the names the app has always used, so nobody is signed out and no setting is lost. */
     val isDefault: Boolean get() = id == DEFAULT_ID
@@ -42,7 +44,8 @@ data class AdminBrand(
                     authIssuer = it.getString("authIssuer"),
                     authClientId = it.getString("authClientId"),
                     siteTheme = it.getString("siteTheme"),
-                    site = it.getString("site")
+                    site = it.getString("site"),
+                    hosts = it.getJSONArray("hosts").let { hosts -> (0 until hosts.length()).map(hosts::getString).toSet() }
                 )
             }
         }

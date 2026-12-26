@@ -19,6 +19,8 @@ import net.alummahnow.core.bridge.admin.ReviewError
 import net.alummahnow.core.bridge.admin.ReviewItem
 import net.alummahnow.core.bridge.admin.ReviewReason
 import net.alummahnow.core.bridge.admin.ReviewService
+import net.alummahnow.core.bridge.admin.isAboutPicture
+import net.alummahnow.core.bridge.admin.orderedFindings
 
 /** Something the review screen tells the reviewer. */
 sealed interface ReviewMessage {
@@ -39,7 +41,9 @@ data class ReviewUiState(
     val busy: Boolean = false,
     val message: ReviewMessage? = null,
     /** Frames as bytes in memory only (never a file, never a URL). */
-    val frames: Map<String, ByteArray> = emptyMap()
+    val frames: Map<String, ByteArray> = emptyMap(),
+    /** The pictures that could not be loaded, by the same keys. */
+    val lost: Map<String, LostPicture> = emptyMap()
 )
 
 /**
@@ -105,9 +109,30 @@ class ReviewViewModel(
 
     private suspend fun loadFrames(detail: ReviewDetail) {
         for (frame in detail.frames.take(MAX_FRAMES)) {
-            val bytes = runCatching { review.media(reviewId, frame.key) }.getOrNull() ?: continue
-            mutableState.update { it.copy(frames = it.frames + (frame.key to bytes)) }
+            loadPicture(frame.key) { review.media(reviewId, frame.key) }
         }
+        for (flag in detail.orderedFindings.filter { it.isAboutPicture }) {
+            val key = flag.mediaKey ?: continue
+            if (key !in mutableState.value.frames && key !in mutableState.value.lost) loadPicture(key) { review.picture(reviewId, flag) }
+        }
+    }
+
+    private suspend fun loadPicture(key: String, read: suspend () -> ByteArray) {
+        try {
+            val bytes = read()
+            mutableState.update { it.copy(frames = it.frames + (key to bytes), lost = it.lost - key) }
+        } catch (_: CoreError.NotFound) {
+            mutableState.update { it.copy(lost = it.lost + (key to LostPicture.GONE)) }
+        } catch (e: CoreError) {
+            lose(key, e)
+        } catch (e: ReviewError) {
+            lose(key, e)
+        }
+    }
+
+    private fun lose(key: String, e: Exception) {
+        AunLog.w("review", "picture not loaded", "type" to e.javaClass.simpleName)
+        mutableState.update { it.copy(lost = it.lost + (key to LostPicture.FAILED)) }
     }
 
     /** Audited reveal. Nothing is shown unless the server recorded it. */

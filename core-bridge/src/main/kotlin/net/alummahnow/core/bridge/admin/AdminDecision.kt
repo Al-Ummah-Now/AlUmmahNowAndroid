@@ -91,7 +91,20 @@ data class AdminDecision(
      * A line of what the check or the person said, and where in the video it was; without [by] it is the item's own words. A moment that
      * nothing was said at has no [text], only its [reason], a code like those of the item.
      */
-    data class Evidence(val text: String, val by: String? = null, val seconds: Long? = null, val reason: String? = null)
+    data class Evidence(
+        val text: String,
+        val by: String? = null,
+        val seconds: Long? = null,
+        val reason: String? = null,
+        /** The words of it that the check marked. */
+        val quote: String? = null,
+        /** The check's own sentence about it. */
+        val said: String? = null,
+        /** It was found in this text, and the one there now is another. */
+        val isEarlier: Boolean = false,
+        /** The text there now, beside an earlier one. */
+        val isNow: Boolean = false
+    )
 
     /** An email that failed; a reply is a [note] of its message. */
     data class Unsent(val email: Email, val note: String? = null) {

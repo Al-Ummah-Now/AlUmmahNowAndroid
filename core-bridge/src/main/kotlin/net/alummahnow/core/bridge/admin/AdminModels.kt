@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge.admin
 
 import java.time.Instant
+import net.alummahnow.core.bridge.CoreError
 
 // The admin-api review contract (AlUmmahNow docs/specs/VIDEO-REVIEW.md §6, `apps/admin-api/src/routers/review.router.ts`).
 // Rows come from the server in snake_case; fields the server adds later are optional here, so older servers decode.
@@ -110,11 +111,19 @@ data class ReviewItem(
     val decidedByName: String? = null,
     val undoUntil: Instant? = null,
     /** The item's version; decisions send it so a second reviewer gets a conflict, not a double decision. */
-    val version: Int? = null
+    val version: Int? = null,
+    /** What the check made of it: `approve` when it let it through. */
+    val route: String? = null,
+    /** Pictures looked at, and those left out because nothing is on them; null on checks from before they were counted. */
+    val picturesChecked: Int? = null,
+    val picturesSkipped: Int? = null
 ) {
     /** Blurred until a per-item, audited "Show" (NSFW or minor present). */
     val isSensitive: Boolean get() = nsfw || minor || holdCause == HoldCause.NSFW
     val isOpen: Boolean get() = status == "in_review" || status == "appealed"
+
+    /** The check only wrote down what it found; the video was published as usual. */
+    val isOnlyRecorded: Boolean get() = status == "shadow"
 }
 
 data class ReviewPage(val items: List<ReviewItem>, val nextCursor: String? = null)
@@ -127,9 +136,18 @@ data class ReviewFinding(
     val score: Double,
     val atMs: Long? = null,
     val endMs: Long? = null,
-    /** A frame or thumbnail of the review, read through `GET /api/review/:id/media?key=` (never a stored URL). */
+    /** The time is near the words, not exactly theirs. */
+    val isAboutTime: Boolean = false,
+    /** The picture that was checked: a file of the review, or the address of a published one ([ReviewService.picture]). */
     val mediaKey: String? = null,
+    /** The whole passage that was checked. */
     val text: String? = null,
+    /** The words of it the finding is about. */
+    val quote: String? = null,
+    /** `title`, `description` or `tags`: where in the video's own text they are. */
+    val field: String? = null,
+    /** It held the review, or would have; null on checks from before this was kept. */
+    val isDecisive: Boolean? = null,
     val quranRef: String? = null,
     val model: String? = null,
     val rationale: String? = null
@@ -189,7 +207,8 @@ data class ReviewDetail(
         fun frames(findings: List<ReviewFinding>, manifest: List<ReviewFrame>): List<ReviewFrame> {
             val seen = mutableSetOf<String>()
             val out = mutableListOf<ReviewFrame>()
-            findings.filter { it.mediaKey != null && (it.source == "frame" || it.source == "thumbnail") }
+            // A published picture is no file of the review: only its finding shows it.
+            findings.filter { it.mediaKey?.startsWith("https:") == false && (it.source == "frame" || it.source == "thumbnail") }
                 .sortedByDescending { it.score }
                 .forEach { f ->
                     val key = f.mediaKey ?: return@forEach
@@ -241,6 +260,9 @@ interface ReviewService {
 
     /** A frame or thumbnail of the review, as bytes in memory. */
     suspend fun media(id: String, key: String): ByteArray
+
+    /** The picture a finding is about, as bytes in memory; [CoreError.NotFound] when it is no longer kept. */
+    suspend fun picture(id: String, finding: ReviewFinding): ByteArray
     suspend fun recordCapture(event: CaptureEvent, reviewId: String?, installId: String)
 }
 

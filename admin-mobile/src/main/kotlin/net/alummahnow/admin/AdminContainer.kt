@@ -97,7 +97,8 @@ class AdminContainer(context: Context, private val brand: AdminBrand, private va
             PlayIntegrityTokenSource(context),
             context.packageName
         ),
-        servesAllStaff = WHOLE
+        servesAllStaff = WHOLE,
+        hosts = brand.hosts
     )
     override val review: ReviewService = http
     override val board: BoardServices? = if (WHOLE) board() else null
