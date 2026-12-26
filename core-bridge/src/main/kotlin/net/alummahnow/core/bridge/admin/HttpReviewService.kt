@@ -158,7 +158,8 @@ class HttpReviewService(
             history = r.a("history").mapNotNull { it.obj()?.let(::parseHistory) }.filter { it.id != id },
             subject = subject,
             frames = ReviewDetail.frames(findings, manifest),
-            stream = stream(id, r)
+            stream = stream(id, r),
+            answers = AnswerJson.whole(r)
         )
     }
 
@@ -226,6 +227,27 @@ class HttpReviewService(
         }
     }
 
+    override suspend fun answer(id: String, findings: List<String>?, verdict: FlagVerdict?, reason: String?): List<String> {
+        val body = AnswerJson.verdict(findings, verdict, reason)
+        val answered = result(send("PUT", adminApi, listOf("api", "review", id, "answers"), body = body)).obj()
+        return answered?.a("findings").orEmpty().mapNotNull { it.obj()?.s("id") }
+    }
+
+    override suspend fun saveMissed(id: String, draft: MissedDraft, replacing: String?): MissedFlag {
+        val body = AnswerJson.missed(requireNotNull(draft.category), draft)
+        val path = listOf("api", "review", id, "missed") + listOfNotNull(replacing)
+        val saved = result(send(if (replacing == null) "POST" else "PUT", adminApi, path, body = body)).obj()
+        return AnswerJson.missed(saved ?: throw CoreError.Decode(IllegalStateException("missed")))
+    }
+
+    override suspend fun removeMissed(id: String, missed: String) {
+        send("DELETE", adminApi, listOf("api", "review", id, "missed", missed))
+    }
+
+    override suspend fun setClean(id: String, clean: Boolean) {
+        send("PUT", adminApi, listOf("api", "review", id, "clean"), body = buildJsonObject { put("clean", clean) })
+    }
+
     override suspend fun recordCapture(event: CaptureEvent, reviewId: String?, installId: String) {
         val body = buildJsonObject {
             put("event", event.wire)
@@ -281,6 +303,8 @@ class HttpReviewService(
                 status == HTTP_FORBIDDEN && body?.s("code") == NATIVE_PROOF_REQUIRED -> NativeProofRequired()
                 body?.s("code") in setOf("reviewer_only", "staff_only") -> ReviewError.NotStaff()
                 body?.s("code") == "undo_expired" -> ReviewError.UndoExpired()
+                body?.s("code") == "senior_only" -> ReviewError.SeniorOnly()
+                body?.s("code") == "too_many" -> ReviewError.TooMany()
                 body?.s("code") == "claimed" -> ReviewError.ClaimedByOther(body.s("assignedToName"))
                 status == HTTP_CONFLICT -> ReviewError.AlreadyDecided(
                     body?.s("decision"),
@@ -296,7 +320,7 @@ class HttpReviewService(
         internal fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
         /** D1 returns booleans as 0/1. */
-        private fun JsonObject.bool(key: String): Boolean = boolOrNull(key) ?: false
+        internal fun JsonObject.bool(key: String): Boolean = boolOrNull(key) ?: false
 
         private fun JsonObject.boolOrNull(key: String): Boolean? =
             (this[key] as? JsonPrimitive)?.contentOrNull?.let { it == "1" || it == "true" }
@@ -319,6 +343,7 @@ class HttpReviewService(
             topCategory = o.s("top_category"),
             slaDueAt = instant(o.s("sla_due_at")),
             createdAt = instant(o.s("created_at")),
+            checkedAt = instant(o.s("checked_at")),
             assignedTo = o.s("assigned_to"),
             assignedToName = o.s("assigned_to_name"),
             decision = o.s("decision"),
@@ -347,7 +372,9 @@ class HttpReviewService(
             isDecisive = o.boolOrNull("decisive"),
             quranRef = o.s("quran_ref"),
             model = o.s("model"),
-            rationale = o.s("rationale")
+            rationale = o.s("rationale"),
+            answer = AnswerJson.answer(o.o("answer")),
+            earlierAnswer = AnswerJson.answer(o.o("earlier_answer"))
         )
 
         fun parseHistory(o: JsonObject) = ReviewHistoryEntry(

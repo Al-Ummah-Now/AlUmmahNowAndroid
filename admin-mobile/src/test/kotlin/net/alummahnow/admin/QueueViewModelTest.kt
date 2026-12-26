@@ -89,7 +89,7 @@ class QueueViewModelTest {
         assertEquals(4, vm.state.value.items.size)
     }
 
-    @Test fun `a decision leaves Action needed at once, its undo brings it back`() = runTest(dispatcher) {
+    @Test fun `a decision leaves Needs you at once, its undo brings it back`() = runTest(dispatcher) {
         val fixture = FixtureReviewService()
         val vm = QueueViewModel(fixture, isSenior = false)
         advanceUntilIdle()
@@ -98,6 +98,18 @@ class QueueViewModelTest {
         assertFalse(vm.state.value.items.any { it.id == "fx-risk" })
         vm.replace(fixture.decide("fx-risk", ReviewDecision.UNDO, null, null, decided.version))
         assertTrue(vm.state.value.items.any { it.id == "fx-risk" })
+    }
+
+    @Test fun `the lists that need nobody keep the server's order and no decision moves them`() = runTest(dispatcher) {
+        val vm = QueueViewModel(FixtureReviewService(), isSenior = false, tab = ReviewTab.RECORDED)
+        advanceUntilIdle()
+        assertEquals(listOf("fx-recorded", "fx-recorded-2"), vm.state.value.items.map { it.id })
+        vm.replace(ReviewItem("fx-risk", "v", status = "approved"))
+        assertEquals(2, vm.state.value.items.size)
+        vm.setTab(ReviewTab.PASSED)
+        assertTrue("the other list's rows are gone at once", vm.state.value.items.isEmpty())
+        advanceUntilIdle()
+        assertTrue(vm.state.value.items.isNotEmpty() && vm.state.value.items.all { it.passedByItself })
     }
 
     @Test fun `history lists decided items newest first`() = runTest(dispatcher) {

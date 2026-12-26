@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -46,7 +48,9 @@ import net.alummahnow.design.theme.color
 
 /**
  * Tabs in one row, never wrapped and never cut (owner, 2026-11-20): those that fit, and the rest under More. The
- * [selected] one is always in the row. [tag] gives each tab's test tag, and More's for null.
+ * [selected] one is always in the row, and the first one gives way last. [short] are shorter names, by tab: the
+ * selected one takes its own when the first would otherwise go under More. A screen reader says the full name.
+ * [tag] gives each tab's test tag, and More's for null.
  */
 @Composable
 fun FanousTabRow(
@@ -54,7 +58,8 @@ fun FanousTabRow(
     selected: Int,
     onSelect: (Int) -> Unit,
     tag: (Int?) -> String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    short: Map<Int, String> = emptyMap()
 ) {
     val more = stringResource(R.string.aun_more)
     val measurer = rememberTextMeasurer()
@@ -66,24 +71,34 @@ fun FanousTabRow(
     BoxWithConstraints(
         modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
     ) {
-        val shown = fittingTabs(
-            widths = labels.map { width(it).value },
-            more = (width(more) + MORE_ICON).value,
+        val row = maxWidth.value
+        fun fitting(names: List<String>) = fittingTabs(
+            widths = names.map { width(it).value },
+            // Its side with the arrow has half the padding.
+            more = (width(more) + MORE_ICON - CHIP_PADDING / 2).value,
             gap = FanousTokens.Spacing.sm.value,
-            available = maxWidth.value,
+            available = row,
             selected = selected
         )
+        val full = fitting(labels)
+        val shortened = short[selected]?.takeIf { 0 !in full }?.let { name ->
+            labels.mapIndexed { i, label -> if (i == selected) name else label }
+        }
+        val names = shortened ?: labels
+        val shown = shortened?.let(::fitting) ?: full
         Row(
             Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
         ) {
             shown.forEach { i ->
                 FanousChip(
-                    labels[i],
+                    names[i],
                     selected = i == selected,
                     onClick = { onSelect(i) },
                     // Alone it may still be wider than a small screen at a large font: then it ends in an ellipsis.
-                    modifier = (if (shown.size == 1) Modifier.weight(1f, fill = false) else Modifier).testTag(tag(i))
+                    modifier = (if (shown.size == 1) Modifier.weight(1f, fill = false) else Modifier)
+                        .testTag(tag(i))
+                        .then(if (names[i] == labels[i]) Modifier else Modifier.semantics { contentDescription = labels[i] })
                 )
             }
             val rest = labels.indices - shown.toSet()

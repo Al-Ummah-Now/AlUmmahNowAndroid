@@ -31,6 +31,7 @@ import net.alummahnow.admin.widgets.AdminWidgetKind
 import net.alummahnow.admin.widgets.AdminWidgets
 import net.alummahnow.admin.widgets.AdminWidgetsPage
 import net.alummahnow.admin.widgets.WidgetsPage
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.widgets.R as WidgetR
@@ -72,13 +73,14 @@ internal class BoardHost(
     val widgets: AdminWidgets?
 )
 
-/** The whole app for the signed-in member of staff; [review] is the page of a video in review. */
+/** The whole app for the signed-in member of staff; [review] is the page of a video in review and [reviews] a list of them. */
 @Composable
 internal fun BoardHome(
     model: BoardViewModel,
     profile: StaffProfile,
     host: BoardHost,
     onState: (BoardState) -> Unit,
+    reviews: @Composable (BoardState, ReviewTab, Modifier) -> Unit,
     review: @Composable (BoardState, String, Modifier) -> Unit
 ) {
     val language = currentLocale().language
@@ -93,6 +95,7 @@ internal fun BoardHome(
         state,
         BoardWays(
             review = { id, modifier -> review(state, id, modifier) },
+            reviews = { tab, modifier -> reviews(state, tab, modifier) },
             open = host.openInBrowser,
             deviceSettings = host.openSettings,
             turnAlerts = host.turnAlerts,

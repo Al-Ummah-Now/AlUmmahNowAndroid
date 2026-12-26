@@ -68,10 +68,17 @@ val LocalReviewPlayerFactory = staticCompositionLocalOf<(Context, StaffToken?) -
 /** A place in the video to go to; a new one each time, so that the same moment can be asked for twice. */
 class PlayAt(val ms: Long)
 
+/** Where the player on the page is now; null while there is none. */
+class PlayerPosition {
+    internal var read: (() -> Long)? = null
+    val ms: Long? get() = read?.invoke()
+}
+
 /**
  * The review player: streams the first of [urls] that plays (short-lived, signed, held only by this composable) through [PrivateMedia]. The
  * player is released when the item closes; nothing is cached or downloaded. [poster] (the first frame, decoded in
- * memory) shows until the video draws its first frame. A new [playAt] plays from there; [onFailed] is told when it cannot play.
+ * memory) shows until the video draws its first frame. A new [playAt] plays from there; [onFailed] is told when it cannot play;
+ * [position] says where it is.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -80,9 +87,10 @@ fun PrivateVideoPlayer(
     modifier: Modifier = Modifier,
     poster: ImageBitmap? = null,
     playAt: PlayAt? = null,
+    position: PlayerPosition? = null,
     onFailed: () -> Unit = {}
 ) {
-    val player = rememberPrivatePlayer(urls, playAt, onFailed)
+    val player = rememberPrivatePlayer(urls, playAt, position, onFailed)
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
             ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = {
@@ -99,7 +107,13 @@ fun PrivateVideoPlayer(
 
 /** The player of one item: its copies are tried in order, and it is released with the page. */
 @Composable
-private fun rememberPrivatePlayer(urls: List<String>, playAt: PlayAt?, onFailed: () -> Unit, token: StaffToken? = null): Player {
+private fun rememberPrivatePlayer(
+    urls: List<String>,
+    playAt: PlayAt?,
+    position: PlayerPosition?,
+    onFailed: () -> Unit,
+    token: StaffToken? = null
+): Player {
     val context = LocalContext.current
     val factory = LocalReviewPlayerFactory.current
     val left = remember(urls) { ArrayDeque(urls) }
@@ -123,6 +137,10 @@ private fun rememberPrivatePlayer(urls: List<String>, playAt: PlayAt?, onFailed:
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+    DisposableEffect(player, position) {
+        position?.read = { player.currentPosition }
+        onDispose { position?.read = null }
     }
     LaunchedEffect(player, playAt) {
         if (playAt != null) {
@@ -176,14 +194,14 @@ private fun PlayerButtons(player: Player) {
 /** An audio track in the same private player: no picture, so its place is a line to drag. */
 @OptIn(UnstableApi::class)
 @Composable
-fun PrivateAudioPlayer(stream: ReviewStream, playAt: PlayAt? = null) {
+fun PrivateAudioPlayer(stream: ReviewStream, playAt: PlayAt? = null, position: PlayerPosition? = null) {
     var hasFailed by remember(stream) { mutableStateOf(false) }
     if (hasFailed) {
         Text(stringResource(R.string.audio_failed))
         FanousButton(stringResource(R.string.retry), { hasFailed = false })
         return
     }
-    val player = rememberPrivatePlayer(stream.urls, playAt, onFailed = { hasFailed = true }, token = stream.token)
+    val player = rememberPrivatePlayer(stream.urls, playAt, position, onFailed = { hasFailed = true }, token = stream.token)
     val place = rememberProgressStateWithTickInterval(player, TICK_MS)
     val length = place.durationMs.coerceAtLeast(0)
     Column(Modifier.fillMaxWidth().testTag("audio-player")) {

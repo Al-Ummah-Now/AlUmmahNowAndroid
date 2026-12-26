@@ -4,6 +4,12 @@ import android.provider.Settings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
@@ -98,6 +104,8 @@ class AdminScreenshotTest {
         "last chance, it closes tonight" to "آخر فرصة، يُغلق الليلة",
         "Free iftar box for every viewer" to "سلة إفطار مجانية لكل مشاهد",
         "Sit down, nobody wants to hear you" to "اجلس، لا أحد يريد سماعك",
+        "It is the charity’s own account." to "هذا هو حساب الجمعية نفسه.",
+        "A phone number is read out." to "يُقرأ رقم هاتف.",
         "travel" to "سفر",
         "old city" to "المدينة القديمة",
         "charity" to "تبرعات",
@@ -131,7 +139,11 @@ class AdminScreenshotTest {
 
     private fun ReviewDetail.inLang(lang: Lang) = copy(
         item = item.inLang(lang),
-        findings = findings.map { it.copy(text = it.text?.inLang(lang), quote = it.quote?.inLang(lang)) },
+        findings = findings.map {
+            val answer = it.answer?.let { said -> said.copy(reason = said.reason?.inLang(lang)) }
+            it.copy(text = it.text?.inLang(lang), quote = it.quote?.inLang(lang), answer = answer)
+        },
+        answers = answers?.let { all -> all.copy(missed = all.missed.map { it.copy(note = it.note?.inLang(lang)) }) },
         subject = subject?.let { subj ->
             subj.copy(
                 title = subj.title.inLang(lang),
@@ -141,10 +153,10 @@ class AdminScreenshotTest {
         }
     )
 
-    private fun queue(lang: Lang) = @Composable {
-        val items = runBlocking { fixture.queue(ReviewTab.ACTION_NEEDED, null, null).items }.map { it.inLang(lang) }
+    private fun queue(lang: Lang, tab: ReviewTab = ReviewTab.ACTION_NEEDED) = @Composable {
+        val items = runBlocking { fixture.queue(tab, null, null).items }.map { it.inLang(lang) }
         QueueScreen(
-            QueueUiState(items = QueueViewModel.sort(ReviewTab.ACTION_NEEDED, items), loading = false, lastUpdated = now),
+            QueueUiState(tab, items = QueueViewModel.sort(tab, items), loading = false, lastUpdated = now),
             myUserId = "fx-senior", now = now, onTab = {}, onQuery = {}, onOpen = {}, onReverse = {}, onRefresh = {}, onLoadMore = {}
         )
     }
@@ -161,7 +173,14 @@ class AdminScreenshotTest {
      * A review as the reviewer sees it once the stream has loaded: the frames are title-card art of the video in the
      * frame's language (scripts/title-cards.py), and the player is ready and paused on the opening frame.
      */
-    private fun review(id: String, lang: Lang, message: ReviewMessage? = null, track: ReviewTrack? = null, down: Int = 0) = @Composable {
+    private fun review(
+        id: String,
+        lang: Lang,
+        message: ReviewMessage? = null,
+        track: ReviewTrack? = null,
+        down: Int = 0,
+        at: Long = 0
+    ) = @Composable {
         val fixed = runBlocking { fixture.detail(id) }
         val stream = ReviewStream(listOf("https://stream.fixture.invalid/${fixed.item.subjectId}/master.m3u8"))
         val video = fixed.inLang(lang).copy(stream = stream)
@@ -169,7 +188,7 @@ class AdminScreenshotTest {
         val detail = if (track == null) video else video.copy(subject = video.subject?.copy(track = track), frames = emptyList())
         val frames = detail.frames.associate { it.key to frameArt(it.key, lang) }
         val durationMs = ((detail.subject?.durationSeconds ?: 0.0) * MS_PER_S).toLong()
-        CompositionLocalProvider(LocalReviewPlayerFactory provides { _, _ -> PausedPlayer(id, durationMs) }) {
+        CompositionLocalProvider(LocalReviewPlayerFactory provides { _, _ -> PausedPlayer(id, durationMs, at) }) {
             ReviewScreen(
                 ReviewUiState(loading = false, detail = detail, frames = frames, message = message),
                 now = now,
@@ -178,6 +197,7 @@ class AdminScreenshotTest {
                 onDecide = {},
                 onDismissMessage = {},
                 onRetry = {},
+                answering = FakeAnswers(),
                 scroll = rememberScrollState(down)
             )
         }
@@ -247,6 +267,51 @@ class AdminScreenshotTest {
         }
     }
 
+    /** The lists that need nobody: on a phone what does not fit is behind More, and the chosen list stays in the row. */
+    @Test fun queueOthers() {
+        for (lang in Lang.entries) {
+            for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                shoot("queue_recorded", lang, mode, content = queue(lang, ReviewTab.RECORDED))
+                shoot("queue_passed", lang, mode, content = queue(lang, ReviewTab.PASSED))
+                shoot("queue_tablet", lang, mode, window = TABLET, content = queue(lang))
+                shoot("queue_narrow_recorded", lang, mode, window = NARROW, content = queue(lang, ReviewTab.RECORDED))
+                shoot("queue_narrow_passed", lang, mode, window = NARROW, content = queue(lang, ReviewTab.PASSED))
+            }
+        }
+    }
+
+    /** What the check only recorded, answered in part by somebody else, and a video that passed. */
+    @Test fun reviewAnswers() {
+        for (lang in Lang.entries) {
+            for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                shoot("review_recorded", lang, mode, window = WHOLE, content = review("fx-recorded", lang))
+                shoot("review_recorded_tablet", lang, mode, window = TABLET_WHOLE, content = review("fx-recorded", lang))
+                shoot("review_passed", lang, mode, content = review("fx-passed", lang))
+            }
+        }
+        shoot("review_recorded", Lang.AR, ThemeMode.LIGHT, 2f, WHOLE_LARGE, review("fx-recorded", Lang.AR))
+    }
+
+    /** Something was missed: the form, with the player's time and a kind. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun reviewMissedForm() {
+        for (lang in Lang.entries) {
+            for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                RuntimeEnvironment.setQualifiers("${lang.qualifier}-$TALL")
+                RuntimeEnvironment.setFontScale(1f)
+                runComposeUiTest {
+                    setContent { AunTheme(mode = mode) { androidx.compose.material3.Surface { review("fx-passed", lang, at = 41_000)() } } }
+                    onNodeWithTag("answers-missed").performScrollTo().performClick()
+                    onNodeWithTag("missed-category").performClick()
+                    onNodeWithTag("missed-category-hate").performClick()
+                    onNodeWithTag("missed-form").performScrollTo()
+                    onRoot().captureRoboImage("src/test/screenshots/review_missed_${lang.name.lowercase()}_${mode.name.lowercase()}.png")
+                }
+            }
+        }
+    }
+
     @Test fun reviewMinorAr() = shoot("review_minor", Lang.AR, ThemeMode.DARK, content = review("fx-minor", Lang.AR))
 
     @Test fun reviewConflictEn() =
@@ -306,7 +371,14 @@ class AdminScreenshotTest {
     private companion object {
         val FRAME_KEY = Regex("""review/([^/]+)/r1/frame-(\d+)\.jpg""")
         const val MS_PER_S = 1_000.0
+        const val NARROW = "w320dp-h640dp-port-xhdpi"
         const val TABLET = "w1280dp-h800dp-land-mdpi"
+
+        /** The same screens with room for the whole page. */
+        const val WHOLE = "w411dp-h3000dp-port-xhdpi"
+        const val WHOLE_LARGE = "w411dp-h6400dp-port-hdpi"
+        const val TABLET_WHOLE = "w1280dp-h3000dp-port-mdpi"
+        const val TALL = "w411dp-h1100dp-port-xhdpi"
 
         /** Pixels down the page: 3 to a dp on the phone, 1 on the tablet. */
         const val FLAGS_AT = 1_400

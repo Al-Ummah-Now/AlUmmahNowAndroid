@@ -15,6 +15,7 @@ import net.alummahnow.core.bridge.admin.AdminAnswer
 import net.alummahnow.core.bridge.admin.AdminDecision.Kind
 import net.alummahnow.core.bridge.admin.AdminFigure
 import net.alummahnow.core.bridge.admin.AdminWaitingKind
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.core.bridge.admin.StaffProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,5 +186,7 @@ class BoardStateTest {
         assertNull(state.openReviewId(wide = false))
         state.go(BoardSection.DECISIONS, BoardPage.Decision("videos-fx-1"))
         assertEquals("fx-1", state.openReviewId(wide = false))
+        state.go(BoardSection.DECISIONS, BoardPage.Reviews(ReviewTab.RECORDED))
+        assertNull(state.openReviewId(wide = true))
     }
 }

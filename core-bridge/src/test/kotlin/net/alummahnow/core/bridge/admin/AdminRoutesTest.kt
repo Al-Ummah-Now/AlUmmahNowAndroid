@@ -33,13 +33,18 @@ class AdminRoutesTest {
             { review.claim("r1") },
             { review.reveal("r1", "player") },
             { review.decide("r1", ReviewDecision.APPROVE, null, null, 1) },
+            { review.answer("r1", null, FlagVerdict.WRONG, null) },
+            { review.saveMissed("r1", MissedDraft("spam"), null) },
+            { review.saveMissed("r1", MissedDraft("spam"), "m1") },
+            { review.removeMissed("r1", "m1") },
+            { review.setClean("r1", true) },
             { review.media("r1", "review/v1/f.jpg") },
             { review.recordCapture(CaptureEvent.SCREENSHOT, "r1", "install-1") }
         )) {
             runCatching { call() }
         }
         assertEquals(CAPTURE, site.asked.last().body)
-        assertTrue(site.lines.size >= 8)
+        assertTrue(site.lines.size >= 13)
     }
 
     private companion object {
