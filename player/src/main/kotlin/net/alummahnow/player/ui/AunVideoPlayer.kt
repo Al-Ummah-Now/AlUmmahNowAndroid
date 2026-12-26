@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -206,7 +207,15 @@ fun AunVideoPlayer(
         // middle: play and skip move into the bottom row, as the website's player has them, for as long as captions are on.
         val captionsOn = cues.isNotEmpty() || TrackOptions.selectedSubtitle(ui.params, ui.tracks).language != null
         val compactTransport = captionsOn && maxHeight < COMPACT_BELOW
-        val buttonsBottom = if (compactTransport) TOP_BAR else maxHeight / 2 + PLAY_BUTTON / 2
+        // On the shortest the caption also takes the empty edge of the rows: the icons and the bar are smaller than the
+        // area they are pressed in, and text takes no touches, so all of that area still works.
+        val tight = compactTransport && maxHeight < TIGHT_BELOW
+        val buttonsBottom = when {
+            tight -> TOP_ICONS
+            compactTransport -> TOP_BAR
+            else -> maxHeight / 2 + PLAY_BUTTON / 2
+        }
+        val controlsTop = if (tight) BOTTOM_ICONS else BOTTOM_BAR
         val resumedAt = extras.resumedAtMs
         val startOver = !isInPictureInPicture &&
             resumedAt != null &&
@@ -221,17 +230,22 @@ fun AunVideoPlayer(
                 linkCredits = linkCredits,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 bottomPadding = when {
-                    showChrome -> BOTTOM_BAR
+                    showChrome -> controlsTop
                     startOver -> ABOVE_START_OVER
                     else -> 16.dp
                 },
-                maxHeight = if (showChrome) maxHeight - BOTTOM_BAR - buttonsBottom else null,
+                sidePadding = if (tight && showChrome) 12.dp else 24.dp,
+                maxHeight = if (showChrome) maxHeight - controlsTop - buttonsBottom else null,
                 onOpenCredit = onOpenCaptionCredit,
                 style = captionStyle.style
             )
         }
         if (!ui.hasEnded && !ui.hasError) {
-            ChapterToast(extras.chapters, ui.positionMs, Modifier.align(Alignment.TopStart).padding(12.dp))
+            // Beside the icons of the top row it keeps to their height, so a caption under them stays clear of it.
+            val toastScale = if (tight && showChrome) density.fontScale.coerceAtMost(1f) else density.fontScale
+            CompositionLocalProvider(LocalDensity provides Density(density.density, toastScale)) {
+                ChapterToast(extras.chapters, ui.positionMs, Modifier.align(Alignment.TopStart).padding(12.dp))
+            }
         }
         val endScreen = extras.endScreen
         when {
@@ -286,7 +300,13 @@ private const val FEEDBACK_MS = 900L
 /** The rows of controls, with a little air: a caption stays between them while they show. */
 private val TOP_BAR = 54.dp
 private val BOTTOM_BAR = 100.dp
+
+/** The same rows as they are drawn, without the empty edge of what is pressed in them. */
+private val TOP_ICONS = 46.dp
+private val BOTTOM_ICONS = 84.dp
+private val TIGHT_BELOW = 220.dp
 private val PLAY_BUTTON = 64.dp
+private val SMALLEST_TIMES = 10.dp
 private val COMPACT_BELOW = 368.dp
 private val NARROW_BELOW = 560.dp
 
@@ -429,11 +449,15 @@ private fun Chrome(
                 if (crowded) {
                     Spacer(Modifier.weight(1f))
                 } else {
+                    // On two lines where play and skip leave little room, and never taller than the row: it would lift the timeline.
+                    val times = MaterialTheme.typography.labelSmall
+                    val smallest = with(LocalDensity.current) { SMALLEST_TIMES.toSp() }
                     Text(
                         "${durationLabel(ui.positionMs / 1000)} / ${durationLabel(ui.durationMs / 1000)}",
                         color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.weight(1f)
+                        style = times,
+                        autoSize = if (compactTransport) FitText(smallest, times.fontSize) else null,
+                        modifier = Modifier.weight(1f).heightIn(max = 48.dp)
                     )
                 }
                 onStartOver?.let { startOver ->
