@@ -21,6 +21,12 @@ complexity:
   TooManyFunctions:
     active: false
 style:
+  ForbiddenImport:
+    active: true
+    excludes: ['**/design/theme/SystemBars.kt']
+    forbiddenImports:
+      - value: 'androidx.activity.enableEdgeToEdge'
+        reason: 'It puts its first styles back at every configuration change. Use enableThemedEdgeToEdge() of :design.'
   MagicNumber:
     active: false
   UnusedPrivateFunction:

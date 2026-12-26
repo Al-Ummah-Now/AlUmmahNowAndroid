@@ -1,8 +1,9 @@
-package net.alummahnow.studio
+package net.alummahnow.design
 
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.design.theme.customTab
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith

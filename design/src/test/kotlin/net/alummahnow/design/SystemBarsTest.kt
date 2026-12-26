@@ -1,7 +1,7 @@
 package net.alummahnow.design
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -19,6 +19,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.design.theme.SystemBarsFollowTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.design.theme.sheetIsUnderStatusBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,13 +37,21 @@ class SystemBarsTest {
 
     private fun check() {
         var mode by mutableStateOf<ThemeMode?>(ThemeMode.DARK)
-        compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
+        compose.runOnUiThread { compose.activity.enableThemedEdgeToEdge() }
         compose.setContent { AunTheme(mode = mode) { SystemBarsFollowTheme() } }
         assertBars(darkIcons = false)
         mode = ThemeMode.LIGHT
         assertBars(darkIcons = true)
         mode = ThemeMode.DARK
         assertBars(darkIcons = false)
+        deviceChanges()
+        assertBars(darkIcons = false)
+    }
+
+    /** What the window is told when it turns, folds, or comes back from the small window. */
+    private fun deviceChanges() = compose.runOnUiThread {
+        val decor = compose.activity.window.decorView
+        decor.dispatchConfigurationChanged(Configuration(decor.resources.configuration).apply { screenWidthDp /= 2 })
     }
 
     @Test
@@ -55,6 +64,8 @@ class SystemBarsTest {
                 SystemBarsFollowTheme { if (header) FanousHeaderBar(insets = WindowInsets(top = 24.dp), followMode = follows) {} }
             }
         }
+        assertBars(darkIcons = true, darkStatusIcons = false)
+        deviceChanges()
         assertBars(darkIcons = true, darkStatusIcons = false)
         follows = true
         assertBars(darkIcons = true)

@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +53,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.PrefsSiteThemeCache
 import net.alummahnow.design.theme.SiteThemeStore
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.design.theme.rememberSiteTheme
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.feature.account.profile.ProfilePrompt
@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val initialEnabled = prefs.getBoolean(KEY_TELEMETRY, false)
         val telemetry = CoreTelemetryService.createOrNull(
