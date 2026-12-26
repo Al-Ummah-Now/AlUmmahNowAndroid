@@ -128,11 +128,12 @@ class StudioWidgetsTest {
     }
 
     /**
-     * The app's process is over: what placing a widget started in it can neither draw nor read any more once the next one
-     * runs. A widget placed before the start says "signed out" until the start draws it, and a read that placing it began
-     * can ask before that: a test that then waits for "signed out" would take the old text for the new one.
+     * Waits for what placing a widget began by itself: it is drawn, and a work of its own reads its numbers. Late, that work
+     * would read in the middle of the test: before the start draws, so a test waiting for "signed out" takes the old text for
+     * the new one; or at the later hour and with the failure a test has set, so the app is already waiting to try again and
+     * the test's own work has nothing to do.
      */
-    private suspend fun processEnds() {
+    private suspend fun placingIsOver() {
         scope.coroutineContext.job.children.forEach { it.join() }
         val work = WorkManager.getInstance(app)
         while (work.getWorkInfosForUniqueWork(WidgetSchedule.now).get().any { !it.state.isFinished }) delay(20)
@@ -189,7 +190,7 @@ class StudioWidgetsTest {
     fun `an answer that comes after signing out is dropped`() = runBlocking {
         val mine = sources.getValue("u1")
         val id = place(WidgetKind.VIEWS)
-        processEnds()
+        placingIsOver()
         widgets.start()
         eventually("signed in") { said(id, WidgetR.id.widget_message_title) != app.getString(R.string.studio_widget_signed_out_title) }
         mine.gate = CompletableDeferred()
@@ -212,7 +213,7 @@ class StudioWidgetsTest {
         val mine = sources.getValue("u1")
         mine.gate = CompletableDeferred()
         val id = place(WidgetKind.VIEWS)
-        processEnds()
+        placingIsOver()
         widgets.start()
         eventually("on its way") { mine.asked.isNotEmpty() }
         session.value = null
@@ -226,7 +227,7 @@ class StudioWidgetsTest {
         val id = place(WidgetKind.VIEWS)
         widgets.refresh(WidgetRound.BACKGROUND)
         assertTrue(MINE in folder.resolve("snapshot.json").readText())
-        processEnds()
+        placingIsOver()
         session.value = null
         app.held = create()
         widgets.start()
@@ -300,6 +301,7 @@ class StudioWidgetsTest {
     @Test
     fun `the work reads for the widgets and tries again when it could not`() = runBlocking {
         val id = place(WidgetKind.VIEWS)
+        placingIsOver()
         fun worker(attempt: Int, askedAt: Long = 0) = TestListenableWorkerBuilder<StudioWidgetWorker>(app)
             .setInputData(workDataOf(WidgetTimes.ASKED_AT to askedAt)).setRunAttemptCount(attempt).build()
         assertEquals(ListenableWorker.Result.success(), worker(0).doWork())

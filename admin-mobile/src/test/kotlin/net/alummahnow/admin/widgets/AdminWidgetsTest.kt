@@ -138,11 +138,12 @@ class AdminWidgetsTest {
     }
 
     /**
-     * The app's process is over: what placing a widget started in it can neither draw nor read any more once the next one
-     * runs. A widget placed before the start says "signed out" until the start draws it, and a read that placing it began
-     * can ask before that: a test that then waits for "signed out" would take the old text for the new one.
+     * Waits for what placing a widget began by itself: it is drawn, and a work of its own reads its numbers. Late, that work
+     * would read in the middle of the test: before the start draws, so a test waiting for "signed out" takes the old text for
+     * the new one; or at the later hour and with the failure a test has set, so the app is already waiting to try again and
+     * the test's own work has nothing to do.
      */
-    private suspend fun processEnds() {
+    private suspend fun placingIsOver() {
         scope.coroutineContext.job.children.forEach { it.join() }
         val work = WorkManager.getInstance(app)
         while (work.getWorkInfosForUniqueWork(AdminWidgetSchedule.now).get().any { !it.state.isFinished }) delay(20)
@@ -180,6 +181,7 @@ class AdminWidgetsTest {
     @Test
     fun `an update that is the first to see another account clears the widgets before it asks`() = runBlocking {
         val id = place(AdminWidgetKind.USERS)
+        placingIsOver()
         widgets.refresh(WidgetRound.BACKGROUND)
         assertEquals("111", number(id))
         server.asked.clear()
@@ -209,7 +211,7 @@ class AdminWidgetsTest {
     @Test
     fun `an answer that comes after signing out is dropped`() = runBlocking {
         val id = place(AdminWidgetKind.USERS)
-        processEnds()
+        placingIsOver()
         widgets.start()
         eventually("signed in") { title(id) != text(R.string.admin_widget_signed_out) }
         server.asked.clear()
@@ -229,7 +231,7 @@ class AdminWidgetsTest {
         val id = place(AdminWidgetKind.USERS)
         widgets.refresh(WidgetRound.BACKGROUND)
         assertTrue(THEIRS in saved.readText())
-        processEnds()
+        placingIsOver()
         session.active.value = null
         app.held = create()
         widgets.start()
@@ -253,6 +255,7 @@ class AdminWidgetsTest {
     @Test
     fun `without a connection the numbers stay for a day and then go`() = runBlocking {
         val id = place(AdminWidgetKind.USERS)
+        placingIsOver()
         widgets.refresh(WidgetRound.BACKGROUND)
         server.failure = ReviewError.Offline()
         clock += TimeUnit.HOURS.toMillis(23)
@@ -297,6 +300,7 @@ class AdminWidgetsTest {
     @Test
     fun `the work tries again when it could not read`() = runBlocking {
         val id = place(AdminWidgetKind.USERS)
+        placingIsOver()
         fun worker(attempt: Int) = TestListenableWorkerBuilder<AdminWidgetWorker>(app).setRunAttemptCount(attempt).build()
         assertEquals(ListenableWorker.Result.success(), worker(0).doWork())
         server.failure = CoreError.Http(500)
