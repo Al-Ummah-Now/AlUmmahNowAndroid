@@ -459,11 +459,9 @@ class ContentViewModel(
 
     fun consumeNotice() = mutableState.update { it.copy(notice = null) }
 
-    fun bulkEdit(changes: BulkChanges) {
+    fun bulkEdit(changes: BulkChanges, ids: Collection<String> = mutableState.value.selected) {
         if (!canEdit) return
-        act("bulk edit", { ids ->
-            repository.bulkUpdate(ids, channelId, changes)
-        }) { r -> ContentNotice.Updated(r.succeeded, r.failed) }
+        act("bulk edit", { repository.bulkUpdate(it, channelId, changes) }, ids) { r -> ContentNotice.Updated(r.succeeded, r.failed) }
     }
 
     fun delete(ids: Collection<String> = mutableState.value.selected) {

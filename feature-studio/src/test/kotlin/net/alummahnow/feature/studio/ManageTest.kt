@@ -1,10 +1,14 @@
 package net.alummahnow.feature.studio
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +21,7 @@ import kotlinx.coroutines.test.setMain
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.BulkChanges
+import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.design.theme.AunTheme
@@ -29,6 +34,7 @@ import net.alummahnow.feature.studio.content.ContentNotice
 import net.alummahnow.feature.studio.content.ContentScreen
 import net.alummahnow.feature.studio.content.ContentUiState
 import net.alummahnow.feature.studio.content.ContentViewModel
+import net.alummahnow.feature.studio.content.actions
 import net.alummahnow.feature.studio.edit.EditForm
 import net.alummahnow.feature.studio.edit.VideoEditScreen
 import net.alummahnow.feature.studio.edit.VideoEditUiState
@@ -253,6 +259,51 @@ class ManageTest {
         compose.onNodeWithTag("bulk-delete").performClick()
         compose.onNodeWithTag("confirm-ok").performClick()
         assertTrue("delete" in log)
+    }
+
+    /** Its processing ended while the question was open: the list reloaded without it, and it left the selection. */
+    @Test
+    fun `a delete is for the videos it was asked about, also when a reload takes them off the list`() {
+        val repo = FakeRepository()
+        val vm = selectionLostUnder(repo, "bulk-delete")
+        compose.onNodeWithTag("confirm-ok").performClick()
+        settle()
+        assertEquals(listOf("v1"), repo.deleted.map { it.id })
+        assertEquals(ContentNotice.Deleted(1, 0), vm.state.value.notice)
+    }
+
+    @Test
+    fun `a bulk edit is for the videos it was opened for, also when a reload takes them off the list`() {
+        val repo = FakeRepository()
+        selectionLostUnder(repo, "bulk-edit")
+        compose.onNodeWithTag("bulk-add-tags").performTextInput("new")
+        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        settle()
+        assertEquals(listOf("v1"), repo.bulkCalls.single().first)
+    }
+
+    /** v1 is selected and [button] pressed; then the list reloads without v1. */
+    private fun selectionLostUnder(repo: FakeRepository, button: String): ContentViewModel {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        val vm = ContentViewModel(repo, "c1")
+        compose.setContent {
+            val state by vm.state.collectAsState()
+            AunTheme { ContentScreen(state, vm.actions(onEdit = {})) }
+        }
+        settle()
+        compose.onNodeWithTag("video-v1").performTouchInput { longClick() }
+        settle()
+        compose.onNodeWithTag(button).performClick()
+        repo.contentAnswer = { ContentPage(repo.videos.filter { it.id != "v1" }, null) }
+        vm.load()
+        settle()
+        assertTrue(vm.state.value.selected.isEmpty())
+        return vm
+    }
+
+    private fun settle() {
+        dispatcher.scheduler.advanceUntilIdle()
+        compose.waitForIdle()
     }
 
     @Test
