@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -39,9 +40,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import net.alummahnow.admin.R
+import net.alummahnow.admin.ui.Labels
 import net.alummahnow.core.bridge.admin.AdminCheck
 import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.core.bridge.admin.AdminDecision.Kind
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousCardShape
@@ -106,6 +109,21 @@ private fun DecisionList(state: BoardState, selected: String?, onOpen: (AdminDec
             if (decisions.hasMore && items.isNotEmpty()) {
                 item { MoreLine(stringResource(R.string.board_decisions_more), "decisions-more") }
             }
+            if (decisions.kind == Kind.VIDEOS) item { NeedNobody(state) }
+        }
+    }
+}
+
+/** The videos that need nobody, to answer what the check said about them. */
+@Composable
+private fun NeedNobody(state: BoardState) {
+    BoardCard(stringResource(R.string.reviews_others), Icons.Outlined.Checklist) {
+        DividedRows(ReviewTab.MORE) { tab ->
+            BoardRow(
+                stringResource(Labels.reviewTab(tab)),
+                Modifier.testTag("reviews-${tab.wire}"),
+                onClick = { state.show(BoardPage.Reviews(tab)) }
+            )
         }
     }
 }

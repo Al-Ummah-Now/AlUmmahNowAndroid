@@ -152,7 +152,7 @@ private const val HTTPS_PORT = 443
 private const val EXCERPT = 500
 
 /** The player starts a little before the words or the picture, so they are heard and seen in context. */
-private const val LEAD_MS = 3_000L
+internal const val LEAD_MS = 3_000L
 private val PICTURES = setOf("frame", "thumbnail", "image")
 
 // What a category weighs (AlUmmahNow `packages/shared-types/src/video-review.ts`), for reviews that do not say which finding held them.

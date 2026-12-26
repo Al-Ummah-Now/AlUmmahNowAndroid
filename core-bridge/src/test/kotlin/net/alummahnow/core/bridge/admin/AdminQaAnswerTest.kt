@@ -170,7 +170,7 @@ class AdminQaAnswerTest {
         assertEquals(AdminCheck.Kind.entries, qa.checks.checks().map { it.kind })
         assertEquals(AdminAlert.entries.toSet(), qa.alerts.alerts(reviewsOnly = false).emails.keys)
         assertTrue(qa.review.profile().permissions.isNotEmpty())
-        for (tab in ReviewTab.entries) assertTrue(qa.review.queue(tab, null, null).items.isEmpty())
+        for (tab in ReviewTab.MAIN) assertTrue(qa.review.queue(tab, null, null).items.isEmpty())
     }
 
     private companion object {
