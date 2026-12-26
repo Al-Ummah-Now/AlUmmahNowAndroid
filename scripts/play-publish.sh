@@ -19,7 +19,7 @@
 # Needs ANDROID_PUBLISHER_CREDENTIALS (never printed), VERSION_CODE and VERSION_NAME in the environment.
 set -euo pipefail
 
-# Prints what a failed step's Gradle log means: version-used, permission or other.
+# Prints what a failed step's Gradle log means: draft-app, version-used, declaration, permission or other.
 classify() {
   local log="$2"
   # Checked first: Play reports a used version code as 403 "forbidden" too.
@@ -27,6 +27,9 @@ classify() {
     echo draft-app
   elif grep -qiE "version code is too low or has already been used|version code that has already been used|apkUpgradeVersionConflict|apkNotificationMessageKeyUpgradeVersionConflict" "$log"; then
     echo version-used
+  elif grep -qiE "You must let us know whether your app uses any" "$log"; then
+    # Also a 403: an App content declaration is missing, not a permission.
+    echo declaration
   elif grep -qE "403 Forbidden|PERMISSION_DENIED|The caller does not have permission" "$log"; then
     echo permission
   else
@@ -81,6 +84,9 @@ step() {
         echo "::notice title=$project bundle already on Play::Version code $VERSION_CODE is already uploaded (a re-run of this job); continuing with the store listing."
         return 0
       fi
+      ;;
+    declaration)
+      echo "::error title=$project needs a Play Console declaration::$task: Play refused version $VERSION_CODE until an App content declaration is filled in: $(grep -oiE "You must let us know whether your app uses any[^\"]*" "$log" | head -1) See docs/RELEASE.md, \"Foreground service permissions\", then release again with a new tag."
       ;;
     permission)
       echo "::error title=$project refused by Play (403)::$task: $(explain_403 "$kind")"
