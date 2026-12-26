@@ -214,6 +214,14 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         capture("watch_player_captions_360dp")
     }
 
+    /** Turned off with the player's own button: play and skip are back in the middle. */
+    @Test
+    fun captionsOff() {
+        show(resumed(), viewer = FakeViewerRepository(look.ar))
+        compose.onNodeWithTag("player-captions").performClick()
+        capture("watch_player_captions_off")
+    }
+
     @Test
     fun settings() {
         show(resumed())

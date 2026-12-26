@@ -32,7 +32,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.collect.ImmutableList
 import java.util.Locale
 import net.alummahnow.core.bridge.model.Chapter
 import net.alummahnow.core.bridge.model.LocalizedText
@@ -76,6 +82,11 @@ class CaptionsBesideControlsTest {
         }
     }
 
+    /** With it the captions button is in the top row too: its fullest. */
+    private val captionTrack = Format.Builder().setId("caption:0").setSampleMimeType(MimeTypes.TEXT_VTT).setLanguage("ar").build().let {
+        Tracks(ImmutableList.of(Tracks.Group(TrackGroup(it), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+    }
+
     private var frame by mutableStateOf(frames.first())
 
     private fun show(
@@ -84,7 +95,7 @@ class CaptionsBesideControlsTest {
         fontScale: Float = 1f,
         chapters: List<Chapter> = emptyList()
     ): PausedPlayer {
-        val player = PausedPlayer("video", durationMs = 3_207_000, positionMs = 110_000)
+        val player = PausedPlayer("video", durationMs = 3_207_000, positionMs = 110_000, tracks = captionTrack)
         compose.setContent {
             val config = Configuration(LocalConfiguration.current).apply { setLocale(Locale.forLanguageTag(if (arabic) "ar" else "en")) }
             CompositionLocalProvider(
@@ -127,7 +138,7 @@ class CaptionsBesideControlsTest {
                 val box = shown.boundsInRoot
                 assertTrue("$size: the caption leaves the player", box.top >= player.top && box.bottom <= player.bottom)
                 val nodes = compose.onAllNodes(controls).fetchSemanticsNodes()
-                assertTrue("$size: the controls show", nodes.size >= 6)
+                assertTrue("$size: the controls show", nodes.size >= 7)
                 nodes.forEach {
                     val name = it.config.getOrNull(SemanticsProperties.ContentDescription)
                     assertFalse("$size: «$text» is on $name", box.overlaps(it.drawn()))
@@ -199,6 +210,10 @@ class CaptionsBesideControlsTest {
             val chapter = compose.onNodeWithTag("player-chapter-toast").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val caption = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
             assertTrue("$size: the caption at $caption is on the chapter at $chapter", chapter.bottom <= caption.top)
+            compose.onAllNodes(controls).fetchSemanticsNodes().forEach {
+                val control = it.config.getOrNull(SemanticsProperties.ContentDescription)
+                assertFalse("$size: the chapter is on $control", chapter.overlaps(it.boundsInRoot))
+            }
         }
     }
 

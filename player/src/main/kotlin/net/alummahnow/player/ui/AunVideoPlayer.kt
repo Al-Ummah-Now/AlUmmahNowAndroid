@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -30,8 +31,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -45,7 +48,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -82,6 +90,7 @@ import net.alummahnow.design.theme.siteLantern
 import net.alummahnow.player.R
 import net.alummahnow.player.ResumeRules
 import net.alummahnow.player.SeekGestures
+import net.alummahnow.player.SubtitleOption
 import net.alummahnow.player.TouchRules
 import net.alummahnow.player.TrackOptions
 
@@ -241,10 +250,15 @@ fun AunVideoPlayer(
             )
         }
         if (!ui.hasEnded && !ui.hasError) {
-            // Beside the icons of the top row it keeps to their height, so a caption under them stays clear of it.
+            // Beside the buttons of the top row while they show, never behind them; without room for it, only under the player.
+            // It keeps to the height of their icons there, so a caption under them stays clear of it.
+            val buttons = listOf(showCast, pip != null, TrackOptions.subtitles(ui.tracks).size > 1, true, extras.autoplay != null)
+            val room = if (showChrome) maxWidth - TOP_BUTTON * buttons.count { it } - 28.dp else maxWidth - 24.dp
             val toastScale = if (tight && showChrome) density.fontScale.coerceAtMost(1f) else density.fontScale
-            CompositionLocalProvider(LocalDensity provides Density(density.density, toastScale)) {
-                ChapterToast(extras.chapters, ui.positionMs, Modifier.align(Alignment.TopStart).padding(12.dp))
+            if (room >= SHORTEST_CHAPTER) {
+                CompositionLocalProvider(LocalDensity provides Density(density.density, toastScale)) {
+                    ChapterToast(extras.chapters, ui.positionMs, Modifier.align(Alignment.TopStart).padding(12.dp).widthIn(max = room))
+                }
             }
         }
         val endScreen = extras.endScreen
@@ -299,6 +313,8 @@ private const val FEEDBACK_MS = 900L
 
 /** The rows of controls, with a little air: a caption stays between them while they show. */
 private val TOP_BAR = 54.dp
+private val TOP_BUTTON = 48.dp
+private val SHORTEST_CHAPTER = 96.dp
 private val BOTTOM_BAR = 100.dp
 
 /** The same rows as they are drawn, without the empty edge of what is pressed in them. */
@@ -344,6 +360,7 @@ private fun ChapterToast(chapters: List<Chapter>, positionMs: Long, modifier: Mo
         color = Color.White,
         style = MaterialTheme.typography.labelLarge,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -405,6 +422,7 @@ private fun Chrome(
                     Icon(Icons.Filled.PictureInPictureAlt, contentDescription = stringResource(R.string.aun_player_pip), tint = Color.White)
                 }
             }
+            CaptionsButton(player, ui)
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.aun_player_settings), tint = Color.White)
             }
@@ -523,6 +541,43 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
                 )
             }
         }
+    }
+}
+
+/** The website's captions button: on and off, the last captions chosen again; absent when the video has none. */
+@Composable
+private fun CaptionsButton(player: Player, ui: PlayerUiState) {
+    if (TrackOptions.subtitles(ui.tracks).size <= 1) return
+    val shown = TrackOptions.selectedSubtitle(ui.params, ui.tracks).takeIf { it.language != null }
+    var last by remember(player) { mutableStateOf<SubtitleOption?>(null) }
+    LaunchedEffect(shown) { if (shown != null) last = shown }
+    val on = shown != null
+    val label = stringResource(R.string.aun_player_subtitles)
+    val state = stringResource(if (on) R.string.aun_player_subtitles_on else R.string.aun_player_subtitles_off)
+    val lantern = siteLantern
+    IconToggleButton(
+        checked = on,
+        onCheckedChange = {
+            player.trackSelectionParameters = TrackOptions.toggleSubtitle(player.trackSelectionParameters, ui.tracks, last)
+        },
+        modifier = Modifier.testTag("player-captions").semantics { stateDescription = state }
+    ) {
+        Icon(
+            Icons.Outlined.ClosedCaption,
+            contentDescription = label,
+            tint = if (on) lantern else Color.White,
+            // On also has a line under it: the colour alone would not tell everyone.
+            modifier = Modifier.drawBehind {
+                if (!on) return@drawBehind
+                val line = 2.dp.toPx()
+                drawRoundRect(
+                    lantern,
+                    topLeft = Offset(3.dp.toPx(), size.height + 1.dp.toPx()),
+                    size = Size(size.width - 6.dp.toPx(), line),
+                    cornerRadius = CornerRadius(line / 2)
+                )
+            }
+        )
     }
 }
 
