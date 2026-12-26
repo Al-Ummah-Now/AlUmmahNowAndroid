@@ -274,6 +274,8 @@ class AdminScreenshotTest {
                 shoot("queue_recorded", lang, mode, content = queue(lang, ReviewTab.RECORDED))
                 shoot("queue_passed", lang, mode, content = queue(lang, ReviewTab.PASSED))
                 shoot("queue_tablet", lang, mode, window = TABLET, content = queue(lang))
+                shoot("queue_narrow_recorded", lang, mode, window = NARROW, content = queue(lang, ReviewTab.RECORDED))
+                shoot("queue_narrow_passed", lang, mode, window = NARROW, content = queue(lang, ReviewTab.PASSED))
             }
         }
     }
@@ -369,6 +371,7 @@ class AdminScreenshotTest {
     private companion object {
         val FRAME_KEY = Regex("""review/([^/]+)/r1/frame-(\d+)\.jpg""")
         const val MS_PER_S = 1_000.0
+        const val NARROW = "w320dp-h640dp-port-xhdpi"
         const val TABLET = "w1280dp-h800dp-land-mdpi"
 
         /** The same screens with room for the whole page. */

@@ -30,7 +30,7 @@ data class QueueUiState(
 )
 
 /**
- * The review queue: Action needed (SLA deadline, then risk) and History (newest first), with a live search that opens
+ * The review queue: Needs you (SLA deadline, then risk) and Decided (newest first), with a live search that opens
  * with results; the lists that need nobody come as the server orders them. Nothing is kept on disk; offline shows
  * the last list held in memory.
  */

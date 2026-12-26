@@ -3,6 +3,8 @@
 <resources>
     <string name="tab_recorded">سُجّلت فقط</string>
     <string name="tab_passed">اجتازت الفحص تلقائيًا</string>
+    <string name="tab_recorded_short">سُجّلت</string>
+    <string name="tab_passed_short">اجتازت</string>
     <string name="recorded_empty">لم يُسجَّل شيء بعد.</string>
     <string name="passed_empty">لم يجتز أي مرئي الفحص الآلي بعد.</string>
     <string name="reviews_others">مرئيات لا تنتظر أحدًا</string>
