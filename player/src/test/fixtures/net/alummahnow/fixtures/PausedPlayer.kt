@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
@@ -69,6 +70,8 @@ internal class PausedPlayer(
         invalidateState()
     }
 
+    private var selection = TrackSelectionParameters.DEFAULT
+
     private val item = MediaItemData.Builder(mediaId)
         .setMediaItem(MediaItem.Builder().setMediaId(mediaId).build())
         .setDurationUs(durationMs * US_PER_MS)
@@ -98,6 +101,7 @@ internal class PausedPlayer(
                 .build()
         )
         .setCurrentCues(cueGroup)
+        .setTrackSelectionParameters(selection)
         .setVideoSize(videoSize)
         .setDeviceInfo(
             DeviceInfo.Builder(if (casting) DeviceInfo.PLAYBACK_TYPE_REMOTE else DeviceInfo.PLAYBACK_TYPE_LOCAL).build()
@@ -142,8 +146,11 @@ internal class PausedPlayer(
     override fun handleRelease(): ListenableFuture<*> = done()
 
     override fun handleSetTrackSelectionParameters(
-        trackSelectionParameters: androidx.media3.common.TrackSelectionParameters
-    ): ListenableFuture<*> = done()
+        trackSelectionParameters: TrackSelectionParameters
+    ): ListenableFuture<*> {
+        selection = trackSelectionParameters
+        return done()
+    }
 
     private fun done(): ListenableFuture<*> = Futures.immediateVoidFuture()
 

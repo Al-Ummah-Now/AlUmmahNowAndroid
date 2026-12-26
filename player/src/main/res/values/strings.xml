@@ -16,6 +16,7 @@
     <string name="aun_player_speed_normal">Normal</string>
     <string name="aun_player_speed_x">%1$s×</string>
     <string name="aun_player_subtitles">Subtitles</string>
+    <string name="aun_player_subtitles_on">On</string>
     <string name="aun_player_subtitles_off">Off</string>
     <string name="aun_player_error">This video can\'t be played right now.</string>
     <string name="aun_player_seek">Seek</string>

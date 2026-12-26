@@ -99,6 +99,17 @@ object TrackOptions {
         return SubtitleOption(format?.language, format?.label)
     }
 
+    /** The player's captions button: off when they are on; else [last], when this video has it, or its first captions. */
+    fun toggleSubtitle(params: TrackSelectionParameters, tracks: Tracks, last: SubtitleOption?): TrackSelectionParameters {
+        val options = subtitles(tracks)
+        val next = if (selectedSubtitle(params, tracks).language != null) {
+            options.first()
+        } else {
+            last?.takeIf { it in options } ?: options.getOrNull(1) ?: return params
+        }
+        return applySubtitle(params, tracks, next)
+    }
+
     /** The language is kept as the preference for the next video; the override picks this very track in this one. */
     fun applySubtitle(params: TrackSelectionParameters, tracks: Tracks, option: SubtitleOption): TrackSelectionParameters {
         val builder = params.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
