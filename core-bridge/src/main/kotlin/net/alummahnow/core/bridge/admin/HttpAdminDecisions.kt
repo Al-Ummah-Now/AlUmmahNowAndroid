@@ -214,10 +214,26 @@ private class TextItem(
     val score: Double? = null,
     val state: String? = null,
     val canHide: Boolean? = null,
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    /** The words the flag is about, the check's sentence, and the text the flag was made on. */
+    val quote: String? = null,
+    val rationale: String? = null,
+    val checkedText: String? = null
 ) {
     @Serializable
     class Place(val kind: String? = null, val id: String? = null, val name: String? = null)
+
+    /** What was written, with the words the check marked: in the text it read when that was changed since. */
+    fun evidence(now: String?): List<AdminDecision.Evidence> {
+        val isEarlier = MarkedText.wasChanged(checkedText, now)
+        val texts = if (isEarlier) listOfNotNull(checkedText) else listOfNotNull(now, checkedText)
+        val text = texts.firstOrNull { MarkedText.of(it, quote) != null } ?: texts.firstOrNull() ?: quote ?: return emptyList()
+        return listOfNotNull(
+            AdminDecision.Evidence(text, quote = quote, said = rationale, isEarlier = isEarlier),
+            // The text as it is now, which is what an answer hides or leaves up.
+            now?.takeIf { isEarlier }?.let { AdminDecision.Evidence(it, isNow = true) }
+        )
+    }
 
     /** A post has its own page; a comment and a message are seen where they were written. */
     val sitePath: String?
@@ -262,7 +278,7 @@ private class TextQueue(private val http: AdminHttp) : AdminQueue {
             by = item.author?.name.orEmpty(),
             place = item.place?.name ?: item.channel?.name,
             reasons = listOfNotNull(item.category?.let { "text.$it" }),
-            evidence = listOfNotNull(words?.let { AdminDecision.Evidence(it) }),
+            evidence = item.evidence(words),
             since = AdminHttp.date(item.createdAt),
             score = item.score,
             answers = when {

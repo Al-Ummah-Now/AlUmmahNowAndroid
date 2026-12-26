@@ -45,7 +45,9 @@ class HttpReviewService(
     /** Attestation proof for writes to api-videos (the device registry); admin-api calls never carry it. */
     private val proofs: NativeProofProvider = NoNativeProof,
     /** The whole app is for every member of staff; the review queue alone is for those who review. */
-    private val servesAllStaff: Boolean = false
+    private val servesAllStaff: Boolean = false,
+    /** The brand's own hosts: published pictures are read from these only. */
+    private val hosts: Set<String> = emptySet()
 ) : ReviewService,
     PushRegistrar {
 
@@ -206,6 +208,24 @@ class HttpReviewService(
     override suspend fun media(id: String, key: String): ByteArray =
         send("GET", adminApi, listOf("api", "review", id, "media"), mapOf("key" to key))
 
+    override suspend fun picture(id: String, finding: ReviewFinding): ByteArray {
+        val key = finding.mediaKey
+        if (key != null && finding.isPictureStored) return media(id, key)
+        val address = finding.publishedPicture(hosts) ?: throw CoreError.NotFound("picture")
+        return published(address)
+    }
+
+    /** A public picture, on another host: never with the person's token. */
+    private suspend fun published(address: String): ByteArray = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(PrivateHttp.request(address).build()).execute().use {
+                if (it.isSuccessful) it.body.bytes() else throw failure(it.code, ByteArray(0))
+            }
+        } catch (e: IOException) {
+            throw transport(e)
+        }
+    }
+
     override suspend fun recordCapture(event: CaptureEvent, reviewId: String?, installId: String) {
         val body = buildJsonObject {
             put("event", event.wire)
@@ -276,7 +296,10 @@ class HttpReviewService(
         internal fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
         /** D1 returns booleans as 0/1. */
-        private fun JsonObject.bool(key: String): Boolean = (this[key] as? JsonPrimitive)?.contentOrNull.let { it == "1" || it == "true" }
+        private fun JsonObject.bool(key: String): Boolean = boolOrNull(key) ?: false
+
+        private fun JsonObject.boolOrNull(key: String): Boolean? =
+            (this[key] as? JsonPrimitive)?.contentOrNull?.let { it == "1" || it == "true" }
 
         private fun JsonObject.long(key: String): Long? = d(key)?.toLong()
 
@@ -303,7 +326,10 @@ class HttpReviewService(
             decidedBy = o.s("decided_by"),
             decidedByName = o.s("decided_by_name"),
             undoUntil = instant(o.s("undo_until")),
-            version = o.d("version")?.toInt()
+            version = o.d("version")?.toInt(),
+            route = o.s("route"),
+            picturesChecked = o.d("frames_checked")?.toInt(),
+            picturesSkipped = o.d("frames_skipped")?.toInt()
         )
 
         fun parseFinding(o: JsonObject) = ReviewFinding(
@@ -313,8 +339,12 @@ class HttpReviewService(
             score = o.d("score") ?: 0.0,
             atMs = o.long("at_ms"),
             endMs = o.long("end_ms"),
+            isAboutTime = o.bool("time_approx"),
             mediaKey = o.s("media_key"),
             text = o.s("text"),
+            quote = o.s("quote"),
+            field = o.s("field"),
+            isDecisive = o.boolOrNull("decisive"),
             quranRef = o.s("quran_ref"),
             model = o.s("model"),
             rationale = o.s("rationale")
