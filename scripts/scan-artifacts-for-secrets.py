@@ -283,25 +283,25 @@ def self_test():
 
 def clean_self_test():
     """Device results with a made-up value: each form is found, then cleaned, and nothing of it is printed."""
-    secret = 'Made+up/Val&ue "7<x>\'=' + 'Zq3Zq9Xw5Kd8'
-    os.environ['SCAN_SELF_TEST'] = secret
+    made_up = 'Made+up/Val&ue "7<x>\'=' + 'Zq3Zq9Xw5Kd8'
+    os.environ['SCAN_SELF_TEST'] = made_up
     jwt = 'eyJhbGciOiJub25l.eyJzdWIiOiJtYWRlLXVwIn0.c2lnbmF0dXJl'
     b64 = base64.b64encode
     zipped = io.BytesIO()
     with zipfile.ZipFile(zipped, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('view.xml', secret)
+        z.writestr('view.xml', made_up)
     text = {
-        'logcat.txt': f"I UiObject2: Setting text to '{secret}'.",
-        'cut.txt': 'typed ' + secret[:20],
-        'result.json': json.dumps({'typed': secret}),
-        'unicode.json': json.dumps(secret).replace('&', '\\u0026').replace('<', '\\u003c').replace('>', '\\u003e')
+        'logcat.txt': f"I UiObject2: Setting text to '{made_up}'.",
+        'cut.txt': 'typed ' + made_up[:20],
+        'result.json': json.dumps({'typed': made_up}),
+        'unicode.json': json.dumps(made_up).replace('&', '\\u0026').replace('<', '\\u003c').replace('>', '\\u003e')
         .replace("'", '\\u0027').replace('=', '\\u003d').replace('+', '\\u002b'),
-        'url.txt': 'https://example.org/?p=' + urllib.parse.quote(secret, safe=''),
-        'form.txt': 'p=' + urllib.parse.quote_plus(secret),
-        'view.xml': f'<node text="{html.escape(secret)}"/>',
-        'basic.txt': b64(f'someone:{secret}'.encode()).decode(),
-        'body.txt': b64(json.dumps({'a': 1}).encode() + secret.encode() + b'}').decode(),
-        'hex.txt': secret.encode().hex(),
+        'url.txt': 'https://example.org/?p=' + urllib.parse.quote(made_up, safe=''),
+        'form.txt': 'p=' + urllib.parse.quote_plus(made_up),
+        'view.xml': f'<node text="{html.escape(made_up)}"/>',
+        'basic.txt': b64(f'someone:{made_up}'.encode()).decode(),
+        'body.txt': b64(json.dumps({'a': 1}).encode() + made_up.encode() + b'}').decode(),
+        'hex.txt': made_up.encode().hex(),
     }
     token = {
         'jwt.txt': f'result {jwt} end',
@@ -311,11 +311,11 @@ def clean_self_test():
         'key.txt': '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----',
     }
     binary = {
-        'frame.png': b'\x89PNG\0' + secret.encode(),
+        'frame.png': b'\x89PNG\0' + made_up.encode(),
         'take.mp4': b'\0\0ftyp' + jwt.encode(),
-        'wide.bin': secret.encode('utf-16-le'),
+        'wide.bin': made_up.encode('utf-16-le'),
         'trace.zip': zipped.getvalue(),
-        'log.gz': gzip.compress(secret.encode()),
+        'log.gz': gzip.compress(made_up.encode()),
         'broken.zip': b'PK\x03\x04 not a zip',
         'other.7z': ARCHIVES[0] + b'\0',
     }
@@ -357,7 +357,7 @@ def clean_self_test():
         assert main([*args, '--clean', every]) == 1, 'empty value'
         assert main(['--env-if-set', 'SCAN_SELF_TEST', every]) == 0, 'optional value'
     printed = out.getvalue()
-    assert secret not in printed and secret[-PART:] not in printed and jwt not in printed, 'a value was printed'
+    assert made_up not in printed and made_up[-PART:] not in printed and jwt not in printed, 'a value was printed'
 
 
 if __name__ == '__main__':
