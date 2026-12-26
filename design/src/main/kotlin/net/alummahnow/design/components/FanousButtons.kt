@@ -55,7 +55,9 @@ fun FanousButton(
     enabled: Boolean = true,
     wrap: Boolean = false,
     /** The website's `.b-sm`: 36dp high, for a button inside a row of text (the watch page's Subscribe). */
-    small: Boolean = false
+    small: Boolean = false,
+    /** After the label, such as the arrow of a button that opens a menu. */
+    trailingIcon: ImageVector? = null
 ) {
     val f = LocalFanous.current
     val p = f.parts
@@ -101,12 +103,15 @@ fun FanousButton(
         if (icon != null) Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(18.dp))
         Text(
             text,
+            // A long label leaves the icon after it its room.
+            modifier = if (trailingIcon != null) Modifier.weight(1f, fill = false) else Modifier,
             color = textColor,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = if (wrap) TextAlign.Center else null,
             maxLines = if (wrap) Int.MAX_VALUE else 1
         )
+        if (trailingIcon != null) Icon(trailingIcon, contentDescription = null, tint = textColor, modifier = Modifier.size(18.dp))
     }
 }
 

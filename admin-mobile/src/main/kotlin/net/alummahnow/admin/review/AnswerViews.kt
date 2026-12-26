@@ -412,8 +412,8 @@ private fun CategoryMenu(category: String?, onChoose: (String) -> Unit) {
                     contentDescription = question
                     stateDescription = chosen
                 },
-                icon = Icons.Filled.ArrowDropDown,
-                wrap = true
+                wrap = true,
+                trailingIcon = Icons.Filled.ArrowDropDown
             )
             DropdownMenu(isOpen, onDismissRequest = { isOpen = false }) {
                 MissedFlag.CATEGORIES.forEach { code ->
