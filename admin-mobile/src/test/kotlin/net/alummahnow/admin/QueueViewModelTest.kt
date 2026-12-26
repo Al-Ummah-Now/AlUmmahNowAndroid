@@ -89,7 +89,7 @@ class QueueViewModelTest {
         assertEquals(4, vm.state.value.items.size)
     }
 
-    @Test fun `a decision leaves Action needed at once, its undo brings it back`() = runTest(dispatcher) {
+    @Test fun `a decision leaves Needs you at once, its undo brings it back`() = runTest(dispatcher) {
         val fixture = FixtureReviewService()
         val vm = QueueViewModel(fixture, isSenior = false)
         advanceUntilIdle()

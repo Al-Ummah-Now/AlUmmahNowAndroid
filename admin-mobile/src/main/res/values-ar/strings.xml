@@ -45,8 +45,8 @@
     <string name="push_action_claim">استلام</string>
     <string name="queue_title">قائمة المراجعة</string>
     <string name="review_title">مراجعة</string>
-    <string name="tab_action_needed">بحاجة إلى إجراء</string>
-    <string name="tab_history">السجل</string>
+    <string name="tab_action_needed">بانتظارك</string>
+    <string name="tab_history">صدر فيها قرار</string>
     <string name="search_label">ابحث في العناوين والقنوات والأسباب</string>
     <string name="search_clear">مسح البحث</string>
     <string name="queue_empty">لا شيء بانتظار المراجعة.</string>
