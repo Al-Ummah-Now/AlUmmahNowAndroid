@@ -31,14 +31,16 @@ data class QueueUiState(
 
 /**
  * The review queue: Action needed (SLA deadline, then risk) and History (newest first), with a live search that opens
- * with results. Nothing is kept on disk; offline shows the last list held in memory.
+ * with results; the lists that need nobody come as the server orders them. Nothing is kept on disk; offline shows
+ * the last list held in memory.
  */
 class QueueViewModel(
     private val review: ReviewService,
     private val isSenior: Boolean,
-    private val now: () -> Instant = Instant::now
+    private val now: () -> Instant = Instant::now,
+    tab: ReviewTab = ReviewTab.ACTION_NEEDED
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(QueueUiState())
+    private val mutableState = MutableStateFlow(QueueUiState(tab))
     val state: StateFlow<QueueUiState> = mutableState.asStateFlow()
     private var job: Job? = null
 
@@ -59,6 +61,12 @@ class QueueViewModel(
 
     fun refresh() = load()
 
+    /** Opened again: another look, unless the last one has just been. */
+    fun refreshIfOld() {
+        val last = mutableState.value.lastUpdated ?: return
+        if (last.isBefore(now().minusSeconds(FRESH_S))) load()
+    }
+
     fun loadMore() {
         val cursor = mutableState.value.nextCursor ?: return
         load(cursor = cursor)
@@ -75,7 +83,7 @@ class QueueViewModel(
                 val items = sort(s.tab, page.items.filter { isSenior || !it.minor })
                 mutableState.update {
                     it.copy(
-                        items = if (cursor == null) items else it.items + items,
+                        items = if (cursor == null) items else (it.items + items).distinctBy(ReviewItem::id),
                         loading = false,
                         offline = false,
                         failed = false,
@@ -97,6 +105,8 @@ class QueueViewModel(
 
     /** Applies a decision (or its undo) to the list at once, before the next load. */
     fun replace(item: ReviewItem) {
+        // Nothing is decided in the others.
+        if (mutableState.value.tab !in ReviewTab.MAIN) return
         mutableState.update { s ->
             val belongs = if (s.tab == ReviewTab.ACTION_NEEDED) item.isOpen else !item.isOpen
             val rest = s.items.filterNot { it.id == item.id }
@@ -106,6 +116,7 @@ class QueueViewModel(
 
     companion object {
         const val SEARCH_DEBOUNCE_MS = 250L
+        private const val FRESH_S = 60L
 
         /** Escalations first, then the SLA deadline, then risk (highest first): as admin-web. */
         fun sort(tab: ReviewTab, items: List<ReviewItem>): List<ReviewItem> = when (tab) {
@@ -115,6 +126,7 @@ class QueueViewModel(
                     .thenByDescending { it.risk ?: 0.0 }
             )
             ReviewTab.HISTORY -> items.sortedByDescending { it.decidedAt ?: Instant.MIN }
+            ReviewTab.RECORDED, ReviewTab.PASSED -> items
         }
     }
 }

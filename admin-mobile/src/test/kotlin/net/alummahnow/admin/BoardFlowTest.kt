@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -154,6 +155,25 @@ class BoardFlowTest {
         compose.onNodeWithTag("decision-player").assertIsDisplayed()
         players.single().fail()
         waitForText(context.getString(R.string.board_video_failed))
+    }
+
+    @Test fun `a video that needs nobody is found, its flags are answered and that is taken back`() {
+        launch()
+        tap("section-decisions")
+        waitFor("chips")
+        compose.onNodeWithTag("chips").performScrollToNode(hasTestTag("chip-videos"))
+        tap("chip-videos")
+        waitFor("reviews-shadow")
+        compose.onNodeWithTag("reviews-shadow").performScrollTo().performClick()
+        tap("row-fx-recorded")
+        waitFor("answers-all-wrong")
+        compose.onNodeWithTag("answers-all-wrong").performScrollTo().performClick()
+        waitForText("3 marked wrong.")
+        compose.onNodeWithText("Undo").performClick()
+        waitForText("Answers taken back.")
+        waitForText("0 right, 1 wrong, 3 not answered")
+        tap("back")
+        waitFor("page-reviews")
     }
 
     @Test fun `a refused answer stays on the page and says why`() {

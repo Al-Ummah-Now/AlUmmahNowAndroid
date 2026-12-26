@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.alummahnow.admin.R
 import net.alummahnow.admin.push.PushState
+import net.alummahnow.admin.ui.Labels
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.design.components.fanousNavigationBarItemColors
 import net.alummahnow.design.components.fanousNavigationRailItemColors
 import net.alummahnow.design.components.fanousTabBarInk
@@ -49,9 +52,13 @@ import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.LocalFanous
 
-/** The ways out of the board: the review page of a video, a page in the browser, the device's own settings and its alerts. */
+/**
+ * The ways out of the board: the review page of a video, a list of reviews, a page in the browser, the device's own settings
+ * and its alerts.
+ */
 class BoardWays(
     val review: @Composable (String, Modifier) -> Unit,
+    val reviews: @Composable (ReviewTab, Modifier) -> Unit,
     val open: (String) -> Unit,
     val deviceSettings: () -> Unit,
     val turnAlerts: suspend (Boolean) -> Unit,
@@ -108,9 +115,10 @@ fun BoardShell(
 }
 
 @Composable
-private fun title(state: BoardState): String = when (state.pages.lastOrNull()) {
+private fun title(state: BoardState): String = when (val page = state.pages.lastOrNull()) {
     null -> stringResource(state.section.label)
     is BoardPage.Decision -> stringResource(R.string.board_section_decisions)
+    is BoardPage.Reviews -> stringResource(Labels.reviewTab(page.tab))
     is BoardPage.Person -> stringResource(R.string.board_people_title)
     is BoardPage.Channel -> stringResource(R.string.board_channels_title)
     is BoardPage.Cause -> stringResource(R.string.board_causes_title)
@@ -134,6 +142,7 @@ private fun Page(state: BoardState, wide: Boolean, ways: BoardWays, push: PushSt
             BoardSection.FIGURES -> FiguresPage(state)
         }
         is BoardPage.Decision -> DecisionPage(state, page.id, ways)
+        is BoardPage.Reviews -> key(page.tab) { ways.reviews(page.tab, Modifier.fillMaxSize().testTag("page-reviews")) }
         is BoardPage.Person -> PersonPage(state, page.id)
         is BoardPage.Channel -> ChannelPage(state, page.id)
         is BoardPage.Cause -> CausePage(state, page.id)

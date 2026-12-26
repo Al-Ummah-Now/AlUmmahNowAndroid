@@ -34,10 +34,22 @@ data class StaffProfile(
     }
 }
 
-/** The queue tabs (Action needed / History). */
+/** The lists of reviews: what needs a person, what was decided, and what only went through the check. */
 enum class ReviewTab(val wire: String) {
     ACTION_NEEDED("action_needed"),
-    HISTORY("history")
+    HISTORY("history"),
+
+    /** The check wrote down what it found and held nothing. */
+    RECORDED("shadow"),
+
+    /** The check let it through. */
+    PASSED("passed");
+
+    companion object {
+        /** What a person works through; the others are there to look at. */
+        val MAIN = listOf(ACTION_NEEDED, HISTORY)
+        val MORE = listOf(RECORDED, PASSED)
+    }
 }
 
 /** Why a video waits for a person (`VideoReviewHoldCause`). */
@@ -103,6 +115,7 @@ data class ReviewItem(
     val topCategory: String? = null,
     val slaDueAt: Instant? = null,
     val createdAt: Instant? = null,
+    val checkedAt: Instant? = null,
     val assignedTo: String? = null,
     val assignedToName: String? = null,
     val decision: String? = null,
@@ -124,6 +137,9 @@ data class ReviewItem(
 
     /** The check only wrote down what it found; the video was published as usual. */
     val isOnlyRecorded: Boolean get() = status == "shadow"
+
+    /** The check let it through and nobody decided on it. */
+    val passedByItself: Boolean get() = status == "approved" && route == "approve" && decidedAt == null
 }
 
 data class ReviewPage(val items: List<ReviewItem>, val nextCursor: String? = null)
@@ -150,7 +166,11 @@ data class ReviewFinding(
     val isDecisive: Boolean? = null,
     val quranRef: String? = null,
     val model: String? = null,
-    val rationale: String? = null
+    val rationale: String? = null,
+    /** What was answered about it. */
+    val answer: FlagAnswer? = null,
+    /** What was answered about the same moment in an earlier check; it counts for nothing now. */
+    val earlierAnswer: FlagAnswer? = null
 )
 
 /** A frame of the strip: flagged frames first, then the rest of the manifest in time order. */
@@ -200,7 +220,9 @@ data class ReviewDetail(
     val history: List<ReviewHistoryEntry> = emptyList(),
     val subject: ReviewSubject? = null,
     val frames: List<ReviewFrame> = emptyList(),
-    val stream: ReviewStream? = null
+    val stream: ReviewStream? = null,
+    /** Null from a server that takes no answers. */
+    val answers: ReviewAnswers? = null
 ) {
     companion object {
         /** Flagged frames first (highest score first), then every other frame in time order. */
@@ -234,6 +256,12 @@ sealed class ReviewError(message: String) : Exception(message) {
     /** The account must have a passkey before it may do any staff work (`passkey_required`). */
     class PasskeyRequired : ReviewError("passkey required")
     class UndoExpired : ReviewError("undo expired")
+
+    /** Escalated, and this person is no senior reviewer (`senior_only`). */
+    class SeniorOnly : ReviewError("senior reviewers only")
+
+    /** The review already has as many missed things as it can hold (`too_many`). */
+    class TooMany : ReviewError("too many")
     class NotStaff : ReviewError("not staff")
     class Offline : ReviewError("offline")
 }
@@ -263,6 +291,19 @@ interface ReviewService {
 
     /** The picture a finding is about, as bytes in memory; [CoreError.NotFound] when it is no longer kept. */
     suspend fun picture(id: String, finding: ReviewFinding): ByteArray
+
+    /**
+     * Says whether [findings] are right or wrong, or takes that back (null). Null [findings] are all that have no answer
+     * yet. Returns those it was written for.
+     */
+    suspend fun answer(id: String, findings: List<String>?, verdict: FlagVerdict?, reason: String?): List<String>
+
+    /** Something the check missed; [replacing] changes what was written before. */
+    suspend fun saveMissed(id: String, draft: MissedDraft, replacing: String?): MissedFlag
+    suspend fun removeMissed(id: String, missed: String)
+
+    /** "Nothing was missed", said or taken back. */
+    suspend fun setClean(id: String, clean: Boolean)
     suspend fun recordCapture(event: CaptureEvent, reviewId: String?, installId: String)
 }
 

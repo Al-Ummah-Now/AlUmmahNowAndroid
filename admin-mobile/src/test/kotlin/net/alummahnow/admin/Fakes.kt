@@ -4,9 +4,12 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.admin.board.BoardServices
 import net.alummahnow.admin.push.PushDevice
+import net.alummahnow.admin.review.AnswerActions
 import net.alummahnow.admin.security.AppLock
 import net.alummahnow.admin.security.StepUp
 import net.alummahnow.core.bridge.admin.FixtureReviewService
+import net.alummahnow.core.bridge.admin.FlagVerdict
+import net.alummahnow.core.bridge.admin.MissedDraft
 import net.alummahnow.core.bridge.admin.ReviewService
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.core.bridge.auth.passkey.PasskeyAuthenticator
@@ -109,4 +112,32 @@ class FakeServices(
 /** The review queue of someone whose place on the staff the test sets. */
 class StaffReview(fixture: FixtureReviewService, var me: () -> StaffProfile) : ReviewService by fixture {
     override suspend fun profile(): StaffProfile = me()
+}
+
+/** Keeps what was said of the check, and has it all saved at once. */
+class FakeAnswers : AnswerActions {
+    val asked = mutableListOf<String>()
+
+    override fun answer(flag: String, verdict: FlagVerdict?, reason: String) {
+        asked += "$flag $verdict $reason"
+    }
+
+    override fun answerRestWrong() {
+        asked += "rest"
+    }
+
+    override fun saveMissed(draft: MissedDraft, replacing: String?, onSaved: () -> Unit) {
+        asked += "missed ${draft.category} ${draft.atMs} ${draft.note} $replacing"
+        onSaved()
+    }
+
+    override fun removeMissed(missed: String) {
+        asked += "remove $missed"
+    }
+
+    override fun setClean(clean: Boolean) {
+        asked += "clean $clean"
+    }
+
+    override fun dismissFailure() = Unit
 }

@@ -60,9 +60,11 @@ import net.alummahnow.admin.board.AdminFailure
 import net.alummahnow.admin.board.BoardPage
 import net.alummahnow.admin.board.BoardSection
 import net.alummahnow.admin.board.BoardState
+import net.alummahnow.admin.board.Refreshable
 import net.alummahnow.admin.push.AdminNotifications
 import net.alummahnow.admin.push.AdminPush
 import net.alummahnow.admin.push.PushState
+import net.alummahnow.admin.queue.QueueRows
 import net.alummahnow.admin.queue.QueueScreen
 import net.alummahnow.admin.queue.QueueViewModel
 import net.alummahnow.admin.review.DecisionRequest
@@ -76,9 +78,11 @@ import net.alummahnow.core.bridge.admin.CaptureEvent
 import net.alummahnow.core.bridge.admin.ReviewDecision
 import net.alummahnow.core.bridge.admin.ReviewError
 import net.alummahnow.core.bridge.admin.ReviewItem
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.design.format.LocalBrandText
+import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
@@ -384,6 +388,17 @@ private fun StaffHome(
         }
     }
 
+    fun markedWrong(count: Int, takeBack: suspend () -> Boolean) {
+        scope.launch {
+            val message = resources.aunPlural(R.plurals.answers_marked_wrong, count, count)
+            val result = withTimeoutOrNull(UNDO_TOAST_MS) {
+                snackbar.showSnackbar(message, actionLabel = resources.getString(R.string.undo), duration = SnackbarDuration.Indefinite)
+            }
+            if (result != SnackbarResult.ActionPerformed) return@launch
+            snackbar.showSnackbar(resources.getString(if (takeBack()) R.string.answers_taken_back else R.string.error_generic))
+        }
+    }
+
     if (board != null) {
         val host = BoardHost(
             snackbar,
@@ -396,12 +411,18 @@ private fun StaffHome(
             onWide = { isWide = it },
             widgets = widgets
         )
-        BoardHome(board, profile, host, onState = { boardState = it }) { state, id, modifier ->
+        BoardHome(
+            board,
+            profile,
+            host,
+            onState = { boardState = it },
+            reviews = { state, tab, modifier -> ReviewListRoute(services, tab, profile, clock, now, state, modifier) }
+        ) { state, id, modifier ->
             fun readAgain() = state.launch {
                 state.decisions.load(AdminDecision.Kind.VIDEOS)
                 state.loadOverview()
             }
-            ReviewRoute(services, id, profile, now, online, reblurTick, requireStepUp, modifier) { item, decision ->
+            ReviewRoute(services, id, profile, clock, now, online, reblurTick, requireStepUp, ::markedWrong, modifier) { item, decision ->
                 state.pages.removeAll { it is BoardPage.Decision }
                 readAgain()
                 if (decision != ReviewDecision.ESCALATE || profile.isSeniorReviewer) undoToast(item, decision) { readAgain() }
@@ -457,7 +478,7 @@ private fun StaffHome(
                     modifier = body
                 )
             } else {
-                ReviewRoute(services, id, profile, now, online, reblurTick, requireStepUp, body) { item, decision ->
+                ReviewRoute(services, id, profile, clock, now, online, reblurTick, requireStepUp, ::markedWrong, body) { item, decision ->
                     openId = null
                     queue.replace(item)
                     if (decision != ReviewDecision.ESCALATE || profile.isSeniorReviewer) undoToast(item, decision, queue::replace)
@@ -530,21 +551,52 @@ private suspend fun undo(
     snackbar.showSnackbar(resources.getString(message))
 }
 
+/** The videos the check only recorded, or let through: nothing waits here, but what the check said can be answered. */
+@Composable
+private fun ReviewListRoute(
+    services: AdminServices,
+    tab: ReviewTab,
+    profile: StaffProfile,
+    clock: () -> Instant,
+    now: Instant,
+    board: BoardState,
+    modifier: Modifier
+) {
+    val vm: QueueViewModel = viewModel(key = "reviews-${tab.wire}-${profile.userId}") {
+        QueueViewModel(services.review, profile.isSeniorReviewer, clock, tab)
+    }
+    val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) { vm.refreshIfOld() }
+    Refreshable({ vm.refresh() }, modifier) {
+        QueueRows(
+            state,
+            profile.userId,
+            now,
+            onOpen = { board.show(BoardPage.Decision("${AdminDecision.Kind.VIDEOS.name.lowercase()}-${it.id}")) },
+            onReverse = {},
+            onRefresh = vm::refresh,
+            onLoadMore = vm::loadMore
+        )
+    }
+}
+
 @Composable
 private fun ReviewRoute(
     services: AdminServices,
     id: String,
     profile: StaffProfile,
+    clock: () -> Instant,
     now: Instant,
     online: Boolean,
     reblurTick: Long,
     requireStepUp: (Boolean, () -> Unit) -> Unit,
+    onMarkedWrong: (Int, suspend () -> Boolean) -> Unit,
     modifier: Modifier,
     onDecided: (ReviewItem, ReviewDecision) -> Unit
 ) {
     val context = LocalContext.current
     val vm: ReviewViewModel = viewModel(key = "review-$id") {
-        ReviewViewModel(services.review, id, profile.userId, onClaimed = {
+        ReviewViewModel(services.review, id, profile.userId, clock, onClaimed = {
             AdminNotifications.clear(context.applicationContext, services.brandId, it)
         })
     }
@@ -561,6 +613,7 @@ private fun ReviewRoute(
             vm.reblur()
         }
     }
+    LaunchedEffect(vm) { vm.answers.markedWrong.collect { flags -> onMarkedWrong(flags.size) { vm.answers.takeBack(flags) } } }
     val item = state.detail?.item
     ReviewScreen(
         state = state,
@@ -589,6 +642,7 @@ private fun ReviewRoute(
         },
         onDismissMessage = vm::dismissMessage,
         onRetry = vm::load,
+        answering = vm.answers,
         modifier = modifier.pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {

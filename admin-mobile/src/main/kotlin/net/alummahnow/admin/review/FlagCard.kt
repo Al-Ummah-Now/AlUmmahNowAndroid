@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import net.alummahnow.admin.R
 import net.alummahnow.admin.board.PlayFrom
+import net.alummahnow.admin.media.PlayerPosition
 import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.admin.ui.Labels
 import net.alummahnow.admin.ui.MinTarget
@@ -102,17 +103,28 @@ private val quiet: Color @Composable get() = MaterialTheme.colorScheme.onSurface
 
 /** Everything the check found, each with what it is about. Without [onPlay] nothing can be played, or not before it is shown. */
 @Composable
-internal fun FlagList(detail: ReviewDetail, state: ReviewUiState, blurred: Boolean, onPlay: ((Long) -> Unit)?) {
+internal fun FlagList(
+    detail: ReviewDetail,
+    state: ReviewUiState,
+    blurred: Boolean,
+    online: Boolean,
+    onPlay: ((Long) -> Unit)?,
+    position: PlayerPosition,
+    actions: AnswerActions
+) {
     val flags = remember(detail) { detail.orderedFindings }
     val decisive = remember(detail) { detail.decisive }
     var showsAll by rememberSaveable(detail.item.id) { mutableStateOf(false) }
     if (flags.isEmpty()) Text(stringResource(nothingFound(detail.item)), color = quiet, modifier = Modifier.testTag("flags-none"))
     PicturesLine(detail.item)
+    if (detail.answers != null) AnswersIntro(detail)
     Column(Modifier.padding(top = FanousTokens.Spacing.sm), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
         (if (showsAll) flags else flags.take(FIRST_FLAGS)).forEach { flag ->
             key(flag.id) {
                 val held = if (detail.item.isOnlyRecorded) R.string.flag_would_hold else R.string.flag_held
-                FlagCard(flag, detail.subject, held.takeIf { flag.id in decisive }, state, blurred, onPlay)
+                FlagCard(flag, detail.subject, held.takeIf { flag.id in decisive }, state, blurred, onPlay) {
+                    if (detail.answers != null) FlagAnswerRow(flag, state, online, actions)
+                }
             }
         }
         if (!showsAll && flags.size > FIRST_FLAGS) {
@@ -122,6 +134,7 @@ internal fun FlagList(detail: ReviewDetail, state: ReviewUiState, blurred: Boole
                 Modifier.heightIn(min = MinTarget).testTag("flags-more")
             )
         }
+        detail.answers?.let { WholeAnswers(detail, it, state, online, onPlay, position.takeIf { onPlay != null }, actions) }
     }
 }
 
@@ -153,7 +166,9 @@ private fun FlagCard(
     held: Int?,
     state: ReviewUiState,
     blurred: Boolean,
-    onPlay: ((Long) -> Unit)?
+    onPlay: ((Long) -> Unit)?,
+    /** Whether it is right, on a server that takes answers. */
+    answer: @Composable () -> Unit
 ) {
     FanousCard(Modifier.fillMaxWidth().testTag("flag-${flag.id}")) {
         Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
@@ -178,6 +193,7 @@ private fun FlagCard(
                     }
                 }
             }
+            answer()
         }
     }
 }

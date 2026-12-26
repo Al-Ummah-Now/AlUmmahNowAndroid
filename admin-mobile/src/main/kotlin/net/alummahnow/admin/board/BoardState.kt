@@ -26,6 +26,7 @@ import net.alummahnow.core.bridge.admin.AdminPeopleService
 import net.alummahnow.core.bridge.admin.AdminWaiting
 import net.alummahnow.core.bridge.admin.AdminWaitingKind
 import net.alummahnow.core.bridge.admin.AdminWorkService
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.core.bridge.admin.StaffProfile
 
 /** Everything the pages ask of admin-api. */
@@ -51,6 +52,9 @@ enum class OverviewCard { NEEDS, SITE, COSTS, VISITS, VIEWS, USERS, LIVE, JOBS }
 /** A page that lies over a section's first one. */
 sealed interface BoardPage {
     data class Decision(val id: String) : BoardPage
+
+    /** The videos that need nobody: only recorded, or passed. */
+    data class Reviews(val tab: ReviewTab) : BoardPage
 
     data class Person(val id: String) : BoardPage
 
