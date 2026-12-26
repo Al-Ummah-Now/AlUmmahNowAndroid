@@ -8,8 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +25,8 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AppTheme
-import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.design.theme.customTab
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.studio.widgets.StudioWidgetsActivity
 import net.alummahnow.feature.upload.UploadScheduler
@@ -45,7 +44,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         val container = (application as StudioApplication).container
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { container.widgets.whileOpen() } }
@@ -113,12 +112,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-/** A browser tab whose bar is light or dark as the app is, whatever the phone's setting. */
-internal fun customTab(mode: ThemeMode?): CustomTabsIntent = CustomTabsIntent.Builder().setShowTitle(true).setColorScheme(
-    when (mode) {
-        ThemeMode.DARK -> CustomTabsIntent.COLOR_SCHEME_DARK
-        ThemeMode.LIGHT -> CustomTabsIntent.COLOR_SCHEME_LIGHT
-        null -> CustomTabsIntent.COLOR_SCHEME_SYSTEM
-    }
-).build()

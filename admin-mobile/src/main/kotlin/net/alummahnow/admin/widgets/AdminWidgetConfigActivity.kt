@@ -6,11 +6,11 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.remember
 import net.alummahnow.admin.AdminLocale
 import net.alummahnow.admin.security.SecureWindows
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.design.theme.rememberSiteTheme
 
 /**
@@ -28,7 +28,7 @@ class AdminWidgetConfigActivity : ComponentActivity() {
         setResult(RESULT_CANCELED, result)
         val widgets = adminWidgets ?: return finish()
         val kind = widgets.kindOf(id) ?: return finish()
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         setContent {
             AunTheme(site = rememberSiteTheme(widgets.siteTheme)) {
                 AdminWidgetConfigScreen(

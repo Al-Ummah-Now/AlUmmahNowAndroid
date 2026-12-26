@@ -17,9 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -85,6 +83,8 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AppTheme
+import net.alummahnow.design.theme.customTab
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         setFullscreen(false)
         pip = ViewerPictureInPicture(this)
         val container = (application as AunViewerApp).container
@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
             return false
         }
         return try {
-            val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+            val tab = customTab((application as AunViewerApp).container.displayPrefs.themeNow())
             tab.intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$packageName"))
             tab.launchUrl(this, Uri.parse(url))
             true

@@ -9,7 +9,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +66,7 @@ import net.alummahnow.design.format.isolate
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.player.MediaItems
 import net.alummahnow.player.ui.AunVideoPlayer
 
@@ -121,7 +121,7 @@ class InstantMainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         val catalog = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
         invocationState.value = InstantInvocation.resolve(intent?.data?.toString(), BuildConfig.WEB_HOST, BuildConfig.SHORT_LINK_HOST)
         setContent {
