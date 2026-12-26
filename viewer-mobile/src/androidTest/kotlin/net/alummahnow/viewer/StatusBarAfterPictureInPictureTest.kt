@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -65,7 +66,7 @@ class StatusBarAfterPictureInPictureTest {
         val onHome = darkIcons()
         picture("home", mode)
         compose.onAllNodesWithContentDescription(search)[0].performClick()
-        compose.waitForIdle()
+        compose.waitUntil(WAIT_MS) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         val onSearch = darkIcons()
         picture("search", mode)
         assertEquals("dark icons on Home, then on Search", listOf(darkIcons, darkIcons), listOf(onHome, onSearch))
@@ -87,6 +88,7 @@ class StatusBarAfterPictureInPictureTest {
     /** The whole screen, status bar included, for the run's report. */
     private fun picture(screen: String, mode: ThemeMode) {
         val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        instrumentation.uiAutomation.waitForIdle(QUIET_MS, WAIT_MS)
         val shot = instrumentation.uiAutomation.takeScreenshot() ?: return
         File(folder, "status-bar-after-pip-$screen-${mode.name.lowercase()}.png").outputStream().use {
             shot.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -95,6 +97,7 @@ class StatusBarAfterPictureInPictureTest {
 
     private companion object {
         const val WAIT_MS = 20_000L
+        const val QUIET_MS = 2_000L
         const val AGAIN_MS = 3_000L
     }
 }
