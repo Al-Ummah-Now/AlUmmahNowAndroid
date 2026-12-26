@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
@@ -80,6 +82,7 @@ import net.alummahnow.player.R
 import net.alummahnow.player.ResumeRules
 import net.alummahnow.player.SeekGestures
 import net.alummahnow.player.TouchRules
+import net.alummahnow.player.TrackOptions
 
 /**
  * Phone/tablet player: video, subtitles drawn in Compose (so Arabic cues get RTL alignment), and an
@@ -199,6 +202,17 @@ fun AunVideoPlayer(
             }
         }
         val linkCredits = cues.any { it.credited }
+        // On a short frame (a phone held upright) a caption has no room between the timeline and the buttons in the
+        // middle: play and skip move into the bottom row, as the website's player has them, for as long as captions are on.
+        val captionsOn = cues.isNotEmpty() || TrackOptions.selectedSubtitle(ui.params, ui.tracks).language != null
+        val compactTransport = captionsOn && maxHeight < COMPACT_BELOW
+        val buttonsBottom = if (compactTransport) TOP_BAR else maxHeight / 2 + PLAY_BUTTON / 2
+        val resumedAt = extras.resumedAtMs
+        val startOver = !isInPictureInPicture &&
+            resumedAt != null &&
+            !ui.hasEnded &&
+            !ui.hasError &&
+            ResumeRules.startOverStillRelevant(resumedAt / MS_PER_SECOND, ui.positionMs / MS_PER_SECOND)
         // The small window is a scaled-down player, captions included.
         val captionScale = if (isInPictureInPicture) (maxWidth / FULL_CAPTION_WIDTH).coerceIn(MIN_CAPTION_SCALE, 1f) else 1f
         CompositionLocalProvider(LocalDensity provides Density(density.density * captionScale, density.fontScale)) {
@@ -206,8 +220,12 @@ fun AunVideoPlayer(
                 cues = cues,
                 linkCredits = linkCredits,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                bottomPadding = if (controlsVisible && !isInPictureInPicture) 104.dp else 16.dp,
-                creditBottomPadding = if (showChrome) 104.dp else 16.dp,
+                bottomPadding = when {
+                    showChrome -> BOTTOM_BAR
+                    startOver -> ABOVE_START_OVER
+                    else -> 16.dp
+                },
+                maxHeight = if (showChrome) maxHeight - BOTTOM_BAR - buttonsBottom else null,
                 onOpenCredit = onOpenCaptionCredit,
                 style = captionStyle.style
             )
@@ -216,12 +234,6 @@ fun AunVideoPlayer(
             ChapterToast(extras.chapters, ui.positionMs, Modifier.align(Alignment.TopStart).padding(12.dp))
         }
         val endScreen = extras.endScreen
-        val resumedAt = extras.resumedAtMs
-        val startOver = !isInPictureInPicture &&
-            resumedAt != null &&
-            !ui.hasEnded &&
-            !ui.hasError &&
-            ResumeRules.startOverStillRelevant(resumedAt / MS_PER_SECOND, ui.positionMs / MS_PER_SECOND)
         when {
             ui.hasError -> PlayerErrorScreen(
                 onRetry = {
@@ -240,8 +252,8 @@ fun AunVideoPlayer(
                     ui = ui,
                     isFullscreen = isFullscreen,
                     showCast = showCast,
-                    // On short frames the centered transport buttons would overlap the caption band.
-                    compactTransport = linkCredits && maxHeight < 368.dp,
+                    compactTransport = compactTransport,
+                    narrow = maxWidth < NARROW_BELOW,
                     onToggleFullscreen = onToggleFullscreen,
                     onOpenSettings = { settingsOpen = true },
                     extras = extras,
@@ -270,6 +282,16 @@ fun AunVideoPlayer(
 private class Feedback(val text: String, val alignment: Alignment)
 
 private const val FEEDBACK_MS = 900L
+
+/** The rows of controls, with a little air: a caption stays between them while they show. */
+private val TOP_BAR = 54.dp
+private val BOTTOM_BAR = 100.dp
+private val PLAY_BUTTON = 64.dp
+private val COMPACT_BELOW = 368.dp
+private val NARROW_BELOW = 560.dp
+
+/** Clears "Start from beginning" in the corner while the controls are away. */
+private val ABOVE_START_OVER = 56.dp
 
 /** The narrowest phone's player width: captions keep their size down to it, and shrink with the small window below it. */
 private val FULL_CAPTION_WIDTH = 360.dp
@@ -338,6 +360,7 @@ private fun Chrome(
     isFullscreen: Boolean,
     showCast: Boolean,
     compactTransport: Boolean,
+    narrow: Boolean,
     onToggleFullscreen: () -> Unit,
     onOpenSettings: () -> Unit,
     extras: PlayerExtras,
@@ -400,13 +423,32 @@ private fun Chrome(
                         )
                     }
                 }
-                Text(
-                    "${durationLabel(ui.positionMs / 1000)} / ${durationLabel(ui.durationMs / 1000)}",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.weight(1f)
-                )
-                onStartOver?.let { StartOverPill(onClick = it, modifier = Modifier.padding(horizontal = 4.dp)) }
+                // Beside play and skip a phone held upright has no room for the words "Start from beginning": the icon
+                // stands for them, and for the times, for the short while it is there.
+                val crowded = compactTransport && narrow && onStartOver != null
+                if (crowded) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Text(
+                        "${durationLabel(ui.positionMs / 1000)} / ${durationLabel(ui.durationMs / 1000)}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                onStartOver?.let { startOver ->
+                    if (crowded) {
+                        IconButton(onClick = startOver, modifier = Modifier.testTag("player-start-over")) {
+                            Icon(
+                                Icons.Filled.Replay,
+                                contentDescription = stringResource(R.string.aun_player_start_over),
+                                tint = Color.White
+                            )
+                        }
+                    } else {
+                        StartOverPill(onClick = startOver, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
+                }
                 IconButton(onClick = onToggleFullscreen) {
                     Icon(
                         if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
@@ -439,7 +481,7 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
             }
             IconButton(
                 onClick = { if (ui.isPlaying) player.pause() else player.play() },
-                modifier = Modifier.size(if (compact) 48.dp else 64.dp)
+                modifier = Modifier.size(if (compact) 48.dp else PLAY_BUTTON)
             ) {
                 Icon(
                     if (ui.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,

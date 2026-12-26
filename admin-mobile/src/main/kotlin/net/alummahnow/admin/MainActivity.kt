@@ -8,9 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -28,6 +26,9 @@ import net.alummahnow.admin.widgets.AdminWidgets
 import net.alummahnow.admin.widgets.adminWidgets
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.design.theme.customTab
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 
 class MainActivity : ComponentActivity() {
     /** OAuth redirects (`<scheme>://auth/callback?...`), delivered once each. */
@@ -56,7 +57,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         SecureWindows.secure(window)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         val widgets = adminWidgets
         if (widgets != null) lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { widgets.whileOpen() } }
@@ -154,7 +155,7 @@ class MainActivity : ComponentActivity() {
             return false
         }
         return try {
-            val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+            val tab = customTab(container.prefs.dark?.let { if (it) ThemeMode.DARK else ThemeMode.LIGHT })
             tab.intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$packageName"))
             tab.launchUrl(this, Uri.parse(url))
             true

@@ -1,5 +1,7 @@
 package net.alummahnow.design.theme
 
+import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import net.alummahnow.design.R
 
 // The scrims `enableEdgeToEdge` itself puts behind three-button navigation.
 private val LightScrim = Color(red = 0xFF, green = 0xFF, blue = 0xFF, alpha = 0xE6).toArgb()
@@ -34,11 +37,35 @@ private val Clear = Color.Transparent.toArgb()
 /** How many always-dark headers stand behind the status bar now. */
 private val LocalDarkHeaders = staticCompositionLocalOf<MutableIntState?> { null }
 
+/** What stands behind one window's bars: dark or light, or null (the device's own setting) until its theme is known. */
+private class BarsBackground {
+    var statusDark: Boolean? = null
+    var navigationDark: Boolean? = null
+
+    val statusStyle = SystemBarStyle.auto(Clear, Clear) { statusDark ?: it.isNight() }
+    val navigationStyle = SystemBarStyle.auto(LightScrim, DarkScrim) { navigationDark ?: it.isNight() }
+
+    private fun Resources.isNight() =
+        configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+}
+
+private val ComponentActivity.barsBackground: BarsBackground
+    get() = with(window.decorView) {
+        getTag(R.id.aun_bars_background) as? BarsBackground ?: BarsBackground().also { setTag(R.id.aun_bars_background, it) }
+    }
+
+/**
+ * Draws the app behind the system bars, for `onCreate`. Use it instead of `enableEdgeToEdge()`: that one keeps the styles
+ * of its first call and puts them back at every configuration change (turning, folding, coming back from
+ * picture-in-picture), whatever later calls asked for. These styles read the theme on screen each time.
+ */
+fun ComponentActivity.enableThemedEdgeToEdge() = with(barsBackground) { enableEdgeToEdge(statusStyle, navigationStyle) }
+
 /**
  * Draws the phone's status and navigation bars for the theme on screen: light icons on Night, dark ones on Parchment.
- * `enableEdgeToEdge()` alone goes by the device's own dark setting, so a theme picked in the app left black icons on
- * the dark header. Behind a header that is dark in both modes ([DarkHeaderBehindStatusBar]) the status bar's icons stay
- * light. Call it once, around the window's content, inside the activity's `AunTheme`.
+ * The device's own dark setting does not count, or a theme picked in the app would leave black icons on the dark header.
+ * Behind a header that is dark in both modes ([DarkHeaderBehindStatusBar]) the status bar's icons stay light. Call it
+ * once, around the window's content, inside the activity's `AunTheme`, after [enableThemedEdgeToEdge].
  */
 @Composable
 fun SystemBarsFollowTheme(content: @Composable () -> Unit = {}) {
@@ -48,10 +75,11 @@ fun SystemBarsFollowTheme(content: @Composable () -> Unit = {}) {
     val darkTop = dark || headers.intValue > 0
     if (activity != null) {
         LaunchedEffect(activity, dark, darkTop) {
-            activity.enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.auto(Clear, Clear) { darkTop },
-                navigationBarStyle = SystemBarStyle.auto(LightScrim, DarkScrim) { dark }
-            )
+            activity.barsBackground.apply {
+                statusDark = darkTop
+                navigationDark = dark
+            }
+            activity.enableThemedEdgeToEdge()
         }
     }
     CompositionLocalProvider(LocalDarkHeaders provides headers, content = content)

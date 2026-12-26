@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +21,7 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.studio.widgets.WidgetRound
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AppTheme
+import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.widgets.R as WidgetR
 
 /** "Home screen widgets" in Studio: adds widgets, and has the one setting they share. */
@@ -31,7 +31,7 @@ class StudioWidgetsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val widgets = studioWidgets ?: return finish()
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         val choice = intent.widgetChoice()
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { widgets.whileOpen() } }
         setContent {
@@ -81,7 +81,7 @@ class StudioWidgetConfigActivity : ComponentActivity() {
         setResult(RESULT_CANCELED, result)
         val widgets = studioWidgets ?: return finish()
         val kind = widgets.kindOf(id) ?: return finish()
-        enableEdgeToEdge()
+        enableThemedEdgeToEdge()
         setContent {
             AppTheme(widgets.displayPrefs, widgets.siteTheme) {
                 val snapshot by widgets.snapshot.collectAsStateWithLifecycle()
