@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onRoot
@@ -37,6 +38,8 @@ import net.alummahnow.admin.board.Draft
 import net.alummahnow.admin.board.RefusalLine
 import net.alummahnow.admin.media.LocalReviewPlayerFactory
 import net.alummahnow.admin.push.PushState
+import net.alummahnow.admin.queue.QueueRows
+import net.alummahnow.admin.queue.QueueUiState
 import net.alummahnow.admin.ui.PasskeyNeededScreen
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.admin.AdminAccountAction
@@ -45,6 +48,9 @@ import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.core.bridge.admin.AdminFigure
 import net.alummahnow.core.bridge.admin.AdminHttp
 import net.alummahnow.core.bridge.admin.AdminRefusal
+import net.alummahnow.core.bridge.admin.FixtureReviewService
+import net.alummahnow.core.bridge.admin.ReviewItem
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.core.bridge.admin.StaffProfile
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
@@ -145,7 +151,14 @@ class BoardScreenshotTest {
         if (access.isModerator) alerts.load()
     }
 
-    private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, open = {}, deviceSettings = {}, turnAlerts = {}, widgets = {})
+    private val reviews = FixtureReviewService(FixtureReviewService.Role.SENIOR, now = { NOON })
+    private val ways = BoardWays(review = { _, modifier -> Box(modifier) }, reviews = { tab, modifier ->
+        val arabic = LocalConfiguration.current.locales[0].language == "ar"
+        val items = runBlocking { reviews.queue(tab, null, null).items }.map { if (arabic) it.inArabic() else it }
+        QueueRows(QueueUiState(tab, items = items, loading = false, lastUpdated = NOON), "fx-senior", NOON, {}, {}, {}, {}, modifier)
+    }, open = {}, deviceSettings = {}, turnAlerts = {}, widgets = {})
+
+    private fun ReviewItem.inArabic() = copy(title = ARABIC[title] ?: title, channelName = ARABIC[channelName] ?: channelName)
 
     private fun sheet(name: String, content: @Composable (BoardState) -> Unit) =
         eachLanguage("sheet_$name", PHONE, both) { arabic, mode, file ->
@@ -175,6 +188,16 @@ class BoardScreenshotTest {
     @Test fun `a check that is off says so`() = shoot("check_off") {
         go(BoardSection.DECISIONS)
         decisions.kind = AdminDecision.Kind.VIDEOS
+    }
+
+    @Test fun `the videos that need nobody`() = shoot("reviews_recorded") {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Reviews(ReviewTab.RECORDED))
+    }
+
+    @Test fun `the videos that need nobody, on a tablet`() = shoot("tablet_reviews_passed", TABLET) {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Reviews(ReviewTab.PASSED))
     }
 
     @Test fun `one text the check stopped at`() = shoot("decision_text") {
@@ -390,6 +413,16 @@ class BoardScreenshotTest {
 
     private companion object {
         val both = listOf(ThemeMode.DARK, ThemeMode.LIGHT)
+        val ARABIC = mapOf(
+            "Charity drive update" to "آخر أخبار حملة التبرعات",
+            "Hope Relief" to "إغاثة الأمل",
+            "Debate night" to "ليلة المناظرة",
+            "Campus Voices" to "أصوات الجامعة",
+            "Ramadan recipes" to "وصفات رمضان",
+            "Family Kitchen" to "مطبخ العائلة",
+            "Evening market walk" to "جولة في سوق المساء",
+            "Old City Walks" to "جولات المدينة القديمة"
+        )
         const val PHONE = "w411dp-h891dp-port-xxhdpi"
 
         /** The same phone with room for the whole page. */

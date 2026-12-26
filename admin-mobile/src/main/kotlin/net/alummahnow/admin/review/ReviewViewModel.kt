@@ -28,6 +28,7 @@ sealed interface ReviewMessage {
     data object Offline : ReviewMessage
     data object Failed : ReviewMessage
     data object Gone : ReviewMessage
+    data object SeniorOnly : ReviewMessage
 }
 
 data class ReviewUiState(
@@ -43,7 +44,13 @@ data class ReviewUiState(
     /** Frames as bytes in memory only (never a file, never a URL). */
     val frames: Map<String, ByteArray> = emptyMap(),
     /** The pictures that could not be loaded, by the same keys. */
-    val lost: Map<String, LostPicture> = emptyMap()
+    val lost: Map<String, LostPicture> = emptyMap(),
+    /** The findings whose answer is on its way, and those whose last answer was not saved. */
+    val saving: Set<String> = emptySet(),
+    val unsaved: Set<String> = emptySet(),
+    /** The same for what is said of the check as a whole. */
+    val isSavingWhole: Boolean = false,
+    val wholeFailure: WholeFailure? = null
 )
 
 /**
@@ -54,10 +61,12 @@ class ReviewViewModel(
     private val review: ReviewService,
     private val reviewId: String,
     private val myUserId: String,
+    private val now: () -> Instant = Instant::now,
     private val onClaimed: (String) -> Unit = {}
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ReviewUiState())
     val state: StateFlow<ReviewUiState> = mutableState.asStateFlow()
+    val answers = ReviewAnswering(review, reviewId, mutableState, viewModelScope, now)
     private var claimJob: Job? = null
 
     init {
@@ -80,6 +89,8 @@ class ReviewViewModel(
                 mutableState.update {
                     it.copy(loading = false, failed = true, message = if (e is CoreError.NotFound) ReviewMessage.Gone else null)
                 }
+            } catch (_: ReviewError.SeniorOnly) {
+                mutableState.update { it.copy(loading = false, failed = true, message = ReviewMessage.SeniorOnly) }
             } catch (e: ReviewError) {
                 AunLog.e("review", "detail refused", e)
                 mutableState.update { it.copy(loading = false, failed = true) }

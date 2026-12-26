@@ -21,9 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,12 +42,13 @@ import net.alummahnow.core.bridge.admin.HoldCause
 import net.alummahnow.core.bridge.admin.ReviewItem
 import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.design.components.FanousButton
+import net.alummahnow.design.components.FanousTabRow
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.theme.FanousTokens
 
 /**
- * Action needed / History. Text only: no thumbnails or frames in the list, so it is safe offline and on a lock screen
+ * The lists of reviews ([ReviewTab]). Text only: no thumbnails or frames in the list, so it is safe offline and on a lock screen
  * glance. Every row is a button (no swipe actions).
  */
 @Composable
@@ -66,28 +65,13 @@ fun QueueScreen(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
-            ReviewTab.entries.forEach { tab ->
-                Tab(
-                    selected = tab == state.tab,
-                    onClick = { onTab(tab) },
-                    modifier = Modifier.heightIn(min = MinTarget).testTag("tab-${tab.wire}"),
-                    text = {
-                        Text(
-                            stringResource(
-                                if (tab ==
-                                    ReviewTab.ACTION_NEEDED
-                                ) {
-                                    R.string.tab_action_needed
-                                } else {
-                                    R.string.tab_history
-                                }
-                            )
-                        )
-                    }
-                )
-            }
-        }
+        // Those that do not fit are behind More.
+        FanousTabRow(
+            ReviewTab.entries.map { stringResource(Labels.reviewTab(it)) },
+            selected = state.tab.ordinal,
+            onSelect = { onTab(ReviewTab.entries[it]) },
+            tag = { if (it == null) "tab-more" else "tab-${ReviewTab.entries[it].wire}" }
+        )
         OutlinedTextField(
             value = state.query,
             onValueChange = onQuery,
@@ -106,6 +90,23 @@ fun QueueScreen(
                 vertical = FanousTokens.Spacing.sm
             ).testTag("search")
         )
+        QueueRows(state, myUserId, now, onOpen, onReverse, onRefresh, onLoadMore)
+    }
+}
+
+/** The rows of one list, or why there are none. */
+@Composable
+fun QueueRows(
+    state: QueueUiState,
+    myUserId: String,
+    now: Instant,
+    onOpen: (ReviewItem) -> Unit,
+    onReverse: (ReviewItem) -> Unit,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.fillMaxSize()) {
         if (state.offline) OfflineBanner(state.lastUpdated, now)
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!state.loading && state.items.isEmpty()) {
@@ -120,6 +121,8 @@ fun QueueScreen(
                                 state.failed -> R.string.error_generic
                                 state.query.isNotBlank() -> R.string.queue_no_matches
                                 state.tab == ReviewTab.ACTION_NEEDED -> R.string.queue_empty
+                                state.tab == ReviewTab.RECORDED -> R.string.recorded_empty
+                                state.tab == ReviewTab.PASSED -> R.string.passed_empty
                                 else -> R.string.history_empty
                             }
                         ),
@@ -132,7 +135,7 @@ fun QueueScreen(
         }
         LazyColumn(Modifier.fillMaxSize().testTag("queue-list")) {
             items(state.items, key = { it.id }) { item ->
-                QueueRow(item, myUserId, now, onOpen = { onOpen(item) }, onReverse = { onReverse(item) })
+                QueueRow(item, state.tab, myUserId, now, onOpen = { onOpen(item) }, onReverse = { onReverse(item) })
                 HorizontalDivider()
             }
             if (state.nextCursor != null) {
@@ -169,7 +172,7 @@ fun OfflineBanner(lastUpdated: Instant?, now: Instant) {
 }
 
 @Composable
-private fun QueueRow(item: ReviewItem, myUserId: String, now: Instant, onOpen: () -> Unit, onReverse: () -> Unit) {
+private fun QueueRow(item: ReviewItem, tab: ReviewTab, myUserId: String, now: Instant, onOpen: () -> Unit, onReverse: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -220,7 +223,11 @@ private fun QueueRow(item: ReviewItem, myUserId: String, now: Instant, onOpen: (
                 color = MaterialTheme.colorScheme.tertiary
             )
         }
-        if (!item.isOpen) {
+        if (tab in ReviewTab.MORE) {
+            item.checkedAt?.let {
+                Text(aunString(R.string.queue_checked, Labels.dayAndTime(it)), style = MaterialTheme.typography.bodySmall)
+            }
+        } else if (!item.isOpen) {
             val by = item.decidedByName
             Text(
                 if (by != null) {

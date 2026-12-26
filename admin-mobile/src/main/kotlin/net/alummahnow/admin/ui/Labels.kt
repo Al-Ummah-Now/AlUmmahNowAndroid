@@ -6,12 +6,16 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 import net.alummahnow.admin.R
 import net.alummahnow.core.bridge.admin.HoldCause
 import net.alummahnow.core.bridge.admin.ReviewReason
+import net.alummahnow.core.bridge.admin.ReviewTab
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.isolate
 
 /** Text for the server's codes. Unknown codes fall back to the code itself (never blank). */
 object Labels {
@@ -133,6 +137,22 @@ object Labels {
             seconds < DAY -> (seconds / HOUR).toInt().let { res.aunPlural(R.plurals.ago_hours, it, it) }
             else -> (seconds / DAY).toInt().let { res.aunPlural(R.plurals.ago_days, it, it) }
         }
+    }
+
+    /** "Dec 24, 2026, 5:00 PM": in Arabic the short form is digits only, and the long one names the month. */
+    fun dayAndTime(at: Instant, locale: Locale): String = at.atZone(ZoneId.systemDefault()).let {
+        if (AunFormat.isArabic(locale)) AunFormat.exactDateTime(it, locale) else AunFormat.dateTime(it, locale)
+    }
+
+    @Composable
+    fun dayAndTime(at: Instant): String = isolate(dayAndTime(at, currentLocale()))
+
+    @StringRes
+    fun reviewTab(tab: ReviewTab): Int = when (tab) {
+        ReviewTab.ACTION_NEEDED -> R.string.tab_action_needed
+        ReviewTab.HISTORY -> R.string.tab_history
+        ReviewTab.RECORDED -> R.string.tab_recorded
+        ReviewTab.PASSED -> R.string.tab_passed
     }
 
     /** "0:42" / "٠:٤٢" for a position in the video. */

@@ -100,6 +100,18 @@ class QueueViewModelTest {
         assertTrue(vm.state.value.items.any { it.id == "fx-risk" })
     }
 
+    @Test fun `the lists that need nobody keep the server's order and no decision moves them`() = runTest(dispatcher) {
+        val vm = QueueViewModel(FixtureReviewService(), isSenior = false, tab = ReviewTab.RECORDED)
+        advanceUntilIdle()
+        assertEquals(listOf("fx-recorded", "fx-recorded-2"), vm.state.value.items.map { it.id })
+        vm.replace(ReviewItem("fx-risk", "v", status = "approved"))
+        assertEquals(2, vm.state.value.items.size)
+        vm.setTab(ReviewTab.PASSED)
+        assertTrue("the other list's rows are gone at once", vm.state.value.items.isEmpty())
+        advanceUntilIdle()
+        assertTrue(vm.state.value.items.isNotEmpty() && vm.state.value.items.all { it.passedByItself })
+    }
+
     @Test fun `history lists decided items newest first`() = runTest(dispatcher) {
         val vm = QueueViewModel(FixtureReviewService(), isSenior = false)
         vm.setTab(ReviewTab.HISTORY)

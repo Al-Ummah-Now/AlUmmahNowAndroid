@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What people answer about the automatic check, and the lists of what it did by itself. The Apple app has the same texts. -->
+<resources>
+    <string name="tab_recorded">Only recorded</string>
+    <string name="tab_passed">Passed automatically</string>
+    <string name="recorded_empty">Nothing has been recorded yet.</string>
+    <string name="passed_empty">No video has passed the automatic check yet.</string>
+    <string name="reviews_others">Videos that need nobody</string>
+    <string name="queue_checked">Checked: %1$s</string>
+    <string name="review_senior_only">Only a senior reviewer can open this review.</string>
+    <string name="passed">Passed by the automatic check</string>
+    <string name="passed_at">Passed by the automatic check, %1$s</string>
+    <string name="recorded_nothing_held">Nothing was held, and it was published as normal. The check only recorded what it found.</string>
+    <string name="recorded_would_hold">If holding were on, it would have waited for a person.</string>
+    <string name="recorded_would_pass">If holding were on, it would have passed.</string>
+    <string name="recorded_no_decision">There is nothing to decide here. You can still say whether what the check found is right or wrong.</string>
+    <string name="answers_intro">Is each one right or wrong? Your answers correct the check. They change nothing on the video.</string>
+    <string name="answers_intro_none">Did the check miss something? Your answer corrects the check. It changes nothing on the video.</string>
+    <string name="answers_senior_only">Only a senior reviewer can answer here.</string>
+    <string name="answers_count">%1$s right, %2$s wrong, %3$s not answered</string>
+    <string name="answers_all_wrong">All wrong</string>
+    <string name="answers_rest_wrong">The rest are wrong</string>
+    <string name="answers_taken_back">Answers taken back.</string>
+    <string name="answer_question">Is this right?</string>
+    <string name="answer_right">Right</string>
+    <string name="answer_wrong">Wrong</string>
+    <string name="answer_saving">Saving…</string>
+    <string name="answer_saved">Saved</string>
+    <string name="answer_by">Answered by %1$s, %2$s</string>
+    <string name="answer_by_someone">Answered by another reviewer</string>
+    <string name="answer_failed">Your answer was not saved. Try again.</string>
+    <string name="answer_why">Why: %1$s</string>
+    <string name="answer_why_add">Say why (optional)</string>
+    <string name="answer_why_change">Change why</string>
+    <string name="answer_why_label">Why? (optional)</string>
+    <string name="answer_save">Save</string>
+    <string name="answer_earlier_right">In an earlier check, a finding like this was called right, %1$s.</string>
+    <string name="answer_earlier_wrong">In an earlier check, a finding like this was called wrong, %1$s.</string>
+    <string name="missed_title">Missed by the check</string>
+    <string name="missed_open">Something was missed</string>
+    <string name="missed_edit">Change what was missed</string>
+    <string name="missed_category">What was it?</string>
+    <string name="missed_choose">Choose</string>
+    <string name="missed_at">At %1$s</string>
+    <string name="missed_no_time">No time given</string>
+    <string name="missed_take_time">Use the player’s time</string>
+    <string name="missed_clear_time">No time</string>
+    <string name="missed_note">Note (optional)</string>
+    <string name="missed_child_safety">Child safety is not in this list. Tell a super admin now: only they can open a case.</string>
+    <string name="missed_change">Change</string>
+    <string name="missed_remove">Remove</string>
+    <string name="missed_by_me">Added by you, %1$s</string>
+    <string name="missed_failed">This was not saved. Try again.</string>
+    <string name="missed_too_many">This review already has too many of these. Remove one first.</string>
+    <string name="missed_nothing">Nothing was missed</string>
+    <string name="missed_nothing_at">Looked at: nothing was missed, %1$s.</string>
+    <string name="missed_nothing_by">%1$s looked at this and nothing was missed, %2$s.</string>
+    <string name="missed_take_back">Take it back</string>
+    <plurals name="answers_marked_wrong">
+        <item quantity="one">%d marked wrong.</item>
+        <item quantity="other">%d marked wrong.</item>
+    </plurals>
+</resources>

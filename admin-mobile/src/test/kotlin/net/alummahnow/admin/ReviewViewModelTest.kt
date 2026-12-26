@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -12,11 +13,16 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.alummahnow.admin.review.ReviewMessage
 import net.alummahnow.admin.review.ReviewViewModel
+import net.alummahnow.admin.review.WholeFailure
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.admin.FixtureReviewService
+import net.alummahnow.core.bridge.admin.FlagVerdict
+import net.alummahnow.core.bridge.admin.MissedDraft
 import net.alummahnow.core.bridge.admin.ReviewDecision
 import net.alummahnow.core.bridge.admin.ReviewItem
 import net.alummahnow.core.bridge.admin.ReviewReason
+import net.alummahnow.core.bridge.admin.mayBeClean
+import net.alummahnow.core.bridge.admin.unanswered
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,5 +143,80 @@ class ReviewViewModelTest {
         runCurrent()
         assertFalse(done)
         assertEquals(ReviewMessage.Offline, vm.state.value.message)
+    }
+
+    private fun ReviewViewModel.flag(id: String) = state.value.detail!!.findings.first { it.id == id }
+
+    @Test fun `an answer is given, changed and taken back`() = reviewTest {
+        val vm = vm(FixtureReviewService(), "fx-recorded-2")
+        runCurrent()
+        val flag = "fx-recorded-2-f1"
+        vm.answers.answer(flag, FlagVerdict.RIGHT)
+        assertEquals(setOf(flag), vm.state.value.saving)
+        runCurrent()
+        assertEquals(FlagVerdict.RIGHT, vm.flag(flag).answer?.verdict)
+        vm.answers.answer(flag, FlagVerdict.WRONG, "  It is a debate.  ")
+        runCurrent()
+        assertEquals("It is a debate.", vm.flag(flag).answer?.reason)
+        assertTrue(vm.flag(flag).answer!!.by.isMine)
+        vm.answers.answer(flag, null)
+        runCurrent()
+        assertNull(vm.flag(flag).answer)
+        assertTrue(vm.state.value.saving.isEmpty())
+        assertEquals("the video stays as it is", "shadow", vm.state.value.detail!!.item.status)
+    }
+
+    @Test fun `an answer that is not saved says so`() = reviewTest {
+        val fixture = FixtureReviewService()
+        val vm = vm(fixture, "fx-recorded-2")
+        runCurrent()
+        fixture.offline = true
+        vm.answers.answer("fx-recorded-2-f1", FlagVerdict.RIGHT)
+        var saved = false
+        vm.answers.saveMissed(MissedDraft("spam"), null) { saved = true }
+        runCurrent()
+        assertEquals(setOf("fx-recorded-2-f1"), vm.state.value.unsaved)
+        assertNull(vm.flag("fx-recorded-2-f1").answer)
+        assertFalse(saved)
+        assertEquals(WholeFailure.FAILED, vm.state.value.wholeFailure)
+        fixture.offline = false
+        vm.answers.answer("fx-recorded-2-f1", FlagVerdict.RIGHT)
+        runCurrent()
+        assertTrue(vm.state.value.unsaved.isEmpty())
+    }
+
+    @Test fun `only what had no answer becomes wrong, and only that is taken back`() = reviewTest {
+        val vm = vm(FixtureReviewService(), "fx-recorded")
+        runCurrent()
+        vm.answers.answer("fx-recorded-f3", FlagVerdict.RIGHT)
+        runCurrent()
+        vm.answers.answerRestWrong()
+        runCurrent()
+        assertEquals(0, vm.state.value.detail!!.unanswered)
+        val marked = vm.answers.markedWrong.first()
+        assertEquals(listOf("fx-recorded-f2", "fx-recorded-f4"), marked)
+        assertTrue(vm.answers.takeBack(marked))
+        assertEquals(2, vm.state.value.detail!!.unanswered)
+        assertFalse("another person's answer stays", vm.flag("fx-recorded-f1").answer!!.by.isMine)
+        assertEquals(FlagVerdict.RIGHT, vm.flag("fx-recorded-f3").answer?.verdict)
+    }
+
+    @Test fun `what was missed is added, changed and removed`() = reviewTest {
+        val vm = vm(FixtureReviewService(), "fx-passed")
+        runCurrent()
+        vm.answers.setClean(true)
+        runCurrent()
+        assertTrue(vm.state.value.detail!!.answers!!.clean!!.isMine)
+        vm.answers.saveMissed(MissedDraft("spam", 2_000, "x"), null) {}
+        runCurrent()
+        val answers = vm.state.value.detail!!.answers!!
+        assertNull("both cannot be true", answers.clean)
+        assertEquals(0L, answers.missed.single().playMs)
+        vm.answers.saveMissed(MissedDraft("other"), answers.missed.single().id) {}
+        runCurrent()
+        assertEquals(listOf("other"), vm.state.value.detail!!.answers!!.missed.map { it.category })
+        vm.answers.removeMissed(answers.missed.single().id)
+        runCurrent()
+        assertTrue(vm.state.value.detail!!.mayBeClean)
     }
 }

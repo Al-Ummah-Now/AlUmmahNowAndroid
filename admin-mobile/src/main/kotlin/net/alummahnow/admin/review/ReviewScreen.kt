@@ -64,6 +64,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import net.alummahnow.admin.R
 import net.alummahnow.admin.media.PlayAt
+import net.alummahnow.admin.media.PlayerPosition
 import net.alummahnow.admin.media.PrivateAudioPlayer
 import net.alummahnow.admin.media.PrivateMedia
 import net.alummahnow.admin.media.PrivateVideoPlayer
@@ -115,6 +116,7 @@ fun ReviewScreen(
     onDecide: (DecisionRequest) -> Unit,
     onDismissMessage: () -> Unit,
     onRetry: () -> Unit,
+    answering: AnswerActions,
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState()
 ) {
@@ -126,7 +128,10 @@ fun ReviewScreen(
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     MessageText(state.message ?: ReviewMessage.Failed, now)
-                    FanousButton(stringResource(R.string.retry), onRetry, Modifier.heightIn(min = MinTarget))
+                    // Trying again changes nothing about who may open it.
+                    if (state.message != ReviewMessage.SeniorOnly) {
+                        FanousButton(stringResource(R.string.retry), onRetry, Modifier.heightIn(min = MinTarget))
+                    }
                 }
             }
         }
@@ -141,12 +146,13 @@ fun ReviewScreen(
             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             var playAt by remember(detail.item.id) { mutableStateOf<PlayAt?>(null) }
+            val position = remember(detail.item.id) { PlayerPosition() }
             val track = detail.subject?.track
             // Only an audio track is read with the person's token, so it is known without its details too.
             val isAudio = track != null || detail.stream?.token != null
-            if (isAudio) AudioTrackBlock(track, detail.stream, playAt)
+            if (isAudio) AudioTrackBlock(track, detail.stream, playAt, position)
             // What a track says is heard at once, as on the web admin; only pictures and quoted words are covered.
-            if (!isAudio || blurred) MediaBlock(detail, state, blurred, playAt, onShow)
+            if (!isAudio || blurred) MediaBlock(detail, state, blurred, playAt, position, onShow)
             Column(
                 Modifier.padding(horizontal = FanousTokens.Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
@@ -168,10 +174,14 @@ fun ReviewScreen(
                     )
                 }
                 state.message?.let { MessageBanner(it, now, onDismissMessage) }
+                CheckedByItself(item)
             }
             if (detail.frames.isNotEmpty()) FrameStrip(detail.frames, state.frames, blurred)
             Section(stringResource(R.string.section_reasons)) {
-                item.holdCause?.let { Text(aunString(R.string.held_because, stringResource(Labels.holdCause(it)))) }
+                // What was only recorded was not held.
+                item.holdCause?.takeUnless {
+                    item.isOnlyRecorded
+                }?.let { Text(aunString(R.string.held_because, stringResource(Labels.holdCause(it)))) }
                 item.risk?.let { Text(aunString(R.string.overall_risk, percentLabel(it))) }
                 val scope = rememberCoroutineScope()
                 // The player is at the top of the page, and what it plays is to be seen.
@@ -180,7 +190,8 @@ fun ReviewScreen(
                     scope.launch { scroll.animateScrollTo(0) }
                     Unit
                 }
-                FlagList(detail, state, blurred, play.takeIf { detail.stream != null && (isAudio || !blurred) })
+                val canPlay = detail.stream != null && (isAudio || !blurred)
+                FlagList(detail, state, blurred, online, play.takeIf { canPlay }, position, answering)
             }
             detail.subject?.let { subject ->
                 Section(stringResource(R.string.section_metadata)) {
@@ -239,7 +250,14 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Boolean, playAt: PlayAt?, onShow: () -> Unit) {
+private fun MediaBlock(
+    detail: ReviewDetail,
+    state: ReviewUiState,
+    blurred: Boolean,
+    playAt: PlayAt?,
+    position: PlayerPosition,
+    onShow: () -> Unit
+) {
     val stream = detail.stream
     when {
         blurred -> Box(
@@ -272,7 +290,7 @@ private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Bool
             // The poster is the video's opening frame (sharp: this item is not blurred), until the stream draws.
             val opening = detail.frames.minByOrNull { it.atMs }?.let { state.frames[it.key] }
             val poster = remember(opening) { opening?.let { PrivateMedia.decode(it, blurred = false)?.asImageBitmap() } }
-            PrivateVideoPlayer(stream.urls, poster = poster, playAt = playAt)
+            PrivateVideoPlayer(stream.urls, poster = poster, playAt = playAt, position = position)
         }
         else -> Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.no_stream), modifier = Modifier.padding(FanousTokens.Spacing.lg))
@@ -282,7 +300,7 @@ private fun MediaBlock(detail: ReviewDetail, state: ReviewUiState, blurred: Bool
 
 /** An extra audio track of a video: which one it is, its player, and what the answer decides. */
 @Composable
-private fun AudioTrackBlock(track: ReviewTrack?, stream: ReviewStream?, playAt: PlayAt?) {
+private fun AudioTrackBlock(track: ReviewTrack?, stream: ReviewStream?, playAt: PlayAt?, position: PlayerPosition) {
     FanousCard(Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.lg)) {
         Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
             Text(stringResource(R.string.audio_track), style = MaterialTheme.typography.titleSmall)
@@ -293,7 +311,7 @@ private fun AudioTrackBlock(track: ReviewTrack?, stream: ReviewStream?, playAt: 
                 Text(joinMeta(isolate(track.label), language, Labels.audioKind(track.kind)), style = MaterialTheme.typography.bodyLarge)
             }
             if (stream != null) {
-                PrivateAudioPlayer(stream, playAt)
+                PrivateAudioPlayer(stream, playAt, position)
             } else {
                 Text(stringResource(R.string.audio_failed))
             }
@@ -377,6 +395,7 @@ private fun MessageText(message: ReviewMessage, now: Instant) {
             ReviewMessage.Offline -> stringResource(R.string.error_offline)
             ReviewMessage.Failed -> stringResource(R.string.error_generic)
             ReviewMessage.Gone -> stringResource(R.string.review_gone)
+            ReviewMessage.SeniorOnly -> stringResource(R.string.review_senior_only)
         },
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("review-message")
     )
