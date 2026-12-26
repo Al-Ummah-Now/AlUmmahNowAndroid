@@ -17,6 +17,7 @@ stage() {
   mkdir -p "$folder"
   for glob in "$@"; do
     for found in $glob; do
+      [ -e "$found" ] || continue # a plain path stays as it is when there is nothing there
       mkdir -p "$folder/$(dirname "$found")"
       cp -RP "${found%/}" "$folder/$(dirname "$found")/" || { rm -rf "$folder"; return 1; }
     done
@@ -39,7 +40,7 @@ self_test() {
   printf 'typed Made-up-value-12345 here\n' > app/build/reports/androidTests/log.txt
   printf '\211PNG\0Made-up-value-12345' > app/build/reports/androidTests/frame.png
   printf 'not listed' > other/note.txt
-  MADE_UP=Made-up-value-12345 "$script" out --env MADE_UP -- '**/build/reports/androidTests/' 'missing/*.txt' > said.txt
+  MADE_UP=Made-up-value-12345 "$script" out --env MADE_UP -- '**/build/reports/androidTests/' 'missing/*.txt' 'missing/' > said.txt
   grep -q 'typed \[removed\] here' out/app/build/reports/androidTests/log.txt
   [ ! -e out/app/build/reports/androidTests/frame.png ]
   [ ! -e out/other ]

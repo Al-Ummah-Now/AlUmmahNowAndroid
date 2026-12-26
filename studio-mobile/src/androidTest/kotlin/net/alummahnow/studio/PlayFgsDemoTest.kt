@@ -75,8 +75,8 @@ class PlayFgsDemoTest {
     fun signIn() {
         requireDemo()
         val email = args.getString("qaEmail") ?: "qa-creator@delivered.resend.dev"
-        val password = args.getString("qaPassword")
-        assumeTrue("QA password not provided", !password.isNullOrBlank())
+        val password = args.getString("qaPassword").orEmpty()
+        assumeTrue("QA password not provided", password.isNotBlank())
         compose.waitUntil(LIST_TIMEOUT_MS) { has("signin-button") || has("account-button") }
         if (!has("account-button")) {
             compose.onNodeWithTag("signin-button").performClick()
