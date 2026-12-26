@@ -177,6 +177,12 @@ class BoardScreenshotTest {
         decisions.kind = AdminDecision.Kind.VIDEOS
     }
 
+    @Test fun `one text the check stopped at`() = shoot("decision_text") {
+        go(BoardSection.DECISIONS)
+        show(BoardPage.Decision("text-1"))
+        decisions.loadDetail("text-1")
+    }
+
     @Test fun `one report`() = shoot("decision") {
         go(BoardSection.DECISIONS)
         show(BoardPage.Decision("reports-comment-1"))

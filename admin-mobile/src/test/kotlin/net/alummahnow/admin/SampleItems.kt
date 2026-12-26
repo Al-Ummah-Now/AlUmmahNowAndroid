@@ -79,13 +79,25 @@ private fun SampleBoard.texts(): List<AdminDecision> {
         AdminDecision(
             Kind.TEXT, "1", say("People like you should not speak here", "أمثالك لا يحق لهم الكلام هنا"), "video_comment",
             say("Visitor 48", "زائر ٤٨"), debate, listOf("text.harassment"),
-            listOf(Evidence(say("People like you should not speak here.", "أمثالك لا يحق لهم الكلام هنا."))),
+            listOf(
+                Evidence(
+                    say("People like you should not speak here.", "أمثالك لا يحق لهم الكلام هنا."),
+                    quote = say("People like you", "أمثالك"),
+                    said = "It shuts a person out of the talk because of who they are."
+                )
+            ),
             since = ago(9 * HOUR), score = 0.81, answers = listOf(AdminAnswer.HIDE, AdminAnswer.LEAVE_UP), sitePath = "video/demo-4"
         ),
         AdminDecision(
             Kind.TEXT, "2", say("Donate to this account now", "تبرّع لهذا الحساب الآن"), "live_chat",
             say("Fast Giving", "عطاء سريع"), friday, listOf("text.charity_scam"),
-            listOf(Evidence(say("Donate to this account now, it closes tonight.", "تبرّع لهذا الحساب الآن، يُغلق الليلة."))),
+            listOf(
+                Evidence(
+                    say("Donate to this account now, it closes tonight.", "تبرّع لهذا الحساب الآن، يُغلق الليلة."),
+                    quote = say("this account now", "لهذا الحساب الآن"),
+                    said = "It asks for money to an unknown account in a hurry."
+                )
+            ),
             since = ago(50), score = 0.88, answers = listOf(AdminAnswer.KEEP_HIDDEN, AdminAnswer.PUT_BACK), seen = "hidden",
             sitePath = "live/demo-5"
         )

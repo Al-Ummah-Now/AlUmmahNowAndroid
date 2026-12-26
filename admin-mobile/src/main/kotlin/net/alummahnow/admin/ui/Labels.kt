@@ -59,7 +59,22 @@ object Labels {
         "misinfo_health" to R.string.category_misinfo_health,
         "self_harm" to R.string.reason_self_harm,
         "sexual_explicit_language" to R.string.category_explicit_language,
-        "misleading_metadata" to R.string.reason_misleading_metadata
+        "misleading_metadata" to R.string.reason_misleading_metadata,
+        "religious_authenticity" to R.string.category_religious_authenticity,
+        "S1" to R.string.category_s1,
+        "S2" to R.string.category_s2,
+        "S3" to R.string.category_s3,
+        "S4" to R.string.category_s4,
+        "S5" to R.string.category_s5,
+        "S6" to R.string.category_s6,
+        "S7" to R.string.category_s7,
+        "S8" to R.string.category_s8,
+        "S9" to R.string.category_s9,
+        "S10" to R.string.category_s10,
+        "S11" to R.string.category_s11,
+        "S12" to R.string.category_s12,
+        "S13" to R.string.category_s13,
+        "S14" to R.string.category_s14
     )
 
     /** Null for a category this app does not know. */
