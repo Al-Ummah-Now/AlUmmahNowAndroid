@@ -63,13 +63,22 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ env.APP == 'studio-live' && '-camera-back emulated' || '' }}
           script: ./scripts/ci-play-fgs-video.sh
-      - if: always()
+      # Only this folder is uploaded: the results with values, tokens and cookies taken out, and checked again after that
+      - name: Clean the results
+        id: results
+        if: always()
+        env:
+          QA_SEED_PASSWORD: ${{ startsWith(env.APP, 'studio') && secrets.QA_SEED_PASSWORD || '' }}
+          JOB_TOKEN: ${{ github.token }}
+        run: >-
+          scripts/stage-results.sh results-upload ${{ startsWith(env.APP, 'studio') && '--env' || '--env-if-set' }} QA_SEED_PASSWORD --env JOB_TOKEN --
+          'play-fgs-video/*.mp4'
+          'play-fgs-video/*.txt'
+          'play-fgs-video/failures/'
+      - if: always() && steps.results.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.APP == 'studio-live' && 'studio-go-live' || env.APP == 'studio' && 'studio-upload-dataSync' || 'viewer-mediaPlayback' }}
           retention-days: 3
-          path: |
-            play-fgs-video/*.mp4
-            play-fgs-video/*.txt
-            play-fgs-video/failures/
+          path: results-upload/
           if-no-files-found: ignore

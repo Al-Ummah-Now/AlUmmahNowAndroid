@@ -31,6 +31,8 @@ jobs:
         run: python3 scripts/play-data-safety.py --check
       - name: Bundle language check tests
         run: python3 scripts/check-bundle-languages.py --self-test
+      - name: Uploaded test results are cleaned and checked first
+        run: python3 scripts/scan-artifacts-for-secrets.py --self-test && scripts/stage-results.sh --self-test
       - name: Release script tests (app-release.mjs)
         run: node --test scripts/app-release.test.mjs
       - name: Play upload script tests (play-publish.sh, re-runs and 403 permission lines)
@@ -174,13 +176,21 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./scripts/ci-emulator.sh
-      - if: always()
+      # Only this folder is uploaded: the results with values, tokens and cookies taken out, and checked again after that
+      - name: Clean the results
+        id: results
+        if: always()
+        env:
+          JOB_TOKEN: ${{ github.token }}
+        run: >-
+          scripts/stage-results.sh results-upload --env JOB_TOKEN --
+          '**/build/reports/androidTests/'
+          '**/build/outputs/androidTest-results/'
+          '**/build/outputs/connected_android_test_additional_output/'
+          'emulator-screenshots/'
+      - if: always() && steps.results.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: emulator-results
-          path: |
-            **/build/reports/androidTests/
-            **/build/outputs/androidTest-results/
-            **/build/outputs/connected_android_test_additional_output/
-            emulator-screenshots/
+          path: results-upload/
           if-no-files-found: ignore
