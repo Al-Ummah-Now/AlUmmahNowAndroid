@@ -29,6 +29,8 @@ jobs:
         run: python3 scripts/check-brand-names.py --self-test && python3 scripts/check-brand-names.py
       - name: Play data safety forms match store/play/data-safety.csv
         run: python3 scripts/play-data-safety.py --check
+      - name: Bundle language check tests
+        run: python3 scripts/check-bundle-languages.py --self-test
       - name: Release script tests (app-release.mjs)
         run: node --test scripts/app-release.test.mjs
       - name: Play upload script tests (play-publish.sh, re-runs and 403 permission lines)
@@ -96,6 +98,8 @@ jobs:
         # Every app × flavour in one build ran D8/R8 out of the 4 GB heap (OutOfMemoryError on main, 2026-11-15)
         # and then stalled. The runner has 16 GB: a bigger heap and three workers keep it inside that.
         run: ./gradlew assembleDebug bundleRelease :viewer-instant:checkInstantSize --max-workers=3 "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - name: Every bundle installs both languages (the in-app language switch needs them at once)
+        run: python3 scripts/check-bundle-languages.py $(find . -path '*/build/outputs/bundle/*' -name '*.aab')
       - name: Android Auto build merges the overlay (E14-D7)
         # The car overlay must merge with the main manifest, never replace it: the flagged build keeps
         # MainActivity, the playback service and the permissions, and gains only the car metadata.
