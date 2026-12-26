@@ -141,6 +141,9 @@ fun ContentRoute(
 private fun partial(resources: android.content.res.Resources, plural: Int, ok: Int, failed: Int): String =
     if (failed == 0) resources.aunPlural(plural, ok, ok) else resources.aunString(R.string.studio_bulk_partial, ok, failed)
 
+/** One change for the videos that were selected when its sheet was opened. */
+data class BulkEdit(val ids: Set<String>, val changes: BulkChanges)
+
 class ContentActions(
     val onStatus: (ContentStatus) -> Unit,
     val onQuery: (String) -> Unit,
@@ -149,8 +152,9 @@ class ContentActions(
     val onSelectAll: () -> Unit,
     val onClearSelection: () -> Unit,
     val onEdit: (String) -> Unit,
-    val onBulkEdit: (BulkChanges) -> Unit,
-    val onDelete: () -> Unit,
+    val onBulkEdit: (BulkEdit) -> Unit,
+    /** The videos that were selected when the question was asked, whatever a reload has done to the list since. */
+    val onDelete: (Set<String>) -> Unit,
     val onRestore: () -> Unit,
     val onDeleteForever: (String) -> Unit,
     val onRetry: () -> Unit,
@@ -197,8 +201,8 @@ fun ContentViewModel.actions(
     onSelectAll = ::selectAll,
     onClearSelection = ::clearSelection,
     onEdit = onEdit,
-    onBulkEdit = ::bulkEdit,
-    onDelete = { delete() },
+    onBulkEdit = { bulkEdit(it.changes, it.ids) },
+    onDelete = ::delete,
     onRestore = { restore() },
     onDeleteForever = ::deleteForever,
     onRetry = ::load,
@@ -230,8 +234,10 @@ fun ContentViewModel.actions(
 
 @Composable
 fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modifier = Modifier) {
-    var bulkOpen by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    // What the sheet or the question is about: the list can reload under it, and a video that left it (its processing
+    // ended, say) also leaves the selection. The answer is still about the videos it was asked for.
+    var bulkEditing by remember { mutableStateOf<Set<String>?>(null) }
+    var confirmDelete by remember { mutableStateOf<Set<String>?>(null) }
     var confirmForever by remember { mutableStateOf<StudioVideo?>(null) }
     val deleted = state.status == ContentStatus.DELETED
     val wide = LocalConfiguration.current.screenWidthDp >= WIDE_DP
@@ -240,7 +246,13 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
         Column(Modifier.fillMaxSize()) {
             // One filter bar (docs/studio/VIDEO-FILTERS.md): status, every filter and sort behind one Filter control.
             if (state.selecting) {
-                SelectionBar(state, deleted, onBulkEdit = { bulkOpen = true }, onDelete = { confirmDelete = true }, actions = actions)
+                SelectionBar(
+                    state,
+                    deleted,
+                    onBulkEdit = { bulkEditing = state.selected },
+                    onDelete = { confirmDelete = state.selected },
+                    actions = actions
+                )
             } else {
                 VideoFilterBar(state, actions, wide) { SearchBox(state, actions, it) }
             }
@@ -295,23 +307,23 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
     }
 
     state.appeal?.let { AppealDialog(it, onSend = actions.onSendAppeal, onClose = actions.onCloseAppeal) }
-    if (bulkOpen) {
-        BulkEditSheet(count = state.selected.size, onApply = {
-            bulkOpen = false
-            actions.onBulkEdit(it)
-        }, onDismiss = { bulkOpen = false })
+    bulkEditing?.let { ids ->
+        BulkEditSheet(count = ids.size, onApply = {
+            bulkEditing = null
+            actions.onBulkEdit(BulkEdit(ids, it))
+        }, onDismiss = { bulkEditing = null })
     }
-    if (confirmDelete) {
-        val n = state.selected.size
+    confirmDelete?.let { ids ->
+        val n = ids.size
         ConfirmDialog(
             title = aunPlural(R.plurals.studio_delete_title, n, n),
             message = studioText(if (state.softDelete) R.string.studio_delete_body_soft else R.string.studio_delete_body_hard),
             confirmLabel = stringResource(R.string.studio_delete),
             onConfirm = {
-                confirmDelete = false
-                actions.onDelete()
+                confirmDelete = null
+                actions.onDelete(ids)
             },
-            onDismiss = { confirmDelete = false }
+            onDismiss = { confirmDelete = null }
         )
     }
     confirmForever?.let { v ->

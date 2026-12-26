@@ -120,7 +120,7 @@ class StudioQaFlowTest {
         // Bulk edit through the UI: find it, select it, add a tag.
         compose.onNodeWithTag("tab-content").performClick()
         compose.onNodeWithTag("content-search").performTextInput(title)
-        // A fresh upload is under Processing until the server finishes, then Published.
+        // A fresh upload is under All, and under Processing until the server finishes, then Published.
         findInAnyTab(videoId, channel, title)
         compose.onNodeWithTag("video-$videoId").performTouchInput { longClick() }
         compose.onNodeWithTag("bulk-edit").performClick()
@@ -130,19 +130,19 @@ class StudioQaFlowTest {
 
         // Delete through the UI (asks first), restore it from Recently deleted, then delete it for good.
         compose.waitUntil(LIST_TIMEOUT_MS) { compose.onAllNodesWithTag("selection-bar").fetchSemanticsNodes().isEmpty() }
-        deleteFromList(videoId)
+        deleteFromList(videoId, channel, title)
         openTab("status-deleted")
-        compose.waitUntil(LIST_TIMEOUT_MS) { compose.onAllNodesWithTag("video-$videoId").fetchSemanticsNodes().isNotEmpty() }
+        waitFor("the deleted video is not in Recently deleted", videoId, channel, title) { has("video-$videoId") }
         compose.onNodeWithTag("video-$videoId").performClick() // selects in this tab
         compose.onNodeWithTag("bulk-restore").performClick()
         compose.waitUntil(LIST_TIMEOUT_MS) { compose.onAllNodesWithTag("video-$videoId").fetchSemanticsNodes().isEmpty() }
         assertEquals(title, runBlocking { app.container.repository.video(videoId) }.title)
 
-        openTab("status-processing")
+        openTab("status-all")
         findInAnyTab(videoId, channel, title)
-        deleteFromList(videoId)
+        deleteFromList(videoId, channel, title)
         openTab("status-deleted")
-        compose.waitUntil(LIST_TIMEOUT_MS) { compose.onAllNodesWithTag("forever-$videoId").fetchSemanticsNodes().isNotEmpty() }
+        waitFor("the video deleted again is not in Recently deleted", videoId, channel, title) { has("forever-$videoId") }
         compose.onNodeWithTag("forever-$videoId").performClick()
         compose.onNodeWithTag("confirm-ok").performClick()
         compose.waitUntil(LIST_TIMEOUT_MS) { compose.onAllNodesWithTag("video-$videoId").fetchSemanticsNodes().isEmpty() }
@@ -173,13 +173,22 @@ class StudioQaFlowTest {
     private fun serverSays(videoId: String, channel: String, title: String): String = runBlocking {
         val repository = app.container.repository
         val record = runCatching { repository.video(videoId) }.fold({ "status=${it.status} public=${it.isPublic}" }, { "$it" })
-        val lists = (ContentStatus.entries - ContentStatus.DELETED - ContentStatus.NEEDS_ATTENTION).map { status ->
+        val lists = (ContentStatus.entries - ContentStatus.NEEDS_ATTENTION).map { status ->
             val named = runCatching { repository.content(ContentQuery(channel, status, title)).items }
             val all = runCatching { repository.content(ContentQuery(channel, status)).items }
             "${status.apiValue}: ${size(named)} with the title, ${size(all)} on the first page"
         }.joinToString()
         val counts = runCatching { repository.counts(channel) }.fold({ "$it" }, { "$it" })
         "video by id: $record; lists: $lists; counts: $counts"
+    }
+
+    /** Waits for [condition]; when it never comes, the failure says what the server answers about the video. */
+    private fun waitFor(problem: String, videoId: String, channel: String, title: String, condition: () -> Boolean) {
+        try {
+            compose.waitUntil(LIST_TIMEOUT_MS, condition)
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("$problem; the server says: ${serverSays(videoId, channel, title)}", e)
+        }
     }
 
     private fun size(answer: Result<List<*>>): String = answer.fold({ "${it.size}" }, { "$it" })
@@ -234,11 +243,13 @@ class StudioQaFlowTest {
         compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true
     }.getOrDefault(false)
 
-    private fun deleteFromList(videoId: String) {
+    private fun deleteFromList(videoId: String, channel: String, title: String) {
         compose.onNodeWithTag("video-$videoId").performTouchInput { longClick() }
         compose.onNodeWithTag("bulk-delete").performClick()
         compose.onNodeWithTag("confirm-ok").performClick()
-        compose.waitUntil(LIST_TIMEOUT_MS) { compose.onAllNodesWithTag("video-$videoId").fetchSemanticsNodes().isEmpty() }
+        waitFor("the deleted video is still in the list", videoId, channel, title) {
+            compose.onAllNodesWithTag("video-$videoId").fetchSemanticsNodes().isEmpty()
+        }
     }
 
     /** True when a node with [tag] is on screen. While the browser covers the app there is no
@@ -322,7 +333,9 @@ class StudioQaFlowTest {
         const val UPLOAD_TIMEOUT_MS = 180_000L
         const val TAB_SWITCH_MS = 2_000L
         val REVIEW_TABS = listOf("status-in_review", "status-not_approved")
-        val LIVE_TABS = listOf("status-processing", "status-published") + REVIEW_TABS +
+
+        // All first: the video stays in it when its processing ends, so it does not leave the list between two steps.
+        val LIVE_TABS = listOf("status-all", "status-processing", "status-published") + REVIEW_TABS +
             listOf("status-failed", "status-drafts", "status-scheduled")
     }
 }
