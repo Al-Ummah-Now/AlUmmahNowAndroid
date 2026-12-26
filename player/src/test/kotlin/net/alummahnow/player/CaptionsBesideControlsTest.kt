@@ -8,24 +8,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Locale
+import net.alummahnow.core.bridge.model.Chapter
+import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.PausedPlayer
@@ -51,18 +61,35 @@ import org.robolectric.annotation.GraphicsMode
 class CaptionsBesideControlsTest {
     @get:Rule val compose = createComposeRule()
 
-    /** A phone held upright (narrow and wide), one on its side, and a tablet. */
-    private val frames = listOf(DpSize(360.dp, 202.dp), DpSize(411.dp, 231.dp), DpSize(800.dp, 360.dp), DpSize(800.dp, 450.dp))
+    /** Phones held upright (the narrowest first), one on its side, and a tablet. */
+    private val frames =
+        listOf(320 to 180, 360 to 202, 411 to 231, 800 to 360, 800 to 450).map { (width, height) -> DpSize(width.dp, height.dp) }
 
     private val controls = hasClickAction() or SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
 
-    private fun check(arabic: Boolean, captions: List<String>, resumed: Boolean = false) {
+    /** What is drawn of a control: less than the area it is pressed in, whose edge a caption may lie over. */
+    private fun SemanticsNode.drawn(): Rect {
+        val height = (if (SemanticsActions.SetProgress in config) THUMB else ICON) * DENSITY
+        return boundsInRoot.let {
+            val half = minOf(height, it.height) / 2
+            Rect(it.left, it.center.y - half, it.right, it.center.y + half)
+        }
+    }
+
+    private var frame by mutableStateOf(frames.first())
+
+    private fun show(
+        arabic: Boolean,
+        resumed: Boolean = false,
+        fontScale: Float = 1f,
+        chapters: List<Chapter> = emptyList()
+    ): PausedPlayer {
         val player = PausedPlayer("video", durationMs = 3_207_000, positionMs = 110_000)
-        var frame by mutableStateOf(frames.first())
         compose.setContent {
             val config = Configuration(LocalConfiguration.current).apply { setLocale(Locale.forLanguageTag(if (arabic) "ar" else "en")) }
             CompositionLocalProvider(
                 LocalConfiguration provides config,
+                LocalDensity provides Density(DENSITY.toFloat(), fontScale),
                 LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
                 AunTheme(mode = ThemeMode.DARK) {
@@ -74,6 +101,7 @@ class CaptionsBesideControlsTest {
                         showCast = false,
                         extras = PlayerExtras(
                             onNext = {},
+                            chapters = chapters,
                             resumedAtMs = 110_000L.takeIf { resumed },
                             autoplay = AutoplayToggle(on = true, onChange = {})
                         ),
@@ -82,6 +110,11 @@ class CaptionsBesideControlsTest {
                 }
             }
         }
+        return player
+    }
+
+    private fun check(arabic: Boolean, captions: List<String>, resumed: Boolean = false, fontScale: Float = 1f) {
+        val player = show(arabic, resumed, fontScale)
         for (size in frames) {
             for (caption in captions) {
                 compose.runOnIdle {
@@ -97,12 +130,15 @@ class CaptionsBesideControlsTest {
                 assertTrue("$size: the controls show", nodes.size >= 6)
                 nodes.forEach {
                     val name = it.config.getOrNull(SemanticsProperties.ContentDescription)
-                    assertFalse("$size: «$text» is on $name", box.overlaps(it.boundsInRoot))
+                    assertFalse("$size: «$text» is on $name", box.overlaps(it.drawn()))
                     assertTrue("$size: $name is squeezed", it.size.width >= 40 * DENSITY && it.boundsInRoot.right <= player.right)
                 }
                 val layout = mutableListOf<TextLayoutResult>()
                 shown.config[SemanticsActions.GetTextLayoutResult].action!!(layout)
-                assertFalse("$size: «$text» is cut", layout.single().hasVisualOverflow)
+                val drawnAs = layout.single()
+                assertFalse("$size: «$text» is cut", drawnAs.hasVisualOverflow || drawnAs.isLineEllipsized(drawnAs.lineCount - 1))
+                val letters = drawnAs.layoutInput.run { style.fontSize.value * density.fontScale }
+                assertTrue("$size: «$text» is $letters dp small", letters >= SMALLEST)
             }
         }
     }
@@ -135,7 +171,57 @@ class CaptionsBesideControlsTest {
         check(arabic = true, arabic)
     }
 
+    /** The longest there is: two lines on a phone, with the source under them, and the system's text large. */
+    private fun largeText(isArabic: Boolean) {
+        val source = if (isArabic) "\n\u200fالمصدر: مؤسسة القرآن" else "\nSource: Quran Foundation"
+        check(isArabic, listOf((if (isArabic) arabic else english)[1] + source), fontScale = 1.3f)
+    }
+
+    @Test
+    fun `a long English caption with its source and large system text`() = largeText(isArabic = false)
+
+    @Test
+    fun `a long Arabic caption with its source and large system text`() = largeText(isArabic = true)
+
+    @Test
+    fun `a long caption at the largest system text`() = check(arabic = true, listOf(arabic[1]), fontScale = 2f)
+
+    /** The name of the chapter that starts is over the video's top corner for a few seconds. */
+    private fun besideChapter(isArabic: Boolean) {
+        compose.mainClock.autoAdvance = false
+        val name = if (isArabic) "أصحاب الكهف" else "The people of the cave"
+        val player = show(isArabic, fontScale = 1.3f, chapters = listOf(Chapter("c", 0.0, null, LocalizedText(name))))
+        val text = (if (isArabic) arabic else english)[1]
+        compose.runOnUiThread { player.showCaption(text) }
+        for (size in frames.take(2)) {
+            compose.runOnUiThread { frame = size }
+            compose.mainClock.advanceTimeBy(100)
+            val chapter = compose.onNodeWithTag("player-chapter-toast").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val caption = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+            assertTrue("$size: the caption at $caption is on the chapter at $chapter", chapter.bottom <= caption.top)
+        }
+    }
+
+    @Test
+    fun `an English caption under the name of the chapter`() = besideChapter(isArabic = false)
+
+    @Test
+    fun `an Arabic caption under the name of the chapter`() = besideChapter(isArabic = true)
+
+    @Test
+    fun `a button works to its very edge, where the caption lies over it`() {
+        val player = show(arabic = false)
+        compose.runOnIdle { player.showCaption(english[1]) }
+        compose.onNodeWithContentDescription("Playback settings").performTouchInput { click(Offset(centerX, height - 1f)) }
+        compose.onNodeWithTag("player-settings").assertExists()
+    }
+
     private companion object {
+        /** In dp: the letters of a caption, the icon in a button, and the thumb of the timeline. */
+        const val SMALLEST = 12f
+        const val ICON = 24f
+        const val THUMB = 16f
+
         /** xhdpi */
         const val DENSITY = 2
     }

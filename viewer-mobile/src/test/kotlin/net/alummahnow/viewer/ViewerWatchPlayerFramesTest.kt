@@ -36,6 +36,7 @@ import net.alummahnow.fixtures.PausedPlayer
 import net.alummahnow.player.R as PlayerR
 import net.alummahnow.player.WatchedThisSession
 import org.junit.After
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -193,6 +194,24 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         compose.runOnIdle { player.showCaption(caption) }
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(caption)).fetchSemanticsNodes().isNotEmpty() }
         capture("watch_player_captions")
+    }
+
+    /** The same on a narrow phone, with a caption that has its source: readable, and clear of the buttons and the timeline. */
+    @Test
+    fun captionsNarrow() {
+        assumeFalse("a phone", tablet)
+        RuntimeEnvironment.setQualifiers("+w360dp-h780dp")
+        val player = resumed()
+        show(player, viewer = FakeViewerRepository(look.ar))
+        val caption = if (look.ar) {
+            "نص أطول من ذلك، بالطول الذي يأخذ سطرين على هاتف تمسكه بيد واحدة"
+        } else {
+            "A longer caption, of the length that takes two lines on a phone held upright in one hand"
+        }
+        val source = if (look.ar) "\u200fالمصدر: مؤسسة القرآن" else "Source: Quran Foundation"
+        compose.runOnIdle { player.showCaption("$caption\n$source") }
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(caption)).fetchSemanticsNodes().isNotEmpty() }
+        capture("watch_player_captions_360dp")
     }
 
     @Test

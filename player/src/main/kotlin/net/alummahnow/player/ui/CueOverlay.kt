@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,12 +25,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -43,7 +49,8 @@ import net.alummahnow.player.R
 
 /**
  * Renders active cues from the same listener that updates the player chrome. [maxHeight] is the room the controls leave
- * while they show: a caption that needs more is drawn smaller, so all of it stays readable; null leaves its size alone.
+ * while they show: a caption that needs more is drawn smaller, never under [SMALLEST_CAPTION], and without its credit where
+ * both have no room; the credit is back when the controls go. Null leaves its size alone.
  */
 @Composable
 internal fun CueOverlay(
@@ -51,12 +58,13 @@ internal fun CueOverlay(
     linkCredits: Boolean,
     modifier: Modifier,
     bottomPadding: Dp,
+    sidePadding: Dp,
     maxHeight: Dp?,
     onOpenCredit: (Context, String) -> Unit,
     style: CaptionStyle = CaptionStyle()
 ) {
     // Over the shade behind the controls, which would dim it. Text takes no touches, so the timeline keeps its own.
-    val band = modifier.zIndex(1f).padding(bottom = bottomPadding, start = 24.dp, end = 24.dp)
+    val band = modifier.zIndex(1f).padding(bottom = bottomPadding, start = sidePadding, end = sidePadding)
         .then(if (maxHeight == null) Modifier else Modifier.heightIn(max = maxHeight))
     val fit = maxHeight != null
     if (!linkCredits) {
@@ -65,9 +73,11 @@ internal fun CueOverlay(
         return
     }
 
+    val creditFits = maxHeight == null ||
+        maxHeight >= (TWO_SMALLEST_LINES + with(LocalDensity.current) { CREDIT_LINE.toDp() }) * cues.size
     Column(band, horizontalAlignment = Alignment.CenterHorizontally) {
         for (cue in cues) {
-            if (cue.credited) {
+            if (cue.credited && creditFits) {
                 CreditedCue(cue, style, fit, onOpenCredit, Modifier.weight(1f, fill = false))
             } else if (cue.text.isNotBlank()) {
                 CaptionText(cue.text, style, fit, Modifier.weight(1f, fill = false))
@@ -80,10 +90,12 @@ internal fun CueOverlay(
 private fun CaptionText(text: String, style: CaptionStyle, fit: Boolean, modifier: Modifier = Modifier) {
     val base = MaterialTheme.typography.bodyLarge
     val size = base.fontSize * style.scale
+    // The height of the letters as they are seen: with a larger system text this is fewer sp.
+    val smallest = with(LocalDensity.current) { SMALLEST_CAPTION.toSp() }.let { if (it < size) it else size }
     Text(
         text = text,
         color = style.color.color,
-        autoSize = if (fit) TextAutoSize.StepBased(minFontSize = SMALLEST_CAPTION, maxFontSize = size, stepSize = 0.5.sp) else null,
+        autoSize = if (fit) FitText(smallest, size) else null,
         style = base.copy(
             textDirection = TextDirection.Content,
             fontSize = size,
@@ -91,13 +103,39 @@ private fun CaptionText(text: String, style: CaptionStyle, fit: Boolean, modifie
             lineHeight = (base.lineHeight.value / base.fontSize.value).em
         ),
         textAlign = TextAlign.Center,
+        overflow = if (fit) TextOverflow.Ellipsis else TextOverflow.Clip,
         modifier = modifier
             .background(Color.Black.copy(alpha = style.background.alpha), MaterialTheme.shapes.small)
             .padding(horizontal = 10.dp, vertical = if (fit) 2.dp else 4.dp)
     )
 }
 
-private val SMALLEST_CAPTION = 8.sp
+/**
+ * The largest size at which the whole text fits; at [smallest] the end of a longer one is left out. Compose's own steps
+ * take a text that ends in "…" for one that fits, however tall it is.
+ */
+internal data class FitText(private val smallest: TextUnit, private val largest: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        var size = largest.value
+        while (size > smallest.value) {
+            val laid = performLayout(constraints, text, size.sp)
+            val isWhole = !laid.hasVisualOverflow && !laid.isLineEllipsized(laid.lineCount - 1)
+            if (isWhole && laid.multiParagraph.height <= constraints.maxHeight) return size.sp
+            size -= STEP
+        }
+        return smallest
+    }
+
+    private companion object {
+        const val STEP = 0.5f
+    }
+}
+
+private val SMALLEST_CAPTION = 12.dp
+
+/** Two lines of [SMALLEST_CAPTION] in their box, Arabic ones, which are the taller. */
+private val TWO_SMALLEST_LINES = 48.dp
+private val CREDIT_LINE = 22.sp
 
 @Composable
 private fun CreditedCue(
