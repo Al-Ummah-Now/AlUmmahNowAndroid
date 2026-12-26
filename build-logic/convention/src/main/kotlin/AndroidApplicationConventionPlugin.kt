@@ -90,6 +90,10 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             val releaseSigning = keystore("AUN_UPLOAD$keySuffix", "upload") ?: keystore("AUN_PRERELEASE$keySuffix", "prerelease")
                 // CI test artifacts: `-PaunDebugSignRelease=true` signs release builds with the debug key.
                 ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("aunDebugSignRelease").orNull == "true" }
+            // Every install carries both languages. Split by language, Play installs only those of the device, and the app's
+            // own language switch then showed English texts in an Arabic layout until Play had fetched the Arabic ones.
+            // scripts/check-bundle-languages.py checks the built bundles.
+            bundle.language.enableSplit = false
             buildTypes {
                 getByName("release") {
                     ndk.debugSymbolLevel = "FULL"
