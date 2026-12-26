@@ -24,6 +24,8 @@ android {
     sourceSets.getByName("test").kotlin.directories.add("../player/src/test/fixtures")
     // The brand channel's screenshot fixtures and their title-card art (no network in frames).
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
+    // Device-test helpers the apps share (typePassword).
+    sourceSets.getByName("androidTest").kotlin.directories.add("../core-bridge/src/androidTest/fixtures")
     sourceSets.getByName("test").resources.directories.add("../feature-home/src/test/resources")
     // E14-D7: the car metadata and voice-search filter stay out of every build until the Android Auto
     // form factor is opted in on Play Console. -Paun.enableAndroidAuto=true adds the overlay to the build-type

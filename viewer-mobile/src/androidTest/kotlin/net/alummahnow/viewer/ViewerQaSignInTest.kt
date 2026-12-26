@@ -16,6 +16,7 @@ import androidx.test.uiautomator.UiDevice
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.bridge.auth.AuthState
+import net.alummahnow.testing.typePassword
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
@@ -88,9 +89,8 @@ class ViewerQaSignInTest {
                 val fields = device.findObjects(By.clazz("android.widget.EditText"))
                 if (fields.size >= 2) {
                     fields.first().text = email
-                    fields.last().text = password
-                    device.findObject(By.text("Continue"))?.click() ?: device.pressEnter()
-                    submitted = true
+                    submitted = typePassword(password)
+                    if (submitted) device.findObject(By.text("Continue"))?.click() ?: device.pressEnter()
                 }
             }
             device.waitForIdle(POLL_MS)

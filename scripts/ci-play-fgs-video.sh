@@ -187,6 +187,4 @@ run cleanUp || rc=1
 adb logcat -d -s AUN/PlayFgsDemo:* > "$OUT/logcat.txt" || true
 cat "$OUT/logcat.txt"
 adb pull /sdcard/Download "$OUT/failures" >/dev/null 2>&1 || true
-# Belt and braces: the password is never echoed, but no file leaves the runner with it.
-find "$OUT" -name '*.txt' -exec perl -0pi -e 's/\Q$ENV{QA_SEED_PASSWORD}\E/***/g' {} +
 exit $rc

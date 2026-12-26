@@ -21,6 +21,8 @@ android {
     androidResources { generateLocaleConfig = true }
     // The brand channel's screenshot fixtures: one source of videos, views and dates for every module that draws them.
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
+    // Device-test helpers the apps share (typePassword).
+    sourceSets.getByName("androidTest").kotlin.directories.add("../core-bridge/src/androidTest/fixtures")
 }
 
 play {

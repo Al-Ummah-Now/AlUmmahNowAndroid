@@ -47,12 +47,21 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./scripts/ci-emulator-qa.sh
-      - if: always()
+      # Only this folder is uploaded: the results with values, tokens and cookies taken out, and checked again after that
+      - name: Clean the results
+        id: results
+        if: always()
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          JOB_TOKEN: ${{ github.token }}
+        run: >-
+          scripts/stage-results.sh results-upload --env QA_SEED_PASSWORD --env JOB_TOKEN --
+          '**/build/reports/androidTests/'
+          '**/build/outputs/androidTest-results/'
+          '**/build/outputs/connected_android_test_additional_output/'
+      - if: always() && steps.results.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: qa-e2e-results
-          path: |
-            **/build/reports/androidTests/
-            **/build/outputs/androidTest-results/
-            **/build/outputs/connected_android_test_additional_output/
+          path: results-upload/
           if-no-files-found: ignore

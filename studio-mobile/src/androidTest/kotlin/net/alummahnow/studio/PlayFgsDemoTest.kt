@@ -36,6 +36,7 @@ import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.feature.studio.live.LiveStep
+import net.alummahnow.testing.typePassword
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -89,9 +90,8 @@ class PlayFgsDemoTest {
                     val fields = device.findObjects(By.clazz("android.widget.EditText"))
                     if (fields.size >= 2) {
                         fields.first().text = email
-                        fields.last().text = password
-                        device.findObject(By.text("Continue"))?.click() ?: device.pressEnter()
-                        submitted = true
+                        submitted = typePassword(password)
+                        if (submitted) device.findObject(By.text("Continue"))?.click() ?: device.pressEnter()
                     }
                 }
                 device.waitForIdle(POLL_MS)
