@@ -2,6 +2,7 @@ package net.alummahnow.admin.review
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,12 +58,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.util.Locale
+import kotlinx.coroutines.launch
 import net.alummahnow.admin.R
-import net.alummahnow.admin.board.PlayFrom
 import net.alummahnow.admin.media.PlayAt
 import net.alummahnow.admin.media.PrivateAudioPlayer
 import net.alummahnow.admin.media.PrivateMedia
@@ -72,11 +72,11 @@ import net.alummahnow.admin.ui.MinTarget
 import net.alummahnow.admin.ui.WideButton
 import net.alummahnow.core.bridge.admin.ReviewDecision
 import net.alummahnow.core.bridge.admin.ReviewDetail
-import net.alummahnow.core.bridge.admin.ReviewFinding
 import net.alummahnow.core.bridge.admin.ReviewFrame
 import net.alummahnow.core.bridge.admin.ReviewReason
 import net.alummahnow.core.bridge.admin.ReviewStream
 import net.alummahnow.core.bridge.admin.ReviewTrack
+import net.alummahnow.core.bridge.admin.isSensitive
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousCard
@@ -115,7 +115,8 @@ fun ReviewScreen(
     onDecide: (DecisionRequest) -> Unit,
     onDismissMessage: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scroll: ScrollState = rememberScrollState()
 ) {
     val detail = state.detail
     if (detail == null) {
@@ -133,10 +134,10 @@ fun ReviewScreen(
     }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val item = detail.item
-    val blurred = item.isSensitive && !state.revealed
+    val blurred = detail.isSensitive && !state.revealed
     Column(modifier.fillMaxSize()) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = FanousTokens.Spacing.lg),
+            Modifier.weight(1f).verticalScroll(scroll).padding(bottom = FanousTokens.Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             var playAt by remember(detail.item.id) { mutableStateOf<PlayAt?>(null) }
@@ -172,8 +173,14 @@ fun ReviewScreen(
             Section(stringResource(R.string.section_reasons)) {
                 item.holdCause?.let { Text(aunString(R.string.held_because, stringResource(Labels.holdCause(it)))) }
                 item.risk?.let { Text(aunString(R.string.overall_risk, percentLabel(it))) }
-                val play = { ms: Long -> playAt = PlayAt(ms) }.takeIf { detail.stream != null && (isAudio || !blurred) }
-                detail.findings.forEach { FindingRow(it, blurred, play) }
+                val scope = rememberCoroutineScope()
+                // The player is at the top of the page, and what it plays is to be seen.
+                val play = { ms: Long ->
+                    playAt = PlayAt(ms)
+                    scope.launch { scroll.animateScrollTo(0) }
+                    Unit
+                }
+                FlagList(detail, state, blurred, play.takeIf { detail.stream != null && (isAudio || !blurred) })
             }
             detail.subject?.let { subject ->
                 Section(stringResource(R.string.section_metadata)) {
@@ -214,7 +221,6 @@ fun ReviewScreen(
     }
 }
 
-private const val MS = 1000L
 private const val SHEET_REJECT = "reject"
 
 @Composable
@@ -360,38 +366,6 @@ private fun FrameThumb(frame: ReviewFrame, bytes: ByteArray?, blurred: Boolean, 
             }
         }
         Text(Labels.position(frame.atMs), style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-@Composable
-private fun FindingRow(finding: ReviewFinding, blurred: Boolean, onPlay: ((Long) -> Unit)?) {
-    Column(Modifier.fillMaxWidth().padding(vertical = FanousTokens.Spacing.xs)) {
-        Text(
-            joinMeta(
-                Labels.category(finding.category),
-                percentLabel(finding.score),
-                // Where it was found, one part: «إطار عند ٣:١٥» / "Frame at 3:15". The time is an isolate after a no-break
-                // space, so «عند ٣:١٥» keeps its order and "at 3:15" never wraps apart.
-                finding.atMs?.let { aunString(R.string.source_at, Labels.source(finding.source), isolate(Labels.position(it))) }
-                    ?: Labels.source(finding.source)
-            ),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        if (onPlay != null) finding.atMs?.let { at -> PlayFrom(at / MS) { onPlay(at) } }
-        // Flagged transcript or metadata text can be explicit: hidden with the media until "Show".
-        finding.text?.let { if (!blurred) Text(aunString(R.string.quoted, isolate(it)), style = MaterialTheme.typography.bodySmall) }
-        finding.quranRef?.let { Text(aunString(R.string.quran_ref, it), style = MaterialTheme.typography.bodySmall) }
-        // The model's note is free English text (no code to translate by): labelled as the model's English note, and
-        // isolated so its punctuation stays with it.
-        finding.rationale?.let {
-            // The page's direction, not the note's: an English note must not turn the Arabic label's line left-to-right
-            val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr
-            Text(
-                aunString(R.string.model_note, isolate(it)),
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = direction),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 

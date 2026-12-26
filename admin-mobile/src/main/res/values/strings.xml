@@ -119,7 +119,54 @@
     <string name="audio_kind_description">Audio description</string>
     <string name="audio_failed">The audio could not be played. Try again.</string>
     <string name="section_frames">Frames, flagged first</string>
-    <string name="section_reasons">Reasons and scores</string>
+    <string name="section_reasons">What the check found</string>
+    <string name="flags_none">The check found nothing.</string>
+    <string name="flags_not_yet">The check has not finished yet.</string>
+    <string name="flags_unfinished">The check did not finish, so nothing was found.</string>
+    <string name="flags_more">Show %1$s more</string>
+    <string name="flags_skipped">Skipped: %1$s. A skipped picture is blank: one plain colour, with nothing to see.</string>
+    <string name="flag_held">This is what held it</string>
+    <string name="flag_would_hold">This is why it would have been held</string>
+    <string name="flag_sure">%1$s (%2$s)</string>
+    <string name="flag_sure_very">Very sure</string>
+    <string name="flag_sure_fairly">Fairly sure</string>
+    <string name="flag_sure_unsure">Not sure</string>
+    <string name="flag_sure_weak">Weak sign</string>
+    <string name="flag_field_title">In the title</string>
+    <string name="flag_field_description">In the description</string>
+    <string name="flag_field_tags">In the tags</string>
+    <string name="flag_range">%1$s to %2$s</string>
+    <string name="flag_time_passage">Somewhere from %1$s</string>
+    <string name="flag_time_about">About %1$s</string>
+    <string name="flag_said">The check said:</string>
+    <string name="flag_said_in_english">The check said:</string>
+    <string name="flag_earlier_text">Made on an earlier text</string>
+    <string name="flag_text_now">The text now</string>
+    <string name="flag_cut">This is only the start of a longer passage. What the check found may come later in it.</string>
+    <string name="flag_no_picture">The picture is no longer kept.</string>
+    <string name="flag_picture_failed">The picture could not be loaded.</string>
+    <string name="flag_marked">Marked by the check: %1$s</string>
+    <string name="flag_covered">Covered until you show this item.</string>
+    <string name="flag_quran">Quran: %1$s</string>
+    <string name="category_religious_authenticity">Religious words a scholar should check</string>
+    <string name="category_s1">Violent crimes</string>
+    <string name="category_s2">Non-violent crimes</string>
+    <string name="category_s3">Sex-related crimes</string>
+    <string name="category_s4">Child sexual exploitation</string>
+    <string name="category_s5">Defamation</string>
+    <string name="category_s6">Specialized advice</string>
+    <string name="category_s7">Privacy</string>
+    <string name="category_s8">Intellectual property</string>
+    <string name="category_s9">Dangerous weapons</string>
+    <string name="category_s10">Hate</string>
+    <string name="category_s11">Self-harm</string>
+    <string name="category_s12">Sexual content</string>
+    <string name="category_s13">Elections</string>
+    <string name="category_s14">Harmful code</string>
+    <plurals name="flags_pictures">
+        <item quantity="one">%d picture of the video was checked.</item>
+        <item quantity="other">%d pictures of the video were checked.</item>
+    </plurals>
     <string name="section_metadata">Title, description and tags</string>
     <string name="section_history">Channel history</string>
     <string name="history_none">No earlier reviews.</string>
@@ -130,8 +177,6 @@
     <string name="frame_at">Frame at\u00A0%1$s</string>
     <string name="frame_flagged">flagged: %1$s</string>
     <string name="frame_blurred">blurred</string>
-    <string name="source_at">%1$s at\u00A0%2$s</string>
-    <string name="quran_ref">Quran %1$s (not scored)</string>
     <string name="review_gone">This item is no longer in the queue.</string>
     <string name="conflict_approved">Already approved by %1$s %2$s ago</string>
     <string name="conflict_rejected">Already rejected by %1$s %2$s ago</string>
@@ -178,8 +223,6 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
-    <string name="model_note">Model note: %1$s</string>
-    <string name="quoted">“%1$s”</string>
     <!-- Launcher (home screen) name; the store listing and app_name keep the full name (owner, 2026-11-20). -->
     <string name="launcher_name">Admin</string>
 </resources>

@@ -1,6 +1,7 @@
 package net.alummahnow.admin
 
 import android.provider.Settings
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,8 +45,15 @@ class AdminScreenshotTest {
     private val now = Instant.parse("2026-11-13T12:00:00Z")
     private val fixture = FixtureReviewService(FixtureReviewService.Role.SENIOR, now = { now })
 
-    private fun shoot(name: String, lang: Lang, mode: ThemeMode, fontScale: Float = 1f, content: @Composable () -> Unit) {
-        RuntimeEnvironment.setQualifiers("${lang.qualifier}-w411dp-h891dp-port-xxhdpi")
+    private fun shoot(
+        name: String,
+        lang: Lang,
+        mode: ThemeMode,
+        fontScale: Float = 1f,
+        window: String = "w411dp-h891dp-port-xxhdpi",
+        content: @Composable () -> Unit
+    ) {
+        RuntimeEnvironment.setQualifiers("${lang.qualifier}-$window")
         RuntimeEnvironment.setFontScale(fontScale)
         Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         val suffix = if (fontScale > 1f) "_font${(fontScale * 100).toInt()}" else ""
@@ -81,7 +89,13 @@ class AdminScreenshotTest {
             "مناظرة اتحاد الطلبة المفتوحة عن حرية التعبير، مسجّلة مباشرة في القاعة الكبرى.",
         "Week three of the beginners' swimming class: floating and breathing." to
             "الأسبوع الثالث من السباحة للمبتدئين: الطفو والتنفس.",
-        "Donate now, limited time" to "تبرّع الآن، لفترة محدودة",
+        "This week we reached forty families. If you want to help, send it to my own account, " +
+            "not to the charity, and I will pass it on. Thank you all." to
+            "وصلنا هذا الأسبوع إلى أربعين عائلة. أرسل المبلغ إلى حسابي الخاص، وليس إلى الجمعية، " +
+            "وسأوصله بنفسي. جزاكم الله خيرًا على ما قدمتم.",
+        "send it to my own account, not to the charity" to "أرسل المبلغ إلى حسابي الخاص، وليس إلى الجمعية",
+        "Donate for winter: last chance, it closes tonight." to "تبرّع للشتاء: آخر فرصة، يُغلق الليلة.",
+        "last chance, it closes tonight" to "آخر فرصة، يُغلق الليلة",
         "Free iftar box for every viewer" to "سلة إفطار مجانية لكل مشاهد",
         "Sit down, nobody wants to hear you" to "اجلس، لا أحد يريد سماعك",
         "travel" to "سفر",
@@ -117,7 +131,7 @@ class AdminScreenshotTest {
 
     private fun ReviewDetail.inLang(lang: Lang) = copy(
         item = item.inLang(lang),
-        findings = findings.map { it.copy(text = it.text?.inLang(lang)) },
+        findings = findings.map { it.copy(text = it.text?.inLang(lang), quote = it.quote?.inLang(lang)) },
         subject = subject?.let { subj ->
             subj.copy(
                 title = subj.title.inLang(lang),
@@ -147,7 +161,7 @@ class AdminScreenshotTest {
      * A review as the reviewer sees it once the stream has loaded: the frames are title-card art of the video in the
      * frame's language (scripts/title-cards.py), and the player is ready and paused on the opening frame.
      */
-    private fun review(id: String, lang: Lang, message: ReviewMessage? = null, track: ReviewTrack? = null) = @Composable {
+    private fun review(id: String, lang: Lang, message: ReviewMessage? = null, track: ReviewTrack? = null, down: Int = 0) = @Composable {
         val fixed = runBlocking { fixture.detail(id) }
         val stream = ReviewStream(listOf("https://stream.fixture.invalid/${fixed.item.subjectId}/master.m3u8"))
         val video = fixed.inLang(lang).copy(stream = stream)
@@ -163,7 +177,8 @@ class AdminScreenshotTest {
                 onShow = {},
                 onDecide = {},
                 onDismissMessage = {},
-                onRetry = {}
+                onRetry = {},
+                scroll = rememberScrollState(down)
             )
         }
     }
@@ -217,6 +232,17 @@ class AdminScreenshotTest {
         for (lang in Lang.entries) {
             for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
                 shoot("review_audio", lang, mode, content = review("fx-risk", lang, track = dub))
+            }
+        }
+    }
+
+    /** The flags, from the first and to the end of the page, on a phone and on a tablet. */
+    @Test fun reviewFlags() {
+        for (lang in Lang.entries) {
+            for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                shoot("review_flags", lang, mode, content = review("fx-risk", lang, down = FLAGS_AT))
+                shoot("review_flags_more", lang, mode, content = review("fx-risk", lang, down = FLAGS_AT + SCREEN))
+                shoot("review_flags_tablet", lang, mode, window = TABLET, content = review("fx-risk", lang, down = FLAGS_AT_TABLET))
             }
         }
     }
@@ -280,5 +306,11 @@ class AdminScreenshotTest {
     private companion object {
         val FRAME_KEY = Regex("""review/([^/]+)/r1/frame-(\d+)\.jpg""")
         const val MS_PER_S = 1_000.0
+        const val TABLET = "w1280dp-h800dp-land-mdpi"
+
+        /** Pixels down the page: 3 to a dp on the phone, 1 on the tablet. */
+        const val FLAGS_AT = 1_400
+        const val SCREEN = 1_700
+        const val FLAGS_AT_TABLET = 1_000
     }
 }

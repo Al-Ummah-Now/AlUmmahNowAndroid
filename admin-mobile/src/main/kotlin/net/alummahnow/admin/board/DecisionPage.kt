@@ -56,10 +56,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import net.alummahnow.admin.R
 import net.alummahnow.admin.media.PrivateMedia
+import net.alummahnow.admin.review.CheckSaid
+import net.alummahnow.admin.review.EarlierText
+import net.alummahnow.admin.review.MarkedPassage
 import net.alummahnow.core.bridge.admin.AdminAnswer
 import net.alummahnow.core.bridge.admin.AdminDecision
 import net.alummahnow.core.bridge.admin.AdminDecision.Kind
 import net.alummahnow.core.bridge.admin.AdminDecision.Value
+import net.alummahnow.core.bridge.admin.MarkedText
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousCard
@@ -227,8 +231,16 @@ private fun EvidenceCard(item: AdminDecision, onPlay: ((Long) -> Unit)?) {
     BoardCard(stringResource(item.kind.evidence), Icons.Outlined.FormatQuote) {
         DividedRows(item.evidence) { line ->
             Column(Modifier.fillMaxWidth().padding(vertical = FanousTokens.Spacing.sm)) {
-                val words = line.text.ifEmpty { line.reason?.let(res::reason).orEmpty() }
-                SelectionContainer { Text(words, style = MaterialTheme.typography.bodyLarge) }
+                if (line.isEarlier) EarlierText()
+                if (line.isNow) Text(stringResource(R.string.flag_text_now), style = MaterialTheme.typography.bodySmall, color = muted)
+                val quote = line.quote.orEmpty()
+                // Words that are not in the text we have are shown by themselves, before it.
+                if (quote.isNotEmpty()) MarkedPassage(MarkedText.of(line.text, quote) ?: MarkedText(words = quote), isQuoted = false)
+                if (quote !in line.text || quote.isEmpty()) {
+                    val words = line.text.ifEmpty { line.reason?.let(res::reason).orEmpty() }
+                    SelectionContainer { Text(words, style = MaterialTheme.typography.bodyLarge) }
+                }
+                line.said?.takeIf { it.isNotBlank() }?.let { CheckSaid(it) }
                 val time = line.seconds.takeIf { onPlay == null }?.let { aunString(R.string.board_evidence_at, durationLabel(it)) }
                 val source = joinMeta(line.by, time)
                 if (source.isNotEmpty()) Text(source, style = MaterialTheme.typography.bodySmall, color = muted)
