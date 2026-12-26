@@ -3,6 +3,8 @@ package net.alummahnow.viewer
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -40,13 +42,23 @@ class StatusBarAfterPictureInPictureTest {
         val darkIcons = mode == ThemeMode.LIGHT
         compose.waitUntil(WAIT_MS) { darkIcons() == darkIcons }
 
+        val full = activity.resources.configuration.screenWidthDp
         compose.runOnUiThread { activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
-        compose.waitUntil(WAIT_MS) { compose.runOnUiThread { activity.isInPictureInPictureMode } }
-        activity.startActivity(checkNotNull(activity.packageManager.getLaunchIntentForPackage(activity.packageName)))
+        // The mode is set at once; the window is small, and can be opened again, only when its new size has arrived.
+        compose.waitUntil(WAIT_MS) { compose.runOnUiThread { activity.resources.configuration.screenWidthDp < full } }
+        var tried = 0L
         compose.waitUntil(WAIT_MS) {
-            compose.runOnUiThread {
-                !activity.isInPictureInPictureMode && activity.lifecycle.currentState == Lifecycle.State.RESUMED
+            val back = compose.runOnUiThread {
+                !activity.isInPictureInPictureMode &&
+                    activity.resources.configuration.screenWidthDp == full &&
+                    activity.lifecycle.currentState == Lifecycle.State.RESUMED
             }
+            // Asked again while the small window is still moving to its corner: the device drops a start until then.
+            if (!back && SystemClock.uptimeMillis() - tried > AGAIN_MS) {
+                openAsTheHomeScreenDoes()
+                tried = SystemClock.uptimeMillis()
+            }
+            back
         }
         val search = activity.getString(net.alummahnow.feature.home.R.string.home_search)
         compose.waitUntil(WAIT_MS) { compose.onAllNodesWithContentDescription(search).fetchSemanticsNodes().isNotEmpty() }
@@ -57,6 +69,14 @@ class StatusBarAfterPictureInPictureTest {
         val onSearch = darkIcons()
         picture("search", mode)
         assertEquals("dark icons on Home, then on Search", listOf(darkIcons, darkIcons), listOf(onHome, onSearch))
+    }
+
+    /** From outside the app: a start by the app itself reaches the small window and leaves it small. */
+    private fun openAsTheHomeScreenDoes() {
+        val component = compose.activity.componentName.flattenToString()
+        val command = "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $component"
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { it.readBytes() }
     }
 
     private fun darkIcons(): Boolean = compose.runOnUiThread {
@@ -74,6 +94,7 @@ class StatusBarAfterPictureInPictureTest {
     }
 
     private companion object {
-        const val WAIT_MS = 15_000L
+        const val WAIT_MS = 20_000L
+        const val AGAIN_MS = 3_000L
     }
 }
