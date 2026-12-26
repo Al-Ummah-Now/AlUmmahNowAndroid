@@ -47,8 +47,8 @@
     <string name="push_action_claim">Claim</string>
     <string name="queue_title">Review queue</string>
     <string name="review_title">Review</string>
-    <string name="tab_action_needed">Action needed</string>
-    <string name="tab_history">History</string>
+    <string name="tab_action_needed">Needs you</string>
+    <string name="tab_history">Decided</string>
     <string name="search_label">Search titles, channels and reasons</string>
     <string name="search_clear">Clear search</string>
     <string name="queue_empty">Nothing waiting for review.</string>

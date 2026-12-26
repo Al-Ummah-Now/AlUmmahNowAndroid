@@ -70,7 +70,12 @@ fun QueueScreen(
             ReviewTab.entries.map { stringResource(Labels.reviewTab(it)) },
             selected = state.tab.ordinal,
             onSelect = { onTab(ReviewTab.entries[it]) },
-            tag = { if (it == null) "tab-more" else "tab-${ReviewTab.entries[it].wire}" }
+            tag = { if (it == null) "tab-more" else "tab-${ReviewTab.entries[it].wire}" },
+            // On a narrow phone, so that the list that needs a person stays in the row.
+            short = mapOf(
+                ReviewTab.RECORDED.ordinal to stringResource(R.string.tab_recorded_short),
+                ReviewTab.PASSED.ordinal to stringResource(R.string.tab_passed_short)
+            )
         )
         OutlinedTextField(
             value = state.query,
