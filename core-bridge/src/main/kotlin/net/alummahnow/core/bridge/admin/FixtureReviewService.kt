@@ -43,7 +43,7 @@ class FixtureReviewService(
             ReviewItem(
                 id = "fx-risk", subjectId = "v-risk", title = "Charity drive update", channelId = "c-2",
                 channelName = "Hope Relief", channelTrust = "trusted", risk = 0.41, holdCause = HoldCause.RISK,
-                topCategory = "charity_scam", slaDueAt = due(12), version = 1
+                topCategory = "charity_scam", slaDueAt = due(12), version = 1, picturesChecked = 62, picturesSkipped = 5
             ),
             ReviewItem(
                 id = "fx-conflict", subjectId = "v-conflict", title = "Ramadan recipes", channelId = "c-3",
@@ -120,7 +120,7 @@ class FixtureReviewService(
                     rationale = case.rationale
                 )
             )
-            case.second?.let { add(it.copy(id = "$id-f2")) }
+            case.others.forEachIndexed { i, finding -> add(finding.copy(id = "$id-f${i + 2}")) }
         }
         val manifest = case.manifestMs.map { ReviewFrame(frameKey(it), it, false) }
         ReviewDetail(
@@ -199,6 +199,9 @@ class FixtureReviewService(
         return Base64.decode(FRAME_PNG, Base64.DEFAULT)
     }
 
+    override suspend fun picture(id: String, finding: ReviewFinding): ByteArray =
+        media(id, finding.mediaKey ?: throw CoreError.NotFound("picture"))
+
     override suspend fun recordCapture(event: CaptureEvent, reviewId: String?, installId: String) {
         captures += event
     }
@@ -220,7 +223,7 @@ class FixtureReviewService(
         val manifestMs: List<Long>,
         val rationale: String,
         val frameScore: Double = 0.5,
-        val second: ReviewFinding? = null
+        val others: List<ReviewFinding> = emptyList()
     )
 
     companion object {
@@ -243,7 +246,27 @@ class FixtureReviewService(
                 flaggedAtMs = 128_000,
                 manifestMs = listOf(0, 60_000, 190_000),
                 rationale = "A personal bank account number is shown for donations.",
-                second = ReviewFinding("", source = "metadata", category = "spam", score = 0.36, text = "Donate now, limited time")
+                // One of each: words said, a description that was changed since, and a picture that is gone.
+                others = listOf(
+                    ReviewFinding(
+                        "", source = "transcript", category = "charity_scam", score = 0.91, atMs = 96_000, endMs = 101_000,
+                        text = "This week we reached forty families. If you want to help, send it to my own account, " +
+                            "not to the charity, and I will pass it on. Thank you all.",
+                        quote = "send it to my own account, not to the charity", isDecisive = true,
+                        rationale = "The speaker asks for money to a personal account instead of the charity's."
+                    ),
+                    ReviewFinding(
+                        "",
+                        source = "metadata",
+                        category = "spam",
+                        score = 0.64,
+                        text = "Donate for winter: last chance, it closes tonight.",
+                        quote = "last chance, it closes tonight",
+                        field = "description",
+                        rationale = "It presses people to give in a hurry."
+                    ),
+                    ReviewFinding("", source = "thumbnail", category = "impersonation", score = 0.34)
+                )
             ),
             "fx-conflict" to Case(
                 "Three quick iftar dishes from our family kitchen: lentil soup, stuffed dates and kunafa.",
@@ -252,12 +275,14 @@ class FixtureReviewService(
                 flaggedAtMs = 444_000,
                 manifestMs = listOf(0, 180_000, 600_000),
                 rationale = "An on-screen giveaway is not mentioned anywhere in the description.",
-                second = ReviewFinding(
-                    "",
-                    source = "metadata",
-                    category = "misleading_metadata",
-                    score = 0.27,
-                    text = "Free iftar box for every viewer"
+                others = listOf(
+                    ReviewFinding(
+                        "",
+                        source = "metadata",
+                        category = "misleading_metadata",
+                        score = 0.27,
+                        text = "Free iftar box for every viewer"
+                    )
                 )
             ),
             "fx-appeal" to Case(
@@ -267,13 +292,15 @@ class FixtureReviewService(
                 flaggedAtMs = 1_297_000,
                 manifestMs = listOf(0, 600_000, 2_100_000),
                 rationale = "A speaker is shouted down and insulted by name.",
-                second = ReviewFinding(
-                    "",
-                    source = "transcript",
-                    category = "harassment",
-                    score = 0.48,
-                    atMs = 1_301_000,
-                    text = "Sit down, nobody wants to hear you"
+                others = listOf(
+                    ReviewFinding(
+                        "",
+                        source = "transcript",
+                        category = "harassment",
+                        score = 0.48,
+                        atMs = 1_301_000,
+                        text = "Sit down, nobody wants to hear you"
+                    )
                 )
             ),
             "fx-minor" to Case(

@@ -43,6 +43,7 @@ class AdminBrandsTest {
         assertEquals(BuildConfig.AUTH_ISSUER, ours.authIssuer)
         assertEquals(BuildConfig.AUTH_CLIENT_ID, ours.authClientId)
         assertTrue("pages open on this build's website: ${ours.site}", ours.site.startsWith("https://") && "api" !in ours.site)
+        assertTrue("its own pictures", ours.hosts.any { it.startsWith("images.") })
         assertEquals("للأمة الآن", ours.text("ar").nameFor)
     }
 

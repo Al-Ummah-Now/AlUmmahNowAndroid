@@ -113,6 +113,28 @@ class HttpAdminDecisionsTest {
         }
     }
 
+    @Test fun `a text shows the words the check marked`() = runTest {
+        suspend fun evidence(fields: String, now: String): List<AdminDecision.Evidence> {
+            val item = signal("waiting").trim().dropLast(1) + fields + "}"
+            val content = "{\"text\":\"$now\",\"hidden\":false,\"canHide\":true}"
+            return api("/api/moderation/ai/signals/s1" to "{\"signal\":{},\"content\":$content,\"item\":$item}")
+                .decisions().detail(AdminDecision.Kind.TEXT, "s1", "en").evidence
+        }
+        val marked = ""","quote":"like you","rationale":"Why.","checkedText":"People like you""""
+        assertEquals(
+            listOf(AdminDecision.Evidence("People like you", quote = "like you", said = "Why.")),
+            evidence(marked, "People like you")
+        )
+        assertEquals(
+            listOf(
+                AdminDecision.Evidence("People like you", quote = "like you", said = "Why.", isEarlier = true),
+                AdminDecision.Evidence("I am sorry", isNow = true)
+            ),
+            evidence(marked, "I am sorry")
+        )
+        assertEquals(listOf(AdminDecision.Evidence("Only the text")), evidence("", "Only the text"))
+    }
+
     @Test fun `a text's answer is sent as the web sends it`() = runTest {
         val cases = mapOf(
             AdminAnswer.HIDE to ("visibility" to """{"hidden":true}"""),
