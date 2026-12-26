@@ -10,8 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import java.util.Locale
 import net.alummahnow.core.bridge.SafeInput
@@ -37,57 +41,72 @@ import net.alummahnow.core.bridge.media.QURAN_CREDIT_EN
 import net.alummahnow.core.bridge.media.QuranCaptionCredit
 import net.alummahnow.player.R
 
-/** Renders active cues from the same listener that updates the player chrome. */
+/**
+ * Renders active cues from the same listener that updates the player chrome. [maxHeight] is the room the controls leave
+ * while they show: a caption that needs more is drawn smaller, so all of it stays readable; null leaves its size alone.
+ */
 @Composable
 internal fun CueOverlay(
     cues: List<QuranCaptionCredit>,
     linkCredits: Boolean,
     modifier: Modifier,
     bottomPadding: Dp,
-    creditBottomPadding: Dp,
+    maxHeight: Dp?,
     onOpenCredit: (Context, String) -> Unit,
     style: CaptionStyle = CaptionStyle()
 ) {
+    // Over the shade behind the controls, which would dim it. Text takes no touches, so the timeline keeps its own.
+    val band = modifier.zIndex(1f).padding(bottom = bottomPadding, start = 24.dp, end = 24.dp)
+        .then(if (maxHeight == null) Modifier else Modifier.heightIn(max = maxHeight))
+    val fit = maxHeight != null
     if (!linkCredits) {
         val text = cues.joinToString("\n") { it.text }
-        if (text.isNotBlank()) CaptionText(text, style, modifier.padding(bottom = bottomPadding, start = 24.dp, end = 24.dp))
+        if (text.isNotBlank()) CaptionText(text, style, fit, band)
         return
     }
 
-    Column(
-        modifier.zIndex(1f).padding(bottom = creditBottomPadding, start = 24.dp, end = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(band, horizontalAlignment = Alignment.CenterHorizontally) {
         for (cue in cues) {
             if (cue.credited) {
-                CreditedCue(cue, style, onOpenCredit)
+                CreditedCue(cue, style, fit, onOpenCredit, Modifier.weight(1f, fill = false))
             } else if (cue.text.isNotBlank()) {
-                CaptionText(cue.text, style)
+                CaptionText(cue.text, style, fit, Modifier.weight(1f, fill = false))
             }
         }
     }
 }
 
 @Composable
-private fun CaptionText(text: String, style: CaptionStyle, modifier: Modifier = Modifier) {
+private fun CaptionText(text: String, style: CaptionStyle, fit: Boolean, modifier: Modifier = Modifier) {
     val base = MaterialTheme.typography.bodyLarge
+    val size = base.fontSize * style.scale
     Text(
         text = text,
         color = style.color.color,
+        autoSize = if (fit) TextAutoSize.StepBased(minFontSize = SMALLEST_CAPTION, maxFontSize = size, stepSize = 0.5.sp) else null,
         style = base.copy(
             textDirection = TextDirection.Content,
-            fontSize = base.fontSize * style.scale,
-            lineHeight = base.lineHeight * style.scale
+            fontSize = size,
+            // Relative, so the lines close up with the letters.
+            lineHeight = (base.lineHeight.value / base.fontSize.value).em
         ),
         textAlign = TextAlign.Center,
         modifier = modifier
             .background(Color.Black.copy(alpha = style.background.alpha), MaterialTheme.shapes.small)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(horizontal = 10.dp, vertical = if (fit) 2.dp else 4.dp)
     )
 }
 
+private val SMALLEST_CAPTION = 8.sp
+
 @Composable
-private fun CreditedCue(cue: QuranCaptionCredit, style: CaptionStyle, onOpenCredit: (Context, String) -> Unit) {
+private fun CreditedCue(
+    cue: QuranCaptionCredit,
+    style: CaptionStyle,
+    fit: Boolean,
+    onOpenCredit: (Context, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val language = checkNotNull(cue.language)
     val url = checkNotNull(cue.url)
     val context = LocalContext.current
@@ -97,11 +116,12 @@ private fun CreditedCue(cue: QuranCaptionCredit, style: CaptionStyle, onOpenCred
         context.createConfigurationContext(config).getString(R.string.aun_player_quran_credit_browser)
     }
     val arabic = language == "ar"
-    Column(horizontalAlignment = if (arabic) AbsoluteAlignment.Left else AbsoluteAlignment.Right) {
-        if (cue.text.isNotBlank()) CaptionText(cue.text, style)
+    Column(modifier, horizontalAlignment = if (arabic) AbsoluteAlignment.Left else AbsoluteAlignment.Right) {
+        if (cue.text.isNotBlank()) CaptionText(cue.text, style, fit, Modifier.weight(1f, fill = false))
         Box(
             Modifier
-                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                // Between the controls the row is as low as its text; Compose still takes touches 48 dp around it.
+                .sizeIn(minWidth = 48.dp, minHeight = if (fit) 0.dp else 48.dp)
                 .clickable { onOpenCredit(context, url) }
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.TopCenter

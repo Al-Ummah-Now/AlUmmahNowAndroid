@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -133,7 +134,7 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         return Tracks(ImmutableList.copyOf(listOf(video) + audio + captions))
     }
 
-    private fun show(player: PausedPlayer) {
+    private fun show(player: PausedPlayer, viewer: ViewerRepository = this.viewer) {
         compose.setContent {
             AunTheme(mode = look.mode) {
                 CompositionLocalProvider(LocalNowMs provides { NOW }) {
@@ -177,6 +178,21 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         waitForTag("player-start-over")
         waitForTag("watch-chapter-bar")
         capture("watch_player_resume")
+    }
+
+    /** A caption while the controls show: between them, never under a button. */
+    @Test
+    fun captions() {
+        val player = resumed()
+        show(player, viewer = FakeViewerRepository(look.ar))
+        val caption = if (look.ar) {
+            "أهلًا بكم في هذا المرئي، ونبدأ معًا من أول سورة الكهف إن شاء الله"
+        } else {
+            "Welcome to this video. We start together from the beginning of Surat Al-Kahf"
+        }
+        compose.runOnIdle { player.showCaption(caption) }
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(caption)).fetchSemanticsNodes().isNotEmpty() }
+        capture("watch_player_captions")
     }
 
     @Test
