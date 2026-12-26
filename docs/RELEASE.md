@@ -179,6 +179,11 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
    The other App content declarations, which Play asks of every app:
    - **Foreground service permissions** (targetSdk 34+): one entry per type, each with a short screen recording of the
      user action that starts it.
+     - **When a type is new**, App content does not ask about it and an internal testing draft shows no error, while
+       the API refuses the release with "You must let us know whether your app uses any Foreground Service
+       permissions". To open the questions: Testing → Closed testing → Create new release → Add from library (upload
+       the bundle from the `play-bundles` artifact first if it is not there) → **Next** → **Go to declaration**. Fill
+       it in, **Save**, then Publishing overview → **Send for review**. Discard the draft and release with a new tag.
      - **Viewer** (`net.alummahnow.app`) — under `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, tick **Media Playback** and
        **Show Picture in Picture**. Paste the following description.
 
@@ -199,7 +204,7 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
          > the picture live when the creator switches apps. A delay would cut off the opening, and an
          > interruption would freeze the picture. The creator can tap End stream in Studio or in the notification.
 
-       - Under `FOREGROUND_SERVICE_MICROPHONE`, tick **Background Audio Access**.
+       - Under `FOREGROUND_SERVICE_MICROPHONE`, tick **Background audio input** (Google's help page calls it Background Audio Access).
 
          > When a creator taps Go live, Studio sends microphone audio with the live video. The foreground
          > service keeps the audio flowing when the creator switches apps. A delay or interruption would

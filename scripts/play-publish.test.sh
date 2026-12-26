@@ -33,6 +33,13 @@ cat > "$tmp/other.log" <<'LOG'
    > 404 Not Found
      "message": "Listing for language 'ar' not found.",
 LOG
+# Release run 51799396857: the bundle uses a foreground service type that is not declared yet.
+cat > "$tmp/declaration.log" <<'LOG'
+> Task :studio-mobile:publishProdReleaseBundle FAILED
+    > 403 Forbidden
+        "message": "You must let us know whether your app uses any Foreground Service permissions.",
+        "status": "PERMISSION_DENIED"
+LOG
 # A new app created in Play Console and never sent for review (Studio and TV, 2026-12-16).
 cat > "$tmp/draft-app.log" <<'LOG'
 > Task :studio-mobile:publishProdReleaseBundle FAILED
@@ -44,7 +51,7 @@ expect() { # name, expected, actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2], got [$3]"; failures=$((failures + 1)); fi
 }
 
-for kind in draft-app permission version-used other; do
+for kind in draft-app declaration permission version-used other; do
   expect "classify $kind" "$kind" "$("$here/play-publish.sh" --classify bundle "$tmp/$kind.log")"
 done
 
@@ -93,6 +100,10 @@ out="$(run "$(fake :app:publishProdReleaseListing "$tmp/other.log")")"
 expect "other failures get no permission line" 0 "$(grep -c '::error' <<<"$out")"
 expect "other failures fail" "exit=1" "$(tail -1 <<<"$out")"
 
+out="$(run "$(fake :app:publishProdReleaseBundle "$tmp/declaration.log")")"
+expect "missing declaration: named as a declaration" 1 "$(grep -c '::error title=app needs a Play Console declaration::.*Foreground Service permissions' <<<"$out")"
+expect "missing declaration: not called a permission" 0 "$(grep -c 'refused by Play (403)' <<<"$out" || true)"
+expect "missing declaration: fails" "exit=1" "$(tail -1 <<<"$out")"
 out="$(run "$(fake :app:publishProdReleaseBundle "$tmp/draft-app.log")")"
 expect "draft app: a notice, then the bundle again as a draft release" 1 "$(grep -c '::notice title=app is a draft app::' <<<"$out")"
 expect "draft app: the draft upload runs once" 1 "$(grep -c '^ran :app:publishProdReleaseBundle (draft)' <<<"$out")"
