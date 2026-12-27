@@ -51,6 +51,7 @@ class AppPushNotificationsTest {
             AppPushNotifications.show(context, payload, Activity::class.java, host, id)
             val posted = manager.activeNotifications.single().notification
             assertEquals(if (id == null || id == "future_channel") "general" else id, posted.channelId)
+            assertEquals("newVideo", shadowOf(posted.contentIntent).savedIntent.getStringExtra("key"))
         }
     }
 

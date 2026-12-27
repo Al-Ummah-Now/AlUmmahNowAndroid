@@ -79,6 +79,7 @@ import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
+import net.alummahnow.core.bridge.studio.LiveStreamStatus
 import net.alummahnow.core.bridge.studio.SignInMode
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioLiveRepository
@@ -386,6 +387,9 @@ fun StudioApp(
     }
     LaunchedEffect(pendingLink, channelsState) {
         val link = pendingLink ?: return@LaunchedEffect
+        // Nothing stays open over what was tapped.
+        inbox.open = false
+        sheetOpen = false
         val loaded = channelsState as? ChannelsUiState.Content ?: return@LaunchedEffect
         val wanted = link.channelId ?: return@LaunchedEffect
         when {
@@ -402,7 +406,11 @@ fun StudioApp(
     var createPage by rememberSaveable(current.userId, selected?.id) { mutableStateOf(CreatePage.HOME) }
     val teamPages = rememberTeamPages(current.userId, selected?.id)
     LaunchedEffect(invitationsWanted) {
-        if (invitationsWanted) teamPages.invitations = true
+        if (invitationsWanted) {
+            inbox.open = false
+            sheetOpen = false
+            teamPages.invitations = true
+        }
         invitationsWanted = false
     }
     fun openUpload() {
@@ -420,6 +428,11 @@ fun StudioApp(
     var encoderVisit by rememberSaveable(current.userId) { mutableIntStateOf(0) }
     LaunchedEffect(live, current.userId) { live?.restore(current.userId) }
     LaunchedEffect(liveState.step) { if (liveState.step == LiveStep.LEFT_OVER) livePage = LivePage.DEVICE }
+    // "Upload again" on a failed video: open over the list or the editor, for this account and channel only.
+    var reuploading by remember(current.userId, selected?.id) { mutableStateOf<StudioVideo?>(null) }
+    // The live stream a notification is about, then the planned one whose choices Create opens.
+    var linkedStream by remember(current.userId) { mutableStateOf<AppLink.Studio?>(null) }
+    var choosingStream by remember(current.userId, selected?.id) { mutableStateOf<String?>(null) }
     var linkedRange by remember(current.userId, selected?.id) { mutableStateOf<AnalyticsRange?>(null) }
     val channelScope = if (selected != null) {
         val channelStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${selected.id}")
@@ -438,7 +451,13 @@ fun StudioApp(
             val link = pendingLink ?: return@LaunchedEffect
             if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
             if (link.videoId != null && link.channelId == null) return@LaunchedEffect
+            if (link.streamId != null) {
+                linkedStream = link
+                pendingLink = null
+                return@LaunchedEffect
+            }
             val video = link.videoId
+            reuploading = null
             tab = link.section?.toTab() ?: if (video == null) StudioTab.DASHBOARD else StudioTab.CONTENT
             editing = video?.takeIf { canEdit }
             livePage = null
@@ -515,6 +534,36 @@ fun StudioApp(
     } else {
         null
     }
+    fun openEncoder(streamId: String?) {
+        encoderStream = streamId
+        encoderVisit++
+        livePage = LivePage.ENCODER
+    }
+    LaunchedEffect(linkedStream, selected?.id) {
+        val link = linkedStream ?: return@LaunchedEffect
+        if (selected == null || link.channelId != selected.id) return@LaunchedEffect
+        val repository = liveRepository.takeIf { live != null && selected.can(StudioChannel.LIVE_MANAGE) }
+        val stream = linkedLiveStream(pinnedRepo, repository, selected.id, link.streamId)
+        when (stream?.status) {
+            LiveStreamStatus.LIVE, LiveStreamStatus.SCHEDULED -> {
+                tab = StudioTab.CREATE
+                createPage = CreatePage.HOME
+                editing = null
+                reuploading = null
+                teamPages.invitations = false
+                teamPages.permissions = false
+                livePage = null
+                when {
+                    stream.status == LiveStreamStatus.SCHEDULED -> choosingStream = stream.id
+                    liveState.isOpen && liveState.streamId == stream.id -> livePage = LivePage.DEVICE
+                    else -> openEncoder(stream.id)
+                }
+            }
+            // Over, a premiere, or not this person's to manage: the website has its page.
+            else -> pendingLinkUrl?.let(::openExternalLink)
+        }
+        linkedStream = null
+    }
     // Without live streaming, Create is the upload page itself.
     val isUploadShown = channelScope != null &&
         channelScope.shown == StudioTab.CREATE &&
@@ -530,8 +579,6 @@ fun StudioApp(
         }
     }
     val openVideo = editing?.takeIf { channelScope?.canEdit == true }
-    // "Upload again" on a failed video: open over the list or the editor, for this account and channel only.
-    var reuploading by remember(current.userId, selected?.id) { mutableStateOf<StudioVideo?>(null) }
     val onUploadAgain: ((StudioVideo) -> Unit)? = if (channelScope != null && channelScope.hasUpload) {
         { video ->
             if (termsState == CreatorTermsUiState.Accepted) {
@@ -558,9 +605,9 @@ fun StudioApp(
             repository = notifications,
             quietHoursEnabled = inbox.quietHoursEnabled,
             onBadgeChange = { inbox.badgeCount = it },
-            onOpenAction = { path ->
+            onOpenAction = { path, key ->
                 inbox.open = false
-                AppPushNotifications.openUri(BuildConfig.WEB_HOST, path)?.let { openTarget(it.toString()) }
+                AppPushNotifications.openUri(BuildConfig.WEB_HOST, studioNotificationTarget(path, key))?.let { openTarget(it.toString()) }
             },
             onDismiss = { inbox.open = false }
         )
@@ -628,11 +675,6 @@ fun StudioApp(
             StudioPermissionsPage(teamRepository, permissionsOf.channel, current.userId, teamPages, permissionsOf.storeOwner, channels)
         }
         return
-    }
-    fun openEncoder(streamId: String?) {
-        encoderStream = streamId
-        encoderVisit++
-        livePage = LivePage.ENCODER
     }
     val leaveUpload: (() -> Unit)? = if (isUploadShown && channelScope?.liveStreams != null && openVideo == null) {
         { createPage = CreatePage.HOME }
@@ -802,6 +844,8 @@ fun StudioApp(
                                             openEncoder(it.id)
                                         }
                                     },
+                                    choosing = choosingStream,
+                                    onChoosing = { choosingStream = null },
                                     onWatch = { openExternalLink("https://${BuildConfig.WEB_HOST}/$language/live/${Uri.encode(it.id)}") }
                                 )
                             )
@@ -999,6 +1043,7 @@ private fun StudioSection.toTab(): StudioTab? = when (this) {
     StudioSection.DASHBOARD -> StudioTab.DASHBOARD
     StudioSection.CONTENT -> StudioTab.CONTENT
     StudioSection.ANALYTICS -> StudioTab.ANALYTICS
+    StudioSection.LIVE -> StudioTab.CREATE
     StudioSection.PERMISSIONS -> null
 }
 

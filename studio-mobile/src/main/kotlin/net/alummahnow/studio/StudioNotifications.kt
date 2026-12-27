@@ -123,6 +123,7 @@ internal fun hasNativeStudioDestination(path: String): Boolean {
         else -> rest.isEmpty() ||
             rest == PERMISSIONS ||
             rest in STUDIO_WEB_SECTIONS ||
+            (rest.size == 3 && rest.take(2) == listOf("content", "live")) ||
             (rest.size == 4 && rest.take(2) == listOf("content", "videos") && rest.last() == "edit")
     }
 }
@@ -135,6 +136,12 @@ private val STUDIO_WEB_SECTIONS = setOf(
 )
 
 private val PERMISSIONS = listOf("settings", "permissions")
+
+/** The notifications of an upload point at the watch page and at the site's editor; here they open the video's own editor. */
+internal fun studioNotificationTarget(target: String, key: String?): String =
+    if (key == "uploadReady" || key == "uploadFailed") target.replace(UPLOADED_VIDEO, "$1/studio/video/$2/edit") else target
+
+private val UPLOADED_VIDEO = Regex("^((?:https://[^/]+)?(?:/(?:en|ar))?)/video/([A-Za-z0-9_-]{1,128})(?:/edit)?$")
 
 internal fun localizeStudioNotificationPath(path: String, language: String): String {
     if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/app/")) return path

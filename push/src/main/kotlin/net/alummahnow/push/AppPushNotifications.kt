@@ -96,6 +96,8 @@ object AppPushNotifications {
         val intent = Intent(context, launch).apply {
             action = Intent.ACTION_VIEW
             data = openUri(webHost, payload["url"])
+            // As in the launch intent of a push the system showed: what kind it is.
+            putExtra("key", key)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val tap = PendingIntent.getActivity(

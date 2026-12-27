@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
             redirects.trySend(data.toString())
             return
         }
-        links.trySend(data.toString())
+        links.trySend(studioNotificationTarget(data.toString(), intent.getStringExtra("key")))
     }
 
     /** Opens [url] in a Custom Tab (shares the browser's session). False when unsafe or no browser. */

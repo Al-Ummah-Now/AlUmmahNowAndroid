@@ -99,6 +99,14 @@ class AppLinkParserTest {
         assertEquals(AppLink.Studio("ch1", lang = "en"), parse("/en/studio/ch1/settings/customization"))
     }
 
+    @Test fun `a live stream of a channel`() {
+        val stream = AppLink.Studio("ch1", StudioSection.LIVE, lang = "ar", streamId = "s1")
+        assertEquals(stream, parse("/ar/studio/ch1/content/live/s1"))
+        val list = AppLink.Studio("ch1", StudioSection.CONTENT, lang = "ar")
+        assertEquals("the list is not one stream", list, parse("/ar/studio/ch1/content/live"))
+        assertEquals("an id that could forge a route", list, parse("/ar/studio/ch1/content/live/s%2F1"))
+    }
+
     @Test fun `a widget opens Analytics with its own period`() {
         val analytics = AppLink.Studio("ch1", StudioSection.ANALYTICS, lang = "ar")
         assertEquals(analytics.copy(range = AnalyticsRange.LAST_90), parse("/ar/studio/ch1/analytics?period=90"))

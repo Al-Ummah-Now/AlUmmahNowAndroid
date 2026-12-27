@@ -14,10 +14,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import net.alummahnow.core.bridge.studio.LiveStreamStatus
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioLiveStream
+import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.studio.live.LiveSession
@@ -69,8 +71,15 @@ class StudioLiveTest {
         base.deleteRecursively()
     }
 
+    private val links = MutableSharedFlow<String>(replay = 1)
+
+    /** A tap on a notification: before [show] it is the tap that starts the app. */
+    private fun tapNotification(path: String, key: String = "reviewApproved") {
+        links.tryEmit(studioNotificationTarget("https://${BuildConfig.WEB_HOST}/en$path", key))
+    }
+
     private fun show(until: String = "tab-create") {
-        compose.setContent { AunTheme { StudioApp(container, emptyFlow(), openInBrowser = { opened.add(it) }) } }
+        compose.setContent { AunTheme { StudioApp(container, emptyFlow(), openInBrowser = { opened.add(it) }, links = links) } }
         waitFor(until)
     }
 
@@ -210,6 +219,58 @@ class StudioLiveTest {
         compose.waitUntil(TIMEOUT_MS) { "a" in container.forgotten }
         assertEquals(listOf("end on"), streams.log)
         assertEquals(LiveStep.CLOSED, live.state.value.step)
+    }
+
+    @Test fun `a notification that starts Studio opens its live stream`() {
+        tapNotification("/studio/ca/content/live/on")
+        show(until = "encoder-end")
+        assertTrue(opened.isEmpty())
+        tap("encoder-close")
+        waitFor("create")
+    }
+
+    @Test fun `a notification of a planned stream opens its choices once`() {
+        show()
+        tapNotification("/studio/ca/content/live/planned")
+        tap("live-stream-device")
+        waitFor("go-live")
+        assertEquals("planned", live.state.value.streamId)
+        tap("live-close")
+        waitFor("create")
+        compose.onAllNodes(hasTestTag("live-stream-device")).assertCountEquals(0)
+    }
+
+    @Test fun `the stream of another channel opens in that channel`() {
+        repo.joined += StudioChannel("cc", "Channel C", handle = "c")
+        tapNotification("/studio/cc/content/live/on")
+        show(until = "encoder-end")
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test fun `a stream that is over, gone or not this person's opens its page on the website`() {
+        show()
+        val paths = listOf("/studio/ca/content/live/over", "/studio/ca/content/live/gone", "/studio/unknown/content/live/on")
+        paths.forEachIndexed { index, path ->
+            tapNotification(path)
+            compose.waitUntil(TIMEOUT_MS) { opened.size == index + 1 }
+        }
+        assertEquals(paths.map { "https://${BuildConfig.WEB_HOST}/en$it" }, opened)
+    }
+
+    @Test fun `without live streams a stream's notification opens the website`() {
+        repo.featuresResult = UserFeatures(setOf(UserFeatures.UPLOAD))
+        tapNotification("/studio/ca/content/live/on")
+        show()
+        compose.waitUntil(TIMEOUT_MS) { opened.isNotEmpty() }
+        assertEquals(listOf("https://${BuildConfig.WEB_HOST}/en/studio/ca/content/live/on"), opened)
+    }
+
+    @Test fun `the result of an upload opens the video's editor in its channel`() {
+        repo.joined += StudioChannel("cc", "Channel C", handle = "c")
+        repo.videos = listOf(StudioVideo("v1", "Friday khutbah", channelId = "cc"))
+        tapNotification("/video/v1", key = "uploadReady")
+        show(until = "edit-title")
+        assertTrue(opened.isEmpty())
     }
 
     private companion object {

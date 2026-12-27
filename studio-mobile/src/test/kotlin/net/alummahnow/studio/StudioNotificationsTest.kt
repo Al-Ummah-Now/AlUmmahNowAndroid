@@ -9,6 +9,9 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.links.AppLink
+import net.alummahnow.core.bridge.links.AppLinkParser
+import net.alummahnow.core.bridge.links.StudioSection
 import net.alummahnow.core.bridge.notifications.NotificationBadge
 import net.alummahnow.core.bridge.notifications.NotificationEntry
 import net.alummahnow.core.bridge.notifications.NotificationMenuOpenMode
@@ -82,10 +85,67 @@ class StudioNotificationsTest {
     fun studioPagesWithoutAnAndroidScreenKeepTheirWebDestination() {
         assertEquals(true, hasNativeStudioDestination("/ar/studio/channel/content/videos/vid/edit"))
         assertEquals(true, hasNativeStudioDestination("/app/studio/channel/analytics"))
-        assertEquals(false, hasNativeStudioDestination("/ar/studio/channel/content/live/stream"))
+        assertEquals(true, hasNativeStudioDestination("/ar/studio/channel/content/live/stream"))
+        assertEquals(false, hasNativeStudioDestination("/ar/studio/channel/content/live"))
         assertEquals(false, hasNativeStudioDestination("/en/studio/channel/content/youtube"))
         assertEquals(true, hasNativeStudioDestination("/en/studio/channel/settings/permissions"))
         assertEquals(false, hasNativeStudioDestination("/en/studio/channel/settings/customization"))
+    }
+
+    /** What the server sends for every notification Studio can get, and whether Studio has the screen or the website does. */
+    @Test
+    fun everyNotificationHasAScreenOrAPageInEnglishAndArabic() {
+        val web = listOf(
+            "newVideo" to "/video/v1", "liveStarted" to "/live/s1", "liveSoon" to "/live/s1",
+            "premiereCancelled" to "/studio/ca/content/live", "newPost" to "/post/p1", "commentReply" to "/post/p1",
+            "newComment" to "/video/v1", "newSubscriber" to "/channels/c2", "accountWarning" to "/community-guidelines",
+            "reviewRejected" to "/studio/ca/content/posts", "reviewNeeded" to "/moderation/review/r1",
+            "youtubeImportFinished" to "/studio/ca/content/youtube?import=i1", "channelMemberRemoved" to "/channels/ca",
+            "tierRequestApproved" to "/upgrade", "tierRequestDeclined" to "/upgrade", "tierRequestReceived" to "/upgrade",
+            "tierChanged" to "/upgrade", "channelMovedIn" to "/channels/ca", "channelMovedOutByTeam" to "/channels/ca",
+            "channelMovedOutByTeamWithReason" to "/channels/ca", "channelHandleChangedByTeam" to "/channels/ca",
+            "channelDesignResetByTeam" to "/studio/ca/customisation/design", "channelMoveOffered" to "/channel-moves/m1",
+            "channelMoveAccepted" to "/channel-moves/m1", "channelMoveDeclined" to "/channel-moves/m1",
+            "channelMoveCancelled" to "/channel-moves/m1", "channelMoveStopped" to "/channel-moves/m1"
+        )
+        val studio = listOf(
+            Triple("uploadReady", "/video/v1", AppLink.Studio(videoId = "v1")),
+            Triple("uploadFailed", "/video/v1/edit", AppLink.Studio(videoId = "v1")),
+            Triple("reviewApproved", "/studio/video/v1/edit", AppLink.Studio(videoId = "v1")),
+            Triple("reviewApproved", "/studio/ca/content/live/s1", AppLink.Studio("ca", StudioSection.LIVE, streamId = "s1")),
+            Triple("reviewRejected", "/studio", AppLink.Studio()),
+            Triple("channelRoleChanged", "/studio/ca", AppLink.Studio("ca", StudioSection.DASHBOARD))
+        )
+        for (language in listOf("en", "ar")) {
+            fun opened(key: String, path: String) = localizeStudioNotificationPath(studioNotificationTarget(path, key), language)
+            for ((key, path) in web) {
+                val target = opened(key, path)
+                assertEquals(key, "/$language$path", target)
+                val parsed = AppLinkParser.parse("https://${BuildConfig.WEB_HOST}$target", BuildConfig.WEB_HOST)
+                assertEquals(key, false, parsed is AppLink.Studio && hasNativeStudioDestination(target.substringBefore('?')))
+                assertEquals(key, null, teamDestination(target))
+            }
+            for ((key, path, link) in studio) {
+                val target = opened(key, path)
+                assertEquals(key, true, hasNativeStudioDestination(target))
+                val parsed = AppLinkParser.parse("https://${BuildConfig.WEB_HOST}$target", BuildConfig.WEB_HOST)
+                assertEquals(key, link.copy(lang = language), parsed)
+            }
+            assertEquals(TeamDestination.Invitations, teamDestination(opened("channelInviteReceived", "/settings/channel-invites")))
+            for (key in listOf("channelInviteAccepted", "channelMemberLeft", "channelRoleChanged")) {
+                val team = teamDestination(opened(key, "/settings/channel/ca/team"))
+                assertEquals(key, "ca", (team as TeamDestination.Permissions).link.channelId)
+            }
+        }
+    }
+
+    @Test
+    fun onlyAnUploadsOwnNotificationOpensTheEditor() {
+        val site = "https://${BuildConfig.WEB_HOST}"
+        assertEquals("$site/ar/studio/video/v1/edit", studioNotificationTarget("$site/ar/video/v1", "uploadReady"))
+        assertEquals("$site/ar/video/v1", studioNotificationTarget("$site/ar/video/v1", "newComment"))
+        assertEquals("$site/ar/video/v1", studioNotificationTarget("$site/ar/video/v1", null))
+        assertEquals("/upgrade", studioNotificationTarget("/upgrade", "uploadReady"))
     }
 
     @Test

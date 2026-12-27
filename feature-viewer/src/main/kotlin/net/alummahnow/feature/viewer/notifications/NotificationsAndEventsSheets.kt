@@ -86,7 +86,7 @@ fun NotificationsSheet(
     repository: NotificationsRepository,
     quietHoursEnabled: Boolean,
     onBadgeChange: (Int) -> Unit,
-    onOpenAction: (String) -> Unit,
+    onOpenAction: (path: String, key: String) -> Unit,
     onDismiss: () -> Unit,
     /** Prayer windows this device computed (Epic 21.1). Empty until the calculator exists: the switch stays hidden. */
     localPrayerWindows: List<PrayerQuietWindow> = emptyList()
@@ -162,7 +162,7 @@ fun NotificationsSheet(
                         item(key = "empty") { SheetMessage(stringResource(DesignR.string.aun_notifications_empty)) }
                     } else {
                         items(state.value.items, key = { it.id }) { entry ->
-                            NotificationRow(entry, onOpen = entry.actionUrl?.let { url -> { onOpenAction(url) } })
+                            NotificationRow(entry, onOpen = entry.actionUrl?.let { url -> { onOpenAction(url, entry.notificationKey) } })
                         }
                         if (state.value.nextCursor != null) {
                             item(key = "more") {

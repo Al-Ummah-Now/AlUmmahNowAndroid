@@ -1061,7 +1061,7 @@ internal fun ViewerNavHost(
             repository = notifications,
             quietHoursEnabled = quietHoursEnabled,
             onBadgeChange = { badgeCount = it },
-            onOpenAction = { path ->
+            onOpenAction = { path, _ ->
                 notificationsOpen = false
                 openSitePath(path)
             },

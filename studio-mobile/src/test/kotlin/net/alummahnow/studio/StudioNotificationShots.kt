@@ -91,7 +91,7 @@ class StudioNotificationShots {
                             repository = repo,
                             quietHoursEnabled = false,
                             onBadgeChange = { count = it },
-                            onOpenAction = { open = false },
+                            onOpenAction = { _, _ -> open = false },
                             onDismiss = { open = false }
                         )
                     }
