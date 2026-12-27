@@ -102,12 +102,29 @@ internal class ChannelLiveFixture(private val arabic: Boolean, val scene: Scene)
                     populatedContent = PublicChannelSectionContent(streams = listOf(onAir) + coming)
                 ),
                 PublicChannelSection("posts", "community_posts", populatedContent = PublicChannelSectionContent(posts = posts)),
-                PublicChannelSection("past", "live_streams", liveFilter = "past", populatedContent = PublicChannelSectionContent(streams = past))
+                PublicChannelSection(
+                    "past",
+                    "live_streams",
+                    liveFilter = "past",
+                    populatedContent = PublicChannelSectionContent(streams = past)
+                )
             )
-            channel.copy(tabs = tabs, defaultTab = scene.tab, sections = if (scene == Scene.HOME) sections + channel.sections else channel.sections)
+            channel.copy(
+                tabs = tabs,
+                defaultTab = scene.tab,
+                sections = if (scene ==
+                    Scene.HOME
+                ) {
+                    sections + channel.sections
+                } else {
+                    channel.sections
+                }
+            )
         }
 
-        override suspend fun publicChannelContent(channelId: String, tab: String, cursor: String?) = PublicChannelPage(DiscoveryFixture.videos)
+        override suspend fun publicChannelContent(channelId: String, tab: String, cursor: String?) = PublicChannelPage(
+            DiscoveryFixture.videos
+        )
     }
 
     companion object {

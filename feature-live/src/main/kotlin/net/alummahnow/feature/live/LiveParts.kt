@@ -262,7 +262,9 @@ internal fun LiveDetails(
     modifier: Modifier = Modifier,
     safety: LiveSafetyActions? = null
 ) {
-    val watching = content.viewers?.takeIf { content.mode == LiveMode.LIVE && it > 0 }?.let { aunString(R.string.live_watching, compactCount(it)) }
+    val watching = content.viewers?.takeIf {
+        content.mode == LiveMode.LIVE && it > 0
+    }?.let { aunString(R.string.live_watching, compactCount(it)) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val channelName = content.stream.channelName?.takeIf { it.isNotBlank() }
