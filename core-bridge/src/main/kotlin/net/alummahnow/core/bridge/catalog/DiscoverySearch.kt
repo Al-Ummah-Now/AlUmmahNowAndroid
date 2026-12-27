@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge.catalog
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -82,13 +83,28 @@ data class DiscoveryEntity(
     val publishedAt: String? = null,
     val channelAvatarUrl: String? = null,
     val cover: DiscoveryCover? = null,
-    val userId: String? = null
+    val userId: String? = null,
+    /** A post's picture: an address, or an object with one. */
+    val image: JsonElement? = null,
+    val gifUrl: String? = null,
+    val poll: JsonElement? = null,
+    val videoId: String? = null,
+    val comments: Long? = null,
+    val pinned: Boolean = false,
+    val createdAt: String? = null
 ) {
     fun label(language: String): String =
-        titleLocalized[language] ?: nameLocalized[language] ?: title ?: name ?: content.orEmpty()
+        titleLocalized[language] ?: nameLocalized[language] ?: title ?: name ?: content?.ifBlank { null }
+            ?: text(poll, "question").orEmpty()
+
+    /** What a post shows above its text. */
+    val picture: String? get() = text(image, "url") ?: gifUrl?.ifBlank { null }
+
+    private fun text(value: JsonElement?, key: String): String? =
+        ((value as? JsonObject)?.get(key) ?: value).let { it as? JsonPrimitive }?.contentOrNull?.ifBlank { null }
 
     /** The date to show: when it was published, else when it was uploaded. */
-    val shownDate: String? get() = publishedAt?.takeIf { it.isNotBlank() } ?: dateCreated
+    val shownDate: String? get() = publishedAt?.takeIf { it.isNotBlank() } ?: dateCreated ?: createdAt
 }
 
 @Serializable

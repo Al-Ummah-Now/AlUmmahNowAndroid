@@ -141,8 +141,8 @@ class AppContainer(context: Context) : ViewerContainer {
     /** The language the app shows, not the process default, which Android sets from the whole device list. */
     override fun pushLocale(): String = AppLanguage.locale(appContext).toLanguageTag()
 
-    override val catalog: CatalogRepository = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
-    override val live: LiveRepository = HttpLiveRepository(BuildConfig.API_BASE_URL)
+    override val catalog: CatalogRepository = TemporaryCatalogRepository(BuildConfig.API_BASE_URL, accessToken = { auth.accessToken() })
+    override val live: LiveRepository = HttpLiveRepository(BuildConfig.API_BASE_URL, accessToken = { auth.accessToken() })
     private val tenant = buildTenant()
     private val coreSession = CoreAccountSession(
         tenant,

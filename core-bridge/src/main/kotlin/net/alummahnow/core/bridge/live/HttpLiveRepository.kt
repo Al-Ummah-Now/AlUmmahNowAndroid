@@ -5,8 +5,12 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +37,8 @@ import okhttp3.Response
 class HttpLiveRepository(
     baseUrl: String,
     private val client: OkHttpClient = OkHttpClient(),
+    /** The signed-in viewer's token, for what a private channel shows its own team only. */
+    private val accessToken: suspend () -> String? = { null },
     private val nowMs: () -> Long = System::currentTimeMillis
 ) : LiveRepository {
     private val base: HttpUrl = baseUrl.toHttpUrl()
@@ -68,24 +74,37 @@ class HttpLiveRepository(
         }
     }
 
+    override suspend fun channelStreams(channelId: String, status: LiveStatus, cursor: String?): LiveStreamPage {
+        val url = url("api/live-streams") {
+            addQueryParameter("channelId", SafeInput.requirePathSegment(channelId, "channelId"))
+            addQueryParameter("status", status.name.lowercase())
+            addQueryParameter("limit", LIST_LIMIT.toString())
+            if (cursor != null) addQueryParameter("cursor", cursor)
+        }
+        val page = get<ChannelStreamsDto>(url, asViewer = true)
+        return LiveStreamPage(page.data, page.cursor?.takeUnless { it.isBlank() || it == cursor })
+    }
+
     override suspend fun stream(id: String): LiveStream =
-        get<StreamBody>(url("api/live-streams", id)).stream.toStream() ?: throw CoreError.NotFound("live stream $id")
+        get<StreamBody>(url("api/live-streams", id), asViewer = true).stream.toStream() ?: throw CoreError.NotFound("live stream $id")
 
     override suspend fun state(id: String): LiveState {
         val sentAt = nowMs()
-        val dto = get<StateDto>(url("api/live-streams", id, "state"))
+        val dto = get<StateDto>(url("api/live-streams", id, "state"), asViewer = true)
         // The answer's `serverNow` belongs to the middle of the request
         val offset = dto.serverNow?.let { it.toLong() - (sentAt + nowMs()) / 2 } ?: 0
         return dto.toState(offset) ?: throw CoreError.NotFound("live stream $id")
     }
 
-    override suspend fun chat(id: String): LiveChatPage = get<ChatDto>(url("api/live-streams", id, "chat")).toPage()
+    override suspend fun chat(id: String): LiveChatPage =
+        get<ChatDto>(url("api/live-streams", id, "chat"), asViewer = true).toPage()
 
     override suspend fun chatReplay(id: String, fromMs: Long, toMs: Long): LiveChatPage = get<ChatDto>(
         url("api/live-streams", id, "chat") {
             addQueryParameter("fromMs", fromMs.toString())
             addQueryParameter("toMs", toMs.toString())
-        }
+        },
+        asViewer = true
     ).toPage()
 
     override suspend fun beat(id: String, viewerId: String, leaving: Boolean): Long? {
@@ -101,7 +120,16 @@ class HttpLiveRepository(
             segments.forEach { addPathSegment(SafeInput.requirePathSegment(it, "path segment")) }
         }.apply(query).build()
 
-    private suspend inline fun <reified T> get(url: HttpUrl): T = decode(call(url))
+    private suspend inline fun <reified T> get(url: HttpUrl, asViewer: Boolean = false): T =
+        decode(call(url, token = if (asViewer) viewerToken() else null))
+
+    /** A session that cannot be refreshed reads as a guest. */
+    private suspend fun viewerToken(): String? = try {
+        accessToken()?.ifBlank { null }
+    } catch (e: CoreError) {
+        AunLog.w("live", "no viewer token", "error" to e.message)
+        null
+    }
 
     private inline fun <reified T> decode(body: String): T = try {
         json.decodeFromString<Envelope<T>>(body).result
@@ -112,8 +140,11 @@ class HttpLiveRepository(
         throw CoreError.Decode(e)
     }
 
-    private suspend fun call(url: HttpUrl, body: okhttp3.RequestBody? = null): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).header("Accept", "application/json").apply { if (body != null) post(body) }.build()
+    private suspend fun call(url: HttpUrl, body: okhttp3.RequestBody? = null, token: String? = null): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("Accept", "application/json").apply {
+            if (body != null) post(body)
+            if (token != null) header("Authorization", "Bearer $token")
+        }.build()
         try {
             client.newCall(request).execute().use { response ->
                 when {
@@ -159,6 +190,22 @@ private data class Envelope<T>(val result: T)
 private data class ListDto(val data: List<JsonElement> = emptyList())
 
 @Serializable
+private data class ChannelStreamsDto(
+    @Serializable(ServerRowsSerializer::class) val data: List<LiveStream> = emptyList(),
+    val cursor: String? = null
+)
+
+/** A [LiveStream] as the server writes it, in the live lists and in a channel's sections. */
+internal object LiveStreamRow : KSerializer<LiveStream> {
+    override val descriptor: SerialDescriptor = StreamDto.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): LiveStream =
+        StreamDto.serializer().deserialize(decoder).toStream() ?: throw SerializationException("a status this app does not know")
+
+    override fun serialize(encoder: Encoder, value: LiveStream) = throw SerializationException("streams are only read")
+}
+
+@Serializable
 private data class StreamBody(val stream: StreamDto)
 
 @Serializable
@@ -176,7 +223,11 @@ private data class StreamDto(
     val channelName: String? = null,
     val thumbnailUrl: String? = null,
     val scheduledStartTime: String? = null,
-    val currentViewers: Long? = null
+    val currentViewers: Long? = null,
+    val actualStartTime: String? = null,
+    val actualEndTime: String? = null,
+    val vodUrl: String? = null,
+    val premiereVideoId: String? = null
 ) {
     fun toStream(): LiveStream? = LiveStream(
         id = id,
@@ -189,7 +240,11 @@ private data class StreamDto(
         channelName = channelName,
         thumbnailUrl = thumbnailUrl?.ifBlank { null },
         scheduledStart = instant(scheduledStartTime),
-        viewers = currentViewers
+        viewers = currentViewers,
+        startedAt = instant(actualStartTime),
+        endedAt = instant(actualEndTime),
+        hasRecording = enumOf<LiveStatus>(status) == LiveStatus.ENDED &&
+            !(if (enumOf<LiveKind>(kind) == LiveKind.PREMIERE) premiereVideoId else vodUrl).isNullOrBlank()
     )
 }
 

@@ -2,9 +2,12 @@ package net.alummahnow.core.bridge
 
 import java.util.Locale
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
+import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.model.RailKind
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,6 +56,36 @@ class TemporaryCatalogRepositoryTest {
         val legacy = repo.video("x")
         assertFalse(legacy.isShort)
         assertFalse(legacy.isPrivate)
+    }
+
+    @Test fun `a channel's page is read as the viewer with its live streams and posts`() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when {
+                request.headers["Authorization"] != "Bearer token" -> MockResponse(code = 404)
+                request.url.encodedPath.endsWith("/sections/populated") -> MockResponse(
+                    body = """{"success":true,"result":{"sections":[
+                    {"id":"s1","type":"live_streams","liveFilter":"live_and_upcoming","populatedContent":{"streams":[
+                      {"id":"on","title":"On","status":"live","currentViewers":4},
+                      {"id":"soon","title":"Soon","status":"scheduled","scheduledStartTime":"2027-01-01T10:00:00.000Z"},
+                      {"id":"new","title":"New","status":"paused"}]}},
+                    {"id":"s2","type":"community_posts","populatedContent":{"posts":[
+                      {"id":"p","content":"Words","image":{"url":"https://x.test/p.jpg"},"createdAt":"2026-12-20T10:00:00.000Z"}]}}]}}"""
+                )
+                request.url.encodedPath.endsWith("/tabs") -> MockResponse(
+                    body = """{"success":true,"data":{"defaultTab":"home","counts":{"live":0,"shorts":0},"tabs":[
+                    {"id":"home","name":"Home","visible":true,"position":0},{"id":"shorts","name":"Shorts","visible":true,"position":1},
+                    {"id":"live","name":"Live","visible":true,"position":2}]}}"""
+                )
+                else -> MockResponse(body = """{"success":true,"data":{"id":"c1","name":"Channel"}}""")
+            }
+        }
+        val signedIn = TemporaryCatalogRepository(server.url("/").toString(), accessToken = { "token" })
+        val channel = signedIn.publicChannel("c1", byHandle = false)
+        // Whether anything is live is not the tab count's to say
+        assertEquals(listOf("home", "live"), channel.tabs.map { it.id })
+        val streams = channel.sections[0].populatedContent!!.streams
+        assertEquals(listOf("on" to LiveStatus.LIVE, "soon" to LiveStatus.SCHEDULED), streams.map { it.id to it.status })
+        assertEquals("https://x.test/p.jpg", channel.sections[1].populatedContent!!.posts.single().picture)
     }
 
     @Test fun `missing video becomes NotFound`() = runTest {

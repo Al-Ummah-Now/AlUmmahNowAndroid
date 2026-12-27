@@ -8,4 +8,9 @@
     <string name="collection_past_live">البثوث المباشرة السابقة</string>
     <string name="collection_live">البثوث المباشرة</string>
     <string name="collection_liked">المرئيات المعجب بها</string>
+    <string name="your_channels">قنواتك</string>
+    <string name="channels_you_manage">القنوات التي تديرها</string>
+    <string name="channel_role_admin">مشرف</string>
+    <string name="channel_role_editor">محرر</string>
+    <string name="channel_role_moderator">مراقب</string>
 </resources>

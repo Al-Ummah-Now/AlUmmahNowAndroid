@@ -11,8 +11,10 @@ import net.alummahnow.core.bridge.coreTenant
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.studio.StudioAccount
+import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.core.CoreAccountSession
+import net.alummahnow.core.bridge.studio.core.CoreStudioRepository
 import net.alummahnow.core.bridge.studio.core.DeviceSignInPrompt
 import net.alummahnow.core.bridge.studio.core.KeystoreSecureStorage
 import net.alummahnow.core.bridge.studio.core.OAuthClientSettings
@@ -33,6 +35,8 @@ internal class TvAccountContent(
     val duplicates: DuplicatesRepository,
     val features: suspend () -> UserFeatures,
     val profileSetup: ProfileSetup? = null,
+    /** The channels the account owns or has a role on, without the suspended ones. */
+    val channels: suspend () -> List<StudioChannel> = { emptyList() },
     val close: () -> Unit = {}
 )
 
@@ -49,6 +53,9 @@ internal class CoreTvViewerAccount(context: Context, private val catalog: Catalo
     )
 
     override val active = session.active
+
+    /** Null for a guest. */
+    suspend fun accessToken(): String? = session.accessToken()
 
     override suspend fun begin() = session.beginDeviceSignIn()
 
@@ -75,6 +82,7 @@ internal class CoreTvViewerAccount(context: Context, private val catalog: Catalo
             viewer = viewer,
             profileSetup = viewer,
             duplicates = CoreDuplicatesRepository { client },
+            channels = { CoreStudioRepository({ client }).channels().filterNot { it.isSuspended } },
             features = {
                 val token = session.accessToken()
                 if (token == null || session.active.value?.userId != userId) {

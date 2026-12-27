@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,17 +114,28 @@ internal fun LiveTags(kind: LiveKind, event: LiveEventType?, isLive: Boolean, mo
     }
 }
 
+/** How many watch it, when it starts, or when it was on. */
 @Composable
-internal fun LiveCard(stream: LiveStream, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = null) {
-    val whenText = if (stream.status == LiveStatus.LIVE) {
-        stream.viewers?.let { aunString(R.string.live_watching, compactCount(it)) }
-    } else {
-        stream.scheduledStart?.let { startLabel(it) }
-    }
+internal fun whenLabel(stream: LiveStream): String? = when (stream.status) {
+    LiveStatus.LIVE -> stream.viewers?.takeIf { it > 0 }?.let { aunString(R.string.live_watching, compactCount(it)) }
+    LiveStatus.ENDED -> (stream.endedAt ?: stream.startedAt)?.let { startLabel(it) }
+    else -> stream.scheduledStart?.let { startLabel(it) }
+}
+
+/** [showsChannel] is off on the channel's own page. */
+@Composable
+fun LiveCard(
+    stream: LiveStream,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp? = null,
+    showsChannel: Boolean = true
+) {
+    val whenText = whenLabel(stream)
     Column(
         modifier
             .then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag("live-card-${stream.id}")
             .padding(bottom = FanousTokens.Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
@@ -143,7 +155,7 @@ internal fun LiveCard(stream: LiveStream, onClick: () -> Unit, modifier: Modifie
             stream.status == LiveStatus.LIVE,
             Modifier.padding(horizontal = FanousTokens.Spacing.xs)
         )
-        val meta = joinMeta(stream.channelName, whenText)
+        val meta = joinMeta(stream.channelName.takeIf { showsChannel }, whenText)
         if (meta.isNotEmpty()) {
             Text(
                 meta,
@@ -250,7 +262,7 @@ internal fun LiveDetails(
     modifier: Modifier = Modifier,
     safety: LiveSafetyActions? = null
 ) {
-    val watching = content.viewers?.takeIf { content.mode == LiveMode.LIVE }?.let { aunString(R.string.live_watching, compactCount(it)) }
+    val watching = content.viewers?.takeIf { content.mode == LiveMode.LIVE && it > 0 }?.let { aunString(R.string.live_watching, compactCount(it)) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val channelName = content.stream.channelName?.takeIf { it.isNotBlank() }

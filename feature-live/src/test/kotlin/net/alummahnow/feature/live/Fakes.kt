@@ -12,6 +12,7 @@ import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveState
 import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.live.LiveStream
+import net.alummahnow.core.bridge.live.LiveStreamPage
 import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.VideoDetail
@@ -48,6 +49,17 @@ internal class FakeLive(var current: LiveState = LiveState(LiveStatus.SCHEDULED)
         if (fails) throw CoreError.Http(503)
         askedEvent = event
         return lists[status].orEmpty()
+    }
+
+    /** One channel's streams, a page for each cursor. */
+    val channel = mutableMapOf<Pair<LiveStatus, String?>, LiveStreamPage>()
+    val channelReads = mutableListOf<LiveStatus>()
+    val channelErrors = mutableMapOf<LiveStatus, CoreError>()
+
+    override suspend fun channelStreams(channelId: String, status: LiveStatus, cursor: String?): LiveStreamPage {
+        channelReads += status
+        channelErrors[status]?.let { throw it }
+        return channel[status to cursor] ?: LiveStreamPage(emptyList())
     }
 
     override suspend fun stream(id: String) = LiveStream(id, "T", current.status)

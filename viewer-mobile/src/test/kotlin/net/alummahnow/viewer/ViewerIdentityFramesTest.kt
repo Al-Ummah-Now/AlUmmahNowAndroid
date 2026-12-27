@@ -53,10 +53,10 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
     }
 
-    private fun shell() {
+    private fun shell(channels: List<StudioChannel> = listOf(channel, second)) {
         val session = FakeAccountSession()
         session.sign(if (look.ar) FakeAccountSession.SALMA.copy(displayName = "سلمى حداد") else FakeAccountSession.SALMA)
-        val container = SignInContainer(context, session, arabic = look.ar, channels = listOf(channel, second))
+        val container = SignInContainer(context, session, arabic = look.ar, channels = channels)
         container.viewer!!.apply {
             profileState = profileState.copy(avatarUrl = "https://fixture.invalid/profile.png")
             commentsList.clear()
@@ -122,6 +122,19 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
         compose.onNodeWithTag("comment-edit").assertExists()
         compose.onNodeWithTag("comment-delete").assertExists()
         capture("identity_comment_menu")
+    }
+
+    /** Places to go, below who the person acts as: opening one changes neither the identity nor the app. */
+    @Test
+    fun yourChannelsOpenInTheApp() {
+        shell(ChannelLiveFixture.channels(look.ar))
+        compose.onNodeWithTag("account-button").performClick()
+        waitForTag("your-channels")
+        compose.onNodeWithTag("your-channel-ch-bayan").performScrollTo()
+        capture("identity_your_channels")
+        compose.onNodeWithTag("identity-personal").assertIsSelected()
+        compose.onNodeWithTag("your-channel-ch-noor").performScrollTo().performClick()
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag("account-sheet")).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

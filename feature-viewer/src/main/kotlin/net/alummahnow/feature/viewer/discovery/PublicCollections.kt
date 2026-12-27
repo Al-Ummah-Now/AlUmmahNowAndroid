@@ -25,9 +25,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,21 +48,35 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
+import java.time.Instant
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.PublicChannel
 import net.alummahnow.core.bridge.catalog.PublicChannelSection
 import net.alummahnow.core.bridge.catalog.PublicChannelTab
+import net.alummahnow.core.bridge.live.LiveRepository
+import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.design.components.VideoRail
+import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.joinMeta
+import net.alummahnow.feature.live.ChannelLiveCard
+import net.alummahnow.feature.live.ChannelLiveError
+import net.alummahnow.feature.live.ChannelLiveState
+import net.alummahnow.feature.live.LiveCard
+import net.alummahnow.feature.live.channelLiveItems
 import net.alummahnow.feature.viewer.R
 
 @Composable
@@ -72,27 +89,47 @@ fun PublicChannelScreen(
     isBlocked: (String?, String?) -> Boolean = { _, _ -> false },
     viewer: ViewerRepository? = null,
     onSignIn: (() -> Unit)? = null,
-    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean = { _, _ -> false }
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean = { _, _ -> false },
+    /** What is live on the channel; without it the page has no live card and no Live tab. */
+    live: LiveRepository? = null
 ) {
     var attempt by remember(id, byHandle) { mutableIntStateOf(0) }
-    val state by produceState<Result<PublicChannel>?>(null, repository, id, byHandle, attempt) {
-        value = null
-        value = readPublic { repository.publicChannel(id, byHandle) }
+    var state by remember(repository, id, byHandle) { mutableStateOf<Result<PublicChannel>?>(null) }
+    // A page that is there stays when it is read again and that fails
+    suspend fun read() {
+        val answer = readPublic { repository.publicChannel(id, byHandle) }
+        if (answer.isSuccess || state?.isSuccess != true) state = answer
     }
+    LaunchedEffect(repository, id, byHandle, attempt) { read() }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val channel = state?.getOrNull()
         when {
             state == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-            channel == null -> CollectionRetry { attempt++ }
+            channel == null -> CollectionRetry {
+                state = null
+                attempt++
+            }
             isBlocked(channel.channel.id, channel.channel.name) -> Text(
                 stringResource(R.string.collection_channel_hidden),
                 Modifier.padding(16.dp)
             )
-            else -> ChannelBody(channel, repository, onOpen, isBlocked, viewer, onSignIn, isOwnChannel)
+            else -> ChannelBody(channel, repository, onOpen, isBlocked, viewer, onSignIn, isOwnChannel, live) { read() }
         }
     }
 }
 
+/** The channel's live streams, read while its page is on screen. Null without [live]. */
+@Composable
+private fun rememberChannelLive(channelId: String, live: LiveRepository?): ChannelLiveState? {
+    val nowMs = LocalNowMs.current
+    val state = remember(channelId, live) { live?.let { ChannelLiveState(channelId, it) { Instant.ofEpochMilli(nowMs()) } } } ?: return null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Stops in the background, and reads again on the way back
+    LaunchedEffect(state, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { state.follow() } }
+    return state
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChannelBody(
     channel: PublicChannel,
@@ -101,34 +138,97 @@ private fun ChannelBody(
     isBlocked: (String?, String?) -> Boolean,
     viewer: ViewerRepository?,
     onSignIn: (() -> Unit)?,
-    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean,
+    liveRepository: LiveRepository?,
+    reload: suspend () -> Unit
 ) {
     val language = currentLocale().language
     val header = channel.channel
+    val scope = rememberCoroutineScope()
+    val live = rememberChannelLive(header.id, liveRepository)
+    val tabs = channel.tabs.filter { it.id != "live" || live?.isEmpty == false }
     var selection by rememberSaveable(header.id) { mutableStateOf(channel.defaultTab) }
-    val active = selection.takeIf { id -> channel.tabs.any { it.id == id } } ?: channel.tabs.firstOrNull()?.id ?: "home"
+    val active = selection.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id ?: "home"
+    var refreshes by remember(header.id) { mutableIntStateOf(0) }
+    var refreshing by remember(header.id) { mutableStateOf(false) }
     ChannelIdentity(header, viewer, onSignIn, showSubscribe = !isOwnChannel(header.id, header.userId))
-    ChannelTabs(channel.tabs, active, language, choose = { selection = it })
+    ChannelTabs(tabs, active, language, keep = "live".takeIf { live?.onAir?.isNotEmpty() == true }, choose = { selection = it })
     val populated = channel.sections.filter { section -> section.populatedContent?.hasItems() == true }
-    when {
-        active == "home" && populated.isNotEmpty() -> LazyColumn {
-            populated.forEach { section ->
-                sectionItems(section, onOpen, isBlocked)
-            }
+    val showsSections = active == "home" && populated.isNotEmpty()
+    // The streams on air that the creator's own sections show: the page shows each once
+    val inSections = populated.flatMap { it.populatedContent?.streams.orEmpty() }.filter { it.status == LiveStatus.LIVE }.map { it.id }.toSet()
+    if (live != null) {
+        val onAir = live.onAir.map { it.id }.toSet()
+        // What is on air changed: the sections that list live streams are read again
+        LaunchedEffect(onAir, live.hasReadOnAir) {
+            val listed = populated.any { it.type == "live_streams" && it.liveFilter != "past" }
+            if (live.hasReadOnAir && listed && inSections != onAir) reload()
         }
-        active == "channels" -> LazyColumn {
-            val items = populated.flatMap { it.populatedContent?.channels.orEmpty() }.distinctBy { it.id }
-            entityRows(items.filterNot { isBlocked(it.id, it.name) }, "channel", onOpen)
-        }
-        active == "about" -> LazyColumn {
-            item {
-                val bio = header.descriptionLocalized[language] ?: header.description
-                if (!bio.isNullOrBlank()) Text(bio, Modifier.padding(16.dp))
-                header.handle?.let { Text("@$it", Modifier.padding(horizontal = 16.dp)) }
-            }
-        }
-        else -> ChannelTabContent(repository, header.id, active, onOpen, isBlocked)
     }
+    val now = live?.onAir.orEmpty().filterNot { active == "live" || (showsSections && it.id in inSections) }
+    val lead: (@Composable () -> Unit)? = if (now.isEmpty() && live?.hasFailed != true) {
+        null
+    } else {
+        {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                now.forEach { stream -> ChannelLiveCard(stream, onClick = { onOpen("live", stream.id) }) }
+                if (live?.hasFailed == true) ChannelLiveError(onRetry = { scope.launch { live.load() } })
+            }
+        }
+    }
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                coroutineScope {
+                    launch { reload() }
+                    launch { live?.load() }
+                }
+                refreshes++
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    ) {
+        when {
+            showsSections -> LazyColumn(Modifier.fillMaxSize()) {
+                lead(lead)
+                populated.forEach { section ->
+                    sectionItems(section, onOpen, isBlocked)
+                }
+            }
+            active == "channels" -> LazyColumn(Modifier.fillMaxSize()) {
+                lead(lead)
+                val items = populated.flatMap { it.populatedContent?.channels.orEmpty() }.distinctBy { it.id }
+                entityRows(items.filterNot { isBlocked(it.id, it.name) }, "channel", onOpen)
+            }
+            active == "about" -> LazyColumn(Modifier.fillMaxSize()) {
+                lead(lead)
+                item {
+                    val bio = header.descriptionLocalized[language] ?: header.description
+                    if (!bio.isNullOrBlank()) Text(bio, Modifier.padding(16.dp))
+                    header.handle?.let { Text("@$it", Modifier.padding(horizontal = 16.dp)) }
+                }
+            }
+            active == "live" && live != null -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(240.dp),
+                modifier = Modifier.fillMaxSize().testTag("channel-live-tab"),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (lead != null) item(key = "live-now", span = { GridItemSpan(maxLineSpan) }) { lead() }
+                channelLiveItems(live, onOpen = { onOpen("live", it) }, onMore = { scope.launch { live.loadMorePast() } })
+            }
+            else -> ChannelTabContent(repository, header.id, active, refreshes, onOpen, isBlocked, lead)
+        }
+    }
+}
+
+/** What is live, above a tab's own content. */
+private fun LazyListScope.lead(content: (@Composable () -> Unit)?) {
+    if (content != null) item(key = "live-now") { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { content() } }
 }
 
 @Composable
@@ -174,8 +274,9 @@ private fun ChannelIdentity(header: DiscoveryEntity, viewer: ViewerRepository?, 
     }
 }
 
+/** [keep] is a tab that is always in the row, whatever fits beside it. */
 @Composable
-private fun ChannelTabs(tabs: List<PublicChannelTab>, active: String, language: String, choose: (String) -> Unit) {
+private fun ChannelTabs(tabs: List<PublicChannelTab>, active: String, language: String, keep: String?, choose: (String) -> Unit) {
     if (tabs.isEmpty()) return
     BoxWithConstraints {
         val priority = when {
@@ -183,13 +284,15 @@ private fun ChannelTabs(tabs: List<PublicChannelTab>, active: String, language: 
             maxWidth >= 600.dp -> 4
             else -> 2
         }
-        val overflow = tabs.drop(priority)
+        val kept = tabs.drop(priority).filter { it.id == keep }
+        val shown = tabs.take(priority) + kept
+        val overflow = tabs - shown.toSet()
         var menuOpen by remember { mutableStateOf(false) }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(tabs.take(priority), key = { it.id }) { tab ->
+            items(shown, key = { it.id }) { tab ->
                 FilterChip(active == tab.id, { choose(tab.id) }, label = { Text(tab.label(language), maxLines = 1) })
             }
             if (overflow.isNotEmpty()) {
@@ -222,16 +325,18 @@ private fun ChannelTabContent(
     repository: CatalogRepository,
     id: String,
     tab: String,
+    refreshes: Int,
     onOpen: (String, String) -> Unit,
-    isBlocked: (String?, String?) -> Boolean
+    isBlocked: (String?, String?) -> Boolean,
+    lead: (@Composable () -> Unit)?
 ) {
-    var entries by remember(id, tab) { mutableStateOf(emptyList<DiscoveryEntity>()) }
-    var next by remember(id, tab) { mutableStateOf<String?>(null) }
-    var cursor by remember(id, tab) { mutableStateOf<String?>(null) }
-    var attempt by remember(id, tab) { mutableIntStateOf(0) }
-    var loading by remember(id, tab) { mutableStateOf(true) }
-    var failed by remember(id, tab) { mutableStateOf(false) }
-    LaunchedEffect(repository, id, tab, cursor, attempt) {
+    var entries by remember(id, tab, refreshes) { mutableStateOf(emptyList<DiscoveryEntity>()) }
+    var next by remember(id, tab, refreshes) { mutableStateOf<String?>(null) }
+    var cursor by remember(id, tab, refreshes) { mutableStateOf<String?>(null) }
+    var attempt by remember(id, tab, refreshes) { mutableIntStateOf(0) }
+    var loading by remember(id, tab, refreshes) { mutableStateOf(true) }
+    var failed by remember(id, tab, refreshes) { mutableStateOf(false) }
+    LaunchedEffect(repository, id, tab, refreshes, cursor, attempt) {
         loading = true
         val result = readPublic { repository.publicChannelContent(id, tab, cursor) }
         failed = result.isFailure
@@ -242,7 +347,6 @@ private fun ChannelTabContent(
         loading = false
     }
     val type = when (tab) {
-        "live" -> "live"
         "playlists" -> "playlist"
         "shorts" -> "short"
         "community" -> "post"
@@ -255,6 +359,7 @@ private fun ChannelTabContent(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (lead != null) item(key = "live-now", span = { GridItemSpan(maxLineSpan) }) { lead() }
         items(visible, key = { it.id }) { entity ->
             DiscoveryCard(entity, type) { onOpen(type, entity.id) }
         }
@@ -281,10 +386,9 @@ private fun LazyListScope.sectionItems(
     val other = listOf(
         "playlist" to (listOfNotNull(content.playlist) + content.playlists),
         "channel" to channels,
-        "live" to content.streams,
         "post" to content.posts
     ).map { (type, items) -> type to items.filterNot { isBlocked(it.channelId, it.channelName) } }
-    if (videos.isEmpty() && other.all { it.second.isEmpty() }) return
+    if (videos.isEmpty() && content.streams.isEmpty() && other.all { it.second.isEmpty() }) return
     item(key = section.id) {
         val language = currentLocale().language
         val title = section.title?.trim()?.takeUnless { it.isEmpty() || GENERIC_SECTION.matches(it) }
@@ -310,6 +414,16 @@ private fun LazyListScope.sectionItems(
                     },
                     cardWidth = 256.dp
                 )
+            }
+            if (content.streams.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp)
+                ) {
+                    items(content.streams.distinctBy { it.id }, key = { it.id }) { stream ->
+                        LiveCard(stream, onClick = { onOpen("live", stream.id) }, width = 256.dp, showsChannel = false)
+                    }
+                }
             }
             other.forEach { (type, items) ->
                 if (items.isNotEmpty()) {

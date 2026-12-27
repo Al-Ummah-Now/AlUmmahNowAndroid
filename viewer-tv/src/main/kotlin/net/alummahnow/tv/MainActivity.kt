@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +47,7 @@ import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.studio.StudioAccount
+import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
@@ -60,6 +64,7 @@ import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.home.rememberVideoFeed
 import net.alummahnow.feature.home.videoFeed
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.YourChannels
 import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
@@ -86,7 +91,9 @@ class MainActivity : ComponentActivity() {
             initialEnabled = initialEnabled
         )
         CoreTelemetryService.installUncaughtExceptionHandler(telemetry)
-        val catalog = TemporaryCatalogRepository(BuildConfig.API_BASE_URL)
+        var signedIn: CoreTvViewerAccount? = null
+        val viewerToken: suspend () -> String? = { signedIn?.accessToken() }
+        val catalog = TemporaryCatalogRepository(BuildConfig.API_BASE_URL, accessToken = viewerToken)
         // The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`)
         val siteTheme = SiteThemeStore(
             HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme,
@@ -96,6 +103,7 @@ class MainActivity : ComponentActivity() {
         val account = runCatching { CoreTvViewerAccount(applicationContext, catalog) }
             .onFailure { AunLog.w("tv-account", "account storage unavailable", "error" to it.javaClass.simpleName) }
             .getOrNull()
+        signedIn = account
         setContent {
             var telemetryEnabled by rememberSaveable { mutableStateOf(initialEnabled) }
             LaunchedEffect(telemetryEnabled) {
@@ -109,7 +117,7 @@ class MainActivity : ComponentActivity() {
                 telemetryEnabled = telemetryEnabled,
                 catalog = catalog,
                 account = account,
-                live = remember { HttpLiveRepository(BuildConfig.API_BASE_URL) },
+                live = remember { HttpLiveRepository(BuildConfig.API_BASE_URL, accessToken = viewerToken) },
                 onToggleTelemetry = {
                     val next = !telemetryEnabled
                     if (next) {
@@ -168,6 +176,18 @@ internal fun TvApp(
             runCatching { account.open(currentUser) }
                 .onFailure { AunLog.w("tv-account", "account client unavailable", "error" to it.javaClass.simpleName) }
                 .getOrNull()
+        }
+    }
+    val channels by produceState(emptyList<StudioChannel>(), accountContent, screen == TvScreen.Home) {
+        val content = accountContent
+        if (content == null) {
+            value = emptyList()
+        } else {
+            try {
+                value = content.channels()
+            } catch (error: CoreError) {
+                AunLog.w("tv-account", "channels not read", "error" to error.javaClass.simpleName)
+            }
         }
     }
     val access = rememberCreatorNavigation(accountContent?.viewer, currentUser)
@@ -257,6 +277,9 @@ internal fun TvApp(
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     TvAction(stringResource(ViewerR.string.viewer_manage_playlists)) { screen = TvScreen.ManagePlaylists }
                                     TvAction(stringResource(R.string.tv_subscriptions)) { screen = TvScreen.Subscriptions }
+                                    if (channels.isNotEmpty()) {
+                                        TvAction(stringResource(ViewerR.string.your_channels)) { screen = TvScreen.YourChannels }
+                                    }
                                 }
                             }
                             if (live != null) {
@@ -362,7 +385,8 @@ internal fun TvApp(
                                     modifier = Modifier.weight(1f),
                                     viewer = accountContent?.viewer,
                                     onSignIn = discoverySignIn,
-                                    isOwnChannel = hideSubscription
+                                    isOwnChannel = hideSubscription,
+                                    live = live
                                 )
                             } else {
                                 PublicPlaylistScreen(catalog, id, onVideo = { playVideo(it) }, modifier = Modifier.weight(1f))
@@ -429,6 +453,14 @@ internal fun TvApp(
                             videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
                         }
                     }
+                    TvScreen.YourChannels -> {
+                        TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.Home }
+                        YourChannels(
+                            channels,
+                            onOpen = { openCollection("channel", it) },
+                            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                        )
+                    }
                     TvScreen.Video -> if (catalog != null) {
                         videoId?.let { id -> TvSearchPlayback(catalog, id, live.takeIf { liveVideo }) }
                     }
@@ -450,7 +482,8 @@ private enum class TvScreen {
     ManagePlaylists,
     ManagePlaylistVideos,
     Subscriptions,
+    YourChannels,
     Video
 }
 
-private val ACCOUNT_SCREENS = setOf(TvScreen.ManagePlaylists, TvScreen.ManagePlaylistVideos, TvScreen.Subscriptions)
+private val ACCOUNT_SCREENS = setOf(TvScreen.ManagePlaylists, TvScreen.ManagePlaylistVideos, TvScreen.Subscriptions, TvScreen.YourChannels)

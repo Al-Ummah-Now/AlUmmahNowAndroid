@@ -3,6 +3,7 @@ package net.alummahnow.core.bridge.catalog
 import kotlinx.serialization.Serializable
 import net.alummahnow.core.bridge.internal.ServerRowsSerializer
 import net.alummahnow.core.bridge.internal.toSummary
+import net.alummahnow.core.bridge.live.LiveStream
 import net.alummahnow.core.bridge.model.VideoSummary
 
 data class PublicPlaylist(val playlist: DiscoveryEntity, val videos: List<VideoSummary>)
@@ -39,7 +40,7 @@ data class PublicChannelSectionContent(
     val playlist: DiscoveryEntity? = null,
     @Serializable(ServerRowsSerializer::class) val playlists: List<DiscoveryEntity> = emptyList(),
     @Serializable(ServerRowsSerializer::class) val channels: List<DiscoveryEntity> = emptyList(),
-    @Serializable(ServerRowsSerializer::class) val streams: List<DiscoveryEntity> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val streams: List<LiveStream> = emptyList(),
     @Serializable(ServerRowsSerializer::class) val posts: List<DiscoveryEntity> = emptyList(),
     val spotlight: PublicChannelSpotlight? = null
 )

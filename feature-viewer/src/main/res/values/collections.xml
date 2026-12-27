@@ -8,4 +8,9 @@
     <string name="collection_past_live">Past live streams</string>
     <string name="collection_live">Live streams</string>
     <string name="collection_liked">Liked videos</string>
+    <string name="your_channels">Your channels</string>
+    <string name="channels_you_manage">Channels you manage</string>
+    <string name="channel_role_admin">Admin</string>
+    <string name="channel_role_editor">Editor</string>
+    <string name="channel_role_moderator">Moderator</string>
 </resources>
