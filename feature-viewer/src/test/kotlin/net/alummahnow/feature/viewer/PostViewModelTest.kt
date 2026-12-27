@@ -34,7 +34,7 @@ class PostViewModelTest {
         vm.notices.test {
             vm.toggleLike()
             assertEquals(ViewerNotice.SignInNeeded, awaitItem())
-            vm.choose(1)
+            vm.choose("option-1")
             assertEquals(ViewerNotice.SignInNeeded, awaitItem())
         }
         assertTrue(repo.calls.isEmpty())
@@ -64,14 +64,14 @@ class PostViewModelTest {
     fun `a single-choice poll votes at once and shows results`() = runTest {
         val repo = FakeViewerRepository()
         val vm = PostViewModel(repo, "post-poll", "u-salma")
-        vm.choose(2)
-        assertEquals(listOf("vote:post-poll:2"), repo.calls)
+        vm.choose("option-2")
+        assertEquals(listOf("vote:post-poll:option-2"), repo.calls)
         val poll = vm.state.value.post!!.poll!!
-        assertEquals(setOf(2), poll.myVotes)
+        assertEquals(setOf("option-2"), poll.myVotes)
         assertEquals(231L, poll.totalVotes)
-        assertEquals(65L, poll.options.first { it.id == 2 }.votes)
+        assertEquals(65L, poll.options.first { it.id == "option-2" }.votes)
         // Voted: another tap does nothing.
-        vm.choose(1)
+        vm.choose("option-1")
         assertEquals(1, repo.calls.size)
     }
 
@@ -80,14 +80,14 @@ class PostViewModelTest {
         val repo = FakeViewerRepository()
         repo.postsById["post-poll"] = repo.postsById.getValue("post-poll").let { it.copy(poll = it.poll!!.copy(multipleChoice = true)) }
         val vm = PostViewModel(repo, "post-poll", "u-salma")
-        vm.choose(1)
-        vm.choose(3)
-        vm.choose(1)
-        assertEquals(setOf(3), vm.state.value.picked)
+        vm.choose("option-1")
+        vm.choose("option-3")
+        vm.choose("option-1")
+        assertEquals(setOf("option-3"), vm.state.value.picked)
         assertTrue(repo.calls.isEmpty())
-        vm.choose(2)
+        vm.choose("option-2")
         vm.vote()
-        assertEquals(listOf("vote:post-poll:2,3"), repo.calls)
+        assertEquals(listOf("vote:post-poll:option-2,option-3"), repo.calls)
         assertTrue(vm.state.value.picked.isEmpty())
     }
 
@@ -96,7 +96,7 @@ class PostViewModelTest {
         val repo = FakeViewerRepository()
         repo.postsById["post-poll"] = repo.postsById.getValue("post-poll").let { it.copy(poll = it.poll!!.copy(endsAtMs = 1)) }
         val vm = PostViewModel(repo, "post-poll", "u-salma")
-        vm.choose(1)
+        vm.choose("option-1")
         assertTrue(repo.calls.isEmpty())
     }
 

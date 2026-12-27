@@ -81,7 +81,7 @@ interface ViewerRepository {
 
     suspend fun post(postId: String): CommunityPost
     suspend fun setPostLiked(channelId: String, postId: String, liked: Boolean): Long
-    suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll?
+    suspend fun vote(channelId: String, postId: String, optionIds: Set<String>): Poll?
     suspend fun postComments(channelId: String, postId: String, sort: CommentSort, cursor: String?): CommentsPage
     suspend fun postReplies(channelId: String, postId: String, commentId: String, cursor: String?): CommentsPage
     suspend fun postPostComment(channelId: String, postId: String, text: String, parentId: String?): ViewerComment

@@ -57,7 +57,11 @@ class CoreViewerRepository(
     override val actingChannelId: String? = null,
     private val executePath: suspend (PathCall) -> String = { call -> client().requestPath(call).body }
 ) : ViewerRepository, ProfileSetup {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        // A field stored as null (an imported video's description) reads as one that is not there.
+        coerceInputValues = true
+    }
 
     private suspend fun call(
         method: String,
@@ -550,7 +554,7 @@ class CoreViewerRepository(
         ).long("totalLikes")
             ?: 0
 
-    override suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll? {
+    override suspend fun vote(channelId: String, postId: String, optionIds: Set<String>): Poll? {
         val body = buildJsonObject { put("optionIds", buildJsonArray { optionIds.sorted().forEach { add(JsonPrimitive(it)) } }) }
         val results = call(
             "POST",
@@ -564,7 +568,7 @@ class CoreViewerRepository(
                 options = r.array("options").mapNotNull {
                     (it as? JsonObject)?.let { o ->
                         PollOption(
-                            (o.long("id") ?: 0).toInt(),
+                            o.str("id") ?: return@mapNotNull null,
                             o.str("text").orEmpty(),
                             o.long("votes") ?: 0,
                             o.double("percentage")
@@ -699,7 +703,7 @@ class CoreViewerRepository(
         options = p.array("options").mapNotNull {
             (it as? JsonObject)?.let { x ->
                 PollOption(
-                    (x.long("id") ?: 0).toInt(),
+                    x.str("id") ?: return@mapNotNull null,
                     x.str("text").orEmpty(),
                     x.long("votes") ?: 0,
                     x.double("percentage")
@@ -710,7 +714,7 @@ class CoreViewerRepository(
         multipleChoice = p.bool("multipleChoice") ?: false,
         showResults = p.bool("showResults") ?: true,
         endsAtMs = p.str("votingEndsAt")?.let(::epochMs),
-        myVotes = post.array("viewerPollVote").mapNotNull { (it as? JsonPrimitive)?.longOrNull?.toInt() }.toSet()
+        myVotes = post.array("viewerPollVote").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
     )
 
     // --- Reports ---

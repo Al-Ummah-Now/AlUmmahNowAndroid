@@ -204,7 +204,7 @@ data class SentChatMessage(val id: String, val text: String, val offsetMs: Long,
 
 enum class PostType { TEXT, IMAGE, POLL, QUIZ, VIDEO, GIF, ARTICLE, CARDS, LINK, OTHER }
 
-data class PollOption(val id: Int, val text: String, val votes: Long, val percentage: Double?)
+data class PollOption(val id: String, val text: String, val votes: Long, val percentage: Double?)
 
 data class Poll(
     val question: String,
@@ -213,7 +213,7 @@ data class Poll(
     val multipleChoice: Boolean,
     val showResults: Boolean,
     val endsAtMs: Long?,
-    val myVotes: Set<Int>
+    val myVotes: Set<String>
 )
 
 data class CommunityPost(

@@ -27,7 +27,7 @@ data class PostState(
     val failed: Boolean = false,
     val post: CommunityPost? = null,
     /** Options picked on a multiple-choice poll, before Vote. */
-    val picked: Set<Int> = emptySet(),
+    val picked: Set<String> = emptySet(),
     val voting: Boolean = false
 )
 
@@ -75,7 +75,7 @@ class PostViewModel(private val repository: ViewerRepository?, private val postI
     }
 
     /** A tap on an option: a single-choice poll votes at once; a multiple-choice one picks, then [vote]. */
-    fun choose(optionId: Int) = signedIn { _, post ->
+    fun choose(optionId: String) = signedIn { _, post ->
         val poll = post.poll ?: return@signedIn
         if (poll.myVotes.isNotEmpty() || poll.isClosed(System.currentTimeMillis())) return@signedIn
         if (poll.multipleChoice) {
@@ -87,7 +87,7 @@ class PostViewModel(private val repository: ViewerRepository?, private val postI
 
     fun vote() = send(mutableState.value.picked)
 
-    private fun send(options: Set<Int>) = signedIn { repo, post ->
+    private fun send(options: Set<String>) = signedIn { repo, post ->
         val poll = post.poll ?: return@signedIn
         if (options.isEmpty() || mutableState.value.voting) return@signedIn
         mutableState.update { it.copy(voting = true) }
@@ -112,7 +112,7 @@ class PostViewModel(private val repository: ViewerRepository?, private val postI
 
     private fun setPost(change: (CommunityPost) -> CommunityPost) = mutableState.update { s -> s.copy(post = s.post?.let(change)) }
 
-    private fun merge(poll: Poll, results: Poll?, options: Set<Int>): Poll {
+    private fun merge(poll: Poll, results: Poll?, options: Set<String>): Poll {
         if (results == null) return poll.copy(myVotes = options, showResults = true)
         val counted = results.options.associateBy { it.id }
         return poll.copy(

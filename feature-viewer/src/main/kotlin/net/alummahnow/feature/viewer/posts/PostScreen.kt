@@ -75,7 +75,7 @@ import net.alummahnow.feature.viewer.library.LibraryScaffold
 class PostActions(
     val onBack: () -> Unit,
     val onLike: () -> Unit,
-    val onChoose: (Int) -> Unit,
+    val onChoose: (String) -> Unit,
     val onVote: () -> Unit,
     val onReport: (ReportReason, String?) -> Unit,
     val onRetry: () -> Unit,
@@ -295,7 +295,7 @@ private fun VideoLink(onOpen: () -> Unit) {
 private fun PollCard(poll: Poll, state: PostState, nowMs: Long, actions: PostActions) {
     val closed = poll.isClosed(nowMs)
     val voted = poll.myVotes.isNotEmpty()
-    val results = (voted || closed) && poll.showResults
+    val results = voted || closed
     Column(
         Modifier
             .padding(horizontal = FanousTokens.Spacing.lg)
@@ -323,7 +323,7 @@ private fun PollCard(poll: Poll, state: PostState, nowMs: Long, actions: PostAct
                         actions.onChoose(option.id)
                     }
                     .semantics { selected = mine }
-                    .testTag("poll-option-${option.id}")
+                    .testTag("poll-${option.id}")
             ) {
                 if (results) {
                     Box(

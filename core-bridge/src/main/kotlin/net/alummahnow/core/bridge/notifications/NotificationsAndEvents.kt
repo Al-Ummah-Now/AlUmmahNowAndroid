@@ -17,6 +17,7 @@ import kotlinx.serialization.json.contentOrNull
 import net.alummahnow.core.ApiClient
 import net.alummahnow.core.PathCall
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.internal.ServerRowsSerializer
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.core.coreCall
 import okhttp3.HttpUrl
@@ -230,7 +231,7 @@ private class NotificationsApi(private val execute: suspend (PathCall) -> String
 
     @Serializable
     private data class ListDto(
-        val items: List<ItemDto> = emptyList(),
+        @Serializable(ServerRowsSerializer::class) val items: List<ItemDto> = emptyList(),
         val unreadCount: Int = 0,
         val unseenCount: Int? = null,
         val menuOpen: NotificationMenuOpenMode = NotificationMenuOpenMode.SEEN,
@@ -333,7 +334,7 @@ class HttpEventsRepository(
     private data class FeaturesDto(val features: JsonObject = JsonObject(emptyMap()))
 
     @Serializable
-    private data class EventsPageDto(val items: List<CalendarEvent> = emptyList())
+    private data class EventsPageDto(@Serializable(ServerRowsSerializer::class) val items: List<CalendarEvent> = emptyList())
 
     @Serializable
     private data class EventsEnvelopeDto(val result: EventsPageDto = EventsPageDto())
