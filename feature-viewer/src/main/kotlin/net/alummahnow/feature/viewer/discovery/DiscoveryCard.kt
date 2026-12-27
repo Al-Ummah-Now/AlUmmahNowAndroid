@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.design.components.VideoCardText
+import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
@@ -144,7 +145,7 @@ private fun DiscoveryText(entity: DiscoveryEntity, type: String, title: String, 
 internal fun DiscoveryAvatar(url: String?, name: String, modifier: Modifier) {
     Box(modifier.clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
         if (url == null) {
-            Text(name.trim().take(1), color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(avatarInitial(name), color = MaterialTheme.colorScheme.onSecondaryContainer)
         } else {
             AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
