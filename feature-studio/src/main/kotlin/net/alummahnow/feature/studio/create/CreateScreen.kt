@@ -24,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,9 @@ class CreateActions(
     val onOpenEncoder: (StudioLiveStream) -> Unit = {},
     /** One that is on. */
     val onOpenLive: (StudioLiveStream) -> Unit = {},
+    /** The stream whose choices open by themselves, for a notification about it; [onChoosing] once they did. */
+    val choosing: String? = null,
+    val onChoosing: () -> Unit = {},
     /** One that is over, on the website. */
     val onWatch: (StudioLiveStream) -> Unit = {}
 )
@@ -183,6 +187,11 @@ private fun LiveStreams(streams: LiveStreamsState, actions: CreateActions) {
 private fun LiveStreamRow(stream: StudioLiveStream, actions: CreateActions) {
     val f = LocalFanous.current
     var isChoosing by remember { mutableStateOf(false) }
+    LaunchedEffect(actions.choosing) {
+        if (actions.choosing != stream.id) return@LaunchedEffect
+        isChoosing = stream.status == LiveStreamStatus.SCHEDULED
+        actions.onChoosing()
+    }
     val onClick: (() -> Unit)? = when (stream.status) {
         LiveStreamStatus.SCHEDULED -> ({ isChoosing = true })
         LiveStreamStatus.LIVE -> ({ actions.onOpenLive(stream) })

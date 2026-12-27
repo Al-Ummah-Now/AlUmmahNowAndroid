@@ -42,11 +42,13 @@ sealed interface AppLink {
         val videoId: String? = null,
         override val lang: String? = null,
         /** The period of the Analytics page (`?period=7|28|90|365`), as a home screen widget shows it. */
-        val range: AnalyticsRange? = null
+        val range: AnalyticsRange? = null,
+        /** The one live stream of [StudioSection.LIVE]. */
+        val streamId: String? = null
     ) : AppLink
 }
 
-enum class StudioSection { DASHBOARD, CONTENT, ANALYTICS, PERMISSIONS }
+enum class StudioSection { DASHBOARD, CONTENT, ANALYTICS, PERMISSIONS, LIVE }
 
 /** Parsed link together with optional playback query parameters (`?t=`, `?list=`, `?index=`, `?lang=`). */
 data class AppLinkInvocation(
@@ -59,6 +61,8 @@ data class AppLinkInvocation(
 
 /** Parses links into [AppLink]s. Pure JVM (no android.net.Uri), so it is unit-tested directly. */
 object AppLinkParser {
+    /** `{channel}/content/live/{id}`, after `/studio`. */
+    private const val LIVE_STREAM_PARTS = 4
     private val LOCALES = setOf("en", "ar")
 
     /**
@@ -162,7 +166,7 @@ object AppLinkParser {
     /**
      * The web Studio's routes: `/studio`, `/studio/video/{id}/{action}`, `/studio/go/…`, `/studio/{channel}`,
      * `/studio/{channel}/{dashboard|analytics}`, `/studio/{channel}/content/videos[/{id}/edit]`,
-     * `/studio/{channel}/settings/permissions`.
+     * `/studio/{channel}/content/live/{id}`, `/studio/{channel}/settings/permissions`.
      */
     private fun studio(s: List<String>, lang: String?): AppLink.Studio {
         val first = s.firstOrNull()?.takeIf(::isSafeId) ?: return AppLink.Studio(lang = lang)
@@ -181,6 +185,8 @@ object AppLinkParser {
                 null, "dashboard" -> AppLink.Studio(first, StudioSection.DASHBOARD, lang = lang)
                 "analytics" -> AppLink.Studio(first, StudioSection.ANALYTICS, lang = lang)
                 "content" -> {
+                    val stream = if (s.size == LIVE_STREAM_PARTS && s[2] == "live") s[LIVE_STREAM_PARTS - 1].takeIf(::isSafeId) else null
+                    if (stream != null) return AppLink.Studio(first, StudioSection.LIVE, lang = lang, streamId = stream)
                     val video = if (s.getOrNull(2) == "videos") s.getOrNull(3)?.takeIf(::isSafeId) else null
                     AppLink.Studio(first, StudioSection.CONTENT, video, lang)
                 }

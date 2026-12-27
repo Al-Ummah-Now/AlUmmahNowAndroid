@@ -97,7 +97,7 @@ class ViewerNotificationsTest {
         )
         compose.setContent {
             AunTheme(mode = ThemeMode.DARK) {
-                NotificationsSheet(repo, quietHoursEnabled = false, onBadgeChange = {}, onOpenAction = {}, onDismiss = {})
+                NotificationsSheet(repo, quietHoursEnabled = false, onBadgeChange = {}, onOpenAction = { _, _ -> }, onDismiss = {})
             }
         }
         waitForTag("sheet-error")
@@ -115,7 +115,13 @@ class ViewerNotificationsTest {
         )
         compose.setContent {
             AunTheme(mode = ThemeMode.DARK) {
-                NotificationsSheet(repo, quietHoursEnabled = false, onBadgeChange = {}, onOpenAction = { opened += it }, onDismiss = {})
+                NotificationsSheet(
+                    repo,
+                    quietHoursEnabled = false,
+                    onBadgeChange = {},
+                    onOpenAction = { path, _ -> opened += path },
+                    onDismiss = {}
+                )
             }
         }
         waitForTag("notification-n-00000001")
@@ -131,7 +137,7 @@ class ViewerNotificationsTest {
         )
         compose.setContent {
             AunTheme(mode = ThemeMode.DARK) {
-                NotificationsSheet(repo, quietHoursEnabled = true, onBadgeChange = {}, onOpenAction = {}, onDismiss = {})
+                NotificationsSheet(repo, quietHoursEnabled = true, onBadgeChange = {}, onOpenAction = { _, _ -> }, onDismiss = {})
             }
         }
         waitForTag("quiet-hours-switch")

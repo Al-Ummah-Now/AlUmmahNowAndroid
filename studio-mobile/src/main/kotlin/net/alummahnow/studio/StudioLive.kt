@@ -32,7 +32,10 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import net.alummahnow.core.bridge.studio.StudioLiveRepository
+import net.alummahnow.core.bridge.studio.StudioLiveStream
+import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
@@ -79,6 +82,8 @@ internal fun StudioCreateTab(repository: StudioLiveRepository, channelId: String
             onGoLiveWith = actions.onGoLiveWith,
             onOpenEncoder = actions.onOpenEncoder,
             onOpenLive = actions.onOpenLive,
+            choosing = actions.choosing,
+            onChoosing = actions.onChoosing,
             onWatch = actions.onWatch
         )
     )
@@ -106,6 +111,21 @@ internal fun StudioGoLivePage(
     } else {
         GoLiveRoute(session, onLeave = onClose, onChannel = onChannel)
     }
+}
+
+/** The stream a notification is about, for someone who manages live streams here; null when it has no page in the app. */
+internal suspend fun linkedLiveStream(
+    features: StudioRepository,
+    streams: StudioLiveRepository?,
+    channelId: String,
+    streamId: String?
+): StudioLiveStream? = try {
+    // The list has live streams only: a premiere is made and changed on the website.
+    streams?.takeIf { features.features(channelId).live }?.liveStreams(channelId)?.firstOrNull { it.id == streamId }
+} catch (error: CancellationException) {
+    throw error
+} catch (_: Exception) {
+    null
 }
 
 /** The page of a stream from an encoder. */
