@@ -213,7 +213,7 @@ class CoreViewerRepository(
             query = mapOf("includeVideos" to "true")
         )
         val playlist = json.decodeFromJsonElement(PlaylistDetails.serializer(), result)
-        return VideoFeedPage(playlist.videoItems.map { it.toSummary() })
+        return VideoFeedPage(playlist.videos())
     }
 
     override suspend fun playlists(): List<ViewerPlaylist> {

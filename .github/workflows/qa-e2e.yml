@@ -8,6 +8,11 @@ name: QA E2E (release gate)
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      reads_only:
+        description: Only the read check (every read the apps make), without the emulator
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,6 +52,7 @@ jobs:
 
   qa-e2e:
     name: QA E2E on emulator (API 35)
+    if: ${{ !inputs.reads_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

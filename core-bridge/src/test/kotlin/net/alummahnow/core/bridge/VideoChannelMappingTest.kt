@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge
 
 import kotlinx.serialization.json.Json
+import net.alummahnow.core.bridge.catalog.PlaylistDetails
 import net.alummahnow.core.bridge.internal.VideoDto
 import net.alummahnow.core.bridge.internal.toDetail
 import net.alummahnow.core.bridge.model.LocalizedText
@@ -41,6 +42,19 @@ class VideoChannelMappingTest {
         val summary = dto.toDetail().summary
         assertEquals("2026-12-01T10:00:00Z", summary.publishedAt)
         assertNull(summary.channelAvatarUrl)
+    }
+
+    @Test fun `a playlist's videos take the channel name the server puts on the playlist`() {
+        val videos = json.decodeFromString<PlaylistDetails>(
+            """
+            {"id":"p1","title":"Tafsir","channelId":"c1","channelName":"Ahmad","channelNameLocalized":{"ar":"أحمد"},
+             "videoItems":[{"id":"v1","title":"One","channelId":"c1","channelName":""},
+              {"id":"v2","title":"Two","channelId":"c2","channelName":""}]}
+            """.trimIndent()
+        ).videos()
+        assertEquals("Ahmad", videos[0].channelName)
+        assertEquals("أحمد", videos[0].channelLabel("ar"))
+        assertNull(videos[1].channelName)
     }
 
     @Test fun `channel label falls back like the website`() {
