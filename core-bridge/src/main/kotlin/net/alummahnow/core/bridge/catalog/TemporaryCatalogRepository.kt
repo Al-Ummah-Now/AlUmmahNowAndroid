@@ -153,7 +153,7 @@ class TemporaryCatalogRepository(
             titleLocalized = body.titleLocalized,
             descriptionLocalized = body.descriptionLocalized
         )
-        return PublicPlaylist(summary, body.videoItems.map { it.toSummary() })
+        return PublicPlaylist(summary, body.videos())
     }
 
     override suspend fun publicShorts(after: String?): VideoFeedPage {

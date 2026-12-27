@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.catalog
 
 import kotlinx.serialization.Serializable
 import net.alummahnow.core.bridge.internal.ServerRowsSerializer
+import net.alummahnow.core.bridge.internal.toSummary
 import net.alummahnow.core.bridge.model.VideoSummary
 
 data class PublicPlaylist(val playlist: DiscoveryEntity, val videos: List<VideoSummary>)
@@ -75,8 +76,21 @@ internal data class PlaylistDetails(
     val description: String? = null,
     val titleLocalized: Map<String, String> = emptyMap(),
     val descriptionLocalized: Map<String, String> = emptyMap(),
+    val channelId: String? = null,
+    val channelName: String? = null,
+    val channelNameLocalized: Map<String, String> = emptyMap(),
     @Serializable(ServerRowsSerializer::class) val videoItems: List<net.alummahnow.core.bridge.internal.VideoDto> = emptyList()
-)
+) {
+    /** The server names the channel once, on the playlist: its videos carry a blank `channelName`. */
+    fun videos(): List<VideoSummary> = videoItems.map { video ->
+        when {
+            !video.channelName.isNullOrBlank() -> video
+            channelId != null && video.channelId == channelId ->
+                video.copy(channelName = channelName?.takeIf { it.isNotBlank() }, channelNameLocalized = channelNameLocalized)
+            else -> video.copy(channelName = null)
+        }.toSummary()
+    }
+}
 
 @Serializable
 internal data class ShortsEnvelope(@Serializable(ServerRowsSerializer::class) val items: List<ShortsItem>, val next: String? = null)

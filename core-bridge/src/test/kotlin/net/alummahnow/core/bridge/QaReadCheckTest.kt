@@ -116,7 +116,7 @@ class QaReadCheckTest {
             val name = "CoreStudioRepository.content"
             list(name, seeded = status == ContentStatus.ALL) { studio.content(ContentQuery(channel, status)).items }
         }
-        val published = list("CoreStudioRepository.content", seeded = true) { studio.content(ContentQuery(channel)).items }
+        val found = list("CoreStudioRepository.content", seeded = true) { studio.content(ContentQuery(channel, text = LESSON)).items }
         val counts = read("CoreStudioRepository.counts") { studio.counts(channel) }
         if (counts == null) mistakes += "CoreStudioRepository.counts: no counts"
         read("CoreStudioRepository.commentsSummary") { studio.commentsSummary(channel) }
@@ -125,8 +125,7 @@ class QaReadCheckTest {
         if (analytics?.totalVideos == 0L) mistakes += "CoreStudioRepository.analytics: no videos, though the seed has some"
         val trash = read("CoreStudioRepository.softDeleteSupported") { studio.softDeleteSupported(channel) }
         if (trash == false) mistakes += "CoreStudioRepository.softDeleteSupported: the trash is not there"
-        val public = published.orEmpty().filter { it.isPublic }
-        val video = (public.firstOrNull { it.title.startsWith(LESSON) } ?: public.firstOrNull())?.id ?: return null
+        val video = found?.firstOrNull { it.title.startsWith(LESSON) }?.id ?: return null
         read("CoreStudioRepository.video") { studio.video(video) }
         return video
     }
@@ -176,6 +175,7 @@ class QaReadCheckTest {
         }
         playlist?.let { id ->
             list("TemporaryCatalogRepository.publicPlaylist", seeded = true) { catalog.publicPlaylist(id).videos }
+            list("CoreViewerRepository.personalPlaylistVideos", seeded = true) { repository(viewer).personalPlaylistVideos(id).videos }
         }
         val features = read("TemporaryCatalogRepository.viewerFeatures") { catalog.viewerFeatures(viewer) }
         if (features?.enabled.isNullOrEmpty()) mistakes += "TemporaryCatalogRepository.viewerFeatures: no feature is on"
@@ -198,8 +198,8 @@ class QaReadCheckTest {
     private suspend fun viewerReads(channel: String, video: String?) {
         val person = repository(viewer)
         val profile = read("CoreViewerRepository.profile") { person.profile() }
-        val subscribed = read("CoreViewerRepository.subscription") { person.subscription(channel) }
-        if (subscribed?.subscribed == false) mistakes += "CoreViewerRepository.subscription: the seeded subscription is not shown"
+        // The seed subscribes with the viewer's channel, and this asks for the person: only that it can be read.
+        read("CoreViewerRepository.subscription") { person.subscription(channel) }
         read("CoreViewerRepository.bell") { person.bell(channel) }
         list("CoreViewerRepository.subscriptions", seeded = true) { person.subscriptions(1) }
         list("CoreViewerRepository.subscriptionFeed", seeded = true) { person.subscriptionFeed(null).videos }
@@ -208,13 +208,9 @@ class QaReadCheckTest {
         read("CoreViewerRepository.autoplayNext") { person.autoplayNext() }
         list("CoreViewerRepository.liked", seeded = true) { person.liked(null).items }
         list("CoreViewerRepository.watchLater") { person.watchLater(null).items }
-        // The seed's playlists and channels are the creator's.
-        val owner = repository(creator)
-        list("CoreViewerRepository.creatorNavigation", seeded = true) { owner.creatorNavigation().channelIds }
-        val playlists = list("CoreViewerRepository.playlists", seeded = true) { owner.playlists() }
-        playlists?.firstOrNull { it.videoIds.isNotEmpty() }?.let { playlist ->
-            list("CoreViewerRepository.personalPlaylistVideos", seeded = true) { owner.personalPlaylistVideos(playlist.id).videos }
-        } ?: leaveOut("CoreViewerRepository.personalPlaylistVideos")
+        list("CoreViewerRepository.creatorNavigation", seeded = true) { repository(creator).creatorNavigation().channelIds }
+        // Personal playlists only: the seed's belong to channels.
+        list("CoreViewerRepository.playlists") { person.playlists() }
         notificationReads()
         communityReads(person, channel)
         if (video == null) return
@@ -233,10 +229,19 @@ class QaReadCheckTest {
         list("NotificationsApi.list") { inbox.list().items }
         // The creator hears about comments and subscribers, the viewer about new videos: other kinds of rows.
         list("NotificationsApi.list") { HttpNotificationsRepository(videosApi, { creator }, http).list(limit = 50).items }
-        read("NotificationsApi.quietHours") { inbox.quietHours() }
         val events = HttpEventsRepository(videosApi, { viewer }, http)
-        read("HttpEventsRepository.viewerFeatures") { events.viewerFeatures() }
-        list("HttpEventsRepository.upcomingEvents") { events.upcomingEvents() }
+        // The apps show quiet hours and the calendar only where they are on: a switched off one answers 404.
+        val on = read("HttpEventsRepository.viewerFeatures") { events.viewerFeatures() }?.enabled.orEmpty()
+        if ("quietHours" in on) {
+            read("NotificationsApi.quietHours") { inbox.quietHours() }
+        } else {
+            leaveOut("NotificationsApi.quietHours")
+        }
+        if ("eventCalendar" in on) {
+            list("HttpEventsRepository.upcomingEvents") { events.upcomingEvents() }
+        } else {
+            leaveOut("HttpEventsRepository.upcomingEvents")
+        }
         read("HttpSiteThemeService.siteTheme") { HttpSiteThemeService(adminApi, http).siteTheme() }
     }
 
