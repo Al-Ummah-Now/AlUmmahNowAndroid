@@ -50,6 +50,30 @@ class HttpLiveRepositoryTest {
         assertNull(list[1].thumbnailUrl)
     }
 
+    @Test fun `a channel's streams are asked for as the viewer and say what can still be watched`() = runTest {
+        val signedIn = HttpLiveRepository(server.url("/").toString(), accessToken = { "token" }) { nowMs }
+        answer(
+            """{"success":true,"result":{"cursor":"next","limit":50,"data":[
+            {"id":"a","userId":"u","channelId":"c 1","title":"A","description":null,"status":"ended","kind":"live","isPublic":true,
+             "vodUrl":"https://x.test/a.m3u8","actualStartTime":"2026-12-20T18:00:00.000Z","actualEndTime":"2026-12-20T19:00:00.000Z","currentViewers":0},
+            {"id":"b","title":"B","status":"ended","kind":"premiere","premiereVideoId":"v"},
+            {"id":"c","title":"C","status":"ended","vodUrl":null},
+            {"id":"d","title":"D","status":"paused"}]}}"""
+        )
+        answer("""{"success":true,"result":{"cursor":null,"limit":50,"data":[]}}""")
+        val page = signedIn.channelStreams("c1", LiveStatus.ENDED)
+        val request = server.takeRequest()
+        assertEquals("/api/live-streams", request.url.encodedPath)
+        assertEquals("c1", request.url.queryParameter("channelId"))
+        assertEquals("ended", request.url.queryParameter("status"))
+        assertEquals("Bearer token", request.headers["Authorization"])
+        assertEquals(listOf("a" to true, "b" to true, "c" to false), page.streams.map { it.id to it.hasRecording })
+        assertEquals("2026-12-20T19:00:00Z", page.streams[0].endedAt.toString())
+        assertEquals("next", page.next)
+        assertNull(signedIn.channelStreams("c1", LiveStatus.ENDED, page.next).next)
+        assertEquals("next", server.takeRequest().url.queryParameter("cursor"))
+    }
+
     @Test fun `an older server's state has no chat and no premiere`() = runTest {
         answer("""{"result":{"status":"live","sessionStatus":"live","playbackUrl":"https://x.test/p.m3u8"}}""")
         val state = repo.state("s")

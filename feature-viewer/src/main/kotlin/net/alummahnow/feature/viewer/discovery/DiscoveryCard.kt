@@ -53,11 +53,20 @@ internal fun DiscoveryCard(
     Surface(onClick = onOpen, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (type) {
+                "post" -> entity.picture?.let {
+                    AsyncImage(
+                        it,
+                        null,
+                        Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentScale = ContentScale.Crop
+                    )
+                }
                 "channel" -> Box(
                     Modifier.fillMaxWidth().aspectRatio(2.4f).background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) { DiscoveryAvatar(entity.avatarUrl, title, Modifier.size(72.dp)) }
-                "video", "short", "playlist", "live" -> Box(
+                "video", "short", "playlist" -> Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium)
                 ) {
                     if (playlist) {
@@ -108,7 +117,7 @@ internal fun DiscoveryCard(
 @Composable
 private fun DiscoveryText(entity: DiscoveryEntity, type: String, title: String, channelName: String?) {
     Column {
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = if (type == "post") 4 else 2, overflow = TextOverflow.Ellipsis)
         val details = if (type == "channel") {
             joinMeta(
                 entity.handle?.let { "@$it" },
@@ -143,4 +152,4 @@ internal fun DiscoveryAvatar(url: String?, name: String, modifier: Modifier) {
 }
 
 /** Cards that show a video. They always sit in a row or a grid, so they keep [VideoCardText]'s even height. */
-private val VIDEO_TYPES = setOf("video", "short", "live")
+private val VIDEO_TYPES = setOf("video", "short")

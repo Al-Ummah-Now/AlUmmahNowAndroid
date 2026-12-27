@@ -284,6 +284,9 @@ class QaReadCheckTest {
             leaveOut("CoreViewerRepository.chatPermissions")
         }
         if (channel == null) return
+        for (status in listOf(LiveStatus.LIVE, LiveStatus.SCHEDULED, LiveStatus.ENDED)) {
+            list("HttpLiveRepository.channelStreams") { live.channelStreams(channel, status).streams }
+        }
         val own = list("CoreStudioRepository.liveStreams") { studio.liveStreams(channel) }?.firstOrNull()?.id
         if (own != null) {
             read("CoreStudioRepository.liveStream") { studio.liveStream(own, channel) }

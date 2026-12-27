@@ -20,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Notifications
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoCameraFront
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +85,7 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AppTheme
+import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.customTab
 import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.feature.account.profile.ProfilePrompt
@@ -100,6 +103,7 @@ import net.alummahnow.feature.live.LiveWatchUiState
 import net.alummahnow.feature.live.LiveWatchViewModel
 import net.alummahnow.feature.live.RunLive
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.YourChannels
 import net.alummahnow.feature.viewer.comments.ComposerIdentity
 import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
@@ -608,7 +612,8 @@ internal fun ViewerNavHost(
                         isBlocked = container.blockStore::isChannelBlocked,
                         viewer = viewerRepo.takeIf { signedIn },
                         onSignIn = account::signIn,
-                        isOwnChannel = hideSubscription
+                        isOwnChannel = hideSubscription,
+                        live = container.live
                     )
                 }
             }
@@ -1144,6 +1149,12 @@ internal fun ViewerNavHost(
                 IdentityRows(personal, channels, active?.activeChannelId, locale.language) {
                     identities?.select(personal.accountId, it, channels)
                 }
+                HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.xs))
+                YourChannels(channels, onOpen = {
+                    account.sheetOpen = false
+                    openDiscoveryItem("channel", it)
+                })
+                HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.xs))
             }
         },
         onEditProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },

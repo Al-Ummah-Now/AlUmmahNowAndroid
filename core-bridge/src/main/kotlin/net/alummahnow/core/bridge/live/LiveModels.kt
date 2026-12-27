@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge.live
 
 import java.time.Instant
+import kotlinx.serialization.Serializable
 
 /**
  * Live streams and premieres for viewers (wiki E17): what is on, what is coming, and the chat beside it. Reading only:
@@ -13,6 +14,7 @@ enum class LiveKind { LIVE, PREMIERE }
 /** The four fixed event tags (shared-types `LIVE_EVENT_TYPES`). */
 enum class LiveEventType { JUMUAH, TARAWEEH, CONFERENCE, HALQA }
 
+@Serializable(with = LiveStreamRow::class)
 data class LiveStream(
     val id: String,
     val title: String,
@@ -25,8 +27,15 @@ data class LiveStream(
     val channelName: String? = null,
     val thumbnailUrl: String? = null,
     val scheduledStart: Instant? = null,
-    val viewers: Long? = null
+    val viewers: Long? = null,
+    val startedAt: Instant? = null,
+    val endedAt: Instant? = null,
+    /** Over, and its recording can be watched. */
+    val hasRecording: Boolean = false
 )
+
+/** One page of a channel's streams of one status. [next] is null on the last page. */
+data class LiveStreamPage(val streams: List<LiveStream>, val next: String? = null)
 
 /** `GET /api/live-streams/:id/state`. What an older server leaves out is off. */
 data class LiveState(
@@ -85,6 +94,10 @@ interface LiveRepository {
     suspend fun features(): LiveFeatures
 
     suspend fun streams(status: LiveStatus, event: LiveEventType? = null): List<LiveStream>
+
+    /** A channel's own streams of one status, private ones too for its team. */
+    suspend fun channelStreams(channelId: String, status: LiveStatus, cursor: String? = null): LiveStreamPage =
+        LiveStreamPage(emptyList())
 
     suspend fun stream(id: String): LiveStream
 

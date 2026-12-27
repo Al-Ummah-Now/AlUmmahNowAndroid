@@ -34,12 +34,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Stand-in for `aun-api` until the Rust core AAR is published. Reads only public endpoints.
+ * Stand-in for `aun-api` until the Rust core AAR is published. Reads public endpoints; a channel's page is read as the viewer.
  * Replace by binding [CatalogRepository] to the UniFFI implementation in each app's container.
  */
 class TemporaryCatalogRepository(
     baseUrl: String,
-    private val client: OkHttpClient = OkHttpClient()
+    private val client: OkHttpClient = OkHttpClient(),
+    /** The signed-in viewer's token, for a channel's page: a private channel opens for its own team only. */
+    private val accessToken: suspend () -> String? = { null }
 ) : CatalogRepository {
     private val base: HttpUrl = baseUrl.toHttpUrl()
     private val json = Json {
@@ -95,25 +97,27 @@ class TemporaryCatalogRepository(
         val url = base.newBuilder().addPathSegments(if (byHandle) "api/channels/by-handle" else "api/channels")
             .addPathSegment(key)
             .build()
-        val channel = get<DiscoveryEntity>(url, what = "channel")
+        val token = viewerToken()
+        val channel = get<DiscoveryEntity>(url, what = "channel", token = token)
         val channelId = SafeInput.requirePathSegment(channel.id, "channelId")
         val channelUrl = base.newBuilder().addPathSegments("api/channels").addPathSegment(channelId).build()
         val config = async {
             val tabsUrl = channelUrl.newBuilder().addPathSegment("tabs").build()
-            get<ChannelTabEnvelope>(tabsUrl, what = "channel tabs")
+            get<ChannelTabEnvelope>(tabsUrl, what = "channel tabs", token = token)
         }
         val sections = async {
             val sectionsUrl = channelUrl.newBuilder().addPathSegments("sections/populated").build()
-            get<ChannelSectionEnvelope>(sectionsUrl, what = "channel sections").result.sections
+            get<ChannelSectionEnvelope>(sectionsUrl, what = "channel sections", token = token).result.sections
         }
         val tabs = config.await()
         val populated = sections.await()
         val visible = tabs.tabs.filter { tab ->
             tab.visible &&
                 when (tab.id) {
-                    "home", "videos", "about" -> true
+                    // What is live is the page's own read (LiveRepository.channelStreams): it hides the tab while there is none
+                    "home", "videos", "about", "live" -> true
                     "channels" -> populated.any { it.populatedContent?.channels.orEmpty().isNotEmpty() }
-                    "shorts", "live", "playlists", "community" -> (tabs.counts[tab.id] ?: 0) > 0
+                    "shorts", "playlists", "community" -> (tabs.counts[tab.id] ?: 0) > 0
                     else -> false
                 }
         }.sortedBy { it.position }
@@ -127,7 +131,7 @@ class TemporaryCatalogRepository(
         }
         val segment = when (tab) {
             "home", "videos" -> "videos"
-            "shorts", "live", "playlists" -> tab
+            "shorts", "playlists" -> tab
             else -> return PublicChannelPage(emptyList())
         }
         val url = base.newBuilder().addPathSegments("api/channels")
@@ -136,7 +140,7 @@ class TemporaryCatalogRepository(
             .addQueryParameter("limit", "24")
             .apply { cursor?.let { addQueryParameter("cursor", it) } }
             .build()
-        val page = get<ChannelContentEnvelope>(url, what = "channel content")
+        val page = get<ChannelContentEnvelope>(url, what = "channel content", token = viewerToken())
         return PublicChannelPage(page.data, page.cursor)
     }
 
@@ -355,8 +359,22 @@ class TemporaryCatalogRepository(
         return get<ListEnvelope>(url, what = path).data.map { it.toSummary() }
     }
 
-    private suspend inline fun <reified T> get(url: HttpUrl, what: String): T = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).header("Accept", "application/json").build()
+    /** A session that cannot be refreshed reads as a guest. */
+    private suspend fun viewerToken(): String? = try {
+        accessToken()?.ifBlank { null }
+    } catch (e: CoreError) {
+        AunLog.w("catalog", "no viewer token", "error" to e.message)
+        null
+    }
+
+    private suspend inline fun <reified T> get(
+        url: HttpUrl,
+        what: String,
+        token: String? = null
+    ): T = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("Accept", "application/json")
+            .apply { if (token != null) header("Authorization", "Bearer $token") }
+            .build()
         val body = try {
             client.newCall(request).execute().use { response ->
                 when {

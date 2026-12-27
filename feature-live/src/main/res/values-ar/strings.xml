@@ -4,6 +4,9 @@
     <string name="live_see_all">عرض الكل</string>
     <string name="live_now">مباشر</string>
     <string name="live_on_air">على الهواء</string>
+    <string name="live_channel_error">تعذّر تحميل البث المباشر لهذه القناة.</string>
+    <string name="live_past">البث السابق</string>
+    <string name="live_more">عرض المزيد</string>
     <string name="live_coming">القادم</string>
     <string name="live_empty">لا يوجد بث مباشر الآن.</string>
     <string name="live_watching">المشاهدون الآن: %1$s</string>
