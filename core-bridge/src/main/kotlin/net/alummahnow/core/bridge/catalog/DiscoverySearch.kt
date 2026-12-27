@@ -89,7 +89,6 @@ data class DiscoveryEntity(
     val gifUrl: String? = null,
     val poll: JsonElement? = null,
     val videoId: String? = null,
-    val comments: Long? = null,
     val pinned: Boolean = false,
     val createdAt: String? = null
 ) {

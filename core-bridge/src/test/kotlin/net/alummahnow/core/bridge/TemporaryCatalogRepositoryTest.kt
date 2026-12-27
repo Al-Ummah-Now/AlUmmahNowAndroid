@@ -88,6 +88,18 @@ class TemporaryCatalogRepositoryTest {
         assertEquals("https://x.test/p.jpg", channel.sections[1].populatedContent!!.posts.single().picture)
     }
 
+    /** The server's own shape: a video's `comments` is a list, a post's is a number. */
+    @Test fun `a channel's videos open whatever their comments look like`() = runTest {
+        server.enqueue(
+            MockResponse(
+                body = """{"cursor":"","limit":24,"data":[
+                {"id":"v1","title":"Quiet","comments":[],"commentsCount":0},
+                {"id":"v2","title":"Discussed","comments":[{"id":"c1","text":"Thanks","replies":[]}],"commentsCount":1}]}"""
+            )
+        )
+        assertEquals(listOf("v1", "v2"), repo.publicChannelContent("ch", "videos", null).items.map { it.id })
+    }
+
     @Test fun `missing video becomes NotFound`() = runTest {
         server.enqueue(MockResponse(code = 404))
         val error = runCatching { repo.video("nope") }.exceptionOrNull()
