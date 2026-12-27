@@ -87,10 +87,12 @@ class QaReadCheckTest {
         assertTrue("Only QA is asked", listOf(videosApi, adminApi).all { ".qa." in it.toHttpUrl().host })
         val studio = CoreStudioRepository(client = { error("Core is not here") }, zone = { ZoneOffset.UTC }, executePath = asking(creator))
         val channels = list("CoreStudioRepository.channels", seeded = true) { studio.channels() }.orEmpty()
-        // The seed's main channel has the videos with chapters and subtitles.
-        val channel = (channels.firstOrNull { it.isMain } ?: channels.firstOrNull())?.id
+        val lesson = channels.firstNotNullOfOrNull { lessonOf(studio, it.id) }
+        if (lesson == null) mistakes += "no channel of the seeded creator has the video $LESSON"
+        val channel = lesson?.first ?: channels.firstOrNull()?.id
+        val video = lesson?.second
         if (channel != null) {
-            val video = studioReads(studio, channel)
+            studioReads(studio, channel, video)
             studioTeamAndWidgetReads(studio, channel)
             catalogReads(channel, video)
             viewerReads(channel, video)
@@ -107,7 +109,13 @@ class QaReadCheckTest {
 
     // ---- Studio ----
 
-    private suspend fun studioReads(studio: CoreStudioRepository, channel: String): String? {
+    /** One of the seed's channels has the video with chapters and subtitles: that channel and the video. */
+    private suspend fun lessonOf(studio: CoreStudioRepository, channel: String): Pair<String, String>? {
+        val found = list("CoreStudioRepository.content") { studio.content(ContentQuery(channel, text = LESSON)).items }
+        return found?.firstOrNull { it.title.startsWith(LESSON) }?.let { channel to it.id }
+    }
+
+    private suspend fun studioReads(studio: CoreStudioRepository, channel: String, video: String?) {
         read("CoreStudioRepository.creatorAccess") { studio.creatorAccess() }
         val standing = read("CoreStudioRepository.accountStanding") { studio.accountStanding() }
         if (standing != null && standing != AccountStanding.GOOD) mistakes += "CoreStudioRepository.accountStanding: not good on QA"
@@ -116,7 +124,6 @@ class QaReadCheckTest {
             val name = "CoreStudioRepository.content"
             list(name, seeded = status == ContentStatus.ALL) { studio.content(ContentQuery(channel, status)).items }
         }
-        val found = list("CoreStudioRepository.content", seeded = true) { studio.content(ContentQuery(channel, text = LESSON)).items }
         val counts = read("CoreStudioRepository.counts") { studio.counts(channel) }
         if (counts == null) mistakes += "CoreStudioRepository.counts: no counts"
         read("CoreStudioRepository.commentsSummary") { studio.commentsSummary(channel) }
@@ -125,9 +132,7 @@ class QaReadCheckTest {
         if (analytics?.totalVideos == 0L) mistakes += "CoreStudioRepository.analytics: no videos, though the seed has some"
         val trash = read("CoreStudioRepository.softDeleteSupported") { studio.softDeleteSupported(channel) }
         if (trash == false) mistakes += "CoreStudioRepository.softDeleteSupported: the trash is not there"
-        val video = found?.firstOrNull { it.title.startsWith(LESSON) }?.id ?: return null
-        read("CoreStudioRepository.video") { studio.video(video) }
-        return video
+        if (video != null) read("CoreStudioRepository.video") { studio.video(video) }
     }
 
     private suspend fun studioTeamAndWidgetReads(studio: CoreStudioRepository, channel: String) {
