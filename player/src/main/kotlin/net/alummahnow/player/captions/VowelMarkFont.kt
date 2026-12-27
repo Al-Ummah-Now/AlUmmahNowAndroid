@@ -52,6 +52,13 @@ object VowelMarkFont {
     }
 }
 
+/**
+ * Android shapes text one word at a time and cuts it at the ordinary space, but some marks depend on the words around:
+ * «إن شاء» would become «إنّ شاء». The font has the same space under this code too, where Android does not cut and still
+ * breaks a line. For drawing only: the text someone hears read or finds keeps its own spaces.
+ */
+const val JOINING_SPACE = '\u205F'
+
 /** The font once [chosen] and read; null until then. */
 @Composable
 internal fun rememberVowelMarkFont(chosen: Boolean): Typeface? {

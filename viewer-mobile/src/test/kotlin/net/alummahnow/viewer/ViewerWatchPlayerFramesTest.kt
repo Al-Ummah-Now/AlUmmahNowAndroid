@@ -230,14 +230,19 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
     fun captionsVowelMarksVerse() =
         vowelMarks("watch_player_captions_vowel_marks_verse", "قال الله تعالى:\n﴿إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا﴾ (الشرح ٦)")
 
-    private fun vowelMarks(name: String, caption: String) {
+    /** And an English caption is as it was. */
+    @Test
+    fun captionsVowelMarksEnglish() =
+        vowelMarks("watch_player_captions_vowel_marks_english", "Welcome to this video.\nWe start together from the beginning.", "en")
+
+    private fun vowelMarks(name: String, caption: String, language: String = "ar") {
         assumeFalse("dark is enough", look.mode == ThemeMode.LIGHT)
         val context = RuntimeEnvironment.getApplication()
         checkNotNull(runBlocking { VowelMarkFont.load(context) })
         CaptionStyleStore(context).save(CaptionStyle(vowelMarks = true))
         val player = resumed()
         show(player, viewer = FakeViewerRepository(look.ar))
-        compose.runOnIdle { player.showCues(captionFile("ar", caption)) }
+        compose.runOnIdle { player.showCues(captionFile(language, caption)) }
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(caption)).fetchSemanticsNodes().isNotEmpty() }
         capture(name)
     }

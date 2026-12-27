@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import net.alummahnow.fixtures.captionFile
 import net.alummahnow.player.captions.CaptionVowelMarks
+import net.alummahnow.player.captions.JOINING_SPACE
 import net.alummahnow.player.captions.VowelMarkFont
 import net.alummahnow.player.captions.VowelMarkSubtitleParserFactory
 import net.alummahnow.player.captions.forStockView
@@ -121,12 +122,25 @@ class CaptionVowelMarksTest {
         assertTrue("$files", files.single()!!.startsWith("tashkeel-captions"))
     }
 
+    /** Android cuts a run at each space, and the marks of «إن» depend on the word after it. */
+    @Test
+    fun `a word's marks follow the words around it`() {
+        val font = checkNotNull(runBlocking { VowelMarkFont.load(RuntimeEnvironment.getApplication()) })
+        fun glyphs(text: String) = shaped(text, font).let { line -> List(line.glyphCount(), line::getGlyphId) }
+        // The mark «إن» has on its last letter when no word follows
+        val shadda = (glyphs("إن") - glyphs("إلا").toSet()).single { it !in glyphs("إن${JOINING_SPACE}شاء") }
+        assertTrue("what the ordinary space does", shadda in glyphs("إن شاء"))
+        val drawn = captionFile("ar", "إن شاء الله: ﴿قل هو﴾").single().forStockView(font).text.toString()
+        assertEquals("\u2068إن${JOINING_SPACE}شاء${JOINING_SPACE}الله: ﴿قل هو﴾\u2069", drawn)
+    }
+
     @Test
     fun `long lines are quick`() {
         val font = checkNotNull(runBlocking { VowelMarkFont.load(RuntimeEnvironment.getApplication()) })
         val words = "نبدأ معا من أول سورة الكهف إن شاء الله تعالى ثم ننتقل بعد ذلك إلى الحديث عن آداب طلب العلم وأهله".split(' ')
         val times = (0 until 200).map { i ->
-            val line = List(16) { words[(i * 7 + it * (1 + i % 5)) % words.size] + if (it % 4 == 0) "" else "ي" }.joinToString(" ")
+            val line = List(16) { words[(i * 7 + it * (1 + i % 5)) % words.size] + if (it % 4 == 0) "" else "ي" }
+                .joinToString(JOINING_SPACE.toString())
             val start = System.nanoTime()
             shaped(line, font)
             (System.nanoTime() - start) / 1e6
