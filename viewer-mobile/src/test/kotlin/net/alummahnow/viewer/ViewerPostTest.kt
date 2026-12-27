@@ -94,14 +94,14 @@ class ViewerPostTest {
         waitForTag("post-poll")
         compose.onNodeWithTag("post-like").performClick()
         compose.onNodeWithTag("poll-option-3").performClick()
-        compose.waitUntil(TIMEOUT_MS) { "vote:post-poll:3" in repo.calls }
+        compose.waitUntil(TIMEOUT_MS) { "vote:post-poll:option-3" in repo.calls }
         compose.onNodeWithTag("post-body").performScrollToNode(hasTestTag("comments-entry"))
         compose.onNodeWithTag("comments-entry").performClick()
         waitForTag("comment-field")
         compose.onNodeWithTag("comment-field").performTextInput("Recitation please")
         compose.onNodeWithTag("comment-send").performClick()
         compose.waitUntil(TIMEOUT_MS) { "comment::Recitation please" in repo.calls }
-        assertEquals(listOf("post_like:post-poll:true", "vote:post-poll:3", "comment::Recitation please"), repo.calls)
+        assertEquals(listOf("post_like:post-poll:true", "vote:post-poll:option-3", "comment::Recitation please"), repo.calls)
     }
 
     @Test
