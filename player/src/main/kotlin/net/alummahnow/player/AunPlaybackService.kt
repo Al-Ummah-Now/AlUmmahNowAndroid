@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.player.captions.captionedMediaSources
 
 /**
  * Owns the one player for the app: background audio, lock-screen / notification controls (spec 13.5),
@@ -34,6 +35,7 @@ class AunPlaybackService : MediaLibraryService() {
         super.onCreate()
         val deps = application as PlayerDependencies
         val exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(captionedMediaSources(this))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
                 true

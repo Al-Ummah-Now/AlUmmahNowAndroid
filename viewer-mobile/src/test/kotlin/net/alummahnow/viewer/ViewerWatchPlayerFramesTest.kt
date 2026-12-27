@@ -23,6 +23,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.google.common.collect.ImmutableList
 import java.time.Instant
 import java.util.TimeZone
+import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.AudioTrackInfo
 import net.alummahnow.core.bridge.model.AudioTrackKind
@@ -31,10 +32,15 @@ import net.alummahnow.core.bridge.viewer.SavedProgress
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.FakeViewerRepository
 import net.alummahnow.fixtures.PausedPlayer
+import net.alummahnow.fixtures.captionFile
 import net.alummahnow.player.R as PlayerR
 import net.alummahnow.player.WatchedThisSession
+import net.alummahnow.player.captions.VowelMarkFont
+import net.alummahnow.player.ui.CaptionStyle
+import net.alummahnow.player.ui.CaptionStyleStore
 import org.junit.After
 import org.junit.Assume.assumeFalse
 import org.junit.Before
@@ -212,6 +218,28 @@ class ViewerWatchPlayerFramesTest(private val look: ViewerEngagementFramesTest.L
         compose.runOnIdle { player.showCaption("$caption\n$source") }
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(caption)).fetchSemanticsNodes().isNotEmpty() }
         capture("watch_player_captions_360dp")
+    }
+
+    /** Arabic captions in the font that adds vowel marks: marks whole above and below, on two lines. */
+    @Test
+    fun captionsVowelMarks() =
+        vowelMarks("watch_player_captions_vowel_marks", "أهلا بكم في هذا المرئي، ونبدأ معا من أول سورة الكهف\nإن شاء الله تعالى")
+
+    /** With the same font chosen a recognized verse keeps the usual one, with the marks it was served with. */
+    @Test
+    fun captionsVowelMarksVerse() =
+        vowelMarks("watch_player_captions_vowel_marks_verse", "قال الله تعالى:\n﴿إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا﴾ (الشرح ٦)")
+
+    private fun vowelMarks(name: String, caption: String) {
+        assumeFalse("dark is enough", look.mode == ThemeMode.LIGHT)
+        val context = RuntimeEnvironment.getApplication()
+        checkNotNull(runBlocking { VowelMarkFont.load(context) })
+        CaptionStyleStore(context).save(CaptionStyle(vowelMarks = true))
+        val player = resumed()
+        show(player, viewer = FakeViewerRepository(look.ar))
+        compose.runOnIdle { player.showCues(captionFile("ar", caption)) }
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(caption)).fetchSemanticsNodes().isNotEmpty() }
+        capture(name)
     }
 
     /** Turned off with the player's own button: play and skip are back in the middle. */

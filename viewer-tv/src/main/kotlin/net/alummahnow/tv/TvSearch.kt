@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
+import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.util.Locale
@@ -36,6 +38,11 @@ import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
 import net.alummahnow.player.MediaItems
+import net.alummahnow.player.TrackOptions
+import net.alummahnow.player.captions.StockViewCaptions
+import net.alummahnow.player.captions.captionedMediaSources
+import net.alummahnow.player.ui.CaptionSettingsDialog
+import net.alummahnow.player.ui.rememberCaptionStyleState
 
 @Composable
 internal fun TvSearch(
@@ -106,7 +113,9 @@ internal fun rememberTvSiteOpener(): (String, String) -> Unit {
 internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: LiveRepository? = null) {
     val context = LocalContext.current
     val locale = currentLocale()
-    val player = remember(id) { ExoPlayer.Builder(context).build() }
+    val player = remember(id) { ExoPlayer.Builder(context).setMediaSourceFactory(captionedMediaSources(context)).build() }
+    val captionStyle = rememberCaptionStyleState()
+    var captionsOpen by remember(id) { mutableStateOf(false) }
     var failed by remember(id) { mutableStateOf(false) }
     var attempt by remember(id) { mutableIntStateOf(0) }
     DisposableEffect(player) {
@@ -133,16 +142,62 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
     if (failed) {
         Button(onClick = { attempt++ }) { Text(stringResource(R.string.tv_retry_video)) }
     } else {
-        AndroidView(
-            factory = { viewContext -> tvPlayerView(viewContext, player, locale).apply { requestFocus() } },
-            modifier = Modifier.fillMaxSize()
-        )
+        TvPlayer(player, captionStyle.style.vowelMarks, onCaptions = { captionsOpen = true }) { requestFocus() }
+        if (captionsOpen) CaptionSettingsDialog(player, captionStyle, onDismiss = { captionsOpen = false })
     }
 }
 
-/** The TV player: Media3's stock controls, with the time text in the app's digits ([PlayerTimeText]). */
-internal fun tvPlayerView(context: Context, player: Player, locale: Locale): PlayerView =
+/** [tvPlayerView] with its captions in the font the viewer chose. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+internal fun TvPlayer(player: Player, vowelMarks: Boolean, onCaptions: () -> Unit, onCreated: PlayerView.() -> Unit = {}) {
+    val locale = currentLocale()
+    var view by remember { mutableStateOf<PlayerView?>(null) }
+    AndroidView(
+        factory = { context -> tvPlayerView(context, player, locale, onCaptions).apply(onCreated).also { view = it } },
+        modifier = Modifier.fillMaxSize()
+    )
+    view?.let {
+        CaptionsButton(player, it)
+        it.subtitleView?.let { captions -> StockViewCaptions(player, captions, vowelMarks) }
+    }
+}
+
+/** The captions button is there when the video has captions. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun CaptionsButton(player: Player, view: PlayerView) {
+    DisposableEffect(player, view) {
+        fun update(tracks: Tracks) = view.setShowSubtitleButton(TrackOptions.subtitles(tracks).size > 1)
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) = update(tracks)
+        }
+        player.addListener(listener)
+        update(player.currentTracks)
+        onDispose { player.removeListener(listener) }
+    }
+}
+
+/**
+ * The TV player: Media3's stock controls, with the time text in the app's digits ([PlayerTimeText]). The captions button
+ * opens our own list, which has the font too.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun tvPlayerView(context: Context, player: Player, locale: Locale, onCaptions: () -> Unit = {}): PlayerView =
     PlayerView(PlayerTimeText.numberingContext(context, locale)).apply {
         this.player = player
+        findViewById<View>(androidx.media3.ui.R.id.exo_subtitle)?.setOnClickListener { onCaptions() }
         PlayerTimeText.localize(this, locale)
+        // Captions stand at the very bottom of the picture, which some TVs cut off
+        subtitleView?.apply {
+            val density = resources.displayMetrics.density
+            setPadding((SAFE_SIDES * density).toInt(), 0, (SAFE_SIDES * density).toInt(), (SAFE_BOTTOM * density).toInt())
+            // Marks under the last line reach a little below it
+            clipToPadding = false
+            clipChildren = false
+        }
     }
+
+/** The outer 5% of a TV picture, in dp. */
+private const val SAFE_SIDES = 48
+private const val SAFE_BOTTOM = 27

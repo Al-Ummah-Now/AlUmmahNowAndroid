@@ -29,7 +29,9 @@ enum class CaptionBackground(val alpha: Float, val label: Int) {
 data class CaptionStyle(
     val scale: Float = 1f,
     val color: CaptionColor = CaptionColor.WHITE,
-    val background: CaptionBackground = CaptionBackground.TRANSLUCENT
+    val background: CaptionBackground = CaptionBackground.TRANSLUCENT,
+    /** Arabic captions in the font that adds vowel marks, which can get one wrong: only when chosen. */
+    val vowelMarks: Boolean = false
 ) {
     companion object {
         val SCALES = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -44,7 +46,8 @@ class CaptionStyleStore(context: Context) {
         scale = prefs.getFloat(KEY_SCALE, 1f).takeIf { it in CaptionStyle.SCALES } ?: 1f,
         color = CaptionColor.entries.firstOrNull { it.name == prefs.getString(KEY_COLOR, null) } ?: CaptionColor.WHITE,
         background = CaptionBackground.entries.firstOrNull { it.name == prefs.getString(KEY_BACKGROUND, null) }
-            ?: CaptionBackground.TRANSLUCENT
+            ?: CaptionBackground.TRANSLUCENT,
+        vowelMarks = prefs.getBoolean(KEY_VOWEL_MARKS, false)
     )
 
     fun save(style: CaptionStyle) {
@@ -52,6 +55,7 @@ class CaptionStyleStore(context: Context) {
             .putFloat(KEY_SCALE, style.scale)
             .putString(KEY_COLOR, style.color.name)
             .putString(KEY_BACKGROUND, style.background.name)
+            .putBoolean(KEY_VOWEL_MARKS, style.vowelMarks)
             .apply()
     }
 
@@ -59,11 +63,12 @@ class CaptionStyleStore(context: Context) {
         const val KEY_SCALE = "scale"
         const val KEY_COLOR = "color"
         const val KEY_BACKGROUND = "background"
+        const val KEY_VOWEL_MARKS = "vowel_marks"
     }
 }
 
 /** The saved caption style and a setter that saves each change. */
-class CaptionStyleState internal constructor(private val store: CaptionStyleStore) {
+class CaptionStyleState(private val store: CaptionStyleStore) {
     var style by mutableStateOf(store.load())
         private set
 

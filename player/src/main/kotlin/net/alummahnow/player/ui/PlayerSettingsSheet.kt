@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -21,16 +22,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import java.util.Locale
@@ -191,11 +198,11 @@ private fun CaptionsSection(
             open(QURAN_FOUNDATION_URL)
         }
     }
-    if (captionStyle != null) CaptionStyleSection(captionStyle)
+    if (captionStyle != null) CaptionStyleSection(captionStyle, TrackOptions.hasArabicCaptions(ui.tracks))
 }
 
 @Composable
-private fun CaptionStyleSection(state: CaptionStyleState) {
+private fun CaptionStyleSection(state: CaptionStyleState, arabicCaptions: Boolean) {
     val style = state.style
     val locale = currentLocale()
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -234,6 +241,71 @@ private fun CaptionStyleSection(state: CaptionStyleState) {
             )
         }
     }
+    if (arabicCaptions) {
+        ChipRow(stringResource(R.string.aun_player_caption_font)) {
+            listOf(false, true).forEach { vowelMarks ->
+                StyleChip(
+                    selected = style.vowelMarks == vowelMarks,
+                    onClick = { state.update(style.copy(vowelMarks = vowelMarks)) },
+                    label = { Text(stringResource(captionFontLabel(vowelMarks))) },
+                    modifier = Modifier.testTag(if (vowelMarks) "player-caption-font-vowel-marks" else "player-caption-font-usual")
+                )
+            }
+        }
+        VowelMarksNote(Modifier.padding(horizontal = 24.dp))
+    }
+}
+
+private fun captionFontLabel(vowelMarks: Boolean) =
+    if (vowelMarks) R.string.aun_player_caption_font_vowel_marks else R.string.aun_player_caption_font_usual
+
+@Composable
+private fun VowelMarksNote(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.aun_player_caption_font_vowel_marks_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+    )
+}
+
+/**
+ * The captions of a player with its own controls (the TV's): which ones, and the font of Arabic ones. The TV draws
+ * captions in the size and colours of the device's own caption settings, so those are not here.
+ */
+@Composable
+fun CaptionSettingsDialog(player: Player, captionStyle: CaptionStyleState, onDismiss: () -> Unit) {
+    val ui = rememberPlayerUiState(player)
+    val style = captionStyle.style
+    val shown = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.widthIn(max = 480.dp).testTag("player-caption-settings")) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
+                SectionTitle(stringResource(R.string.aun_player_subtitles))
+                val selected = TrackOptions.selectedSubtitle(ui.params, ui.tracks)
+                TrackOptions.subtitles(ui.tracks).forEach { option ->
+                    val label = option.label ?: option.language ?: stringResource(R.string.aun_player_subtitles_off)
+                    val isSelected = option == selected
+                    Choice(label, isSelected, if (isSelected) Modifier.focusRequester(shown) else Modifier) {
+                        player.trackSelectionParameters = TrackOptions.applySubtitle(player.trackSelectionParameters, ui.tracks, option)
+                    }
+                }
+                if (TrackOptions.hasArabicCaptions(ui.tracks)) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    SectionTitle(stringResource(R.string.aun_player_caption_font))
+                    listOf(false, true).forEach { vowelMarks ->
+                        Choice(
+                            stringResource(captionFontLabel(vowelMarks)),
+                            style.vowelMarks == vowelMarks,
+                            Modifier.testTag(if (vowelMarks) "player-caption-font-vowel-marks" else "player-caption-font-usual")
+                        ) { captionStyle.update(style.copy(vowelMarks = vowelMarks)) }
+                    }
+                    VowelMarksNote(Modifier.padding(start = 48.dp, end = 24.dp))
+                }
+            }
+        }
+        LaunchedEffect(Unit) { shown.requestFocus() }
+    }
 }
 
 @Composable
@@ -271,9 +343,9 @@ private fun ActionRow(label: String, tag: String, icon: @Composable () -> Unit, 
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun Choice(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp),
@@ -290,11 +362,12 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /** A caption style choice; the chosen one is filled in the lantern colour and ticked, as on the website. */
 @Composable
-private fun StyleChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
+private fun StyleChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = label,
+        modifier = modifier,
         leadingIcon = if (selected) {
             { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
         } else {
