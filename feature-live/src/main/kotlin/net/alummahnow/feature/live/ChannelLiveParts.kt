@@ -48,7 +48,7 @@ fun ChannelLiveCard(stream: LiveStream, onClick: () -> Unit, modifier: Modifier 
         ) {
             Thumbnail(stream.thumbnailUrl, null, Modifier.width(144.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
-                LiveTags(stream.kind, stream.eventType, stream.status == LiveStatus.LIVE)
+                LiveTags(stream.kind, stream.eventType, stream.status == LiveStatus.LIVE, nowLabel = R.string.live_on_air)
                 Text(
                     stream.title,
                     style = MaterialTheme.typography.titleSmall,
