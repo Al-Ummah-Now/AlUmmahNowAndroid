@@ -33,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
@@ -126,7 +127,9 @@ private fun CaptionText(text: AnnotatedString, style: CaptionStyle, fit: Boolean
                 text.spanStyles.isEmpty() -> (base.lineHeight.value / base.fontSize.value).em
                 fit -> VOWEL_MARKS_LINE_CLOSE
                 else -> VOWEL_MARKS_LINE
-            }
+            },
+            // The first row keeps its whole height, so its highest marks stay inside the box
+            lineHeightStyle = if (text.spanStyles.isEmpty()) base.lineHeightStyle else KEEP_FIRST_ROW
         ),
         textAlign = TextAlign.Center,
         overflow = if (fit) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -161,10 +164,13 @@ internal data class FitText(private val smallest: TextUnit, private val largest:
 private val SMALLEST_CAPTION = 12.dp
 
 /** The vowel marks font's own line: marks stand well above and below the letters. */
-private val VOWEL_MARKS_LINE = 2.02.em
+private val VOWEL_MARKS_LINE = 2.25.em
+
+private val KEEP_FIRST_ROW =
+    LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.FirstLineTop)
 
 /** The same between the controls, where the letters keep more of the room. */
-private val VOWEL_MARKS_LINE_CLOSE = 1.7.em
+private val VOWEL_MARKS_LINE_CLOSE = 1.6.em
 
 /** Two lines of [SMALLEST_CAPTION] in their box, Arabic ones, which are the taller. */
 private val TWO_SMALLEST_LINES = 48.dp
