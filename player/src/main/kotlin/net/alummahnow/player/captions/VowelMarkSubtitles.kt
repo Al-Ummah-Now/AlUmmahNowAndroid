@@ -132,7 +132,10 @@ internal fun Cue.forStockView(font: Typeface?): Cue {
     val own = text ?: return this
     val styled = SpannableStringBuilder(own)
     if (font != null) {
-        vowelMarkRuns(own).forEach { styled.setSpan(FontSpan(font), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        for (run in vowelMarkRuns(own)) {
+            run.filter { own[it] == ' ' }.forEach { styled.replace(it, it + 1, JOINING_SPACE.toString()) }
+            styled.setSpan(FontSpan(font), run.first, run.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
     var end = styled.length
     while (end >= 0) {

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,6 +50,7 @@ import net.alummahnow.core.bridge.media.QURAN_CREDIT_AR
 import net.alummahnow.core.bridge.media.QURAN_CREDIT_EN
 import net.alummahnow.core.bridge.media.QuranCaptionCredit
 import net.alummahnow.player.R
+import net.alummahnow.player.captions.JOINING_SPACE
 import net.alummahnow.player.captions.rememberVowelMarkFont
 
 /** A cue on screen, and the parts of its text the vowel marks font may draw. */
@@ -101,7 +103,9 @@ internal fun CueOverlay(
 
 private fun CaptionCue.drawnWith(font: FontFamily?): AnnotatedString {
     if (font == null || vowelMarks.isEmpty()) return AnnotatedString(credit.text)
-    return AnnotatedString(credit.text, vowelMarks.map { AnnotatedString.Range(SpanStyle(fontFamily = font), it.first, it.last + 1) })
+    val drawn = StringBuilder(credit.text)
+    for (run in vowelMarks) run.filter { drawn[it] == ' ' }.forEach { drawn[it] = JOINING_SPACE }
+    return AnnotatedString(drawn.toString(), vowelMarks.map { AnnotatedString.Range(SpanStyle(fontFamily = font), it.first, it.last + 1) })
 }
 
 @Composable
@@ -127,6 +131,7 @@ private fun CaptionText(text: AnnotatedString, style: CaptionStyle, fit: Boolean
         textAlign = TextAlign.Center,
         overflow = if (fit) TextOverflow.Ellipsis else TextOverflow.Clip,
         modifier = modifier
+            .semantics { this.text = AnnotatedString(text.text.replace(JOINING_SPACE, ' ')) }
             .background(Color.Black.copy(alpha = style.background.alpha), MaterialTheme.shapes.small)
             .padding(horizontal = 10.dp, vertical = if (fit) 2.dp else 4.dp)
     )
