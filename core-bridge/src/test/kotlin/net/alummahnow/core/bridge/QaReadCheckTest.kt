@@ -112,7 +112,7 @@ class QaReadCheckTest {
     /** One of the seed's channels has the video with chapters and subtitles: that channel and the video. */
     private suspend fun lessonOf(studio: CoreStudioRepository, channel: String): Pair<String, String>? {
         val found = list("CoreStudioRepository.content") { studio.content(ContentQuery(channel, text = LESSON)).items }
-        return found?.firstOrNull { it.title.startsWith(LESSON) }?.let { channel to it.id }
+        return found?.firstOrNull { LESSON in it.title }?.let { channel to it.id }
     }
 
     private suspend fun studioReads(studio: CoreStudioRepository, channel: String, video: String?) {
@@ -461,7 +461,7 @@ class QaReadCheckTest {
         const val PROBE = "QA"
 
         /** The seed's video with chapters, subtitles and comments. */
-        const val LESSON = "QA Video 1"
+        const val LESSON = "Introduction to Tafsir"
         const val MIN_READS = 60
         const val MAX_DEPTH = 6
         val NAMES = setOf("id", "title", "name", "displayName", "channelName")
