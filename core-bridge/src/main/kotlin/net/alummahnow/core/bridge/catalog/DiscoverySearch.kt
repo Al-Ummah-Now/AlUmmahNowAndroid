@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import net.alummahnow.core.bridge.internal.ServerRowsSerializer
 
 data class DiscoveryQuery(
     val text: String,
@@ -35,7 +36,7 @@ data class DiscoveryQuery(
 }
 
 @Serializable
-data class DiscoveryPage(val results: List<DiscoveryHit>, val nextCursor: String? = null)
+data class DiscoveryPage(@Serializable(ServerRowsSerializer::class) val results: List<DiscoveryHit>, val nextCursor: String? = null)
 
 @Serializable
 data class DiscoveryHit(
@@ -112,4 +113,4 @@ data class DiscoveryCategory(val value: String, val label: Map<String, String>, 
 internal data class DiscoveryCategoryEnvelope(val result: DiscoveryCategoryResult)
 
 @Serializable
-internal data class DiscoveryCategoryResult(val categories: List<DiscoveryCategory>)
+internal data class DiscoveryCategoryResult(@Serializable(ServerRowsSerializer::class) val categories: List<DiscoveryCategory>)

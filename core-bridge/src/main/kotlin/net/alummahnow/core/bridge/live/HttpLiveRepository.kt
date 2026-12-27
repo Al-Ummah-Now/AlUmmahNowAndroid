@@ -20,6 +20,7 @@ import kotlinx.serialization.json.put
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.internal.ServerRowsSerializer
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -245,7 +246,7 @@ private data class MessageDto(
 
 @Serializable
 private data class ChatDto(
-    val messages: List<MessageDto> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val messages: List<MessageDto> = emptyList(),
     val pinned: MessageDto? = null,
     val truncated: Boolean = false,
     val pollAfterMs: JsonElement? = null

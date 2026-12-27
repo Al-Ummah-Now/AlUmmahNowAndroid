@@ -17,6 +17,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.internal.HomeDiscoveryEnvelope
 import net.alummahnow.core.bridge.internal.ListEnvelope
+import net.alummahnow.core.bridge.internal.ServerRowsSerializer
 import net.alummahnow.core.bridge.internal.VideoDto
 import net.alummahnow.core.bridge.internal.toDetail
 import net.alummahnow.core.bridge.internal.toSummary
@@ -344,7 +345,7 @@ class TemporaryCatalogRepository(
         val payload = get<kotlinx.serialization.json.JsonElement>(url, what = "api/search/suggestions")
         val items = (payload as? JsonObject)?.get("data") ?: payload
         return json.decodeFromJsonElement(
-            kotlinx.serialization.builtins.ListSerializer(DiscoverySuggestion.serializer()),
+            ServerRowsSerializer(DiscoverySuggestion.serializer()),
             items
         )
     }

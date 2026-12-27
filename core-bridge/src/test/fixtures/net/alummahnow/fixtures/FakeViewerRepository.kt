@@ -301,9 +301,9 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
             poll = Poll(
                 question = "",
                 options = listOf(
-                    PollOption(1, if (arabic) "تلاوة كاملة" else "A full recitation", 120, null),
-                    PollOption(2, if (arabic) "خطبة الجمعة" else "The Friday khutbah", 64, null),
-                    PollOption(3, if (arabic) "بث مباشر للأسئلة" else "A live Q&A", 46, null)
+                    PollOption("option-1", if (arabic) "تلاوة كاملة" else "A full recitation", 120, null),
+                    PollOption("option-2", if (arabic) "خطبة الجمعة" else "The Friday khutbah", 64, null),
+                    PollOption("option-3", if (arabic) "بث مباشر للأسئلة" else "A live Q&A", 46, null)
                 ),
                 totalVotes = 230,
                 multipleChoice = false,
@@ -362,7 +362,7 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
         postsById[postId] = p.copy(likedByMe = liked, likes = count)
         return count
     }
-    override suspend fun vote(channelId: String, postId: String, optionIds: Set<Int>): Poll? {
+    override suspend fun vote(channelId: String, postId: String, optionIds: Set<String>): Poll? {
         write("vote:$postId:${optionIds.sorted().joinToString(",")}")
         val poll = postsById.getValue(postId).poll ?: return null
         val options = poll.options.map { if (it.id in optionIds) it.copy(votes = it.votes + 1) else it }

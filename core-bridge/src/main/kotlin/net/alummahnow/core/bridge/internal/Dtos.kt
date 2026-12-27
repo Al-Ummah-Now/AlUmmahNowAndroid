@@ -4,7 +4,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
 @Serializable
-internal data class ListEnvelope(val data: List<VideoDto> = emptyList(), val cursor: String? = null)
+internal data class ListEnvelope(
+    @Serializable(ServerRowsSerializer::class) val data: List<VideoDto> = emptyList(),
+    val cursor: String? = null
+)
 
 @Serializable
 internal data class VideoDto(
@@ -28,7 +31,7 @@ internal data class VideoDto(
     val category: String? = null,
     val availableResolutions: List<String> = emptyList(),
     val chapters: ChaptersDto? = null,
-    val subtitles: List<SubtitleDto> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val subtitles: List<SubtitleDto> = emptyList(),
     val likesCount: Long = 0,
     val commentsCount: Long = 0,
     val sharesCount: Long? = null,
@@ -42,7 +45,7 @@ internal data class VideoDto(
     val height: Double? = null,
     val format: String? = null,
     val seriesNext: Boolean? = null,
-    val audioTracks: List<AudioTrackDto> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val audioTracks: List<AudioTrackDto> = emptyList(),
     val allowDownloads: Boolean? = null,
     val contentUrl: String? = null
 )
@@ -57,7 +60,7 @@ internal data class AudioTrackDto(
 )
 
 @Serializable
-internal data class ChaptersDto(val chapters: List<ChapterDto> = emptyList())
+internal data class ChaptersDto(@Serializable(ServerRowsSerializer::class) val chapters: List<ChapterDto> = emptyList())
 
 @Serializable
 internal data class ChapterDto(
@@ -88,7 +91,7 @@ internal data class SubtitleDto(
 internal data class HomeDiscoveryEnvelope(val data: HomeDiscoveryData)
 
 @Serializable
-internal data class HomeDiscoveryData(val rails: List<HomeRailDto>)
+internal data class HomeDiscoveryData(@Serializable(ServerRowsSerializer::class) val rails: List<HomeRailDto>)
 
 @Serializable
 internal data class HomeRailDto(
@@ -97,7 +100,7 @@ internal data class HomeRailDto(
     val category: String? = null,
     val categoryLabel: Map<String, String> = emptyMap(),
     val info: HomeRailInfo,
-    val data: List<VideoDto>
+    @Serializable(ServerRowsSerializer::class) val data: List<VideoDto>
 )
 
 @Serializable

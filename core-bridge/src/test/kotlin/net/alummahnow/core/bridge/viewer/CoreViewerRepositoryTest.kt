@@ -238,20 +238,30 @@ class CoreViewerRepositoryTest {
             when (call.pathTemplate) {
                 "/api/community/posts/{id}" -> """{"id":"p1","channelId":"c1"}"""
                 "/api/community/channels/{cid}/posts/{pid}/vote" ->
-                    """{"success":true,"results":{"totalVotes":3,"options":[{"id":0,"text":"A","votes":2},{"id":1,"text":"B","votes":1}]}}"""
+                    """{"success":true,"results":{"totalVotes":3,
+                    "options":[{"id":"option-0","votes":2,"percentage":66.7},{"id":"option-1","votes":1,"percentage":33.3}]}}"""
                 else ->
                     """{"id":"p1","channelId":"c1","type":"poll","content":"Q?","likes":2,"comments":0,"createdAt":"2026-12-01T10:00:00Z",
-                    "poll":{"question":"Q?","options":[{"id":0,"text":"A","votes":1}],"totalVotes":1,"multipleChoice":false},
-                    "viewerHasLiked":true,"viewerPollVote":[0]}"""
+                    "poll":{"question":"Q?","options":[{"id":"option-0","text":"A","votes":1}],"totalVotes":1,"multipleChoice":false},
+                    "viewerHasLiked":true,"viewerPollVote":["option-0"]}"""
             }
         }
         val post = repo.post("p1")
         assertEquals(PostType.POLL, post.type)
         assertTrue(post.likedByMe)
-        assertEquals(setOf(0), post.poll?.myVotes)
+        assertEquals(setOf("option-0"), post.poll?.myVotes)
         assertEquals(mapOf("cid" to "c1", "pid" to "p1"), calls[1].pathParams)
-        assertEquals(3L, repo.vote("c1", "p1", setOf(1))?.totalVotes)
-        assertEquals("""{"optionIds":[1]}""", calls.last().bodyJson)
+        assertEquals(3L, repo.vote("c1", "p1", setOf("option-1"))?.totalVotes)
+        assertEquals("""{"optionIds":["option-1"]}""", calls.last().bodyJson)
+    }
+
+    @Test
+    fun `a video stored without words leaves the subscription feed readable`() = runTest {
+        val repo = repository {
+            """{"success":true,"data":[{"id":"v1","title":"One","description":null,"thumbnailUrl":"","views":0,"channelId":""},
+            {"title":"no id"},{"id":"v3","title":"Three","titleLocalized":{"ar":null}},{"id":"v4","title":"Four"}],"cursor":""}"""
+        }
+        assertEquals(listOf("v1", "v4"), repo.subscriptionFeed(null).videos.map { it.id })
     }
 
     @Test

@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge.catalog
 
 import kotlinx.serialization.Serializable
+import net.alummahnow.core.bridge.internal.ServerRowsSerializer
 import net.alummahnow.core.bridge.model.VideoSummary
 
 data class PublicPlaylist(val playlist: DiscoveryEntity, val videos: List<VideoSummary>)
@@ -33,12 +34,12 @@ data class PublicChannelSection(
 
 @Serializable
 data class PublicChannelSectionContent(
-    val videos: List<DiscoveryEntity> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val videos: List<DiscoveryEntity> = emptyList(),
     val playlist: DiscoveryEntity? = null,
-    val playlists: List<DiscoveryEntity> = emptyList(),
-    val channels: List<DiscoveryEntity> = emptyList(),
-    val streams: List<DiscoveryEntity> = emptyList(),
-    val posts: List<DiscoveryEntity> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val playlists: List<DiscoveryEntity> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val channels: List<DiscoveryEntity> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val streams: List<DiscoveryEntity> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val posts: List<DiscoveryEntity> = emptyList(),
     val spotlight: PublicChannelSpotlight? = null
 )
 
@@ -49,7 +50,7 @@ data class PublicChannelPage(val items: List<DiscoveryEntity>, val cursor: Strin
 
 @Serializable
 internal data class ChannelTabEnvelope(
-    val tabs: List<PublicChannelTab> = emptyList(),
+    @Serializable(ServerRowsSerializer::class) val tabs: List<PublicChannelTab> = emptyList(),
     val counts: Map<String, Int> = emptyMap(),
     val defaultTab: String = "home"
 )
@@ -58,10 +59,13 @@ internal data class ChannelTabEnvelope(
 internal data class ChannelSectionEnvelope(val result: ChannelSectionResult)
 
 @Serializable
-internal data class ChannelSectionResult(val sections: List<PublicChannelSection>)
+internal data class ChannelSectionResult(@Serializable(ServerRowsSerializer::class) val sections: List<PublicChannelSection>)
 
 @Serializable
-internal data class ChannelContentEnvelope(val data: List<DiscoveryEntity> = emptyList(), val cursor: String? = null)
+internal data class ChannelContentEnvelope(
+    @Serializable(ServerRowsSerializer::class) val data: List<DiscoveryEntity> = emptyList(),
+    val cursor: String? = null
+)
 
 @Serializable
 internal data class PlaylistDetails(
@@ -71,11 +75,11 @@ internal data class PlaylistDetails(
     val description: String? = null,
     val titleLocalized: Map<String, String> = emptyMap(),
     val descriptionLocalized: Map<String, String> = emptyMap(),
-    val videoItems: List<net.alummahnow.core.bridge.internal.VideoDto> = emptyList()
+    @Serializable(ServerRowsSerializer::class) val videoItems: List<net.alummahnow.core.bridge.internal.VideoDto> = emptyList()
 )
 
 @Serializable
-internal data class ShortsEnvelope(val items: List<ShortsItem>, val next: String? = null)
+internal data class ShortsEnvelope(@Serializable(ServerRowsSerializer::class) val items: List<ShortsItem>, val next: String? = null)
 
 @Serializable
 internal data class ShortsItem(
