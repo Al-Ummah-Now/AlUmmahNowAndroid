@@ -1,5 +1,6 @@
 package net.alummahnow.feature.live
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,13 +103,22 @@ internal fun LiveTag(text: String, isLive: Boolean = false) {
     )
 }
 
-/** What a stream is beside its status. Nothing for a plain stream that is not on air. */
+/**
+ * What a stream is beside its status. Nothing for a plain stream that is not on air.
+ * [nowLabel]: "Live", or "Live now" where no heading says so.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LiveTags(kind: LiveKind, event: LiveEventType?, isLive: Boolean, modifier: Modifier = Modifier) {
+internal fun LiveTags(
+    kind: LiveKind,
+    event: LiveEventType?,
+    isLive: Boolean,
+    modifier: Modifier = Modifier,
+    @StringRes nowLabel: Int = R.string.live_now
+) {
     if (!isLive && kind == LiveKind.LIVE && event == null) return
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (isLive) LiveTag(stringResource(R.string.live_now), isLive = true)
+        if (isLive) LiveTag(stringResource(nowLabel), isLive = true)
         if (kind == LiveKind.PREMIERE) LiveTag(stringResource(R.string.live_premiere))
         if (event != null) LiveTag(stringResource(event.label()))
     }

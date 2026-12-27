@@ -62,6 +62,7 @@ class ViewerChannelLiveFramesTest(private val look: ViewerEngagementFramesTest.L
         val title = show(Scene.LIVE).onAir.title
         waitFor(title)
         waitFor(liveTab)
+        waitFor(if (look.ar) "مباشر الآن" else "Live now")
         capture("live")
         compose.onNodeWithTag("channel-live-now").performClick()
         assertEquals(listOf("live" to "on-air"), opened)
