@@ -3,7 +3,7 @@
     <string name="live_title">Live</string>
     <string name="live_see_all">See all</string>
     <string name="live_now">Live</string>
-    <string name="live_on_air">On air</string>
+    <string name="live_on_air">Live now</string>
     <string name="live_channel_error">We couldn’t load this channel’s live streams.</string>
     <string name="live_past">Past live streams</string>
     <string name="live_more">Show more</string>
