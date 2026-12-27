@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import net.alummahnow.player.captions.CaptionVowelMarks
 
 /** A selectable video quality. [height] null means Auto (adaptive). */
 data class QualityOption(val height: Int?, val groupIndex: Int = -1, val trackIndex: Int = -1) {
@@ -90,6 +91,12 @@ object TrackOptions {
             .mapNotNull { f -> f.language?.let { SubtitleOption(it, f.label) } }
             .distinct()
         return listOf(SubtitleOption(null, null)) + languages
+    }
+
+    /** The video has Arabic captions, the only ones the vowel marks font draws. */
+    fun hasArabicCaptions(tracks: Tracks): Boolean = tracks.groups.any { group ->
+        group.type == C.TRACK_TYPE_TEXT &&
+            (0 until group.length).any { CaptionVowelMarks.isArabic(group.getTrackFormat(it).language) }
     }
 
     fun selectedSubtitle(params: TrackSelectionParameters, tracks: Tracks): SubtitleOption {

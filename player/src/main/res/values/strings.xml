@@ -31,6 +31,10 @@
     <string name="aun_player_caption_size">Text size</string>
     <string name="aun_player_caption_color">Text color</string>
     <string name="aun_player_caption_background">Background</string>
+    <string name="aun_player_caption_font">Font</string>
+    <string name="aun_player_caption_font_usual">Usual font</string>
+    <string name="aun_player_caption_font_vowel_marks">With vowel marks (tashkeel)</string>
+    <string name="aun_player_caption_font_vowel_marks_note">For Arabic captions. The marks are added automatically and can have mistakes.</string>
     <string name="aun_player_color_white">White</string>
     <string name="aun_player_color_yellow">Yellow</string>
     <string name="aun_player_color_cyan">Cyan</string>

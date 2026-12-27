@@ -8,6 +8,8 @@ plugins {
 android {
     sourceSets.getByName("test").kotlin.directories.add("../viewer-mobile/src/test/fixtures")
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
+    // A paused player with captions for the player's frames
+    sourceSets.getByName("test").kotlin.directories.add("../player/src/test/fixtures")
     sourceSets.getByName("test").resources.directories.add("../feature-home/src/test/resources")
     namespace = "net.alummahnow.tv"
     defaultConfig {

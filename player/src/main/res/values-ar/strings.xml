@@ -31,6 +31,10 @@
     <string name="aun_player_caption_size">حجم النص</string>
     <string name="aun_player_caption_color">لون النص</string>
     <string name="aun_player_caption_background">الخلفية</string>
+    <string name="aun_player_caption_font">الخط</string>
+    <string name="aun_player_caption_font_usual">الخط المعتاد</string>
+    <string name="aun_player_caption_font_vowel_marks">بالتشكيل</string>
+    <string name="aun_player_caption_font_vowel_marks_note">للترجمة العربية. تُضاف الحركات تلقائيًا وقد يقع فيها خطأ.</string>
     <string name="aun_player_color_white">أبيض</string>
     <string name="aun_player_color_yellow">أصفر</string>
     <string name="aun_player_color_cyan">سماوي</string>

@@ -93,6 +93,7 @@ import net.alummahnow.player.SeekGestures
 import net.alummahnow.player.SubtitleOption
 import net.alummahnow.player.TouchRules
 import net.alummahnow.player.TrackOptions
+import net.alummahnow.player.captions.vowelMarkRuns
 
 /**
  * Phone/tablet player: video, subtitles drawn in Compose (so Arabic cues get RTL alignment), and an
@@ -201,17 +202,18 @@ fun AunVideoPlayer(
         // Where a link cannot be pressed (a TV, the small window) the credit stays a line of the caption.
         val plainCredits = isTv || isInPictureInPicture
         val cues = remember(ui.cues, plainCredits, credits) {
-            ui.cues.mapNotNull { it.text?.toString() }.map {
+            ui.cues.mapNotNull { it.text }.map {
                 // With `playerCredits` off the credit line is left out of the caption, as the website does.
-                val split = splitQuranCredit(it)
-                when {
+                val split = splitQuranCredit(it.toString())
+                val credit = when {
                     !credits -> QuranCaptionCredit(split.text)
-                    plainCredits -> QuranCaptionCredit(it)
+                    plainCredits -> QuranCaptionCredit(it.toString())
                     else -> split
                 }
+                CaptionCue(credit, vowelMarkRuns(it))
             }
         }
-        val linkCredits = cues.any { it.credited }
+        val linkCredits = cues.any { it.credit.credited }
         // On a short frame (a phone held upright) a caption has no room between the timeline and the buttons in the
         // middle: play and skip move into the bottom row, as the website's player has them, for as long as captions are on.
         val captionsOn = cues.isNotEmpty() || TrackOptions.selectedSubtitle(ui.params, ui.tracks).language != null

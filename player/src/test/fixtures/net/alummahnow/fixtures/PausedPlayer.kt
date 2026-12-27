@@ -64,8 +64,9 @@ internal class PausedPlayer(
         invalidateState()
     }
 
-    fun showCaption(text: String?) {
-        val cues = if (text == null) emptyList() else listOf(Cue.Builder().setText(text).build())
+    fun showCaption(text: String?) = showCues(if (text == null) emptyList() else listOf(Cue.Builder().setText(text).build()))
+
+    fun showCues(cues: List<Cue>) {
         cueGroup = CueGroup(cues, 0)
         invalidateState()
     }

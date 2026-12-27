@@ -40,11 +40,14 @@ import androidx.media3.common.Tracks
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.collect.ImmutableList
 import java.util.Locale
+import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.bridge.model.Chapter
 import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.PausedPlayer
+import net.alummahnow.fixtures.captionFile
+import net.alummahnow.player.captions.VowelMarkFont
 import net.alummahnow.player.ui.AunVideoPlayer
 import net.alummahnow.player.ui.AutoplayToggle
 import net.alummahnow.player.ui.CaptionStyle
@@ -52,6 +55,7 @@ import net.alummahnow.player.ui.CaptionStyleStore
 import net.alummahnow.player.ui.PlayerExtras
 import net.alummahnow.player.ui.PlayerPictureInPicture
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -124,13 +128,19 @@ class CaptionsBesideControlsTest {
         return player
     }
 
-    private fun check(arabic: Boolean, captions: List<String>, resumed: Boolean = false, fontScale: Float = 1f) {
+    private fun check(
+        arabic: Boolean,
+        captions: List<String>,
+        resumed: Boolean = false,
+        fontScale: Float = 1f,
+        vowelMarks: Boolean = false
+    ) {
         val player = show(arabic, resumed, fontScale)
         for (size in frames) {
             for (caption in captions) {
                 compose.runOnIdle {
                     frame = size
-                    player.showCaption(caption)
+                    if (vowelMarks) player.showCues(captionFile("ar", caption)) else player.showCaption(caption)
                 }
                 val text = caption.substringBefore("\nSource").substringBefore("\n\u200f")
                 val shown = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
@@ -180,6 +190,18 @@ class CaptionsBesideControlsTest {
     fun `captions at the largest size a person can pick`() {
         CaptionStyleStore(RuntimeEnvironment.getApplication() as Context).save(CaptionStyle(scale = 2f))
         check(arabic = true, arabic)
+    }
+
+    /** The font has marks above and below the letters: its lines are taller. */
+    @Test
+    fun `Arabic captions with vowel marks`() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        assertNotNull(runBlocking { VowelMarkFont.load(context) })
+        CaptionStyleStore(context).save(CaptionStyle(vowelMarks = true))
+        check(arabic = true, arabic, vowelMarks = true)
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(arabic[1]).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layout)
+        assertTrue("the caption is in the font", layout.single().layoutInput.text.spanStyles.isNotEmpty())
     }
 
     /** The longest there is: two lines on a phone, with the source under them, and the system's text large. */

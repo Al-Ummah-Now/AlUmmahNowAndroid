@@ -22,7 +22,11 @@ android {
         versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
-    androidResources { generateLocaleConfig = true }
+    androidResources {
+        generateLocaleConfig = true
+        // The player's caption font (3 MB): this app shows no captions
+        ignoreAssetsPatterns += "TashkeelCaptions.ttf"
+    }
 }
 
 play {

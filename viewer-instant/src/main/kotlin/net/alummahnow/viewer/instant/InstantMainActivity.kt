@@ -68,6 +68,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.player.MediaItems
+import net.alummahnow.player.captions.captionedMediaSources
 import net.alummahnow.player.ui.AunVideoPlayer
 
 /** Resolved target for the Google Play Instant experience (`E22-D8`). */
@@ -240,7 +241,7 @@ private fun PlayableVideo(video: VideoDetail, startSeconds: Long?, onInstallFull
     val context = LocalContext.current
     val locale = currentLocale()
     val player = remember(video.id) {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setMediaSourceFactory(captionedMediaSources(context)).build().apply {
             val item = MediaItems.playable(video, locale)
             val startMs = startSeconds?.takeIf { it > 0 && !video.isShort }?.times(MS_PER_SECOND)
             if (startMs != null) setMediaItem(item, startMs) else setMediaItem(item)
