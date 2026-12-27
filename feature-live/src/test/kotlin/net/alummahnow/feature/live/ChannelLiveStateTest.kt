@@ -42,7 +42,13 @@ class ChannelLiveStateTest {
     }
 
     @Test fun `coming is soonest first without what never started, past has a recording`() = runTest {
-        answer(SCHEDULED, stream("later", SCHEDULED, 9), stream("gone", SCHEDULED, -6), stream("late", SCHEDULED, -5), stream("off", CANCELLED, 1))
+        answer(
+            SCHEDULED,
+            stream("later", SCHEDULED, 9),
+            stream("gone", SCHEDULED, -6),
+            stream("late", SCHEDULED, -5),
+            stream("off", CANCELLED, 1)
+        )
         answer(ENDED, stream("old", ENDED, -50, true), stream("none", ENDED, -2), stream("new", ENDED, -3, true))
         state.load()
         assertEquals(listOf("late", "later"), state.upcoming.map { it.id })

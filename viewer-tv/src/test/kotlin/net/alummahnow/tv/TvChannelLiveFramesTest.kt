@@ -56,7 +56,9 @@ class TvChannelLiveFramesTest {
                             YourChannels(ChannelLiveFixture.channels(arabic), onOpen = {})
                         }
                     } else {
-                        key(shown) { PublicChannelScreen(shown.catalog, "channel", byHandle = false, onOpen = { _, _ -> }, live = shown.live) }
+                        key(shown) {
+                            PublicChannelScreen(shown.catalog, "channel", byHandle = false, onOpen = { _, _ -> }, live = shown.live)
+                        }
                     }
                 }
             }

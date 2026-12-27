@@ -72,11 +72,11 @@ class TemporaryCatalogRepositoryTest {
                       {"id":"p","content":"Words","image":{"url":"https://x.test/p.jpg"},"createdAt":"2026-12-20T10:00:00.000Z"}]}}]}}"""
                 )
                 request.url.encodedPath.endsWith("/tabs") -> MockResponse(
-                    body = """{"success":true,"data":{"defaultTab":"home","counts":{"live":0,"shorts":0},"tabs":[
+                    body = """{"defaultTab":"home","counts":{"live":0,"shorts":0},"tabs":[
                     {"id":"home","name":"Home","visible":true,"position":0},{"id":"shorts","name":"Shorts","visible":true,"position":1},
-                    {"id":"live","name":"Live","visible":true,"position":2}]}}"""
+                    {"id":"live","name":"Live","visible":true,"position":2}]}"""
                 )
-                else -> MockResponse(body = """{"success":true,"data":{"id":"c1","name":"Channel"}}""")
+                else -> MockResponse(body = """{"id":"c1","name":"Channel"}""")
             }
         }
         val signedIn = TemporaryCatalogRepository(server.url("/").toString(), accessToken = { "token" })

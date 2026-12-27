@@ -94,12 +94,7 @@ class MainActivity : ComponentActivity() {
         var signedIn: CoreTvViewerAccount? = null
         val viewerToken: suspend () -> String? = { signedIn?.accessToken() }
         val catalog = TemporaryCatalogRepository(BuildConfig.API_BASE_URL, accessToken = viewerToken)
-        // The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`)
-        val siteTheme = SiteThemeStore(
-            HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme,
-            PrefsSiteThemeCache(applicationContext),
-            brandTheme = FanousThemeId.fromSite(BuildBrand.siteTheme)
-        )
+        val siteTheme = siteThemeStore()
         val account = runCatching { CoreTvViewerAccount(applicationContext, catalog) }
             .onFailure { AunLog.w("tv-account", "account storage unavailable", "error" to it.javaClass.simpleName) }
             .getOrNull()
@@ -138,6 +133,13 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+
+    /** The site theme an admin picks, the one the websites show (admin-api `GET /public/site-theme`). */
+    private fun siteThemeStore() = SiteThemeStore(
+        HttpSiteThemeService(BuildConfig.ADMIN_API_BASE_URL)::siteTheme,
+        PrefsSiteThemeCache(applicationContext),
+        brandTheme = FanousThemeId.fromSite(BuildBrand.siteTheme)
+    )
 
     companion object {
         private const val PREFS_NAME = "aun_tv_prefs"

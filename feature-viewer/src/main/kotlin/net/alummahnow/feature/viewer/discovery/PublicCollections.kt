@@ -63,6 +63,7 @@ import net.alummahnow.core.bridge.catalog.PublicChannelSection
 import net.alummahnow.core.bridge.catalog.PublicChannelTab
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveStatus
+import net.alummahnow.core.bridge.live.LiveStream
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
@@ -95,6 +96,7 @@ fun PublicChannelScreen(
 ) {
     var attempt by remember(id, byHandle) { mutableIntStateOf(0) }
     var state by remember(repository, id, byHandle) { mutableStateOf<Result<PublicChannel>?>(null) }
+
     // A page that is there stays when it is read again and that fails
     suspend fun read() {
         val answer = readPublic { repository.publicChannel(id, byHandle) }
@@ -156,7 +158,9 @@ private fun ChannelBody(
     val populated = channel.sections.filter { section -> section.populatedContent?.hasItems() == true }
     val showsSections = active == "home" && populated.isNotEmpty()
     // The streams on air that the creator's own sections show: the page shows each once
-    val inSections = populated.flatMap { it.populatedContent?.streams.orEmpty() }.filter { it.status == LiveStatus.LIVE }.map { it.id }.toSet()
+    val inSections = populated.flatMap {
+        it.populatedContent?.streams.orEmpty()
+    }.filter { it.status == LiveStatus.LIVE }.map { it.id }.toSet()
     if (live != null) {
         val onAir = live.onAir.map { it.id }.toSet()
         // What is on air changed: the sections that list live streams are read again
@@ -415,16 +419,7 @@ private fun LazyListScope.sectionItems(
                     cardWidth = 256.dp
                 )
             }
-            if (content.streams.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp)
-                ) {
-                    items(content.streams.distinctBy { it.id }, key = { it.id }) { stream ->
-                        LiveCard(stream, onClick = { onOpen("live", stream.id) }, width = 256.dp, showsChannel = false)
-                    }
-                }
-            }
+            SectionStreams(content.streams, onOpen)
             other.forEach { (type, items) ->
                 if (items.isNotEmpty()) {
                     LazyRow(
@@ -440,6 +435,20 @@ private fun LazyListScope.sectionItems(
                     }
                 }
             }
+        }
+    }
+}
+
+/** The live streams of a channel's section, each with its picture and a badge or start time. */
+@Composable
+private fun SectionStreams(streams: List<LiveStream>, onOpen: (String, String) -> Unit) {
+    if (streams.isEmpty()) return
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)
+    ) {
+        items(streams.distinctBy { it.id }, key = { it.id }) { stream ->
+            LiveCard(stream, onClick = { onOpen("live", stream.id) }, width = 256.dp, showsChannel = false)
         }
     }
 }
