@@ -92,6 +92,8 @@ Locally:
 
 The tests against the deployed QA environment (`scripts/qa-deployed-tests.sh`) are left out of PR and `main` CI. They run only as the release gate, `qa-e2e.yml`: Studio's sign-in, upload, bulk edit, delete and restore, sign-out flow and the viewer's playback.
 
+The same gate runs `QaReadCheckTest`, which asks QA every read the apps' repositories make and fails when an answer cannot be read or a seeded list is empty. A new read must be added to it, or to `NOT_CHECKED` in `scripts/qa_reads.py` with the reason; CI fails a pull request that forgets.
+
 ## Layout
 
 ```

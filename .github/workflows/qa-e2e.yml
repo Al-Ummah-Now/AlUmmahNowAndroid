@@ -3,7 +3,7 @@ name: QA E2E (release gate)
 # Instrumented tests against the deployed QA (auth.qa / videos.api.qa): Studio signs in with the browser,
 # uploads, bulk-edits, deletes, restores and signs out; the viewer plays a QA video.
 # Owner rule 2026-11-13: tests against the deployed QA run only on releases, never on PRs, main or a
-# schedule (QA D1 cost). release.yml calls this before anything is published; it can also be run by hand.
+# schedule (QA D1 cost). The read check asks every read the apps make. release.yml calls this before anything is published; it can also be run by hand.
 # The test list lives in scripts/qa-deployed-tests.sh; PR/main CI leaves exactly those tests out.
 on:
   workflow_call:
@@ -16,6 +16,35 @@ env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
 
 jobs:
+  # Every read of the viewer, Studio and Admin apps, asked of QA through their own repositories (QaReadCheckTest). No
+  # emulator. Reads only. The log is public: tokens are taken out, and the report names calls and fields, never an answer.
+  qa-reads:
+    name: every read against QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      # Built before anything signs in: the build runs without a secret and the tokens stay fresh.
+      - name: Build the check
+        run: ./gradlew :core-bridge:compileDebugUnitTestKotlin
+      - name: Read everything from QA
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          AUN_QA_REPORT: ${{ runner.temp }}/qa-reads.txt
+        # No configuration cache: it would keep the tokens in a file.
+        run: |
+          rc=0
+          python3 scripts/qa_read_check.py ./gradlew :core-bridge:testDebugUnitTest --tests '*QaReadCheckTest' --rerun \
+            --no-configuration-cache || rc=$?
+          # Skipped tests end green: the check must have written its report.
+          cat "$AUN_QA_REPORT" || { echo "::error::The read check did not run"; exit 1; }
+          exit "$rc"
+
   qa-e2e:
     name: QA E2E on emulator (API 35)
     runs-on: ubuntu-latest
