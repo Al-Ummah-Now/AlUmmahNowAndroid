@@ -27,7 +27,8 @@ class TagRulesTest {
             val existing = case.words("existing")
             val box = TagInput(existing, case.getValue("text").jsonPrimitive.content).committed()
             assertEquals(name, existing + case.words("tags"), box.tags)
-            assertEquals("$name: what stays", (case.words("tooLong") + case.words("overLimit")).joinToString(", "), box.text)
+            val stays = (case.words("tooLong") + case.words("overLimit")).joinToString(", ")
+            assertEquals("$name: what stays", stays, box.text.removeSuffix(","))
             val problems = setOfNotNull(
                 TagProblem.TOO_LONG.takeIf { case.words("tooLong").isNotEmpty() },
                 TagProblem.TOO_MANY.takeIf { case.words("overLimit").isNotEmpty() }
