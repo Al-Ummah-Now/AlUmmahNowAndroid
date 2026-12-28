@@ -88,7 +88,7 @@ internal class TagAssist(
         ask(Route.OWN) { it.repository.tagSuggestions(it.channelId, query) }?.let { own = query to it }
     }
 
-    /** Asks again while more may come, for at most a minute. */
+    /** Asks again while more may come, for at most a minute. What comes later goes last: nothing moves under a finger. */
     suspend fun readItem(about: TagContext?, tags: List<String>) {
         if (about == null || about.isEmpty) {
             fromItem = emptyList()
@@ -96,9 +96,13 @@ internal class TagAssist(
         }
         try {
             withTimeoutOrNull(ITEM_AT_MOST_MS) {
+                var shown = emptyList<TagSuggestion>()
                 do {
                     val answer = ask(Route.ITEM) { it.repository.itemTagSuggestions(it.channelId, about, tags) }
-                    if (answer != null) fromItem = answer.suggestions
+                    if (answer != null) {
+                        shown = (shown + answer.suggestions).distinctBy { TagRules.key(it.tag) }
+                        fromItem = shown
+                    }
                     isLooking = answer?.isPending == true
                     if (isLooking) delay(ITEM_EVERY_MS)
                 } while (isLooking)
@@ -131,11 +135,12 @@ internal class TagAssist(
     fun groups(input: TagInput, channelOnly: Boolean): TagGroups {
         if (input.isFull) return TagGroups()
         val shown = (input.tags.map(TagRules::key) + dismissed).toMutableSet()
-        val offers = added.mapNotNull { tag -> counterparts[TagRules.key(tag)].takeIf { tag in input } }
-            .filter { offer -> offer.counterpart?.let { shown.add(TagRules.key(it)) } == true }
         val typed = TagRules.key(input.query)
         fun matches(suggestion: TagSuggestion) = typed in TagRules.key(suggestion.tag)
-        val item = fromItem.filter { matches(it) && shown.add(TagRules.key(it.tag)) }
+        val item = fromItem.filter { matches(it) && TagRules.key(it.tag) !in shown }.take(ITEM_SHOWN)
+        shown += item.map { TagRules.key(it.tag) }
+        val offers = added.mapNotNull { tag -> counterparts[TagRules.key(tag)].takeIf { tag in input } }
+            .filter { offer -> offer.counterpart?.let { shown.add(TagRules.key(it)) } == true }
         val (query, answer) = own
         // The server also finds words that mean the same; until it has answered, the last answer is narrowed here
         val fresh = if (query == input.query) answer else answer.filter(::matches)
@@ -150,6 +155,9 @@ internal class TagAssist(
         const val ITEM_AT_MOST_MS = 60_000L
         const val COUNTERPART_PAUSE_MS = 200L
         const val OWN_SHOWN = 8
+
+        /** The next ones follow as these are added or dismissed. */
+        const val ITEM_SHOWN = 10
     }
 }
 

@@ -425,8 +425,12 @@ class CoreStudioRepository(
     override suspend fun itemTagSuggestions(channelId: String, about: TagContext, tags: List<String>): ItemTagSuggestions {
         val body = buildJsonObject {
             about.videoId?.let { put("videoId", it) }
-            if (about.title.isNotEmpty()) put("title", JsonObject(about.title.mapValues { JsonPrimitive(it.value) }))
-            if (about.description.isNotEmpty()) put("description", JsonObject(about.description.mapValues { JsonPrimitive(it.value) }))
+            // With a video, an emptied text is sent as empty: the server would read the stored one instead
+            val isVideo = about.videoId != null
+            if (isVideo || about.title.isNotEmpty()) put("title", JsonObject(about.title.mapValues { JsonPrimitive(it.value) }))
+            if (isVideo || about.description.isNotEmpty()) {
+                put("description", JsonObject(about.description.mapValues { JsonPrimitive(it.value) }))
+            }
             if (tags.isNotEmpty()) put("tags", tagArray(tags))
         }
         val answer = J.parse(call("POST", TAG_SUGGESTIONS, mapOf("channelId" to channelId), body = body)).unwrap().obj()
@@ -712,7 +716,9 @@ class CoreStudioRepository(
     private companion object {
         const val SUGGESTION_LIMIT = 6
         const val TAG_SUGGESTIONS = "/api/channels/{channelId}/tag-suggestions"
-        const val TAG_LIMIT = 10
+
+        /** The most the server gives: those on the item already are left out here. */
+        const val TAG_LIMIT = 50
         const val LIVE_PAGE = 30
         const val LIVE_CHAT_PAGE = 50
 

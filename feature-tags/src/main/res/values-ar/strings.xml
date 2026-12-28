@@ -26,7 +26,7 @@
     <string name="tags_english">الإنجليزية</string>
     <string name="tags_source_title">من العنوان</string>
     <string name="tags_source_description">من الوصف</string>
-    <string name="tags_source_transcript">من النص المكتوب</string>
+    <string name="tags_source_transcript">من النص المفرّغ</string>
     <string name="tags_source_translation">من الترجمة</string>
     <string name="tags_source_channel">مستخدم في قناتك</string>
     <string name="tags_source_glossary">من قائمة المصطلحات الإسلامية</string>

@@ -53,6 +53,39 @@ class TagAssistTest {
         assertFalse(assist.isLooking)
     }
 
+    private fun answer(status: String, vararg tags: String) =
+        """{"status":"$status","suggestions":[${tags.joinToString(",") { """{"tag":"$it","language":"en","source":"title"}""" }}]}"""
+
+    @Test fun `what is found later goes after what is there`() = runTest {
+        server.found = listOf(answer("pending", "Tafsir", "Quran"), answer("done", "Revelation", "Quran", "Tafsir"))
+        val assist = assist()
+        assist.readItem(about, emptyList())
+        assertEquals(listOf("Tafsir", "Quran", "Revelation"), assist.fromItem())
+        server.found = listOf(answer("done", "Prayer"))
+        assist.readItem(about.copy(title = mapOf("en" to "Prayer")), emptyList())
+        assertEquals("another title starts again", listOf("Prayer"), assist.fromItem())
+    }
+
+    @Test fun `ten show at a time, and the next follow`() = runTest {
+        server.found = listOf(answer("done", *(1..12).map { "tag $it" }.toTypedArray()))
+        val assist = assist()
+        assist.readItem(about, emptyList())
+        assertEquals((1..10).map { "tag $it" }, assist.fromItem())
+        assist.dismiss("tag 2")
+        assertEquals(listOf("tag 1") + (3..11).map { "tag $it" }, assist.fromItem())
+        assertEquals((3..12).map { "tag $it" }, assist.fromItem(TagInput(listOf("tag 1"))))
+    }
+
+    @Test fun `a tag found in the item stays there when it is the other language's too`() = runTest {
+        server.found = listOf(answer("done", "صلاة"))
+        val assist = assist()
+        assist.readItem(about, emptyList())
+        val added = TagInput(listOf("Prayer"))
+        assist.readCounterparts(added.tags)
+        assertEquals(listOf("صلاة"), assist.fromItem(added))
+        assertTrue(assist.offers(added).isEmpty())
+    }
+
     @Test fun `it stops quietly after a minute`() = runTest {
         server.found = listOf(TagServer.PENDING)
         val assist = assist()
