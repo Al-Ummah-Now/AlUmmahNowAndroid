@@ -86,6 +86,7 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.durationLabel
+import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
@@ -318,7 +319,8 @@ internal fun LiveTextField(
     hint: String? = null,
     problem: String? = null,
     imeAction: ImeAction = ImeAction.Done,
-    onImeAction: (() -> Unit)? = null
+    onImeAction: (() -> Unit)? = null,
+    lines: IntRange = 1..1
 ) {
     val f = LocalFanous.current
     BasicTextField(
@@ -328,8 +330,10 @@ internal fun LiveTextField(
             contentDescription = label
             if (problem != null) error(problem)
         },
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = f.colors.textPrimary.color),
+        singleLine = lines.last == 1,
+        minLines = lines.first,
+        maxLines = lines.last,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = f.colors.textPrimary.color).ownDirection(),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction),
         keyboardActions = onImeAction?.let { KeyboardActions(onAny = { it() }) } ?: KeyboardActions.Default,
@@ -429,7 +433,23 @@ internal fun LiveTitleField(draft: LiveStreamDraft, isTitleMissing: Boolean, onD
     }
 }
 
-/** The stream's tags. Suggestions come from its title. */
+@Composable
+internal fun LiveDescriptionField(draft: LiveStreamDraft, onDraft: ((LiveStreamDraft) -> LiveStreamDraft) -> Unit) {
+    val label = stringResource(R.string.studio_field_description)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LiveLabel(label, Modifier.clearAndSetSemantics { })
+        LiveTextField(
+            draft.description.orEmpty(),
+            { text -> onDraft { it.copy(description = text) } },
+            label,
+            Modifier.testTag("live-description"),
+            imeAction = ImeAction.Default,
+            lines = 2..4
+        )
+    }
+}
+
+/** The stream's tags. Suggestions come from its title and description. */
 @Composable
 internal fun LiveTagsField(draft: LiveStreamDraft, onDraft: ((LiveStreamDraft) -> LiveStreamDraft) -> Unit) {
     val label = stringResource(R.string.studio_field_tags)
@@ -440,7 +460,7 @@ internal fun LiveTagsField(draft: LiveStreamDraft, onDraft: ((LiveStreamDraft) -
             onChange = { change -> onDraft { it.copy(tags = change(it.tags ?: TagInput())) } },
             label = label,
             name = "live-tags",
-            about = remember(draft.title) { TagContext.of(listOf(draft.title), description = "") },
+            about = remember(draft.title, draft.description) { TagContext.of(listOf(draft.title), draft.description.orEmpty()) },
             isStream = true,
             frame = { isWrong -> Modifier.liveField(isWrong = isWrong) }
         )

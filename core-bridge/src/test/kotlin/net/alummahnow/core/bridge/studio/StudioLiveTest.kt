@@ -39,6 +39,16 @@ class StudioLiveTest {
         assertTrue(call.idempotencyKey != null)
     }
 
+    @Test fun `a description is sent when there is one, and read back`() = runTest {
+        val answer = """{"success":true,"result":{"stream":{"id":"s1","title":"T","description":"After Maghrib"}}}"""
+        val stream = repo { answer }.createLiveStream("c1", LiveStreamDraft("T", description = " After Maghrib\n"))
+        assertTrue(calls.single().bodyJson.orEmpty().startsWith("""{"title":"T","description":"After Maghrib","""))
+        val draft = LiveStreamDraft(stream)
+        assertEquals("After Maghrib", draft.description)
+        repo { """{"success":true}""" }.updateLiveStream("s1", "c1", draft.copy(description = ""))
+        assertTrue("emptied", calls.last().bodyJson.orEmpty().contains(""""description":"","""))
+    }
+
     @Test fun `the list reads times, views and the recording`() = runTest {
         val streams = repo {
             """{"success":true,"result":{"data":[

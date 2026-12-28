@@ -29,7 +29,8 @@ data class StudioLiveStream(
     /** The recording can be watched. */
     val hasRecording: Boolean = false,
     /** Null when the server did not say. */
-    val tags: List<String>? = null
+    val tags: List<String>? = null,
+    val description: String? = null
 )
 
 /** What the creator chooses before a stream starts. */
@@ -38,9 +39,12 @@ data class LiveStreamDraft(
     val isPrivate: Boolean = false,
     val allowChat: Boolean = true,
     /** Null until there are any: tags the server did not tell of are never written over. */
-    val tags: TagInput? = null
+    val tags: TagInput? = null,
+    /** Null until there is one, as the server leaves it out. */
+    val description: String? = null
 ) {
-    constructor(stream: StudioLiveStream) : this(stream.title, stream.isPrivate, stream.allowChat, stream.tags?.let(TagInput::of))
+    constructor(stream: StudioLiveStream) :
+        this(stream.title, stream.isPrivate, stream.allowChat, stream.tags?.let(TagInput::of), stream.description)
 
     /** As it is sent: what is typed in the tag box is a tag, or stays there ([hasTagsLeft]). */
     fun committed(): LiveStreamDraft = copy(tags = tags?.committed())
