@@ -186,6 +186,8 @@ private fun TagBox(
         value = input.text,
         onValueChange = { text -> onChange { it.typed(text) } },
         modifier = Modifier
+            // Half of the label stands above the border, as in the form's other fields
+            .padding(top = if (frame == null) LABEL_ABOVE else 0.dp)
             .fillMaxWidth()
             .onFocusChanged {
                 if (wasFocused && !it.isFocused && input.text.isNotEmpty()) commit()
@@ -303,7 +305,7 @@ private fun Group(
     chips: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit
 ) {
     Column(Modifier.fillMaxWidth().testTag(tag), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = HEADING), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
                 Modifier.weight(1f).then(if (isAnnounced) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
@@ -331,3 +333,7 @@ private fun Group(
 private const val TEXT_LINES = 4
 private val TEXT_AT_LEAST = 72.dp
 private val CURSOR = 4.dp
+private val LABEL_ABOVE = 8.dp
+
+/** With its button or without, a heading stands as far from the group before it. */
+private val HEADING = 48.dp

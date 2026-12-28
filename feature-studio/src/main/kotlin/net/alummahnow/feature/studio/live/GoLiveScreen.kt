@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -152,6 +153,7 @@ private fun SheetLayout(
     height: Dp,
     preview: @Composable (Modifier) -> Unit
 ) {
+    val isTyping = isKeyboardOpen()
     val isChatOpen = page.isChatToggled && state.isChatOpen && state.step == LiveStep.ON_AIR
     BackHandler(enabled = isChatOpen, onBack = actions.onToggleChat)
     Picture(Modifier.fillMaxSize(), preview) {}
@@ -183,13 +185,21 @@ private fun SheetLayout(
             state.step == LiveStep.SETUP || state.step == LiveStep.STARTING -> Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = height * SHEET_HEIGHT)
+                    .heightIn(max = height * if (state.problem?.isAboutCamera == true) SHEET_HEIGHT_NO_PICTURE else SHEET_HEIGHT)
                     .fanousMaterial(FanousMaterialKind.Card, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                    .verticalScroll(rememberScrollState())
                     .windowInsetsPadding(bottom)
                     .padding(start = 18.dp, top = 20.dp, end = 18.dp, bottom = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) { if (state.step == LiveStep.SETUP) SetupForm(state, page, actions, isNarrow = false) else StartingNote(state, actions) }
+            ) {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (state.step == LiveStep.SETUP) SetupForm(state, page, actions, isNarrow = false) else StartingNote(state, actions)
+                    if (state.step == LiveStep.SETUP && isTyping) SetupEnd(state, actions)
+                }
+                if (state.step == LiveStep.SETUP && !isTyping) SetupEnd(state, actions)
+            }
             else -> Controls(
                 state,
                 page.isChatToggled,
@@ -274,27 +284,34 @@ private fun OverPicture(state: LiveSessionState, page: GoLivePage, actions: GoLi
 
 @Composable
 private fun SetupCard(state: LiveSessionState, page: GoLivePage, actions: GoLiveActions, modifier: Modifier) {
+    val isTyping = isKeyboardOpen()
     val f = LocalFanous.current
     Column(
         modifier
             .fanousMaterial(FanousMaterialKind.Card, LiveCardShape)
-            .verticalScroll(rememberScrollState())
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (state.step == LiveStep.SETUP) {
-            Text(
-                stringResource(R.string.studio_live_new),
-                Modifier.semantics { heading() },
-                color = f.colors.textPrimary.color,
-                fontSize = 20.sp,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            SetupForm(state, page, actions, isNarrow = true)
-        } else {
-            StartingNote(state, actions)
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (state.step == LiveStep.SETUP) {
+                Text(
+                    stringResource(R.string.studio_live_new),
+                    Modifier.semantics { heading() },
+                    color = f.colors.textPrimary.color,
+                    fontSize = 20.sp,
+                    lineHeight = 30.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                SetupForm(state, page, actions, isNarrow = true)
+            } else {
+                StartingNote(state, actions)
+            }
+            if (state.step == LiveStep.SETUP && isTyping) SetupEnd(state, actions)
         }
+        if (state.step == LiveStep.SETUP && !isTyping) SetupEnd(state, actions)
     }
 }
 
@@ -530,6 +547,14 @@ private fun SetupForm(state: LiveSessionState, page: GoLivePage, actions: GoLive
         icon = Icons.Outlined.ScreenRotation
     )
     LiveNote(stringResource(if (page.areNotificationsOn) R.string.studio_live_stay_note else R.string.studio_live_stay_note_silent))
+}
+
+/**
+ * Go live and what stands in its way: in view however far the form is scrolled. While the keyboard is open it is the
+ * form's last line instead, and the field being typed in has the room.
+ */
+@Composable
+private fun SetupEnd(state: LiveSessionState, actions: GoLiveActions) {
     val problem = state.problem
     if (problem != null && !problem.isAboutCamera) LiveProblemText(stringResource(problem.text()))
     LiveButton(
@@ -540,6 +565,9 @@ private fun SetupForm(state: LiveSessionState, page: GoLivePage, actions: GoLive
         enabled = problem == null || !problem.isAboutCamera
     )
 }
+
+@Composable
+private fun isKeyboardOpen(): Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
 @Composable
 private fun isScreenUpright(): Boolean =
@@ -695,5 +723,8 @@ private val SMALL_HEIGHT = 480.dp
 private const val PICTURE_RATIO = 16f / 9f
 private const val BUBBLE_WIDTH = 0.88f
 private const val SHEET_HEIGHT = 0.72f
+
+/** Leaves room for what is wrong with the camera, and its button. */
+private const val SHEET_HEIGHT_NO_PICTURE = 0.54f
 private const val CHAT_HEIGHT = 0.55f
 private const val SIDE_BY_SIDE_FONT = 1.3f
