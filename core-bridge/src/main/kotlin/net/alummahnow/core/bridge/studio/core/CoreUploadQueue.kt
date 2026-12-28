@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ import net.alummahnow.core.UploadEngineInterface
 import net.alummahnow.core.UploadInfo
 import net.alummahnow.core.UploadRequest
 import net.alummahnow.core.UploadState
+import net.alummahnow.core.UploadWait
 import net.alummahnow.core.Visibility as CoreVisibility
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
@@ -40,6 +42,8 @@ import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadQueue
+import net.alummahnow.core.bridge.studio.UploadStop
+import net.alummahnow.core.bridge.studio.UploadWaiting
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.Visibility
 import net.alummahnow.core.uploadConfigDefault
@@ -52,6 +56,9 @@ import net.alummahnow.core.uploadConfigDefault
  * The copy needs the video's size plus [StagingSpace.MARGIN_BYTES] free: [enqueue] refuses a batch that doesn't fit
  * with [CoreError.NotEnoughSpace], and a file that no longer fits when its turn comes (or fills the disk while it is
  * copied) stays in the queue as failed with [UploadItem.noRoom], its partial copy deleted.
+ *
+ * A picked file that can't be read when its turn comes stays as failed with [UploadStop.FILE_GONE]; the person chooses
+ * it again ([chooseFile]). A lost connection never fails an upload: the engine waits and goes on from the saved place.
  *
  * After the engine finishes, the values `upload/initiate` does not take are applied: language
  * (`PUT /api/videos/{id}`), playlists (`/api/playlists/upload-adds`) and the schedule
@@ -67,19 +74,22 @@ class CoreUploadQueue(
     private val repositoryFor: (userId: String) -> StudioRepository,
     /** Schedules processing of the durable queue. */
     private val onWorkNeeded: () -> Unit,
+    /** Schedules it for uploads left from before, unless that is done already. */
+    private val onWorkLeft: () -> Unit = onWorkNeeded,
     /** The brand the queue belongs to; null only in tests, which bring their own [newEngine]. */
     tenant: Tenant? = null,
     newEngine: ((userId: String, dir: File) -> UploadEngineInterface)? = null,
     private val holdTimeoutMs: Long = HOLD_TIMEOUT_MS,
     /** The account may be deleted (the answer to its deletion is missing): nothing of it starts until that is known. */
     private val blocked: (userId: String) -> Boolean = { false },
-    transfersAllowed: () -> Boolean = { true },
+    private val transfersAllowed: () -> Boolean = { true },
     /** Free bytes on a folder's volume; tests fill the disk. */
     private val freeBytes: (File) -> Long = StagingSpace::freeBytes,
     /** Opens a staged copy for writing; tests fill the disk part way. */
     private val openTarget: (File) -> java.io.OutputStream = { it.outputStream() },
     /** Null: no collaborators here. */
-    private val collaborationsFor: (userId: String) -> CollaborationsRepository? = { null }
+    private val collaborationsFor: (userId: String) -> CollaborationsRepository? = { null },
+    private val now: () -> Long = System::currentTimeMillis
 ) : UploadQueue {
     private val app = context.applicationContext
     private val newEngine = newEngine ?: { userId, dir ->
@@ -92,6 +102,9 @@ class CoreUploadQueue(
             AndroidConnectivity(app, transfersAllowed)
         )
     }
+
+    /** The device's own state: without [transfersAllowed] the engine is told it is offline. */
+    private val device = AndroidConnectivity(app)
 
     /** Where the Core keeps the brand's queue: `files/uploads` for Al Ummah Now. */
     private val root = File(app.filesDir, "uploads").let { tenant?.path(it.absolutePath)?.let(::File) ?: it }.apply { mkdirs() }
@@ -144,12 +157,14 @@ class CoreUploadQueue(
         /** Set when there was no room for its copy: what it needs and what was free. It waits for Retry. */
         val noRoomNeeded: Long? = null,
         val noRoomFree: Long? = null,
-        val collaborators: List<CollaboratorChoice> = emptyList()
+        val collaborators: List<CollaboratorChoice> = emptyList(),
+        /** The picked file could not be read when its turn came. It waits until the person chooses it again. */
+        val fileGone: Boolean = false
     ) {
         val noRoom: SpaceShortfall? get() = noRoomNeeded?.let { SpaceShortfall(it, noRoomFree ?: 0) }
 
-        /** Staged when its turn comes: not waiting for Retry after a full disk. */
-        val stages: Boolean get() = noRoomNeeded == null
+        /** Staged when its turn comes: not waiting for the person after a full disk or a lost file. */
+        val stages: Boolean get() = noRoomNeeded == null && !fileGone
     }
 
     /** What to do after an engine upload finishes (keyed by engine upload id). */
@@ -269,29 +284,74 @@ class CoreUploadQueue(
     }
 
     /**
-     * Runs from the background worker: stages and hands pending files to the engine, then waits
-     * until nothing is active, applying follow-ups. [onUpdate] is called about once a second.
+     * Runs from the background worker: stages and hands pending files to the engine, then stays until nothing more can
+     * happen by itself, applying follow-ups. An upload that waits for the internet keeps it; one that waits for the person
+     * does not. [onUpdate] is called about once a second.
      */
     suspend fun process(onUpdate: (List<UploadItem>) -> Unit) {
-        while (true) {
-            // Every round: a batch queued while another uploads is staged too.
-            stagePending()
-            applyFollowUps()
-            val now = refresh()
-            onUpdate(now)
-            // The notification follows the selected account, but the job also owns transfers from other accounts.
-            val selected = activeUserId()
-            val otherTransfers = synchronized(engines) { engines.toMap() }.any { (userId, engine) ->
-                userId != selected && !isHeld(userId) && runCatching { engine.list().any { it.state in RUNNING } }.getOrDefault(false)
+        val watch = DefaultNetworkWatch(
+            onMoved = { eachEngine { networkChanged() } },
+            onBack = {
+                settleAt = 0
+                eachEngine { poke() }
             }
-            val selectedTransfers = now.any { it.isActive && it.phase != UploadPhase.PREPARING }
-            if (!otherTransfers && !selectedTransfers && !waitsToStage(load())) {
-                // A transfer can finish after the first settling pass and before the last activity check.
-                applyFollowUps()
-                break
+        )
+        watch.during(app) {
+            settleAt = 0
+            // What waited for this run to start need not wait longer.
+            eachEngine { poke() }
+            var quiet = 0
+            while (true) {
+                // Every round: a batch queued while another uploads is staged too.
+                stagePending()
+                if (now() >= settleAt) applyFollowUps()
+                val items = refresh()
+                onUpdate(items)
+                if (goesOn(items)) {
+                    quiet = 0
+                } else {
+                    // One that rests was just told to try again: give the engine time to say how that went.
+                    val rests = items.any { it.rests }
+                    if (!rests || ++quiet > REST_ROUNDS) {
+                        // A transfer can finish after the first settling pass and before the last activity check.
+                        applyFollowUps()
+                        if (settleAt == 0L) break
+                    }
+                }
+                delay(POLL_MS)
             }
-            delay(POLL_MS)
         }
+    }
+
+    /** Something still happens by itself: a file to copy, a transfer of any account, or settings that wait for the internet. */
+    private fun goesOn(items: List<UploadItem>): Boolean {
+        // The notification follows the selected account, but the job also owns transfers from other accounts.
+        val selected = activeUserId()
+        val otherTransfers = synchronized(engines) { engines.toMap() }.any { (userId, engine) ->
+            userId != selected && !isHeld(userId) && runCatching { engine.list().any { it.needsWork(now()) } }.getOrDefault(false)
+        }
+        return otherTransfers ||
+            settleAt > 0 ||
+            items.any { it.isActive && !it.rests && it.phase != UploadPhase.PREPARING } ||
+            waitsToStage(load())
+    }
+
+    private fun eachEngine(block: UploadEngineInterface.() -> Unit) {
+        synchronized(engines) { engines.toMap() }.filterNot { isHeld(it.key) }.values.forEach { engine ->
+            runCatching { engine.block() }.onFailure { AunLog.w("upload", "engine not told", "type" to it.javaClass.simpleName) }
+        }
+    }
+
+    override suspend fun goOn() {
+        val userId = activeUserId() ?: return
+        val left = withContext(Dispatchers.IO) {
+            runCatching {
+                // Opens the account's engine, which after a start of the app nothing has done yet.
+                if (!isHeld(userId)) engine(userId).poke()
+                hasWork() || refresh().any { it.rests }
+            }.getOrDefault(false)
+        }
+        if (left) onWorkLeft()
     }
 
     /** True when the worker has something to do (used at app start to resume after a reboot). */
@@ -304,7 +364,7 @@ class CoreUploadQueue(
         }
         return waitsToStage(s) ||
             s.followUps.any { !it.applied && !isHeld(it.draft.userId) && !waitsForUser(it) } ||
-            refresh().any { it.isActive && it.phase != UploadPhase.PREPARING }
+            refresh().any { it.isActive && !it.rests && it.phase != UploadPhase.PREPARING }
     }
 
     /** A file is waiting for its copy, in an account whose uploads go on. */
@@ -312,7 +372,8 @@ class CoreUploadQueue(
 
     /**
      * The queue after [next] was staged: gone when handed on or refused, kept when its account is held, and kept as
-     * failed when there was no room for its copy (the person frees space and taps Retry, or removes it).
+     * failed when there was no room for its copy (the person frees space and tries again, or removes it) or its file
+     * could not be read (the person chooses it again).
      */
     private fun pendingAfter(s: State, next: Pending, result: Result<FollowUp?>, gone: Boolean): List<Pending> {
         val noRoom = (result.exceptionOrNull() as? CoreError.NotEnoughSpace)?.shortfall
@@ -320,6 +381,9 @@ class CoreUploadQueue(
             gone -> s.pending.filterNot { it.localId == next.localId }
             noRoom != null -> s.pending.map {
                 if (it.localId == next.localId) it.copy(noRoomNeeded = noRoom.neededBytes, noRoomFree = noRoom.freeBytes) else it
+            }
+            result.exceptionOrNull() is SourceGone -> s.pending.map {
+                if (it.localId == next.localId) it.copy(fileGone = true) else it
             }
             result.isSuccess && result.getOrNull() == null -> s.pending
             else -> s.pending.filterNot { it.localId == next.localId }
@@ -418,17 +482,19 @@ class CoreUploadQueue(
 
     private suspend fun copySource(path: String, target: File) {
         val uri = Uri.parse(path)
-        val source = if (uri.scheme == "content") {
-            requireNotNull(app.contentResolver.openInputStream(uri)) { "cannot open the picked file" }
-        } else {
-            File(uri.path ?: path).inputStream()
+        val source = readable {
+            if (uri.scheme == "content") {
+                requireNotNull(app.contentResolver.openInputStream(uri)) { "cannot open the picked file" }
+            } else {
+                File(uri.path ?: path).inputStream()
+            }
         }
         source.use { input ->
             openTarget(target).use { output ->
                 val buffer = ByteArray(COPY_BUFFER)
                 while (true) {
                     currentCoroutineContext().ensureActive()
-                    val read = input.read(buffer)
+                    val read = readable { input.read(buffer) }
                     if (read < 0) break
                     output.write(buffer, 0, read)
                 }
@@ -436,19 +502,63 @@ class CoreUploadQueue(
         }
     }
 
+    /** Reads from the picked file: whatever stops that (deleted, moved, access withdrawn) is [SourceGone]. */
+    private inline fun <T> readable(read: () -> T): T = try {
+        read()
+    } catch (e: java.io.IOException) {
+        throw SourceGone(e)
+    } catch (e: SecurityException) {
+        throw SourceGone(e)
+    } catch (e: IllegalArgumentException) {
+        throw SourceGone(e)
+    } catch (e: IllegalStateException) {
+        throw SourceGone(e)
+    }
+
+    private class SourceGone(cause: Throwable) : Exception("the picked file can't be read", cause)
+
+    /** When settings that failed for the internet are tried again; 0 when none wait. */
+    @Volatile
+    private var settleAt = 0L
+    private var settleWait = SETTLE_WAIT_MS
+
     private suspend fun applyFollowUps() {
+        settleAt = 0
+        var offline = false
         val todo = mutex.withLock { load().followUps }.filterNot { it.applied }
         for (f in todo) {
-            if (settling.withLock { !isHeld(f.draft.userId) && settle(f) }) {
+            val settled = settling.withLock {
+                if (isHeld(f.draft.userId)) {
+                    false
+                } else {
+                    try {
+                        settle(f)
+                    } catch (e: CoreError.Network) {
+                        AunLog.i("upload", "post-upload settings wait for the internet", "type" to e.javaClass.simpleName)
+                        offline = true
+                        false
+                    }
+                }
+            }
+            if (settled) {
                 mutex.withLock {
                     val s = load()
                     save(s.copy(followUps = s.followUps.map { if (it.uploadId == f.uploadId) it.copy(applied = true) else it }))
                 }
             }
         }
+        if (offline) {
+            settleAt = now() + settleWait
+            settleWait = (settleWait * 2).coerceAtMost(SETTLE_WAIT_MAX_MS)
+        } else {
+            settleWait = SETTLE_WAIT_MS
+        }
     }
 
-    /** True once [f] needs nothing more: its upload ended (settings applied when it succeeded). */
+    /**
+     * True once [f] needs nothing more: its upload ended (settings applied when it succeeded). Throws
+     * [CoreError.Network] when the settings could not be sent for want of internet.
+     */
     private suspend fun settle(f: FollowUp): Boolean {
         if (isPurged(f.draft.userId)) {
             File(f.stagedPath).delete()
@@ -464,7 +574,7 @@ class CoreUploadQueue(
         if (state != UploadState.DONE || videoId == null) return true
         return runCatching { applyAfterUpload(videoId, f) }
             .onFailure {
-                if (it is CancellationException) throw it
+                if (it is CancellationException || it is CoreError.Network) throw it
                 AunLog.e("upload", "post-upload settings failed", it)
             }
             .isSuccess
@@ -489,6 +599,17 @@ class CoreUploadQueue(
             val noRoom = it.noRoom
             if (noRoom != null) {
                 UploadItem(it.localId, it.title, UploadPhase.FAILED, 0, it.sizeBytes, it.reuploadVideoId, null, noRoom)
+            } else if (it.fileGone) {
+                UploadItem(
+                    it.localId,
+                    it.title,
+                    UploadPhase.FAILED,
+                    0,
+                    it.sizeBytes,
+                    it.reuploadVideoId,
+                    null,
+                    stop = UploadStop.FILE_GONE
+                )
             } else {
                 // A file going back into its video says so from the start: Studio's row shows its progress.
                 UploadItem(it.localId, it.title, UploadPhase.PREPARING, 0, 0, it.reuploadVideoId, null)
@@ -497,11 +618,40 @@ class CoreUploadQueue(
         val fromEngine = if (userId == null) {
             emptyList()
         } else {
-            runCatching { engine(userId).list() }.getOrDefault(emptyList()).map { it.toItem() }
+            val online = device.current().online
+            val items = runCatching { engine(userId).list() }.getOrDefault(emptyList()).map { info ->
+                val item = info.toItem(now(), runs = transfersAllowed() || !online)
+                item.copy(resumed = hasResumed(userId, item))
+            }
+            if (online) items else items.waitingForInternet()
         }
         val all = preparing + fromEngine
         mutableItems.value = all
         return all
+    }
+
+    /** Without internet the first in line waits for that, not for its turn. */
+    private fun List<UploadItem>.waitingForInternet(): List<UploadItem> {
+        val next = firstOrNull { it.isActive && !it.rests } ?: return this
+        if (next.phase != UploadPhase.QUEUED) return this
+        return map { if (it.id == next.id) it.copy(phase = UploadPhase.WAITING, waiting = UploadWaiting.INTERNET) else it }
+    }
+
+    /** The saved bytes each upload went on from after a break, until more are saved. */
+    private val goneOnFrom = mutableMapOf<String, Long>()
+    private val before = mutableMapOf<String, Pair<UploadPhase, Long>>()
+
+    private fun hasResumed(userId: String, item: UploadItem): Boolean = synchronized(goneOnFrom) {
+        val key = "$userId/${item.id}"
+        val last = before.put(key, item.phase to item.sentBytes)
+        if (item.phase != UploadPhase.UPLOADING || item.sentBytes <= 0) {
+            goneOnFrom -= key
+            return false
+        }
+        // Not seen before in this process: the app was closed in between.
+        if (last == null || (last.first != UploadPhase.UPLOADING && last.second > 0)) goneOnFrom[key] = item.sentBytes
+        if (goneOnFrom[key] != item.sentBytes) goneOnFrom -= key
+        key in goneOnFrom
     }
 
     private fun withEngine(block: UploadEngineInterface.() -> Unit) {
@@ -517,6 +667,65 @@ class CoreUploadQueue(
 
     override fun resume(id: String) = startAgain(id)
     override fun retry(id: String) = startAgain(id)
+
+    override suspend fun chooseFile(id: String, source: String, sizeBytes: Long): Boolean {
+        val userId = activeUserId() ?: return false
+        val uri = Uri.parse(source)
+        if (uri.scheme == "content") {
+            runCatching {
+                app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        val waiting = mutex.withLock {
+            val s = load()
+            // Nothing of it was sent yet: whatever is chosen now is its file.
+            s.pending.any { it.localId == id && it.fileGone }.also { found ->
+                if (found) {
+                    val size = sizeBytes.coerceAtLeast(0)
+                    save(
+                        s.copy(
+                            pending = s.pending.map {
+                                if (it.localId == id) it.copy(source = source, sizeBytes = size, fileGone = false) else it
+                            }
+                        )
+                    )
+                }
+            }
+        }
+        val same = waiting || withContext(Dispatchers.IO) { replaceStaged(userId, id, source, sizeBytes) }
+        refresh()
+        if (same) onWorkNeeded()
+        return same
+    }
+
+    /** Copies the chosen file next to the upload's lost one and lets the engine compare it; false when it is another. */
+    private suspend fun replaceStaged(userId: String, id: String, source: String, sizeBytes: Long): Boolean {
+        val f = mutex.withLock { load().followUps }.firstOrNull { it.uploadId == id && it.draft.userId == userId } ?: return false
+        if (isHeld(userId)) return false
+        val lost = File(f.stagedPath)
+        val target = File(staged, "${UUID.randomUUID()}.${lost.extension.ifEmpty { "mp4" }}")
+        var kept = false
+        try {
+            copyWithRoom(f.draft.copy(source = source, sizeBytes = sizeBytes.coerceAtLeast(0)), target)
+            engine(userId).chooseFile(id, target.absolutePath)
+            kept = true
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    val s = load()
+                    val path = target.absolutePath
+                    save(s.copy(followUps = s.followUps.map { if (it.uploadId == id) it.copy(stagedPath = path) else it }))
+                }
+            }
+            lost.delete()
+        } catch (e: AunException) {
+            AunLog.w("upload", "the chosen file was not taken", "type" to e.javaClass.simpleName)
+        } catch (e: SourceGone) {
+            AunLog.w("upload", "the chosen file can't be read", "type" to e.cause?.javaClass?.simpleName)
+        } finally {
+            if (!kept) target.delete()
+        }
+        return kept
+    }
 
     override suspend fun cancel(id: String) {
         val userId = activeUserId() ?: return
@@ -702,8 +911,13 @@ class CoreUploadQueue(
         engineDir(userId).deleteRecursively()
     }
 
-    private companion object {
+    internal companion object {
         const val POLL_MS = 1_000L
+
+        /** Seconds the work stays for an upload that rests, after it was told to try again. */
+        const val REST_ROUNDS = 10
+        const val SETTLE_WAIT_MS = 2_000L
+        const val SETTLE_WAIT_MAX_MS = 300_000L
 
         /** Longer than a request may take, shorter than anyone waits for a button. */
         const val HOLD_TIMEOUT_MS = 60_000L
@@ -725,24 +939,68 @@ class CoreUploadQueue(
     }
 }
 
-internal fun UploadInfo.toItem(): UploadItem = UploadItem(
-    id = id,
-    title = title,
-    phase = when (state) {
-        UploadState.QUEUED -> UploadPhase.QUEUED
-        UploadState.WAITING -> UploadPhase.WAITING
-        UploadState.HASHING, UploadState.INITIATING, UploadState.UPLOADING -> UploadPhase.UPLOADING
-        UploadState.COMPLETING -> UploadPhase.FINISHING
-        UploadState.PAUSED -> UploadPhase.PAUSED
-        UploadState.DONE -> UploadPhase.DONE
-        UploadState.FAILED -> UploadPhase.FAILED
-        UploadState.CANCELLED -> UploadPhase.CANCELLED
-    },
-    sentBytes = sentBytes.toLong(),
-    totalBytes = totalBytes.toLong(),
-    videoId = videoId,
-    error = lastError
-)
+/** Shorter waits for the server are not worth a word: the upload goes on by itself. */
+internal const val LATER_FROM_MS = 10 * 60_000L
+
+private fun UploadInfo.waitsLong(now: Long): Boolean =
+    waitingFor == UploadWait.SERVER && (retryAtMs ?: 0) - now >= LATER_FROM_MS
+
+/** Not ended, and not waiting for the person or for hours. */
+private fun UploadInfo.needsWork(now: Long): Boolean = state in CoreUploadQueue.RUNNING &&
+    !(state == UploadState.WAITING && (waitingFor == UploadWait.SIGN_IN || waitsLong(now)))
+
+/** [runs]: false when the system has not started the background work yet although there is internet. */
+internal fun UploadInfo.toItem(now: Long = System.currentTimeMillis(), runs: Boolean = true): UploadItem {
+    val waiting = if (state != UploadState.WAITING) {
+        null
+    } else {
+        when (waitingFor) {
+            UploadWait.SIGN_IN -> UploadWaiting.SIGN_IN
+            UploadWait.SERVER -> UploadWaiting.LATER.takeIf { waitsLong(now) }
+            else -> UploadWaiting.INTERNET.takeIf { runs }
+        }
+    }
+    val failed = state == UploadState.FAILED
+    return UploadItem(
+        id = id,
+        title = title,
+        phase = when (state) {
+            UploadState.QUEUED -> UploadPhase.QUEUED
+            UploadState.WAITING -> when {
+                waiting != null -> UploadPhase.WAITING
+                waitingFor == UploadWait.SERVER -> UploadPhase.UPLOADING
+                else -> UploadPhase.QUEUED
+            }
+            UploadState.HASHING, UploadState.INITIATING, UploadState.UPLOADING -> UploadPhase.UPLOADING
+            UploadState.COMPLETING -> UploadPhase.FINISHING
+            UploadState.PAUSED -> UploadPhase.PAUSED
+            UploadState.DONE -> UploadPhase.DONE
+            UploadState.FAILED -> UploadPhase.FAILED
+            UploadState.CANCELLED -> UploadPhase.CANCELLED
+        },
+        sentBytes = sentBytes.toLong(),
+        totalBytes = totalBytes.toLong(),
+        videoId = videoId,
+        error = lastError.takeIf { failed },
+        waiting = waiting,
+        stop = if (failed) uploadStop(lastErrorKind, lastErrorCode, videoId != null) else null,
+        slow = slow,
+        secondsLeft = secondsLeft?.toLong(),
+        retryAtMs = retryAtMs.takeIf { waiting == UploadWaiting.LATER },
+        finishBy = finishBy?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    )
+}
+
+/** The reason the person is told for a failure's kind and code; null for one that has no words of its own. */
+internal fun uploadStop(kind: String?, code: String?, hasVideo: Boolean): UploadStop? = when {
+    code == "source_missing" || code == "source_changed" -> UploadStop.FILE_GONE
+    code == "terms_required" -> UploadStop.TERMS
+    code == "upload_too_large" || code == "payload_too_large" -> UploadStop.TOO_LARGE
+    code == "upload_limit" || code == "upgrade_required" -> UploadStop.PLAN
+    code == "upload_stopped" || code == "video_not_found" || (kind == "not_found" && hasVideo) -> UploadStop.DELETED
+    kind == "forbidden" || kind == "unauthorized" -> UploadStop.ACCOUNT
+    else -> null
+}
 
 /** Display name and size of a picked document. */
 fun Context.describeDocument(uri: Uri): Pair<String, Long> {

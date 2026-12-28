@@ -46,6 +46,8 @@ class UploadRouteSnackbarTest {
             override fun pause(id: String) = Unit
             override fun resume(id: String) = Unit
             override fun retry(id: String) = Unit
+            override suspend fun chooseFile(id: String, source: String, sizeBytes: Long) = true
+            override suspend fun goOn() = Unit
             override suspend fun cancel(id: String) = Unit
             override fun remove(id: String) = Unit
             override suspend fun holdUploads(userId: String) = Unit

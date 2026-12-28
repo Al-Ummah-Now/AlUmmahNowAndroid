@@ -1,0 +1,95 @@
+name: Upload over a slow line
+
+# By hand, before a release: a real file to QA in real time over a line that is slow and breaks, with the screen off, the
+# app killed and the internet gone on the way (scripts/ci-slow-upload-qa.sh). 30 MB takes about 40 minutes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: The line (AlUmmahNow scripts/slow-line)
+        type: choice
+        options: [slow-broken, very-slow, comes-and-goes, good]
+        default: slow-broken
+      cut_mode:
+        description: How a connection breaks (silent = nobody is told)
+        type: choice
+        options: [reset, silent]
+        default: reset
+      file_mb:
+        description: File size (MB)
+        default: "30"
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  upload:
+    name: ${{ inputs.file_mb }} MB, ${{ inputs.line }}, ${{ inputs.cut_mode }}
+    concurrency: play-fgs-video # one at a time: both delete their clip from the same QA channel
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SLOW_LINE: slow-line/scripts/slow-line/slow-line.mjs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Al-Ummah-Now/AlUmmahNow
+          ref: 701aff698e53ba7063c2213dde1f9d7c7c89d542
+          path: slow-line
+          sparse-checkout: scripts/slow-line
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Studio (QA)
+        run: ./gradlew :studio-mobile:assembleQaDebug :studio-mobile:assembleQaDebugAndroidTest
+      - name: Start the line (good until the person is signed in)
+        run: |
+          mkdir -p slow-upload
+          nohup node "$SLOW_LINE" --line good --port 9400 --control 9401 > slow-upload/line.txt 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -sf http://127.0.0.1:9401/stats
+      - name: Upload
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          LINE: ${{ inputs.line }}
+          CUT_MODE: ${{ inputs.cut_mode }}
+          FILE_MB: ${{ inputs.file_mb }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -http-proxy http://127.0.0.1:9400
+          script: ./scripts/ci-slow-upload-qa.sh
+      # Only this folder is uploaded: the results with values, tokens and cookies taken out, and checked again after that
+      - name: Clean the results
+        id: results
+        if: always()
+        env:
+          QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD }}
+          JOB_TOKEN: ${{ github.token }}
+        run: >-
+          scripts/stage-results.sh results-upload --env QA_SEED_PASSWORD --env JOB_TOKEN --
+          'slow-upload/'
+      - if: always() && steps.results.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: slow-upload
+          retention-days: 7
+          path: results-upload/
+          if-no-files-found: ignore

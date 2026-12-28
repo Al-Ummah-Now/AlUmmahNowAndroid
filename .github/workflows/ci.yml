@@ -167,6 +167,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # The slow, broken line for the upload test
+      - uses: actions/checkout@v4
+        with:
+          repository: Al-Ummah-Now/AlUmmahNow
+          ref: 701aff698e53ba7063c2213dde1f9d7c7c89d542
+          path: slow-line
+          sparse-checkout: scripts/slow-line
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -178,11 +185,13 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Build test APKs
-        run: ./gradlew :viewer-mobile:assembleQaDebug :viewer-mobile:assembleQaDebugAndroidTest :studio-mobile:assembleQaDebugAndroidTest :admin-mobile:assembleQaDebugAndroidTest :viewer-tv:assembleQaGoogleDebugAndroidTest
+        run: ./gradlew :viewer-mobile:assembleQaDebug :viewer-mobile:assembleQaDebugAndroidTest :studio-mobile:assembleQaDebug :studio-mobile:assembleQaDebugAndroidTest :admin-mobile:assembleQaDebugAndroidTest :viewer-tv:assembleQaGoogleDebugAndroidTest
       # Tests against the deployed QA (scripts/qa-deployed-tests.sh) are left out: they run only on
       # releases (qa-e2e.yml). Owner rule 2026-11-13: no E2E against deployed QA on PRs, main or a schedule.
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SLOW_LINE: slow-line/scripts/slow-line/slow-line.mjs
         with:
           api-level: 35
           target: google_apis
@@ -203,6 +212,7 @@ jobs:
           '**/build/outputs/androidTest-results/'
           '**/build/outputs/connected_android_test_additional_output/'
           'emulator-screenshots/'
+          'slow-upload/*.txt'
       - if: always() && steps.results.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:

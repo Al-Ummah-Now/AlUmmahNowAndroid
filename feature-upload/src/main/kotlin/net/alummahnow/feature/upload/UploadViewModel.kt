@@ -54,6 +54,8 @@ data class UploadUiState(
     val form: SetForAll = SetForAll(),
     val playlists: List<StudioPlaylist> = emptyList(),
     val queue: List<UploadItem> = emptyList(),
+    /** Uploads whose file was gone, and another one was chosen for them. */
+    val otherFile: Set<String> = emptySet(),
     val submitting: Boolean = false,
     @param:StringRes val error: Int? = null,
     /** Shown once after a batch was queued. */
@@ -234,6 +236,23 @@ class UploadViewModel(
     fun resume(id: String) = queue.resume(id)
     fun retry(id: String) = queue.retry(id)
     fun remove(id: String) = queue.remove(id)
+
+    /** The file the person chose for an upload whose own is gone. */
+    fun chooseFile(id: String, file: PickedFile) {
+        viewModelScope.launch {
+            val same = runCatching { queue.chooseFile(id, file.uri, file.sizeBytes) }.getOrElse { e ->
+                if (e is CancellationException) throw e
+                if (e is CoreError.NotEnoughSpace) {
+                    mutableState.update { it.copy(noRoom = NoRoom(e.shortfall, e.videos)) }
+                    return@launch
+                }
+                AunLog.e("upload", "chosen file not taken", e)
+                false
+            }
+            mutableState.update { it.copy(otherFile = if (same) it.otherFile - id else it.otherFile + id) }
+        }
+    }
+
     fun cancel(id: String) {
         viewModelScope.launch { queue.cancel(id) }
     }

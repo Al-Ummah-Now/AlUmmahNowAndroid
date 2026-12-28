@@ -216,6 +216,7 @@ class AppContainer(context: Context) : StudioContainer {
         clientFor = ::clientFor,
         repositoryFor = ::repositoryFor,
         onWorkNeeded = { UploadScheduler.start(context) },
+        onWorkLeft = { UploadScheduler.recover(context) },
         blocked = { deletionRecords.isUnsure(it) },
         transfersAllowed = { Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || transferRunning },
         collaborationsFor = ::collaborationsFor

@@ -35,13 +35,8 @@
     <string name="upload_retry_cd">إعادة محاولة %1$s</string>
     <string name="upload_dismiss_cd">إزالة %1$s من القائمة</string>
     <string name="upload_phase_preparing">جارٍ التحضير</string>
-    <string name="upload_phase_queued">بانتظار البدء</string>
-    <string name="upload_phase_waiting">بانتظار الاتصال</string>
-    <string name="upload_phase_uploading">جارٍ الرفع</string>
     <string name="upload_phase_finishing">جارٍ الإنهاء</string>
-    <string name="upload_phase_paused">متوقف مؤقتًا</string>
-    <string name="upload_phase_done">تم الرفع. جارٍ المعالجة على الخادم.</string>
-    <string name="upload_phase_failed">فشل الرفع</string>
+    <string name="upload_phase_done">اكتمل الرفع. نجهّز المرئي الآن.</string>
     <string name="upload_phase_cancelled">أُلغي</string>
     <string name="upload_error_no_files">اختر مرئيًا واحدًا على الأقل.</string>
     <string name="upload_error_title">يحتاج كل مرئي إلى عنوان.</string>
@@ -51,9 +46,6 @@
     <string name="upload_error_queue">تعذّرت إضافة المرئيات إلى قائمة الرفع. حاول مرة أخرى.</string>
     <string name="upload_channel_name">الرفوعات</string>
     <string name="upload_channel_description">تقدم المرئيات التي ترفعها</string>
-    <string name="upload_notify_title">انتهت الرفوعات</string>
-    <string name="upload_notify_partial">رُفع %1$d، وفشل %2$d</string>
-    <string name="upload_notify_percent">رُفع %1$d٪</string>
     <plurals name="upload_start">
         <item quantity="zero">رفع %1$d مرئي</item>
         <item quantity="one">رفع مرئي واحد</item>
@@ -87,8 +79,6 @@
         <item quantity="other">رُفع %1$d مرئي</item>
     </plurals>
     <string name="upload_pad_numbers">إكمال {n} بالأصفار (%1$s، %2$s …)</string>
-    <string name="upload_refused_terms">رُفض لأن الشروط لم تُقبل. بعد الموافقة عليها، اضغط «إعادة المحاولة».</string>
-    <string name="upload_refused">رفض الخادم رفع هذا المرئي. تأكد من موافقتك على الشروط ومن أن لك صلاحية الرفع إلى هذه القناة، ثم اضغط «إعادة المحاولة».</string>
     <plurals name="upload_no_room">
         <item quantity="zero">لا توجد مساحة كافية على هذا الجهاز. يحتاج %1$d مرئي إلى %2$s من المساحة الفارغة لتجهيزها للرفع، والمتاح %3$s فقط. أفرغ بعض المساحة ثم حاول مرة أخرى.</item>
         <item quantity="one">لا توجد مساحة كافية على هذا الجهاز. يحتاج هذا المرئي إلى %2$s من المساحة الفارغة لتجهيزه للرفع، والمتاح %3$s فقط. أفرغ بعض المساحة ثم حاول مرة أخرى.</item>
@@ -98,4 +88,91 @@
         <item quantity="other">لا توجد مساحة كافية على هذا الجهاز. يحتاج %1$d مرئي إلى %2$s من المساحة الفارغة لتجهيزها للرفع، والمتاح %3$s فقط. أفرغ بعض المساحة ثم حاول مرة أخرى.</item>
     </plurals>
     <string name="upload_no_room_row">لا توجد مساحة كافية على هذا الجهاز: يحتاج إلى %1$s من المساحة الفارغة، والمتاح %2$s فقط. أفرغ بعض المساحة ثم اضغط «إعادة المحاولة».</string>
+    <string name="upload_up">رُفع %1$s، %2$s</string>
+    <string name="upload_up_only">رُفع %1$s</string>
+    <string name="upload_slow">الإنترنت بطيء لديك، والرفع مستمر.</string>
+    <string name="upload_offline">بانتظار الإنترنت. سيُكمل الرفع تلقائيًا.</string>
+    <string name="upload_saved">حُفظ %1$s.</string>
+    <string name="upload_turn">بانتظار دوره</string>
+    <string name="upload_turn_slow">عند بطء الإنترنت تُرفع المرئيات واحدًا بعد الآخر.</string>
+    <string name="upload_paused">متوقف مؤقتًا. حُفظ %1$s.</string>
+    <string name="upload_resumed">يُكمل الرفع من %1$s</string>
+    <string name="upload_sign_in">سجّل الدخول لإكمال هذا الرفع.</string>
+    <string name="upload_terms_need">وافق على شروط المنشئين لبدء هذا الرفع.</string>
+    <string name="upload_expires">أكمله قبل نهاية %1$s، وإلا أُزيل.</string>
+    <string name="upload_gone">لم يعد ملف المرئي موجودًا على هذا الجهاز.</string>
+    <string name="upload_gone_do">اختره من جديد لإكمال الرفع.</string>
+    <string name="upload_gone_same">اختر ملف المرئي نفسه للمتابعة.</string>
+    <string name="upload_deleted">حُذف هذا المرئي، فتوقف رفعه.</string>
+    <string name="upload_plan">لا يمكن لقناتك استقبال مرئيات أخرى الآن.</string>
+    <string name="upload_large">هذا المرئي أكبر مما تسمح به قناتك.</string>
+    <string name="upload_large_do">اختر ملفًا أصغر.</string>
+    <string name="upload_account">لا يمكن الرفع من هذا الحساب الآن.</string>
+    <string name="upload_stopped">توقف الرفع.</string>
+    <string name="upload_button_sign_in">تسجيل الدخول</string>
+    <string name="upload_button_choose">اختيار المرئي</string>
+    <string name="upload_button_again">إعادة المحاولة</string>
+    <string name="upload_button_terms">قراءة الشروط</string>
+    <string name="upload_left_moment">بقي أقل من دقيقة</string>
+    <plurals name="upload_left_minutes">
+        <item quantity="zero">بقي نحو %1$d دقيقة</item>
+        <item quantity="one">بقي نحو دقيقة</item>
+        <item quantity="two">بقي نحو دقيقتين</item>
+        <item quantity="few">بقي نحو %1$d دقائق</item>
+        <item quantity="many">بقي نحو %1$d دقيقة</item>
+        <item quantity="other">بقي نحو %1$d دقيقة</item>
+    </plurals>
+    <plurals name="upload_left_hours">
+        <item quantity="zero">بقي نحو %1$d ساعة</item>
+        <item quantity="one">بقي نحو ساعة</item>
+        <item quantity="two">بقي نحو ساعتين</item>
+        <item quantity="few">بقي نحو %1$d ساعات</item>
+        <item quantity="many">بقي نحو %1$d ساعة</item>
+        <item quantity="other">بقي نحو %1$d ساعة</item>
+    </plurals>
+    <plurals name="upload_left_days">
+        <item quantity="zero">بقي نحو %1$d يوم</item>
+        <item quantity="one">بقي نحو يوم</item>
+        <item quantity="two">بقي نحو يومين</item>
+        <item quantity="few">بقي نحو %1$d أيام</item>
+        <item quantity="many">بقي نحو %1$d يومًا</item>
+        <item quantity="other">بقي نحو %1$d يوم</item>
+    </plurals>
+    <plurals name="upload_again_minutes">
+        <item quantity="zero">أعد المحاولة بعد %1$d دقيقة.</item>
+        <item quantity="one">أعد المحاولة بعد دقيقة.</item>
+        <item quantity="two">أعد المحاولة بعد دقيقتين.</item>
+        <item quantity="few">أعد المحاولة بعد %1$d دقائق.</item>
+        <item quantity="many">أعد المحاولة بعد %1$d دقيقة.</item>
+        <item quantity="other">أعد المحاولة بعد %1$d دقيقة.</item>
+    </plurals>
+    <plurals name="upload_again_hours">
+        <item quantity="zero">أعد المحاولة بعد %1$d ساعة.</item>
+        <item quantity="one">أعد المحاولة بعد ساعة.</item>
+        <item quantity="two">أعد المحاولة بعد ساعتين.</item>
+        <item quantity="few">أعد المحاولة بعد %1$d ساعات.</item>
+        <item quantity="many">أعد المحاولة بعد %1$d ساعة.</item>
+        <item quantity="other">أعد المحاولة بعد %1$d ساعة.</item>
+    </plurals>
+    <plurals name="upload_again_days">
+        <item quantity="zero">أعد المحاولة بعد %1$d يوم.</item>
+        <item quantity="one">أعد المحاولة بعد يوم.</item>
+        <item quantity="two">أعد المحاولة بعد يومين.</item>
+        <item quantity="few">أعد المحاولة بعد %1$d أيام.</item>
+        <item quantity="many">أعد المحاولة بعد %1$d يومًا.</item>
+        <item quantity="other">أعد المحاولة بعد %1$d يوم.</item>
+    </plurals>
+    <string name="upload_notify_one">جارٍ رفع «%1$s»</string>
+    <string name="upload_notify_slow">الإنترنت بطيء، والرفع مستمر.</string>
+    <string name="upload_notify_waiting">بانتظار الإنترنت</string>
+    <string name="upload_notify_waiting_body">سيُكمل الرفع تلقائيًا. حُفظ %1$s.</string>
+    <string name="upload_notify_paused">الرفع متوقف مؤقتًا</string>
+    <string name="upload_notify_paused_body">حُفظ %1$s. افتح الاستوديو للمتابعة.</string>
+    <string name="upload_notify_sign_in">سجّل الدخول لإكمال الرفع</string>
+    <string name="upload_notify_sign_in_body">رُفع %2$s من «%1$s» وحُفظ.</string>
+    <string name="upload_notify_stopped">توقف رفع أحد المرئيات</string>
+    <string name="upload_notify_gone_body">لم يعد ملف «%1$s» موجودًا على هذا الهاتف. اختره من جديد لإكمال الرفع.</string>
+    <string name="upload_notify_done_one">اكتمل رفع «%1$s»</string>
+    <string name="upload_notify_done_one_body">نجهّزه الآن.</string>
+    <string name="upload_notify_done_body">نجهّزها الآن.</string>
 </resources>

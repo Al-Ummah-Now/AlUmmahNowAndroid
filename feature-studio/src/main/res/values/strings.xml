@@ -145,7 +145,7 @@
     <string name="studio_terms_error">Could not save your agreement. Try again.</string>
     <string name="studio_terms_changed">The Terms of Service were updated. Review the latest version and agree again.</string>
     <string name="studio_terms_load_error">Could not check Terms status. Try again.</string>
-    <string name="studio_terms_upload_refused">An upload was refused because these terms aren\'t accepted yet. After you agree, tap Retry on that upload.</string>
+    <string name="studio_terms_upload_refused">Agree to the Creator Terms to start this upload.</string>
     <string name="studio_status_in_review">In review</string>
     <string name="studio_status_not_approved">Not approved</string>
     <string name="studio_empty_in_review">Nothing is in review.</string>
@@ -311,7 +311,7 @@
     <string name="studio_reupload_preparing">Getting the file ready…</string>
     <string name="studio_reupload_uploading">Uploading again: %1$s</string>
     <string name="studio_reupload_background">You can close this. It keeps uploading, and it\'s listed in Upload.</string>
-    <string name="studio_reupload_done">Uploaded. Processing on the server.</string>
+    <string name="studio_reupload_done">Uploaded. We’re getting the video ready.</string>
     <string name="studio_reupload_failed">The upload stopped.</string>
     <string name="studio_reupload_retry">Try again</string>
     <string name="studio_reupload_close">Close</string>

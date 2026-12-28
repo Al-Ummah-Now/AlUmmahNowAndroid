@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
@@ -56,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +106,8 @@ import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.format.titleTooLongText
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.design.theme.LocalFanous
+import net.alummahnow.design.theme.color
 import net.alummahnow.feature.collaborations.CollaboratorsField
 import net.alummahnow.feature.tags.TagField
 
@@ -123,7 +126,11 @@ class UploadActions(
     val onRemove: (String) -> Unit,
     val defaultSchedule: () -> ZonedDateTime,
     /** The Collaborators field; null leaves it out. */
-    val collaborators: CollaboratorSearch? = null
+    val collaborators: CollaboratorSearch? = null,
+    val onSignIn: () -> Unit = {},
+    val onTerms: (String) -> Unit = {},
+    /** Opens the system picker for the file of one upload. */
+    val onChoose: (String) -> Unit = {}
 )
 
 /** Finds channels to invite. [channelId] is the uploading channel, which can't be added. */
@@ -137,7 +144,10 @@ fun UploadRoute(
     termsRefused: Set<String> = emptySet(),
     snackbarHostState: SnackbarHostState? = null,
     /** Null where channels can't collaborate. */
-    searchChannels: (suspend (String) -> List<CollaborationChannel>)? = null
+    searchChannels: (suspend (String) -> List<CollaborationChannel>)? = null,
+    onSignIn: () -> Unit = {},
+    /** The person wants to read and agree to the Terms an upload needs. */
+    onTerms: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -156,13 +166,19 @@ fun UploadRoute(
         }
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun picked(uri: Uri): PickedFile {
+        val (name, size) = context.describeDocument(uri)
+        return PickedFile(uri.toString(), name, size, context.contentResolver.getType(uri))
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        viewModel.addFiles(
-            uris.map { uri ->
-                val (name, size) = context.describeDocument(uri)
-                PickedFile(uri.toString(), name, size, context.contentResolver.getType(uri))
-            }
-        )
+        viewModel.addFiles(uris.map(::picked))
+    }
+    // The picker may outlive this screen's process.
+    var choosingFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val onePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val id = choosingFor
+        choosingFor = null
+        if (uri != null && id != null) viewModel.chooseFile(id, picked(uri))
     }
     val actions = UploadActions(
         onPick = { picker.launch(arrayOf("video/*")) },
@@ -182,7 +198,13 @@ fun UploadRoute(
         onCancel = viewModel::cancel,
         onRemove = viewModel::remove,
         defaultSchedule = viewModel::defaultScheduleTime,
-        collaborators = searchChannels?.let { CollaboratorSearch(viewModel.channelId, it) }
+        collaborators = searchChannels?.let { CollaboratorSearch(viewModel.channelId, it) },
+        onSignIn = onSignIn,
+        onTerms = onTerms,
+        onChoose = { id ->
+            choosingFor = id
+            onePicker.launch(arrayOf("video/*"))
+        }
     )
     if (snackbarHostState == null) {
         Box(modifier.fillMaxSize()) {
@@ -201,7 +223,8 @@ fun UploadScreen(
     titles: List<String>,
     actions: UploadActions,
     modifier: Modifier = Modifier,
-    termsRefused: Set<String> = emptySet()
+    termsRefused: Set<String> = emptySet(),
+    nowMs: Long = System.currentTimeMillis()
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -211,7 +234,7 @@ fun UploadScreen(
                     horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xl)
                 ) {
                     Column(Modifier.weight(3f).verticalScroll(rememberScrollState())) { Form(state, titles, actions) }
-                    Column(Modifier.weight(2f).verticalScroll(rememberScrollState())) { QueueList(state.queue, actions, termsRefused) }
+                    Column(Modifier.weight(2f).verticalScroll(rememberScrollState())) { QueueList(state, actions, termsRefused, nowMs) }
                 }
             } else {
                 Column(
@@ -219,7 +242,7 @@ fun UploadScreen(
                 ) {
                     Form(state, titles, actions)
                     Spacer(Modifier.height(FanousTokens.Spacing.xl))
-                    QueueList(state.queue, actions, termsRefused)
+                    QueueList(state, actions, termsRefused, nowMs)
                 }
             }
         }
@@ -485,12 +508,22 @@ private fun Picker(
 }
 
 @Composable
-private fun QueueList(items: List<UploadItem>, actions: UploadActions, termsRefused: Set<String>) {
+private fun QueueList(state: UploadUiState, actions: UploadActions, termsRefused: Set<String>, nowMs: Long) {
+    val items = state.queue
     var confirmCancel by remember { mutableStateOf<UploadItem?>(null) }
+    val slowLine = items.any { it.slow }
     Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md), modifier = Modifier.testTag("upload-queue")) {
         Heading(stringResource(R.string.upload_queue))
         if (items.isEmpty()) Text(stringResource(R.string.upload_queue_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        items.forEach { item -> QueueRow(item, actions, item.id in termsRefused, onCancel = { confirmCancel = item }) }
+        items.forEach { item ->
+            val context = RowContext(
+                nowMs = nowMs,
+                termsRefused = item.id in termsRefused,
+                slowLine = slowLine,
+                otherFile = item.id in state.otherFile
+            )
+            QueueRow(item, LocalResources.current.uploadRow(item, context), actions, onCancel = { confirmCancel = item })
+        }
     }
     confirmCancel?.let { item ->
         ConfirmDialog(
@@ -507,9 +540,7 @@ private fun QueueList(items: List<UploadItem>, actions: UploadActions, termsRefu
 }
 
 @Composable
-private fun QueueRow(item: UploadItem, actions: UploadActions, termsRefused: Boolean, onCancel: () -> Unit) {
-    val phase = stringResource(phaseLabel(item.phase))
-    val percentText = percentLabel(item.fraction.toDouble())
+private fun QueueRow(item: UploadItem, row: UploadRow, actions: UploadActions, onCancel: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -525,78 +556,111 @@ private fun QueueRow(item: UploadItem, actions: UploadActions, termsRefused: Boo
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        if (item.isActive && item.totalBytes > 0) joinMeta(phase, percentText) else phase,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (item.phase ==
-                            UploadPhase.FAILED
-                        ) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.testTag("upload-phase-${item.id}")
-                    )
-                    item.noRoom?.let {
-                        Text(
-                            noRoomRowText(it),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("upload-reason-${item.id}")
-                        )
-                    }
-                    if (item.isTitleTooLong) {
-                        Text(
-                            titleTooLongText(VideoTitle.MAX),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("upload-reason-${item.id}")
-                        )
-                    }
-                    if (item.isRefused) {
-                        Text(
-                            stringResource(if (termsRefused) R.string.upload_refused_terms else R.string.upload_refused),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("upload-reason-${item.id}")
-                        )
-                    }
+                    RowText(item.id, row)
                 }
-                when (item.phase) {
-                    UploadPhase.UPLOADING, UploadPhase.QUEUED, UploadPhase.WAITING -> IconButton(onClick = { actions.onPause(item.id) }) {
-                        Icon(Icons.Filled.Pause, contentDescription = aunString(R.string.upload_pause_cd, isolate(item.title)))
-                    }
-                    UploadPhase.PAUSED -> IconButton(onClick = { actions.onResume(item.id) }) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = aunString(R.string.upload_resume_cd, isolate(item.title)))
-                    }
-                    UploadPhase.FAILED -> IconButton(
-                        onClick = { actions.onRetry(item.id) },
-                        modifier = Modifier.testTag("upload-retry-${item.id}")
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = aunString(R.string.upload_retry_cd, isolate(item.title)))
-                    }
-                    else -> Unit
-                }
-                if (item.isFinished) {
-                    IconButton(onClick = { actions.onRemove(item.id) }) {
-                        Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_dismiss_cd, isolate(item.title)))
-                    }
-                } else if (item.phase != UploadPhase.FINISHING) {
-                    IconButton(onClick = onCancel, modifier = Modifier.testTag("upload-cancel-${item.id}")) {
-                        Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_cancel_cd, isolate(item.title)))
-                    }
-                }
+                RowIcons(item, actions, onCancel)
             }
-            if (item.isActive || item.phase == UploadPhase.PAUSED) {
+            if (showsBar(item)) {
+                val percentText = percentLabel(savedPercent(item))
+                val moving = item.phase == UploadPhase.UPLOADING || item.phase == UploadPhase.FINISHING
                 LinearProgressIndicator(
                     progress = { item.fraction },
+                    color = if (moving) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     // The theme's divider colour: the default track (surfaceRaised) is white on the light card.
                     trackColor = MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.fillMaxWidth().semantics { stateDescription = percentText }
                 )
             }
+            row.button?.let { RowAction(item, it, actions, Modifier.align(Alignment.End)) }
         }
     }
+}
+
+/** A bar for what moves or has something saved; none for an upload that stopped or has not begun. */
+private fun showsBar(item: UploadItem): Boolean = when (item.phase) {
+    UploadPhase.UPLOADING, UploadPhase.FINISHING, UploadPhase.PREPARING -> true
+    UploadPhase.QUEUED, UploadPhase.WAITING, UploadPhase.PAUSED -> item.sentBytes > 0
+    else -> false
+}
+
+@Composable
+private fun RowText(id: String, row: UploadRow) {
+    val colors = LocalFanous.current.colors
+    val color = when (row.tone) {
+        RowTone.PLAIN -> MaterialTheme.colorScheme.onSurface
+        RowTone.NEEDS_YOU -> colors.accent.color
+        RowTone.STOPPED -> colors.errorText.color
+        RowTone.DONE -> colors.successText.color
+    }
+    Row(
+        Modifier.padding(top = FanousTokens.Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+    ) {
+        row.icon?.let {
+            Icon(it, contentDescription = null, tint = color, modifier = Modifier.padding(top = 1.dp).size(ROW_ICON))
+        }
+        Column {
+            Text(
+                row.main,
+                style = MaterialTheme.typography.bodySmall,
+                color = color,
+                modifier = Modifier.testTag("upload-phase-$id")
+            )
+            row.second?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("upload-second-$id")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowIcons(item: UploadItem, actions: UploadActions, onCancel: () -> Unit) {
+    when (item.phase) {
+        UploadPhase.UPLOADING, UploadPhase.QUEUED, UploadPhase.WAITING -> if (!item.rests) {
+            IconButton(onClick = { actions.onPause(item.id) }) {
+                Icon(Icons.Filled.Pause, contentDescription = aunString(R.string.upload_pause_cd, isolate(item.title)))
+            }
+        }
+        UploadPhase.PAUSED -> IconButton(onClick = { actions.onResume(item.id) }) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = aunString(R.string.upload_resume_cd, isolate(item.title)))
+        }
+        else -> Unit
+    }
+    if (item.isFinished) {
+        IconButton(onClick = { actions.onRemove(item.id) }) {
+            Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_dismiss_cd, isolate(item.title)))
+        }
+    } else if (item.phase != UploadPhase.FINISHING) {
+        IconButton(onClick = onCancel, modifier = Modifier.testTag("upload-cancel-${item.id}")) {
+            Icon(Icons.Filled.Close, contentDescription = aunString(R.string.upload_cancel_cd, isolate(item.title)))
+        }
+    }
+}
+
+@Composable
+private fun RowAction(item: UploadItem, button: RowButton, actions: UploadActions, modifier: Modifier) {
+    val retry = aunString(R.string.upload_retry_cd, isolate(item.title))
+    val (text, tag, onClick) = when (button) {
+        RowButton.SIGN_IN -> Triple(R.string.upload_button_sign_in, "sign-in", actions.onSignIn)
+        RowButton.CHOOSE -> Triple(R.string.upload_button_choose, "choose", { actions.onChoose(item.id) })
+        RowButton.AGAIN -> Triple(R.string.upload_button_again, "retry", { actions.onRetry(item.id) })
+        RowButton.TERMS -> Triple(R.string.upload_button_terms, "terms", { actions.onTerms(item.id) })
+    }
+    FanousButton(
+        stringResource(text),
+        onClick,
+        kind = FanousButtonKind.Primary,
+        wrap = true,
+        modifier = modifier
+            .padding(top = FanousTokens.Spacing.xs)
+            .testTag("upload-$tag-${item.id}")
+            .then(if (button == RowButton.AGAIN) Modifier.semantics { contentDescription = retry } else Modifier)
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -646,19 +710,8 @@ private fun Heading(text: String) {
     }
 }
 
-private fun phaseLabel(p: UploadPhase): Int = when (p) {
-    UploadPhase.PREPARING -> R.string.upload_phase_preparing
-    UploadPhase.QUEUED -> R.string.upload_phase_queued
-    UploadPhase.WAITING -> R.string.upload_phase_waiting
-    UploadPhase.UPLOADING -> R.string.upload_phase_uploading
-    UploadPhase.FINISHING -> R.string.upload_phase_finishing
-    UploadPhase.PAUSED -> R.string.upload_phase_paused
-    UploadPhase.DONE -> R.string.upload_phase_done
-    UploadPhase.FAILED -> R.string.upload_phase_failed
-    UploadPhase.CANCELLED -> R.string.upload_phase_cancelled
-}
-
 private val TWO_PANE_WIDTH = 840.dp
+private val ROW_ICON = 16.dp
 
 /** Lines a title field grows to before it scrolls inside itself. */
 private const val TITLE_FIELD_LINES = 4

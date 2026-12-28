@@ -265,6 +265,19 @@ class UploadTest {
         assertEquals(1, queue.drafts.single().size)
     }
 
+    @Test
+    fun `another file chosen for an upload is said, and the right one goes on`() = runTest {
+        val queue = FakeQueue()
+        val vm = UploadViewModel(queue, FakeRepo(), "c1", "Channel", { today }, { now }, { zone })
+        queue.sameFile = false
+        vm.chooseFile("up-1", file("other.mp4"))
+        assertEquals(setOf("up-1"), vm.state.value.otherFile)
+        queue.sameFile = true
+        vm.chooseFile("up-1", file("talk.mp4"))
+        assertTrue(vm.state.value.otherFile.isEmpty())
+        assertEquals(2, queue.chosen.size)
+    }
+
     private fun file(name: String) = PickedFile("content://media/$name", name, 1_000_000, "video/mp4")
 }
 
@@ -280,6 +293,13 @@ private class FakeQueue : UploadQueue {
     override fun pause(id: String) = Unit
     override fun resume(id: String) = Unit
     override fun retry(id: String) = Unit
+    val chosen = mutableListOf<String>()
+    var sameFile = true
+    override suspend fun chooseFile(id: String, source: String, sizeBytes: Long): Boolean {
+        chosen += "$id $source $sizeBytes"
+        return sameFile
+    }
+    override suspend fun goOn() = Unit
     override suspend fun cancel(id: String) = Unit
     override fun remove(id: String) = Unit
     override suspend fun holdUploads(userId: String) = Unit

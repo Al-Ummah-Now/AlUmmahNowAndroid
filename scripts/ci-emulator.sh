@@ -8,6 +8,7 @@ source "$(dirname "$0")/qa-deployed-tests.sh"
 "$(dirname "$0")/emulator-ready.sh"
 ./gradlew :viewer-mobile:connectedQaDebugAndroidTest :studio-mobile:connectedQaDebugAndroidTest :admin-mobile:connectedQaDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.notClass="$QA_DEPLOYED_TESTS" --continue
+"$(dirname "$0")/ci-slow-upload.sh"
 mkdir -p emulator-screenshots
 APK=viewer-mobile/build/outputs/apk/qa/debug/viewer-mobile-qa-debug.apk
 PKG=net.alummahnow.app.qa
