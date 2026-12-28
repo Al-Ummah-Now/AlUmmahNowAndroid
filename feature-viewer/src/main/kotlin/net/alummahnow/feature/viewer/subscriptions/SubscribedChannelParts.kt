@@ -96,6 +96,8 @@ internal fun SubscribedAvatar(channel: SubscribedChannel, size: Dp, ground: Colo
             Modifier
                 .then(if (channel.isLive) Modifier.border(2.dp, live, CircleShape).padding(RING) else Modifier)
                 .size(size)
+                // A letter's circle has the colour of the card it stands on
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                 .clearAndSetSemantics { testTag = "subscribed-avatar" },
             initialStyle = if (size >= 80.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge
         )

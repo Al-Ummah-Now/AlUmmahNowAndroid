@@ -128,7 +128,8 @@ class CoreViewerRepositoryTest {
     @Test
     fun `an unsubscribe goes for every identity, and Undo brings each and the bell back`() = runTest {
         val repo = repository("acting") {
-            """{"success":true,"result":{"channelId":"ch1","isSubscribed":false,"subscriberCount":1199,"unsubscribed":["me","mine"],"bell":"none"}}"""
+            """{"success":true,"result":{"channelId":"ch1","isSubscribed":false,"subscriberCount":1199,
+                "unsubscribed":["me","mine"],"bell":"none"}}"""
         }
         val removed = repo.unsubscribeEverywhere("ch1")
         assertEquals(RemovedSubscription(listOf("me", "mine"), BellLevel.NONE), removed)

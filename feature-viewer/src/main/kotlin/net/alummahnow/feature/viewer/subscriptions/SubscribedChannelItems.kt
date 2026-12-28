@@ -80,7 +80,8 @@ internal fun ChannelCard(channel: SubscribedChannel, busy: Boolean, onOpen: () -
                 .focusRing(shape)
                 .opens(listOfNotNull(channel.spokenName(), subscribers), onOpen)
                 .padding(FanousTokens.Spacing.xs),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
         ) {
             SubscribedAvatar(channel, 88.dp, MaterialTheme.colorScheme.surfaceContainer)
             Text(
@@ -140,7 +141,7 @@ internal fun ChannelLine(
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             SubscribedAvatar(channel, 56.dp, MaterialTheme.colorScheme.surfaceContainer)
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     channel.shownName(),
                     style = MaterialTheme.typography.titleSmall,

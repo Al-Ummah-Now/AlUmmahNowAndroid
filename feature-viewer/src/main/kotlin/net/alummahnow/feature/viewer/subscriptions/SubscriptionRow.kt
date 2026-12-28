@@ -159,8 +159,8 @@ private fun Channels(
     val nearEnd by remember {
         derivedStateOf { list.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } }
     }
-    LaunchedEffect(nearEnd, state.hasMore, state.next, state.loading) {
-        if (nearEnd && state.hasMore && state.next == NextPage.Idle && !state.loading) actions.onMore()
+    LaunchedEffect(nearEnd, state.canLoadMore, state.channels.size) {
+        if (nearEnd && state.canLoadMore) actions.onMore()
     }
     val back = remember { FocusRequester() }
     // Once: the row also comes back when the page is scrolled, and must not take the focus then

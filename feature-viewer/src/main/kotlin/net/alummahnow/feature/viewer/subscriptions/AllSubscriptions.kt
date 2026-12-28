@@ -44,7 +44,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,73 +98,70 @@ fun AllSubscriptions(
     val nearEnd by remember {
         derivedStateOf { grid.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } }
     }
-    LaunchedEffect(nearEnd, state.hasMore, state.next, state.loading, shown?.size) {
-        if (nearEnd && state.hasMore && state.next == NextPage.Idle && !state.loading) vm.loadMore()
+    LaunchedEffect(nearEnd, state.canLoadMore, state.channels?.size) {
+        if (nearEnd && state.canLoadMore) vm.loadMore()
     }
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        BoxWithConstraints(Modifier.widthIn(max = MAX_WIDTH).fillMaxSize()) {
-            val wide = maxWidth >= WIDE
-            val cards = choice.view == ChannelView.Grid
-            val columns = if (cards) (maxWidth / CARD).toInt().coerceAtLeast(2) else 1
-            LazyVerticalGrid(
-                GridCells.Fixed(columns),
-                Modifier.fillMaxSize().testTag(if (cards) "subscriptions-grid" else "subscriptions-list"),
-                grid,
-                // The Undo bar covers no channel at the end of the list
-                contentPadding = PaddingValues(
-                    FanousTokens.Spacing.lg,
-                    0.dp,
-                    FanousTokens.Spacing.lg,
-                    if (state.undo !=
-                        null
-                    ) {
-                        96.dp
-                    } else {
-                        24.dp
+    // The page's ground and the colour of what is on it: no host has to bring them
+    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(contentAlignment = Alignment.TopCenter) {
+            BoxWithConstraints(Modifier.widthIn(max = MAX_WIDTH).fillMaxSize()) {
+                val wide = maxWidth >= WIDE
+                val cards = choice.view == ChannelView.Grid
+                val columns = if (cards) (maxWidth / CARD).toInt().coerceAtLeast(2) else 1
+                LazyVerticalGrid(
+                    GridCells.Fixed(columns),
+                    Modifier.fillMaxSize().testTag(if (cards) "subscriptions-grid" else "subscriptions-list"),
+                    grid,
+                    // The Undo bar covers no channel at the end of the list
+                    contentPadding = PaddingValues(
+                        FanousTokens.Spacing.lg,
+                        FanousTokens.Spacing.md,
+                        FanousTokens.Spacing.lg,
+                        if (state.undo == null) 24.dp else 96.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+                ) {
+                    whole("tools") {
+                        SubscriptionTools(state, vm, choice, wide)
                     }
-                ),
-                horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-            ) {
-                whole("tools") {
-                    SubscriptionTools(state, vm, choice, wide)
-                }
-                val channels = shown
-                when {
-                    state.failed -> whole("failed") {
-                        Message(
-                            stringResource(R.string.subs_failed),
-                            "subscriptions-failed",
-                            stringResource(R.string.viewer_retry),
-                            vm::load
-                        )
-                    }
-                    channels == null -> placeholders(cards)
-                    state.none -> whole("none") {
-                        NoSubscriptions(onFindChannels)
-                    }
-                    channels.isEmpty() && !state.hasMore -> whole("no-match") { NoMatch(state, vm) }
-                    else -> items(channels, key = { it.id }, contentType = { "channel" }) { channel ->
-                        val open = {
-                            vm.opened = channel.id
-                            onChannel(channel)
+                    val channels = shown
+                    when {
+                        state.failed -> whole("failed") {
+                            Message(
+                                stringResource(R.string.subs_failed),
+                                "subscriptions-failed",
+                                stringResource(R.string.viewer_retry),
+                                vm::load
+                            )
                         }
-                        val focus = if (channel.id == focusOn) Modifier.focusRequester(target) else Modifier
-                        val busy = state.removing != null
-                        if (cards) {
-                            ChannelCard(channel, busy, open, { asking = channel }, focus)
-                        } else {
-                            ChannelLine(channel, wide, busy, open, { asking = channel }, focus)
+                        channels == null -> placeholders(cards)
+                        state.none -> whole("none") {
+                            NoSubscriptions(onFindChannels)
+                        }
+                        channels.isEmpty() && !state.hasMore -> whole("no-match") { NoMatch(state, vm) }
+                        else -> items(channels, key = { it.id }, contentType = { "channel" }) { channel ->
+                            val open = {
+                                vm.opened = channel.id
+                                onChannel(channel)
+                            }
+                            val focus = if (channel.id == focusOn) Modifier.focusRequester(target) else Modifier
+                            val busy = state.removing != null
+                            if (cards) {
+                                ChannelCard(channel, busy, open, { asking = channel }, focus)
+                            } else {
+                                ChannelLine(channel, wide, busy, open, { asking = channel }, focus)
+                            }
                         }
                     }
+                    if (channels != null && !state.failed && state.hasMore) whole("more") { More(state, vm) }
                 }
-                if (channels != null && !state.failed && state.hasMore) whole("more") { More(state, vm) }
             }
-        }
-        state.undo?.let { offer ->
-            UndoBar(offer, tv, vm, Modifier.align(Alignment.BottomCenter)) {
-                // Back in the list, or the one now standing in its place
-                if (tv) focusOn = it ?: shown.orEmpty().run { getOrNull(offer.at.coerceAtMost(lastIndex)) }?.id
+            state.undo?.let { offer ->
+                UndoBar(offer, tv, vm, Modifier.align(Alignment.BottomCenter)) {
+                    // Back in the list, or the one now standing in its place
+                    if (tv) focusOn = it ?: shown.orEmpty().run { getOrNull(offer.at.coerceAtMost(lastIndex)) }?.id
+                }
             }
         }
     }
@@ -310,7 +309,14 @@ private fun UndoBar(offer: UndoOffer, tv: Boolean, vm: SubscriptionsViewModel, m
                 },
                 Modifier.focusRequester(undo).focusRing(CircleShape).testTag("subscriptions-undo-button"),
                 enabled = !offer.busy
-            ) { Text(stringResource(R.string.subs_undo), color = MaterialTheme.colorScheme.inversePrimary) }
+            ) {
+                Text(
+                    stringResource(R.string.subs_undo),
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = TextDecoration.Underline
+                )
+            }
             IconButton(
                 onClick = {
                     vm.dismissUndo()

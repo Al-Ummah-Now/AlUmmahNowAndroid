@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.feature.viewer.subscriptions.ChannelView
+import net.alummahnow.feature.viewer.subscriptions.ChannelViewStore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +65,8 @@ class ViewerSubscriptionFramesTest(
             frame.down?.let { down += it }
             frame.silent?.let { silent += it }
         }
+        // The view is chosen on an earlier visit: there is no switch while the channels are read
+        if (frame.list && frame.silent != null) ChannelViewStore(compose.activity).choose(ChannelView.List)
         compose.setContent {
             AunTheme(mode = look.mode) {
                 DiscoveryFrameShell(
@@ -75,10 +79,18 @@ class ViewerSubscriptionFramesTest(
         }
         // Loading never settles: its placeholders are the frame
         if (frame.all && frame.silent == null) wait("subscription-item", "subscriptions-failed")
-        if (frame.list) {
+        if (frame.list && frame.silent == null) {
             wait("subscriptions-view-list")
             compose.onNodeWithTag("subscriptions-view-list").performClick()
         }
+        reach()
+        compose.waitForIdle()
+        val name = if (frame == Frame.FEED) "" else "_${frame.name.lowercase()}"
+        compose.onRoot().captureRoboImage("src/test/screenshots/viewer_subscriptions${name}_${look.file}_${device.name.lowercase()}.png")
+    }
+
+    /** The taps and the waiting that bring the page to this frame */
+    private fun reach() {
         when (frame) {
             Frame.FEED -> {
                 wait("subscription-channel")
@@ -101,9 +113,6 @@ class ViewerSubscriptionFramesTest(
             }
             else -> Unit
         }
-        compose.waitForIdle()
-        val name = if (frame == Frame.FEED) "" else "_${frame.name.lowercase()}"
-        compose.onRoot().captureRoboImage("src/test/screenshots/viewer_subscriptions${name}_${look.file}_${device.name.lowercase()}.png")
     }
 
     private fun wait(vararg tags: String) = compose.waitUntil(10_000) {
