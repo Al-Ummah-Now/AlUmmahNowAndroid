@@ -52,6 +52,8 @@ class TagShotsTest(private val frame: String) {
     private val server = TagServer()
     private val mixed = listOf("fiqh", "صلاة", "Friday sermon", "The fiqh of prayer for travellers and the sick now")
     private val title = if (isArabic) "مقدمة في التفسير" else "Introduction to Tafsir"
+    private val description =
+        if (isArabic) "لماذا نقرأ التفسير، وكيف نبدأ. الأسئلة في الختام." else "Why we read tafsir, and how to begin. Questions at the end."
 
     private fun shoot(name: String, act: () -> Unit = {}, content: @Composable () -> Unit) {
         val screen = if (frame.endsWith("tablet")) "w1280dp-h1400dp-xhdpi" else "w411dp-h1500dp-port-xhdpi"
@@ -92,13 +94,13 @@ class TagShotsTest(private val frame: String) {
         val state = LiveSessionState(
             step = LiveStep.SETUP,
             owner = LiveOwner("u1", "c1"),
-            draft = LiveStreamDraft(title, tags = TagInput(mixed))
+            draft = LiveStreamDraft(title, tags = TagInput(mixed), description = description)
         )
         GoLiveScreen(state, GoLivePage(), GoLiveActions()) { StudioScene(it) }
     }
 
     @Test fun encoder() = shoot("encoder") {
-        val draft = LiveStreamDraft(title, tags = TagInput(listOf("fiqh"), LONG))
+        val draft = LiveStreamDraft(title, tags = TagInput(listOf("fiqh"), LONG), description = description)
         LiveEncoderScreen(LiveEncoderState(draft = draft, problem = LiveProblem.TAGS_LEFT), isEndAsked = false, EncoderActions())
     }
 

@@ -649,6 +649,7 @@ class CoreStudioRepository(
 
     private fun LiveStreamDraft.json(): JsonObject = buildJsonObject {
         put("title", title.trim())
+        description?.let { put("description", it.trim()) }
         put("isPrivate", isPrivate)
         put("allowChat", allowChat)
         tags?.let { put("tags", tagArray(it.committed().tags)) }
@@ -670,7 +671,8 @@ class CoreStudioRepository(
             views = o.l("views"),
             peakViewers = o.l("peakViewers"),
             hasRecording = !o.s("vodUrl").isNullOrEmpty(),
-            tags = if (o["tags"] is JsonArray) o.strList("tags") else null
+            tags = if (o["tags"] is JsonArray) o.strList("tags") else null,
+            description = o.s("description")
         )
     }
 

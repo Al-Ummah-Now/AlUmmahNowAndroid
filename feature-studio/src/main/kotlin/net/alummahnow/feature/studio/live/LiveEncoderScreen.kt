@@ -198,6 +198,7 @@ private fun ColumnScope.EncoderBody(state: LiveEncoderState, actions: EncoderAct
             EncoderCard {
                 LiveDialogText(stringResource(R.string.studio_encoder_intro))
                 LiveTitleField(state.draft, state.isTitleMissing, actions.onDraft)
+                LiveDescriptionField(state.draft, actions.onDraft)
                 LiveTagsField(state.draft, actions.onDraft)
                 WhoCanWatch(state.draft, actions.onDraft)
                 ChatSwitch(state.draft.allowChat) { isOn -> actions.onDraft { it.copy(allowChat = isOn) } }

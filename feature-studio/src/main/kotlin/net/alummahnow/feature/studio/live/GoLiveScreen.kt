@@ -512,6 +512,7 @@ private fun Controls(
 @Composable
 private fun SetupForm(state: LiveSessionState, page: GoLivePage, actions: GoLiveActions, isNarrow: Boolean) {
     LiveTitleField(state.draft, state.isTitleMissing, actions.onDraft)
+    LiveDescriptionField(state.draft, actions.onDraft)
     LiveTagsField(state.draft, actions.onDraft)
     if (isNarrow || LocalDensity.current.fontScale > SIDE_BY_SIDE_FONT) {
         WhoCanWatch(state.draft, actions.onDraft)
