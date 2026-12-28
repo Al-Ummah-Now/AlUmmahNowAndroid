@@ -24,10 +24,18 @@ import net.alummahnow.core.bridge.viewer.PostType
 import net.alummahnow.core.bridge.viewer.PostsPage
 import net.alummahnow.core.bridge.viewer.ProfileEdit
 import net.alummahnow.core.bridge.viewer.ProfileImage
+import net.alummahnow.core.bridge.viewer.RemovedSubscription
 import net.alummahnow.core.bridge.viewer.ReportReason
 import net.alummahnow.core.bridge.viewer.ReportTarget
 import net.alummahnow.core.bridge.viewer.SentChatMessage
 import net.alummahnow.core.bridge.viewer.SubscribedChannel
+import net.alummahnow.core.bridge.viewer.SubscriptionChange
+import net.alummahnow.core.bridge.viewer.SubscriptionChanges
+import net.alummahnow.core.bridge.viewer.SubscriptionCounts
+import net.alummahnow.core.bridge.viewer.SubscriptionFilter
+import net.alummahnow.core.bridge.viewer.SubscriptionListPage
+import net.alummahnow.core.bridge.viewer.SubscriptionQuery
+import net.alummahnow.core.bridge.viewer.SubscriptionRowPage
 import net.alummahnow.core.bridge.viewer.SubscriptionState
 import net.alummahnow.core.bridge.viewer.VideoReaction
 import net.alummahnow.core.bridge.viewer.ViewerComment
@@ -176,8 +184,68 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
         write("bell:${level.apiValue}")
         bellLevel = level
     }
-    override suspend fun subscriptions(page: Int) =
-        if (subscribed || page > 1) emptyList() else listOf(SubscribedChannel(BrandChannel.CHANNEL_ID, BrandChannel.NAME_EN, null, 1_200))
+    /** The account's subscriptions, in the order the server gives them. */
+    var subscribedChannels = listOf(SubscribedChannel(BrandChannel.CHANNEL_ID, BrandChannel.name(arabic), null, 1_200))
+
+    /** The pages of subscriptions asked for, and the channels opened: apart from [calls], which are what the account does. */
+    val reads = mutableListOf<String>()
+    val visits = mutableListOf<String>()
+
+    /** Every read of subscriptions fails with it while it is set. */
+    var failReads: Throwable? = null
+    private var removedAt = 0
+    private var removedChannel: SubscribedChannel? = null
+
+    private fun read(name: String) {
+        reads += name
+        failReads?.let { throw it }
+    }
+
+    override suspend fun subscriptionRow(page: Int): SubscriptionRowPage {
+        read("row:$page")
+        return SubscriptionRowPage(
+            subscribedChannels.drop((page - 1) * ROW_PAGE).take(ROW_PAGE),
+            subscribedChannels.size,
+            page * ROW_PAGE < subscribedChannels.size
+        )
+    }
+
+    override suspend fun subscribedChannels(query: SubscriptionQuery, language: String, page: Int): SubscriptionListPage {
+        read("channels:${query.search}:${query.filter.apiValue}:${query.sort.apiValue}:$page")
+        val match = subscribedChannels.filter {
+            query.search.lowercase() in it.label(language).lowercase() && when (query.filter) {
+                SubscriptionFilter.ALL -> true
+                SubscriptionFilter.NEW -> it.hasNew
+                SubscriptionFilter.LIVE -> it.isLive
+            }
+        }
+        return SubscriptionListPage(
+            match.drop((page - 1) * LIST_PAGE).take(LIST_PAGE),
+            match.size,
+            SubscriptionCounts(subscribedChannels.size, subscribedChannels.count { it.hasNew }, subscribedChannels.count { it.isLive }),
+            page * LIST_PAGE < match.size
+        )
+    }
+
+    override suspend fun unsubscribeEverywhere(channelId: String): RemovedSubscription {
+        write("unsubscribe:$channelId")
+        removedAt = subscribedChannels.indexOfFirst { it.id == channelId }
+        removedChannel = subscribedChannels.getOrNull(removedAt)
+        subscribedChannels = subscribedChannels.filterNot { it.id == channelId }
+        SubscriptionChanges.tell(SubscriptionChange.Unsubscribed(channelId))
+        return RemovedSubscription(listOf(RemovedSubscription.ME), BellLevel.ALL)
+    }
+
+    override suspend fun resubscribe(channelId: String, removed: RemovedSubscription) {
+        write("resubscribe:$channelId:${removed.bell?.apiValue}")
+        removedChannel?.let { subscribedChannels = subscribedChannels.toMutableList().apply { add(removedAt, it) } }
+        SubscriptionChanges.tell(SubscriptionChange.Subscribed(channelId))
+    }
+
+    override suspend fun visitChannel(channelId: String) {
+        SubscriptionChanges.tell(SubscriptionChange.Visited(channelId))
+        visits += channelId
+    }
 
     override suspend fun reaction(videoId: String, userId: String) =
         VideoReaction(videoId in likedIds, 312L + if (videoId in likedIds) 1 else 0, 18)
@@ -442,5 +510,11 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
         write("erase:${resumeToken.orEmpty()}")
         erasePasses--
         return if (erasePasses <= 0) ErasePass(true, null) else ErasePass(false, "r$erasePasses")
+    }
+
+    private companion object {
+        // As the server's pages
+        const val ROW_PAGE = 30
+        const val LIST_PAGE = 24
     }
 }

@@ -111,6 +111,8 @@ import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.library.LibraryHubScreen
 import net.alummahnow.feature.viewer.library.LibraryHubViewModel
 import net.alummahnow.feature.viewer.library.LibraryList
+import net.alummahnow.feature.viewer.subscriptions.AllSubscriptions
+import net.alummahnow.feature.viewer.subscriptions.rememberSubscriptions
 import net.alummahnow.feature.viewer.notifications.EventsCalendarSheet
 import net.alummahnow.feature.viewer.notifications.NotificationsSheet
 import net.alummahnow.feature.viewer.rememberCreatorNavigation
@@ -280,6 +282,7 @@ object Routes {
     const val HOME = "home"
     const val EXPLORE = "explore"
     const val SUBSCRIPTIONS = "subscriptions"
+    const val ALL_SUBSCRIPTIONS = "subscriptions/all"
     const val SHORTS = "shorts?start={start}"
     fun shorts(id: String? = null) = id?.let { "shorts?start=${Uri.encode(it)}" } ?: "shorts"
     const val CHANNEL = "channel/{id}?handle={handle}"
@@ -302,7 +305,7 @@ object Routes {
     const val LIVE = "live/{id}"
     fun live(id: String) = "live/$id"
 
-    /** The website's "You": history, Watch later, liked videos, playlists, subscriptions. */
+    /** The website's "You": history, Watch later, liked videos, playlists. */
     const val STUDIO_POSTS = "studio/posts"
     const val YOU = "you"
     const val POST = "post/{id}"
@@ -921,14 +924,38 @@ internal fun ViewerNavHost(
                         SubscriptionFeed(
                             repository = viewerRepo,
                             userId = userId,
-                            onBack = { nav.popBackStack() },
-                            onSearch = openSearch,
-                            onChannels = { nav.navigate(Routes.youList(LibraryList.SUBSCRIPTIONS)) },
+                            onAllSubscriptions = { nav.navigate(Routes.ALL_SUBSCRIPTIONS) { launchSingleTop = true } },
+                            onFindChannels = openExplore,
                             onVideo = { nav.navigate(Routes.watch(Uri.encode(it))) },
                             filter = { videos -> container.blockStore.filterVideos(videos) },
                             onChannel = { openDiscoveryItem("channel", it) },
                             channelBlocked = container.blockStore::isChannelBlocked,
                             header = { browsingHeader(stringResource(R.string.browse_subscriptions)) }
+                        )
+                    }
+                }
+            }
+        }
+        composable(Routes.ALL_SUBSCRIPTIONS) {
+            if (viewerRepo == null || userId == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                BrowsingNavigation(
+                    false,
+                    openHome,
+                    openExplore,
+                    openMore,
+                    openSubscriptions,
+                    openLibrary,
+                    subscriptionsSelected = true
+                ) { modifier ->
+                    Column(modifier) {
+                        browsingHeader(stringResource(ViewerR.string.subs_all))
+                        AllSubscriptions(
+                            rememberSubscriptions(viewerRepo, userId),
+                            onChannel = { openDiscoveryItem("channel", it.id) },
+                            onFindChannels = openExplore,
+                            isBlocked = container.blockStore::isChannelBlocked
                         )
                     }
                 }
@@ -991,7 +1018,6 @@ internal fun ViewerNavHost(
                     onSignIn = account::signIn,
                     onSearch = openSearch,
                     onWatchLater = { nav.navigate(Routes.youList(LibraryList.WATCH_LATER)) },
-                    onChannel = { openDiscoveryItem("channel", it) },
                     duplicates = container.duplicates.takeIf { duplicatesEnabled && list == LibraryList.PLAYLISTS },
                     onDuplicatesOff = {
                         duplicatesEnabled = false

@@ -20,7 +20,20 @@ interface ViewerRepository {
 
     suspend fun subscriptionFeed(cursor: String?): VideoFeedPage = VideoFeedPage(emptyList())
 
-    suspend fun subscriptions(page: Int): List<SubscribedChannel>
+    /** The row on Subscriptions: live first, then new, then the newest video. Pages from 1. */
+    suspend fun subscriptionRow(page: Int): SubscriptionRowPage
+
+    /** All subscriptions, searched, filtered and sorted by the server ([language] is the one names sort in). Pages from 1. */
+    suspend fun subscribedChannels(query: SubscriptionQuery, language: String, page: Int): SubscriptionListPage
+
+    /** Removes every subscription of the account to the channel, as itself and as its channels. */
+    suspend fun unsubscribeEverywhere(channelId: String): RemovedSubscription
+
+    /** Undo of [unsubscribeEverywhere]. Every step can be repeated, so a failed one can be tried again. */
+    suspend fun resubscribe(channelId: String, removed: RemovedSubscription)
+
+    /** The account opened a channel's page: its videos so far are not new any more. */
+    suspend fun visitChannel(channelId: String)
 
     // Likes and saving
     suspend fun reaction(videoId: String, userId: String): VideoReaction

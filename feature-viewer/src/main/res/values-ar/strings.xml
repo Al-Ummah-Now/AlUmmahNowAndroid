@@ -49,7 +49,6 @@
     <string name="viewer_history">السجل</string>
     <string name="viewer_liked">المرئيات المعجب بها</string>
     <string name="viewer_playlists">قوائم التشغيل</string>
-    <string name="viewer_subscriptions">الاشتراكات</string>
     <string name="viewer_load_more">تحميل المزيد</string>
     <string name="viewer_load_failed">تعذّر تحميل هذه القائمة. حاول مرة أخرى.</string>
     <string name="viewer_history_pause">إيقاف سجل المشاهدة مؤقتًا</string>
@@ -68,7 +67,6 @@
     <string name="viewer_empty_history">لا يوجد سجل مشاهدة بعد. ستظهر هنا المرئيات التي تشاهدها.</string>
     <string name="viewer_empty_liked">تظهر هنا المرئيات التي تعجبك.</string>
     <string name="viewer_empty_watch_later">احفظ مرئيات لمشاهدتها لاحقًا، وستظهر هنا.</string>
-    <string name="viewer_empty_subscriptions">تظهر هنا القنوات التي تشترك فيها.</string>
     <string name="viewer_more_actions">إجراءات أخرى</string>
     <!-- Comments -->
     <string name="viewer_comments">التعليقات</string>

@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.viewer.LibraryPage
 import net.alummahnow.core.bridge.viewer.LibraryVideo
-import net.alummahnow.core.bridge.viewer.SubscribedChannel
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.feature.viewer.R
@@ -24,8 +23,7 @@ enum class LibraryList(val route: String) {
     HISTORY("history"),
     WATCH_LATER("watch-later"),
     LIKED("liked"),
-    PLAYLISTS("playlists"),
-    SUBSCRIPTIONS("subscriptions");
+    PLAYLISTS("playlists");
 
     companion object {
         fun from(route: String?) = entries.firstOrNull { it.route == route }
@@ -41,15 +39,13 @@ data class LibraryState(
     val failed: Boolean = false,
     val videos: List<LibraryVideo> = emptyList(),
     val playlists: List<ViewerPlaylist> = emptyList(),
-    val channels: List<SubscribedChannel> = emptyList(),
     val nextCursor: String? = null,
-    val nextPage: Int? = null,
     val loadingMore: Boolean = false,
     val historyPaused: Boolean = false,
     val watchLater: LibraryPreview? = null
 ) {
-    val isEmpty: Boolean get() = !loading && !failed && videos.isEmpty() && playlists.isEmpty() && channels.isEmpty()
-    val hasMore: Boolean get() = nextCursor != null || nextPage != null
+    val isEmpty: Boolean get() = !loading && !failed && videos.isEmpty() && playlists.isEmpty()
+    val hasMore: Boolean get() = nextCursor != null
 }
 
 /** One library list: first page, more pages, and the history's remove, clear and pause. */
@@ -79,10 +75,6 @@ class LibraryViewModel(private val repository: ViewerRepository, val list: Libra
                         }
                         mutableState.update { it.copy(playlists = playlists, watchLater = watchLater) }
                     }
-                    LibraryList.SUBSCRIPTIONS -> {
-                        val page = repository.subscriptions(1)
-                        mutableState.update { it.copy(channels = page, nextPage = if (page.size >= PAGE) 2 else null) }
-                    }
                     else -> {
                         val page = videos(null)
                         val paused = if (list ==
@@ -109,26 +101,9 @@ class LibraryViewModel(private val repository: ViewerRepository, val list: Libra
         mutableState.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             runCatching {
-                if (list == LibraryList.SUBSCRIPTIONS) {
-                    val page = s.nextPage ?: return@runCatching
-                    val more = repository.subscriptions(page)
-                    mutableState.update {
-                        it.copy(
-                            channels = (it.channels + more).distinctBy { c -> c.id },
-                            nextPage = if (more.size >=
-                                PAGE
-                            ) {
-                                page + 1
-                            } else {
-                                null
-                            }
-                        )
-                    }
-                } else {
-                    val more = videos(s.nextCursor)
-                    mutableState.update {
-                        it.copy(videos = (it.videos + more.items).distinctBy { v -> v.id }, nextCursor = more.nextCursor)
-                    }
+                val more = videos(s.nextCursor)
+                mutableState.update {
+                    it.copy(videos = (it.videos + more.items).distinctBy { v -> v.id }, nextCursor = more.nextCursor)
                 }
             }.onFailure { e -> noticeChannel.send(noticeFor(e, "library_more")) }
             mutableState.update { it.copy(loadingMore = false) }
@@ -182,10 +157,5 @@ class LibraryViewModel(private val repository: ViewerRepository, val list: Libra
                 noticeChannel.send(noticeFor(e, "history_pause"))
             }
         }
-    }
-
-    private companion object {
-        /** `GET /api/profile/subscriptions` page size the repository asks for. */
-        const val PAGE = 50
     }
 }

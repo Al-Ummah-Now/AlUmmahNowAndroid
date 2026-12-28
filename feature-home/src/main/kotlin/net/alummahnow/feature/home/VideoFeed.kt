@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.VideoCard
@@ -35,6 +36,9 @@ class VideoFeedState internal constructor() {
         internal set
     var cursor by mutableStateOf<String?>(null)
         internal set
+
+    /** Read to the end, and nothing in it. */
+    val isEmpty: Boolean get() = !loading && !failed && cursor == null && videos.isEmpty()
     internal var requestCursor by mutableStateOf<String?>(null)
     internal var retry by mutableIntStateOf(0)
 
@@ -59,6 +63,9 @@ fun rememberVideoFeed(source: Any?, load: suspend (String?) -> VideoFeedPage): V
             state.videos = (state.videos + page.videos).distinctBy { it.id }
             state.cursor = page.cursor.takeUnless { it == state.requestCursor }
         } catch (_: CoreError) {
+            state.failed = true
+        } catch (_: ViewerRejected) {
+            // A list of the person's own that the server refuses, for example while its database is away
             state.failed = true
         } finally {
             state.loading = false

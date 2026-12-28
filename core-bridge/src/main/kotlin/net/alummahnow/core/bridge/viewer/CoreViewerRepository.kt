@@ -68,7 +68,8 @@ class CoreViewerRepository(
         path: String,
         params: Map<String, String> = emptyMap(),
         query: Map<String, String?> = emptyMap(),
-        body: JsonElement? = null
+        body: JsonElement? = null,
+        actor: String? = actingChannelId
     ): JsonObject = withContext(Dispatchers.IO) {
         val idempotencyKey = if (method == "POST") UUID.randomUUID().toString() else null
         val raw = try {
@@ -79,7 +80,7 @@ class CoreViewerRepository(
                         pathTemplate = path,
                         pathParams = params,
                         query = query.filterValues { !it.isNullOrEmpty() }.mapValues { it.value!! },
-                        headers = actingChannelId?.let { headers + ("channelId" to it) } ?: headers,
+                        headers = actor?.let { headers + ("channelId" to it) } ?: headers,
                         bodyJson = body?.toString(),
                         idempotencyKey = idempotencyKey,
                         authRequired = !(method == "GET" && path in PUBLIC_READS) || signedIn()
@@ -100,7 +101,11 @@ class CoreViewerRepository(
 
     override suspend fun setSubscribed(channelId: String, subscribed: Boolean): SubscriptionState {
         val answer = call(if (subscribed) "POST" else "DELETE", "/api/channels/{id}/subscriptions", mapOf("id" to channelId))
-        return subscriptionOf(channelId, answer, subscribed)
+        return subscriptionOf(channelId, answer, subscribed).also {
+            SubscriptionChanges.tell(
+                if (it.subscribed) SubscriptionChange.Subscribed(channelId) else SubscriptionChange.Unsubscribed(channelId)
+            )
+        }
     }
 
     private fun subscriptionOf(channelId: String, answer: JsonObject, fallback: Boolean = false): SubscriptionState {
@@ -157,10 +162,89 @@ class CoreViewerRepository(
         return VideoFeedPage(page.data.map { it.toSummary() }, page.cursor)
     }
 
-    override suspend fun subscriptions(page: Int): List<SubscribedChannel> {
-        val answer = call("GET", "/api/profile/subscriptions", query = mapOf("page" to "$page", "pageSize" to "$PAGE"))
-        return answer.array("data").mapNotNull { (it as? JsonObject)?.let(::channelOf) }
+    // The next five are the person's, whichever channel they act as: no channelId header
+
+    override suspend fun subscriptionRow(page: Int): SubscriptionRowPage {
+        val answer = call(
+            "GET",
+            "/api/profile/subscriptions/menu",
+            query = mapOf("page" to "$page", "pageSize" to "$ROW_PAGE"),
+            actor = null
+        )
+        val channels = answer.subscribedChannels()
+        return SubscriptionRowPage(channels, answer.long("total")?.toInt() ?: channels.size, answer.bool("hasMore") ?: false)
     }
+
+    override suspend fun subscribedChannels(query: SubscriptionQuery, language: String, page: Int): SubscriptionListPage {
+        val answer = call(
+            "GET",
+            "/api/profile/subscriptions",
+            query = mapOf(
+                "page" to "$page",
+                "pageSize" to "$SUBSCRIPTIONS_PAGE",
+                // Always sent: without it the answer has no live, new, date or counts
+                "sort" to query.sort.apiValue,
+                "filter" to query.filter.apiValue,
+                "q" to query.search,
+                "lang" to language
+            ),
+            actor = null
+        )
+        val channels = answer.subscribedChannels()
+        val total = answer.long("total")?.toInt() ?: channels.size
+        val counts = answer.obj("counts")?.let {
+            SubscriptionCounts(it.long("all")?.toInt() ?: total, it.long("new")?.toInt() ?: 0, it.long("live")?.toInt() ?: 0)
+        }
+        return SubscriptionListPage(channels, total, counts, hasMore = page * SUBSCRIPTIONS_PAGE < total)
+    }
+
+    override suspend fun unsubscribeEverywhere(channelId: String): RemovedSubscription {
+        val result = call(
+            "DELETE",
+            "/api/channels/{id}/subscriptions",
+            mapOf("id" to channelId),
+            query = mapOf("scope" to "all"),
+            actor = null
+        ).result()
+        SubscriptionChanges.tell(SubscriptionChange.Unsubscribed(channelId))
+        val identities = result.array("unsubscribed").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        // A server that does not say who: Undo subscribes the person
+        if ("unsubscribed" !in result) return RemovedSubscription()
+        return RemovedSubscription(identities, BellLevel.from(result.str("bell")))
+    }
+
+    override suspend fun resubscribe(channelId: String, removed: RemovedSubscription) {
+        val id = mapOf("id" to channelId)
+        removed.identities.forEach { identity ->
+            call("POST", "/api/channels/{id}/subscriptions", id, actor = identity.takeUnless { it == RemovedSubscription.ME })
+        }
+        // Highlights is what a new subscription has
+        if (removed.bell != null && removed.bell != BellLevel.HIGHLIGHTS) {
+            call(
+                "PUT",
+                "/api/notifications/channels/{id}/bell",
+                id,
+                body = buildJsonObject { put("bell", removed.bell.apiValue) },
+                actor = null
+            )
+        }
+        SubscriptionChanges.tell(SubscriptionChange.Subscribed(channelId))
+    }
+
+    override suspend fun visitChannel(channelId: String) {
+        SubscriptionChanges.tell(SubscriptionChange.Visited(channelId))
+        call(
+            "POST",
+            "/api/profile/subscriptions/visits",
+            body = buildJsonObject {
+                put("target", "channel")
+                put("channelId", channelId)
+            },
+            actor = null
+        )
+    }
+
+    private fun JsonObject.subscribedChannels() = array("data").mapNotNull { (it as? JsonObject)?.let(::channelOf) }
 
     private fun channelOf(o: JsonObject): SubscribedChannel? {
         val id = o.str("id") ?: return null
@@ -168,7 +252,14 @@ class CoreViewerRepository(
             id,
             o.str("name").orEmpty(),
             o.str("avatarUrl") ?: o.str("avatar"),
-            o.long("subscriberCount") ?: o.long("subscribersCount") ?: 0
+            o.long("subscribersCount") ?: 0,
+            handle = o.str("handle"),
+            names = o.obj("nameLocalized").orEmpty().mapNotNull { (language, value) ->
+                (value as? JsonPrimitive)?.contentOrNull?.let { language to it }
+            }.toMap(),
+            isLive = o.bool("isLive") ?: false,
+            hasNew = o.bool("hasNew") ?: false,
+            latestVideoAt = o.str("latestVideoAt")
         )
     }
 
@@ -848,6 +939,8 @@ class CoreViewerRepository(
         )
         private const val PAGE = 50
         private const val COMMENT_PAGE = 20
+        private const val ROW_PAGE = 30
+        private const val SUBSCRIPTIONS_PAGE = 24
         private const val MAX_PICKER_PAGES = 10
         private const val MAX_EXPORT_PASSES = 20
         private const val MAX_REPORT_DETAILS = 5000

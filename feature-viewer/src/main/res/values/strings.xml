@@ -53,7 +53,6 @@
     <string name="viewer_history">History</string>
     <string name="viewer_liked">Liked videos</string>
     <string name="viewer_playlists">Playlists</string>
-    <string name="viewer_subscriptions">Subscriptions</string>
     <string name="viewer_load_more">Load more</string>
     <string name="viewer_load_failed">Couldn\'t load this list. Try again.</string>
     <string name="viewer_history_pause">Pause watch history</string>
@@ -72,7 +71,6 @@
     <string name="viewer_empty_history">No watch history yet. Videos you watch will appear here.</string>
     <string name="viewer_empty_liked">Videos you like appear here.</string>
     <string name="viewer_empty_watch_later">Save videos to watch later and they appear here.</string>
-    <string name="viewer_empty_subscriptions">Channels you subscribe to appear here.</string>
     <string name="viewer_more_actions">More actions</string>
     <!-- Comments -->
     <string name="viewer_comments">Comments</string>
