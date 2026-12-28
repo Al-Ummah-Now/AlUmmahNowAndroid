@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,9 @@ import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 import net.alummahnow.feature.viewer.R
+
+/** Every line is as high as the style says, whatever its letters: a card with Arabic is as high as one without. */
+private val EVEN = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 /*
  * The whole card or row opens the channel. For a finger that is its surface; for a keyboard, a remote and a screen reader
@@ -87,7 +91,7 @@ internal fun ChannelCard(channel: SubscribedChannel, busy: Boolean, onOpen: () -
             Text(
                 channel.shownName(),
                 Modifier.padding(top = FanousTokens.Spacing.sm),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(lineHeightStyle = EVEN),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 minLines = 2,
@@ -183,7 +187,7 @@ private fun SubscribedChannel.subscribers(): String? = subscriberCount.takeIf { 
 private fun Muted(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EVEN),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis

@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -162,7 +163,9 @@ private fun Channels(
     LaunchedEffect(nearEnd, state.canLoadMore, state.channels.size) {
         if (nearEnd && state.canLoadMore) actions.onMore()
     }
-    val back = remember { FocusRequester() }
+    // Down from the heading comes to the first channel, not to the one under its middle; later to the last one used
+    val entry = remember { FocusRequester() }
+    val entryId = returnTo.takeIf { id -> channels.any { it.id == id } } ?: channels.firstOrNull()?.id
     // Once: the row also comes back when the page is scrolled, and must not take the focus then
     var returned by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(returnTo) {
@@ -171,7 +174,7 @@ private fun Channels(
             returned = true
             list.scrollToItem(at)
             withFrameNanos {}
-            back.requestFocus()
+            entry.requestFocus()
         }
     }
     val ground = MaterialTheme.colorScheme.background
@@ -180,7 +183,7 @@ private fun Channels(
             state = list,
             contentPadding = PaddingValues(horizontal = FanousTokens.Spacing.md, vertical = FanousTokens.Spacing.xs),
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs),
-            modifier = Modifier.testTag("subscription-row-channels")
+            modifier = Modifier.focusRestorer(entry).testTag("subscription-row-channels")
         ) {
             items(channels, key = { it.id }) { channel ->
                 val spoken = channel.spokenName()
@@ -188,7 +191,7 @@ private fun Channels(
                     channel.shownName(),
                     spoken,
                     "subscription-channel",
-                    Modifier.then(if (channel.id == returnTo) Modifier.focusRequester(back) else Modifier),
+                    if (channel.id == entryId) Modifier.focusRequester(entry) else Modifier,
                     onClick = { actions.onChannel(channel) }
                 ) { SubscribedAvatar(channel, PICTURE, ground) }
             }
