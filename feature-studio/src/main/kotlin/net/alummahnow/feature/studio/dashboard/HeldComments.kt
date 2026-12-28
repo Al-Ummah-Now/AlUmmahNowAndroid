@@ -36,6 +36,7 @@ import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.theme.LocalFanous
+import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
 
 private enum class CommentDialog { REMOVE, REPORT, HIDE }
