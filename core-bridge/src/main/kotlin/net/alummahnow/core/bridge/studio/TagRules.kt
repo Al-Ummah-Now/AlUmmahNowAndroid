@@ -63,7 +63,13 @@ object TagRules {
     fun clean(tag: String): String {
         val trimmed = tag.trim { it.isWhitespace() || isInvisible(it) }
         return buildString(trimmed.length) {
-            trimmed.forEach { c -> if (!c.isWhitespace()) append(c) else if (!endsWith(' ')) append(' ') }
+            trimmed.forEach { c ->
+                if (!c.isWhitespace()) {
+                    append(c)
+                } else if (!endsWith(' ')) {
+                    append(' ')
+                }
+            }
         }
     }
 

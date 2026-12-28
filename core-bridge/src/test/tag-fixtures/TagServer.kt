@@ -37,7 +37,8 @@ class TagServer(private val ownRows: List<String> = OWN) : TagRepository {
         call.method == "POST" -> found[minOf(foundAsked++, found.lastIndex)]
         else -> {
             val typed = TagRules.key(call.query["q"].orEmpty())
-            """{"suggestions":[${ownRows.filter { typed in TagRules.key(it.substringAfter(":\"").substringBefore('"')) }.joinToString(",")}]}"""
+            val rows = ownRows.filter { row -> typed in TagRules.key(row.split('"')[TAG_PART]) }
+            """{"suggestions":[${rows.joinToString(",")}]}"""
         }
     }
 
@@ -59,6 +60,9 @@ class TagServer(private val ownRows: List<String> = OWN) : TagRepository {
     override suspend fun tagCounterparts(channelId: String, tags: List<String>) = runBlocking { real.tagCounterparts(channelId, tags) }
 
     companion object {
+        /** Where the tag is in a row that is split at its quotes. */
+        private const val TAG_PART = 3
+
         val OWN = listOf(
             """{"tag":"fiqh","language":"en","source":"channel"}""",
             """{"tag":"رمضان","language":"ar","source":"channel"}""",

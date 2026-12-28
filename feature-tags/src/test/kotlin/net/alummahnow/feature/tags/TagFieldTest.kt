@@ -38,6 +38,7 @@ import net.alummahnow.core.AunException
 import net.alummahnow.core.bridge.studio.TagContext
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.TagServer
+import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.AunTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -128,7 +129,7 @@ class TagFieldTest {
 
     @Test fun `a chip is removed by its button, which names the tag`() {
         show(TagInput(listOf("fiqh", "صلاة")))
-        node("tag-remove-fiqh").assertContentDescriptionEquals("Remove tag \u2068fiqh\u2069").performClick()
+        node("tag-remove-fiqh").assertContentDescriptionEquals("Remove tag ${isolate("fiqh")}").performClick()
         compose.runOnIdle { assertEquals(listOf("صلاة"), input.tags) }
     }
 
@@ -143,12 +144,12 @@ class TagFieldTest {
         show(about = TagContext("v1"))
         node("tags-item").assertIsDisplayed()
         compose.onNodeWithText("From this video").assertIsDisplayed()
-        node("tag-add-Tafsir").assertContentDescriptionEquals("Add tag \u2068Tafsir\u2069. From the title")
-        node("tag-add-Quran").assertContentDescriptionEquals("Add tag \u2068Quran\u2069. From the description")
-        node("tag-add-أسباب النزول").assertContentDescriptionEquals("Add tag \u2068أسباب النزول\u2069. From the transcript")
+        node("tag-add-Tafsir").assertContentDescriptionEquals("Add tag ${isolate("Tafsir")}. From the title")
+        node("tag-add-Quran").assertContentDescriptionEquals("Add tag ${isolate("Quran")}. From the description")
+        node("tag-add-أسباب النزول").assertContentDescriptionEquals("Add tag ${isolate("أسباب النزول")}. From the transcript")
         node("tag-add-Reasons for revelation")
-            .assertContentDescriptionEquals("Add tag \u2068Reasons for revelation\u2069. From the translation")
-        node("tag-add-fiqh").assertContentDescriptionEquals("Add tag \u2068fiqh\u2069. Used on your channel")
+            .assertContentDescriptionEquals("Add tag ${isolate("Reasons for revelation")}. From the translation")
+        node("tag-add-fiqh").assertContentDescriptionEquals("Add tag ${isolate("fiqh")}. Used on your channel")
         node("tags-item-all").performClick()
         compose.runOnIdle { assertEquals(listOf("Tafsir", "تفسير", "Quran", "أسباب النزول", "Reasons for revelation"), input.tags) }
         gone("tags-item")
@@ -182,7 +183,7 @@ class TagFieldTest {
         node("tags").performTextInput("Prayer,")
         compose.mainClock.advanceTimeBy(300)
         compose.runOnIdle { assertEquals(listOf("Prayer"), input.tags) }
-        node("tag-add-صلاة").assertContentDescriptionEquals("Add tag \u2068صلاة\u2069. Arabic").performClick()
+        node("tag-add-صلاة").assertContentDescriptionEquals("Add tag ${isolate("صلاة")}. Arabic").performClick()
         compose.mainClock.advanceTimeBy(300)
         compose.runOnIdle { assertEquals(listOf("Prayer", "صلاة"), input.tags) }
         gone("tags-offers")
@@ -210,7 +211,8 @@ class TagFieldTest {
     @Test fun `a rotation keeps the text, the tags and what was dismissed`() {
         val rotation = StateRestorationTester(compose)
         rotation.setContent { Form(TagInput(), TagContext("v1"), isStream = false) }
-        node("tags").performTextReplacement("Prayer, half a wo")
+        node("tags").performTextReplacement("Prayer,")
+        node("tags").performTextInput("half a wo")
         compose.mainClock.advanceTimeBy(300)
         node("tag-dismiss-صلاة").performClick()
         rotation.emulateSavedInstanceStateRestore()
