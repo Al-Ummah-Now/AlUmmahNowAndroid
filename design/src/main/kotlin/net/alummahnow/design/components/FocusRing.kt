@@ -9,17 +9,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 
-/** Where a keyboard or a remote is, in the theme's focus colour. */
+/** Where a keyboard or a remote is, in the theme's focus colour, or in [color] on a ground that one does not stand out from. */
 @Composable
-fun Modifier.focusRing(shape: Shape): Modifier {
+fun Modifier.focusRing(shape: Shape, color: Color = Color.Unspecified): Modifier {
     var focused by remember { mutableStateOf(false) }
-    val ring = LocalFanous.current.colors.focusRing.color
+    val ring = color.takeOrElse { LocalFanous.current.colors.focusRing.color }
     return onFocusChanged { focused = it.hasFocus }.then(if (focused) Modifier.border(3.dp, ring, shape) else Modifier)
 }
 

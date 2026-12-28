@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -90,11 +92,10 @@ internal fun ChannelCard(channel: SubscribedChannel, busy: Boolean, onOpen: () -
             SubscribedAvatar(channel, 88.dp, MaterialTheme.colorScheme.surfaceContainer)
             Text(
                 channel.shownName(),
-                Modifier.padding(top = FanousTokens.Spacing.sm),
+                Modifier.padding(top = FanousTokens.Spacing.sm).heightIn(min = nameHeight()),
                 style = MaterialTheme.typography.titleSmall.copy(lineHeightStyle = EVEN),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -109,6 +110,10 @@ internal fun ChannelCard(channel: SubscribedChannel, busy: Boolean, onOpen: () -
         )
     }
 }
+
+/** Room for two lines in any script; Arabic ones stand a little higher than `minLines` counts */
+@Composable
+private fun nameHeight() = with(LocalDensity.current) { (MaterialTheme.typography.titleSmall.lineHeight * 2).toDp() } + 4.dp
 
 /** As a row, with the handle and the newest video too. On a phone the button is its icon. */
 @Composable
