@@ -56,6 +56,8 @@ fun ConfirmDialog(
                     cancelFocus
                 ).then(if (tv) Modifier.focusRing(CircleShape) else Modifier).testTag("confirm-cancel")
             ) { Text(stringResource(R.string.aun_cancel)) }
+            // Here, in the dialog's own window: from outside it can come before the button is there
+            LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
         },
         confirmButton = {
             TextButton(
@@ -69,7 +71,6 @@ fun ConfirmDialog(
             ) { Text(confirmLabel) }
         }
     )
-    LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
 }
 
 /** Lines the dialog title gets before it ends with "…". */

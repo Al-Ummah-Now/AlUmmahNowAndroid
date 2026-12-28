@@ -308,7 +308,9 @@ private fun UndoBar(offer: UndoOffer, tv: Boolean, vm: SubscriptionsViewModel, m
                     vm.undo()
                     onLeave(offer.channel.id)
                 },
-                Modifier.focusRequester(undo).focusRing(CircleShape).testTag("subscriptions-undo-button"),
+                Modifier.focusRequester(
+                    undo
+                ).focusRing(CircleShape, MaterialTheme.colorScheme.inverseOnSurface).testTag("subscriptions-undo-button"),
                 enabled = !offer.busy
             ) {
                 Text(
@@ -323,7 +325,7 @@ private fun UndoBar(offer: UndoOffer, tv: Boolean, vm: SubscriptionsViewModel, m
                     vm.dismissUndo()
                     onLeave(null)
                 },
-                Modifier.focusRing(CircleShape)
+                Modifier.focusRing(CircleShape, MaterialTheme.colorScheme.inverseOnSurface)
             ) { Icon(Icons.Outlined.Close, stringResource(R.string.subs_dismiss)) }
         }
     }
