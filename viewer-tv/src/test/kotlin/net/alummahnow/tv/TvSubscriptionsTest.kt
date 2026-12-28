@@ -155,8 +155,7 @@ class TvSubscriptionsTest {
 
     @Test fun frameConfirm() = frame("confirm", StoreLocale.EN) {
         openAll()
-        compose.onAllNodesWithTag("subscription-unsubscribe")[1].performClick()
-        wait(hasTestTag("confirm-ok"))
+        askSecond()
     }
 
     @Test fun frameUndo() = frame("undo", StoreLocale.EN) {
@@ -167,7 +166,7 @@ class TvSubscriptionsTest {
 
     @Test fun frameUndoArabic() = frame("undo", StoreLocale.AR) {
         openAll()
-        unsubscribeSecond()
+        unsubscribeSecond(next = Key.DirectionLeft)
         wait(hasTestTag("subscriptions-undo-button") and isFocused())
     }
 
@@ -225,10 +224,19 @@ class TvSubscriptionsTest {
         wait(hasTestTag("subscription-open"))
     }
 
-    private fun unsubscribeSecond() {
-        compose.onAllNodesWithTag("subscription-unsubscribe")[1].performClick()
-        wait(hasTestTag("confirm-ok"))
-        compose.onNodeWithTag("confirm-ok").performClick()
+    /** With the remote: the button comes into view with the focus, and the dialog begins on Cancel */
+    private fun askSecond() {
+        compose.onAllNodesWithTag("subscription-unsubscribe")[1].requestFocus()
+        press(Key.DirectionCenter)
+        wait(hasTestTag("confirm-cancel") and isFocused())
+    }
+
+    private fun unsubscribeSecond(next: Key = Key.DirectionRight) {
+        askSecond()
+        compose.onNodeWithTag("confirm-cancel").performKeyInput { pressKey(next) }
+        wait(hasTestTag("confirm-ok") and isFocused())
+        compose.onNodeWithTag("confirm-ok").performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
     }
 
     private fun press(key: Key) {

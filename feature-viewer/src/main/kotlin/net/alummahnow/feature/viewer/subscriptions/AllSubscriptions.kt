@@ -115,7 +115,8 @@ fun AllSubscriptions(
                     // The Undo bar covers no channel at the end of the list
                     contentPadding = PaddingValues(
                         FanousTokens.Spacing.lg,
-                        FanousTokens.Spacing.md,
+                        // On a TV the title above has its own distance, and the screen is low
+                        if (tv) 0.dp else FanousTokens.Spacing.md,
                         FanousTokens.Spacing.lg,
                         if (state.undo == null) 24.dp else 96.dp
                     ),
