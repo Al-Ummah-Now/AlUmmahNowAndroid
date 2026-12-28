@@ -27,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
@@ -50,8 +49,11 @@ import net.alummahnow.core.bridge.studio.widgets.WidgetVideo
 import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.feature.studio.R
 import net.alummahnow.widgets.R as WidgetR
+import net.alummahnow.widgets.ThreadSafeAppWidgetManager
 import net.alummahnow.widgets.WidgetPace
+import net.alummahnow.widgets.WidgetTestWork
 import net.alummahnow.widgets.WidgetTimes
+import net.alummahnow.widgets.end
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,7 +69,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /** The whole way from the session to what the launcher holds, with the system's widget and work services faked. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = StudioWidgetsTest.App::class)
+@Config(sdk = [35], application = StudioWidgetsTest.App::class, shadows = [ThreadSafeAppWidgetManager::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StudioWidgetsTest {
     class App :
@@ -92,13 +94,13 @@ class StudioWidgetsTest {
     fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(
             app,
-            Configuration.Builder().setExecutor(SynchronousExecutor()).build()
+            Configuration.Builder().setExecutor(SynchronousExecutor()).setWorkerFactory(WidgetTestWork(scope)).build()
         )
         app.held = create()
     }
 
     @After
-    fun tearDown() = scope.cancel()
+    fun tearDown() = scope.end()
 
     private fun create() = StudioWidgets(
         app,
