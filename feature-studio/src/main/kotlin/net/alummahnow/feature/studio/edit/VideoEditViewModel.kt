@@ -10,10 +10,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.CollaborationRefusal
+import net.alummahnow.core.bridge.studio.CollaborationsRepository
+import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.VideoEdit
+import net.alummahnow.feature.collaborations.CollaboratorsInput
+import net.alummahnow.feature.collaborations.R as CollaborationsR
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.TITLE_TOO_LONG
 import net.alummahnow.feature.studio.attempt
@@ -40,21 +45,25 @@ data class VideoEditUiState(
     val saved: Boolean = false,
     @param:StringRes val error: Int? = null,
     /** The video as last read (its failure says whether it needs uploading again). */
-    val video: StudioVideo? = null
+    val video: StudioVideo? = null,
+    /** Null where channels can't collaborate: the field isn't there. */
+    val collaborators: CollaboratorsInput? = null
 ) {
-    val dirty: Boolean get() = original != null && original != form
+    val dirty: Boolean get() = original != null && (original != form || collaborators?.isDirty == true)
 }
 
 class VideoEditViewModel(
     private val repository: StudioRepository,
     private val channelId: String,
     private val videoId: String,
-    private val canEdit: Boolean = true
+    private val canEdit: Boolean = true,
+    private val collaborations: CollaborationsRepository? = null
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(VideoEditUiState())
     val state: StateFlow<VideoEditUiState> = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var saveJob: Job? = null
+    private var collaboratorsJob: Job? = null
 
     init {
         load()
@@ -66,12 +75,46 @@ class VideoEditViewModel(
         loadJob = viewModelScope.launch {
             attempt("studio", "video") { repository.video(videoId) }.fold(
                 onSuccess = { v ->
-                    mutableState.update { VideoEditUiState(loading = false, original = EditForm.of(v), form = EditForm.of(v), video = v) }
+                    mutableState.update { it.copy(loading = false, original = EditForm.of(v), form = EditForm.of(v), video = v) }
                 },
                 onFailure = { e -> mutableState.update { it.copy(loading = false, error = e.studioMessage()) } }
             )
         }
     }
+
+    /** Whether channels can collaborate here, as the features say; read again when that changes. */
+    fun showCollaborators(isOn: Boolean) {
+        val isShown = mutableState.value.collaborators != null
+        if (isOn == isShown) return
+        if (isOn) {
+            loadCollaborators()
+        } else {
+            collaboratorsJob?.cancel()
+            mutableState.update { it.copy(collaborators = null) }
+        }
+    }
+
+    fun loadCollaborators() {
+        val repository = collaborations ?: return
+        collaboratorsJob?.cancel()
+        mutableState.update { it.copy(collaborators = CollaboratorsInput(status = CollaboratorsInput.Status.LOADING)) }
+        collaboratorsJob = viewModelScope.launch {
+            val read = attempt("studio", "collaborators") { repository.collaborators(videoId, channelId) }
+            mutableState.update { state ->
+                state.copy(
+                    collaborators = read.fold(
+                        onSuccess = CollaboratorsInput::of,
+                        onFailure = { e ->
+                            if (e is StudioError.FeatureOff) null else CollaboratorsInput(status = CollaboratorsInput.Status.FAILED)
+                        }
+                    )
+                )
+            }
+        }
+    }
+
+    fun updateCollaborators(change: (CollaboratorsInput) -> CollaboratorsInput) =
+        mutableState.update { it.copy(collaborators = it.collaborators?.let(change), saved = false, error = null) }
 
     fun update(transform: (EditForm) -> EditForm) = mutableState.update { it.copy(form = transform(it.form), saved = false, error = null) }
 
@@ -103,14 +146,36 @@ class VideoEditViewModel(
         )
         mutableState.update { it.copy(form = f, saving = true, error = null) }
         saveJob = viewModelScope.launch {
-            attempt("studio", "save video") { repository.update(videoId, channelId, edit) }.fold(
-                onSuccess = { v ->
-                    mutableState.update {
-                        VideoEditUiState(loading = false, original = EditForm.of(v), form = EditForm.of(v), saved = true, video = v)
-                    }
-                },
-                onFailure = { e -> mutableState.update { it.copy(saving = false, error = e.studioMessage()) } }
-            )
+            // With only the collaborators changed, the video itself is not sent.
+            if (f != o || s.collaborators?.isDirty != true) {
+                val v = attempt("studio", "save video") { repository.update(videoId, channelId, edit) }.getOrElse { e ->
+                    mutableState.update { it.copy(saving = false, error = e.studioMessage()) }
+                    return@launch
+                }
+                mutableState.update { it.copy(original = EditForm.of(v), form = EditForm.of(v), video = v) }
+            }
+            val error = saveCollaborators()
+            mutableState.update { it.copy(saving = false, saved = error == null, error = error) }
         }
+    }
+
+    /** Sends the collaborators when they changed; the message to show when that didn't fully work. */
+    private suspend fun saveCollaborators(): Int? {
+        val input = mutableState.value.collaborators?.takeIf { it.isDirty } ?: return null
+        val repository = collaborations ?: return null
+        val revision = input.revision ?: return null
+        return attempt("studio", "save collaborators") { repository.save(videoId, channelId, revision, input.choices) }.fold(
+            onSuccess = { saved ->
+                mutableState.update { it.copy(collaborators = input.afterSave(saved.collaborators, saved.refused)) }
+                CollaborationsR.string.collab_not_invited.takeIf { saved.refused.isNotEmpty() }
+            },
+            onFailure = { e ->
+                if ((e as? StudioError.CollaborationRefused)?.reason == CollaborationRefusal.CHANGED_ELSEWHERE) {
+                    attempt("studio", "collaborators") { repository.collaborators(videoId, channelId) }
+                        .onSuccess { now -> mutableState.update { it.copy(collaborators = input.onto(now)) } }
+                }
+                CollaborationsR.string.collab_action_failed
+            }
+        )
     }
 }

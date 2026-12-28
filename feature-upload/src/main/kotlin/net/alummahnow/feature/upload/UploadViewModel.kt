@@ -26,6 +26,7 @@ import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.Visibility
+import net.alummahnow.feature.collaborations.CollaboratorsInput
 
 data class PickedFile(val uri: String, val name: String, val sizeBytes: Long, val mimeType: String?, val titleOverride: String? = null)
 
@@ -43,7 +44,9 @@ data class SetForAll(
     val playlistIds: Set<String> = emptySet(),
     val tags: TagInput = TagInput(),
     /** Publish at this time (the video uploads private until then). */
-    val scheduleAt: ZonedDateTime? = null
+    val scheduleAt: ZonedDateTime? = null,
+    /** Channels invited to every video of the batch. */
+    val collaborators: CollaboratorsInput = CollaboratorsInput()
 )
 
 data class UploadUiState(
@@ -65,7 +68,7 @@ data class NoRoom(val shortfall: SpaceShortfall, val videos: Int)
 class UploadViewModel(
     private val queue: UploadQueue,
     private val repository: StudioRepository,
-    private val channelId: String,
+    val channelId: String,
     private val channelName: String,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val now: () -> Instant = { Instant.now() },
@@ -177,7 +180,8 @@ class UploadViewModel(
                 tags = s.form.tags.tags,
                 playlistIds = s.form.playlistIds.toList(),
                 scheduleAtIso = schedule?.toInstant()?.toString(),
-                timezone = schedule?.zone?.id
+                timezone = schedule?.zone?.id,
+                collaborators = s.form.collaborators.choices
             )
         }
         mutableState.update { it.copy(submitting = true, error = null, queuedCount = 0, noRoom = null) }
@@ -187,7 +191,8 @@ class UploadViewModel(
                     AunLog.i("upload", "batch queued", "count" to drafts.size)
                     mutableState.update {
                         UploadUiState(
-                            form = it.form.copy(scheduleAt = null),
+                            // An invitation goes to other people: the next batch starts without any.
+                            form = it.form.copy(scheduleAt = null, collaborators = CollaboratorsInput()),
                             playlists = it.playlists,
                             queue = it.queue,
                             queuedCount = drafts.size

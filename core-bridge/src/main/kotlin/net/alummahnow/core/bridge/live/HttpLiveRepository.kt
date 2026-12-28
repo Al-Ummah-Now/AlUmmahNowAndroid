@@ -25,6 +25,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.internal.ServerRowsSerializer
+import net.alummahnow.core.bridge.model.VideoCollaborator
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -227,7 +228,10 @@ private data class StreamDto(
     val actualStartTime: String? = null,
     val actualEndTime: String? = null,
     val vodUrl: String? = null,
-    val premiereVideoId: String? = null
+    val premiereVideoId: String? = null,
+    val channelAvatarUrl: String? = null,
+    @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList(),
+    val madeForKids: Boolean? = null
 ) {
     fun toStream(): LiveStream? = LiveStream(
         id = id,
@@ -244,7 +248,10 @@ private data class StreamDto(
         startedAt = instant(actualStartTime),
         endedAt = instant(actualEndTime),
         hasRecording = enumOf<LiveStatus>(status) == LiveStatus.ENDED &&
-            !(if (enumOf<LiveKind>(kind) == LiveKind.PREMIERE) premiereVideoId else vodUrl).isNullOrBlank()
+            !(if (enumOf<LiveKind>(kind) == LiveKind.PREMIERE) premiereVideoId else vodUrl).isNullOrBlank(),
+        collaborators = collaborators,
+        channelAvatarUrl = channelAvatarUrl?.ifBlank { null },
+        madeForKids = madeForKids == true
     )
 }
 

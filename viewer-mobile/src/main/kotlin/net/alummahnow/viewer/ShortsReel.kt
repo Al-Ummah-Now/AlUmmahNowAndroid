@@ -57,6 +57,8 @@ import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.credit
+import net.alummahnow.core.bridge.model.isBlockedBy
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.format.compactCount
@@ -77,6 +79,7 @@ internal fun ShortsReel(
     onBack: () -> Unit,
     onSearch: () -> Unit,
     blocked: (String?, String?) -> Boolean,
+    onChannel: ((String) -> Unit)? = null,
     viewer: ViewerRepository? = null,
     userId: String? = null,
     community: CommunityHooks? = null,
@@ -85,7 +88,7 @@ internal fun ShortsReel(
     pip: PlayerPictureInPicture? = null
 ) {
     val feed = rememberVideoFeed(repository to startId) { cursor -> repository.publicShorts(cursor ?: startId) }
-    val ids = (listOfNotNull(startId) + feed.videos.filterNot { blocked(it.channelId, it.channelName) }.map { it.id }).distinct()
+    val ids = (listOfNotNull(startId) + feed.videos.filterNot { it.isBlockedBy(blocked) }.map { it.id }).distinct()
     val pager = rememberPagerState(pageCount = { ids.size })
     val id = ids.getOrNull(pager.settledPage)
     var retry by remember(id) { mutableIntStateOf(0) }
@@ -101,7 +104,7 @@ internal fun ShortsReel(
             }
         }
     }
-    val active = clip?.getOrNull()?.takeUnless { blocked(it.summary.channelId, it.summary.channelName) }
+    val active = clip?.getOrNull()?.takeUnless { it.summary.isBlockedBy(blocked) }
     val locale = currentLocale()
     LaunchedEffect(player, active?.id) {
         if (player != null && active != null) {
@@ -153,6 +156,7 @@ internal fun ShortsReel(
                                         userId,
                                         community,
                                         onSignIn,
+                                        onChannel,
                                         modifier = Modifier.align(Alignment.BottomCenter)
                                     )
                                 }
@@ -177,6 +181,7 @@ private fun ShortOverlay(
     userId: String?,
     community: CommunityHooks?,
     onSignIn: () -> Unit,
+    onChannel: ((String) -> Unit)?,
     modifier: Modifier
 ) {
     val locale = currentLocale()
@@ -211,21 +216,30 @@ private fun ShortOverlay(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                channel?.let {
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
-                        if (avatar == null) {
-                            Text(channel.trim().take(1), color = Color.White)
-                        } else {
-                            AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            val credit = clip.summary.credit(locale.language)
+            if (credit != null) {
+                val hooks = CreditHooks(viewer, userId, { community?.ownChannels.orEmpty() }, onSignIn, onChannel)
+                VideoCreditBlock(clip.id, credit, hooks, nameColor = Color.White, restColor = Color.White)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    channel?.let {
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
+                            if (avatar == null) {
+                                Text(channel.trim().take(1), color = Color.White)
+                            } else {
+                                AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
                         }
+                        Text(it, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(it, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (engagement.canSubscribe && community?.hidesSubscription(userId, channelId) != true) {
-                    Button(onClick = vm::toggleSubscribe, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                        val label = if (engagement.subscribed) ViewerR.string.collection_subscribed else ViewerR.string.collection_subscribe
-                        Text(stringResource(label))
+                    if (engagement.canSubscribe && community?.hidesSubscription(userId, channelId) != true) {
+                        Button(onClick = vm::toggleSubscribe, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                            val label = when {
+                                engagement.subscribed -> ViewerR.string.collection_subscribed
+                                else -> ViewerR.string.collection_subscribe
+                            }
+                            Text(stringResource(label))
+                        }
                     }
                 }
             }

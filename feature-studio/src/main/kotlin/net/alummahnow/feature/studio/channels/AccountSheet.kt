@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Palette
@@ -72,6 +73,7 @@ import net.alummahnow.design.format.isolate
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.feature.account.R as AccountR
+import net.alummahnow.feature.collaborations.R as CollaborationsR
 import net.alummahnow.feature.studio.R
 
 /** What the account sheet offers for the channel's team and the person's invitations; null or zero hides a row. */
@@ -79,7 +81,9 @@ class TeamRows(
     val onPermissions: (() -> Unit)? = null,
     val onLeave: (() -> Unit)? = null,
     val invitations: Int = 0,
-    val onInvitations: () -> Unit = {}
+    val onInvitations: () -> Unit = {},
+    /** The channel's collaboration settings; null hides the row. */
+    val onCollaborations: (() -> Unit)? = null
 )
 
 /** Accounts (switch, add, sign out) and the current channel (switch). */
@@ -211,6 +215,14 @@ internal fun AccountSheetContent(
                     title = stringResource(R.string.studio_team_permissions),
                     subtitle = null,
                     modifier = Modifier.clickable(role = Role.Button, onClick = open).testTag("channel-permissions")
+                )
+            }
+            team.onCollaborations?.let { open ->
+                SheetRow(
+                    icon = { RowIcon(Icons.Filled.Handshake) },
+                    title = stringResource(CollaborationsR.string.collab_tab),
+                    subtitle = null,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = open).testTag("channel-collaborations")
                 )
             }
             team.onLeave?.let { leave ->

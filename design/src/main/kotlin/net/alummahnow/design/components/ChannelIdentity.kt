@@ -50,7 +50,9 @@ fun ChannelAvatar(
     name: String,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    /** How much of the start another picture lies over: the letter stands in the rest. */
+    covered: Dp = 0.dp
 ) {
     val f = LocalFanous.current
     Box(
@@ -69,7 +71,7 @@ fun ChannelAvatar(
                 color = f.colors.textSecondary.color,
                 fontSize = (size.value * INITIAL_SCALE).sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag("channel-avatar-letter")
+                modifier = Modifier.padding(start = covered).testTag("channel-avatar-letter")
             )
         } else {
             AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)

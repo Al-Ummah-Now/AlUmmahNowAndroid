@@ -6,6 +6,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import net.alummahnow.core.bridge.internal.ServerRowsSerializer
+import net.alummahnow.core.bridge.model.CreditedChannel
+import net.alummahnow.core.bridge.model.VideoCollaborator
+import net.alummahnow.core.bridge.model.VideoCredit
 
 data class DiscoveryQuery(
     val text: String,
@@ -90,7 +93,9 @@ data class DiscoveryEntity(
     val poll: JsonElement? = null,
     val videoId: String? = null,
     val pinned: Boolean = false,
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    /** The other channels credited on a video, in the owner's order. */
+    @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList()
 ) {
     fun label(language: String): String =
         titleLocalized[language] ?: nameLocalized[language] ?: title ?: name ?: content?.ifBlank { null }
@@ -98,6 +103,18 @@ data class DiscoveryEntity(
 
     /** What a post shows above its text. */
     val picture: String? get() = text(image, "url") ?: gifUrl?.ifBlank { null }
+
+    /** The channels named on a video, or null for one channel. [channel] is the owner when the row names it apart. */
+    fun credit(language: String, channel: DiscoveryEntity? = null): VideoCredit? = VideoCredit.of(
+        CreditedChannel(
+            channelId ?: channel?.id,
+            channelNameLocalized[language] ?: channel?.label(language) ?: channelName.orEmpty(),
+            channel?.handle,
+            channelAvatarUrl ?: channel?.avatarUrl
+        ),
+        collaborators,
+        language
+    )
 
     private fun text(value: JsonElement?, key: String): String? =
         ((value as? JsonObject)?.get(key) ?: value).let { it as? JsonPrimitive }?.contentOrNull?.ifBlank { null }

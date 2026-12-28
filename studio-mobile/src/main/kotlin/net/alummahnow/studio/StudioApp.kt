@@ -77,6 +77,7 @@ import net.alummahnow.core.bridge.links.StudioSection
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelRole
+import net.alummahnow.core.bridge.studio.CollaborationsRepository
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.LiveStreamStatus
@@ -91,6 +92,7 @@ import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.canLeave
 import net.alummahnow.core.bridge.studio.deletion.DeletionStage
+import net.alummahnow.core.bridge.studio.managesCollaborations
 import net.alummahnow.core.bridge.studio.showsPermissions
 import net.alummahnow.core.bridge.studio.widgets.WidgetPeriod
 import net.alummahnow.design.components.FanousHeaderBar
@@ -112,6 +114,7 @@ import net.alummahnow.feature.account.deletion.DeletionBanner
 import net.alummahnow.feature.account.deletion.DeletionNotice
 import net.alummahnow.feature.account.deletion.PURGE_DAYS
 import net.alummahnow.feature.account.signin.SignInViewModel
+import net.alummahnow.feature.collaborations.R as CollaborationsR
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesRoute
 import net.alummahnow.feature.duplicates.PlaylistDuplicatesViewModel
 import net.alummahnow.feature.duplicates.R as DupR
@@ -151,6 +154,7 @@ import net.alummahnow.feature.studio.create.CreateActions
 import net.alummahnow.feature.studio.dashboard.DashboardScreen
 import net.alummahnow.feature.studio.dashboard.DashboardUiState
 import net.alummahnow.feature.studio.dashboard.DashboardViewModel
+import net.alummahnow.feature.studio.edit.CollaboratorsActions
 import net.alummahnow.feature.studio.edit.VideoEditScreen
 import net.alummahnow.feature.studio.edit.VideoEditViewModel
 import net.alummahnow.feature.studio.features.StudioFeaturesViewModel
@@ -313,6 +317,7 @@ fun StudioApp(
     val teamRepository = remember(container, current.userId) { container.teamRepositoryFor(current.userId) }
     val invitations = teamRepository?.let { rememberInvitations(it, accountStoreOwner, current.userId, channels::refresh) }
     val invitationsState = invitations?.state?.collectAsStateWithLifecycle()?.value
+    val collaborations = remember(container, current.userId) { container.collaborationsFor(current.userId) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -386,6 +391,15 @@ fun StudioApp(
             pendingLinkUrl?.let(::openExternalLink)
         }
     }
+    // An invitation's link doesn't name the channel it is for.
+    LaunchedEffect(pendingLink, collaborations) {
+        val link = pendingLink ?: return@LaunchedEffect
+        val id = link.collaborationId?.takeIf { link.channelId == null } ?: return@LaunchedEffect
+        val found = collaborations?.let { attempt("collaborations", "linked invitation") { it.collaboration(id) }.getOrNull() }
+        pendingLink = found?.let { link.copy(channelId = it.channel.id) }
+        // Launched apart: clearing the link ends this effect.
+        if (found == null) scope.launch { snackbar.showSnackbar(resources.getString(CollaborationsR.string.collab_invitation_closed)) }
+    }
     LaunchedEffect(pendingLink, channelsState) {
         val link = pendingLink ?: return@LaunchedEffect
         // Nothing stays open over what was tapped.
@@ -434,6 +448,7 @@ fun StudioApp(
     // The live stream a notification is about, then the planned one whose choices Create opens.
     var linkedStream by remember(current.userId) { mutableStateOf<AppLink.Studio?>(null) }
     var choosingStream by remember(current.userId, selected?.id) { mutableStateOf<String?>(null) }
+    var linkedCollaboration by remember(current.userId, selected?.id) { mutableStateOf<LinkedCollaborations?>(null) }
     var linkedRange by remember(current.userId, selected?.id) { mutableStateOf<AnalyticsRange?>(null) }
     val channelScope = if (selected != null) {
         val channelStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${selected.id}")
@@ -451,7 +466,7 @@ fun StudioApp(
         LaunchedEffect(pendingLink, selected.id, canEdit) {
             val link = pendingLink ?: return@LaunchedEffect
             if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
-            if (link.videoId != null && link.channelId == null) return@LaunchedEffect
+            if ((link.videoId ?: link.collaborationId) != null && link.channelId == null) return@LaunchedEffect
             if (link.streamId != null) {
                 linkedStream = link
                 pendingLink = null
@@ -462,8 +477,13 @@ fun StudioApp(
             tab = link.section?.toTab() ?: if (video == null) StudioTab.DASHBOARD else StudioTab.CONTENT
             editing = video?.takeIf { canEdit }
             livePage = null
-            teamPages.invitations = false
-            if (link.section == StudioSection.PERMISSIONS) teamPages.openPermissions() else teamPages.permissions = false
+            teamPages.close()
+            when (link.section) {
+                StudioSection.PERMISSIONS -> teamPages.openPermissions()
+                StudioSection.COLLABORATION_SETTINGS -> teamPages.openCollaborations()
+                StudioSection.COLLABORATIONS -> linkedCollaboration = LinkedCollaborations(link.collaborationId)
+                else -> Unit
+            }
             if (video != null && !canEdit) pendingLinkUrl?.let(::openExternalLink)
             linkedRange = link.range
             pendingLink = null
@@ -551,8 +571,7 @@ fun StudioApp(
                 createPage = CreatePage.HOME
                 editing = null
                 reuploading = null
-                teamPages.invitations = false
-                teamPages.permissions = false
+                teamPages.close()
                 livePage = null
                 when {
                     stream.status == LiveStreamStatus.SCHEDULED -> choosingStream = stream.id
@@ -670,8 +689,19 @@ fun StudioApp(
         return
     }
     val permissionsOf = channelScope?.takeIf { teamPages.permissions }
-    if (invitations != null && (teamPages.invitations || permissionsOf != null)) {
-        if (teamPages.invitations) {
+    val collaborationsOf = channelScope?.takeIf { it.features.collaborations && it.channel.managesCollaborations }
+    val isCollaborationSettings = collaborations != null && collaborationsOf != null && teamPages.collaborations
+    val isTeamPage = invitations != null && (teamPages.invitations || permissionsOf != null)
+    if (isCollaborationSettings || isTeamPage) {
+        if (isCollaborationSettings) {
+            StudioCollaborationSettingsPage(
+                collaborations,
+                collaborationsOf.channel.id,
+                current.userId,
+                teamPages,
+                collaborationsOf.storeOwner
+            )
+        } else if (invitations != null && teamPages.invitations) {
             InvitationsRoute(
                 invitations,
                 channels = (channelsState as? ChannelsUiState.Content)?.channels.orEmpty(),
@@ -681,7 +711,7 @@ fun StudioApp(
                 },
                 onBack = { teamPages.invitations = false }
             )
-        } else if (permissionsOf != null) {
+        } else if (permissionsOf != null && teamRepository != null) {
             StudioPermissionsPage(teamRepository, permissionsOf.channel, current.userId, teamPages, permissionsOf.storeOwner, channels)
         }
         return
@@ -773,8 +803,10 @@ fun StudioApp(
                 )
                 val edit: VideoEditViewModel =
                     viewModel(viewModelStoreOwner = editStoreOwner, key = "edit-$editKey-$openVideo") {
-                        VideoEditViewModel(pinnedRepo, channelScope.channel.id, openVideo, canEdit = channelScope.canEdit)
+                        VideoEditViewModel(pinnedRepo, channelScope.channel.id, openVideo, canEdit = channelScope.canEdit, collaborations)
                     }
+                val canCollaborate = collaborations != null && channelScope.features.collaborations
+                LaunchedEffect(edit, canCollaborate) { edit.showCollaborators(canCollaborate) }
                 val editState by edit.state.collectAsStateWithLifecycle()
                 val contentState = channelScope.content.state.collectAsStateWithLifecycle()
                 WithTagHelp(pinnedRepo, channelScope.channel.id) {
@@ -797,6 +829,9 @@ fun StudioApp(
                             editing = null
                             tab = StudioTab.CONTENT
                             channelScope.content.retry(video)
+                        },
+                        collaborators = collaborations?.let {
+                            CollaboratorsActions(edit::updateCollaborators, channelScope.channel.id, it::search, edit::loadCollaborators)
                         }
                     )
                 }
@@ -829,7 +864,10 @@ fun StudioApp(
                                 suggestRepository = pinnedSuggest,
                                 onEditVideo = { if (channelScope.canEdit) editing = it },
                                 onUploadAgain = onUploadAgain,
-                                reuploadOf = reuploadOf
+                                reuploadOf = reuploadOf,
+                                collaborations = collaborations.takeIf { channelScope.features.collaborations },
+                                linkedCollaboration = linkedCollaboration,
+                                onLinkedOpened = { linkedCollaboration = null }
                             )
                         }
                         StudioTab.CREATE -> if (!isUploadShown && channelScope.liveStreams != null) {
@@ -885,7 +923,12 @@ fun StudioApp(
                                     }
                                 }
                                 WithTagHelp(pinnedRepo, activeChannel.id) {
-                                    UploadRoute(upload, termsRefused = termsRefused, snackbarHostState = snackbar)
+                                    UploadRoute(
+                                        upload,
+                                        termsRefused = termsRefused,
+                                        snackbarHostState = snackbar,
+                                        searchChannels = collaborations?.takeIf { channelScope.features.collaborations }?.let { it::search }
+                                    )
                                 }
                             }
                         }
@@ -1014,18 +1057,19 @@ fun StudioApp(
                 val ok = container.setTelemetryEnabled(enabled)
                 telemetryEnabled = if (ok) enabled else container.isTelemetryEnabled()
             },
-            team = if (teamRepository == null) {
-                TeamRows()
-            } else {
+            team = run {
                 fun closing(open: () -> Unit): () -> Unit = {
                     sheetOpen = false
                     open()
                 }
+                val hasTeam = teamRepository != null
+                val hasCollaborationSettings = collaborations != null && collaborationsOf != null
                 TeamRows(
-                    onPermissions = if (selected?.showsPermissions == true) closing(teamPages::openPermissions) else null,
-                    onLeave = if (selected?.canLeave == true) closing { teamPages.leaving = true } else null,
+                    onPermissions = if (hasTeam && selected?.showsPermissions == true) closing(teamPages::openPermissions) else null,
+                    onLeave = if (hasTeam && selected?.canLeave == true) closing { teamPages.leaving = true } else null,
                     invitations = invitationsState?.count ?: 0,
-                    onInvitations = closing { teamPages.invitations = true }
+                    onInvitations = closing { teamPages.invitations = true },
+                    onCollaborations = closing(teamPages::openCollaborations).takeIf { hasCollaborationSettings }
                 )
             }
         )
@@ -1060,8 +1104,12 @@ private fun StudioSection.toTab(): StudioTab? = when (this) {
     StudioSection.CONTENT -> StudioTab.CONTENT
     StudioSection.ANALYTICS -> StudioTab.ANALYTICS
     StudioSection.LIVE -> StudioTab.CREATE
-    StudioSection.PERMISSIONS -> null
+    StudioSection.COLLABORATIONS -> StudioTab.CONTENT
+    StudioSection.PERMISSIONS, StudioSection.COLLABORATION_SETTINGS -> null
 }
+
+/** Content opens on Collaborations, at the invitation [id] when a notice was about one. */
+private data class LinkedCollaborations(val id: String?)
 
 /** Shell of the pages that publish: renders the fail-closed Terms gate until [termsState] is [CreatorTermsUiState.Accepted]. */
 @Composable
@@ -1172,11 +1220,11 @@ private class ChannelScopeState(
     val canManagePlaylists: Boolean
 )
 
-private enum class ContentSubSection { VIDEOS, DUPLICATES, PLAYLISTS }
+private enum class ContentSubSection { VIDEOS, COLLABORATIONS, DUPLICATES, PLAYLISTS }
 
 /**
- * Studio Content tab: Videos (always), plus Duplicates and Playlists when `studioDuplicates` is enabled
- * for this creator and the channel role grants the corresponding capability.
+ * Studio Content tab: Videos (always), Collaborations where the feature is on, plus Duplicates and Playlists when
+ * `studioDuplicates` is enabled for this creator and the channel role grants the corresponding capability.
  */
 @Composable
 private fun StudioContentTab(
@@ -1187,16 +1235,26 @@ private fun StudioContentTab(
     suggestRepository: PlaylistSuggestRepository,
     onEditVideo: (String) -> Unit,
     onUploadAgain: ((StudioVideo) -> Unit)? = null,
-    reuploadOf: (String) -> UploadItem? = { null }
+    reuploadOf: (String) -> UploadItem? = { null },
+    /** Null hides Collaborations. */
+    collaborations: CollaborationsRepository? = null,
+    linkedCollaboration: LinkedCollaborations? = null,
+    onLinkedOpened: () -> Unit = {}
 ) {
     val duplicatesFeatureOn = scopeState.features.studioDuplicates
     val suggestOn = scopeState.features.playlistSuggestions
     val sections = buildList {
         add(ContentSubSection.VIDEOS)
+        if (collaborations != null) add(ContentSubSection.COLLABORATIONS)
         if (duplicatesFeatureOn && scopeState.canViewDuplicates) add(ContentSubSection.DUPLICATES)
         if ((duplicatesFeatureOn || suggestOn) && scopeState.canManagePlaylists) add(ContentSubSection.PLAYLISTS)
     }
     var section by rememberSaveable(channelKey) { mutableStateOf(ContentSubSection.VIDEOS) }
+    LaunchedEffect(linkedCollaboration) {
+        if (linkedCollaboration == null) return@LaunchedEffect
+        section = ContentSubSection.COLLABORATIONS
+        if (linkedCollaboration.id == null) onLinkedOpened()
+    }
     val activeSection = if (section in sections) section else ContentSubSection.VIDEOS
     var inspectingPlaylist by rememberSaveable(channelKey) { mutableStateOf<Pair<String, String>?>(null) }
     var showingSuggested by rememberSaveable(channelKey) { mutableStateOf(false) }
@@ -1307,6 +1365,7 @@ private fun StudioContentTab(
                 stringResource(
                     when (it) {
                         ContentSubSection.VIDEOS -> DupR.string.dup_videos_tab
+                        ContentSubSection.COLLABORATIONS -> CollaborationsR.string.collab_tab
                         ContentSubSection.DUPLICATES -> DupR.string.dup_title
                         ContentSubSection.PLAYLISTS -> DupR.string.dup_playlists_tab
                     }
@@ -1333,6 +1392,16 @@ private fun StudioContentTab(
                     onUploadAgain = onUploadAgain,
                     reuploadOf = reuploadOf
                 )
+                ContentSubSection.COLLABORATIONS -> if (collaborations != null) {
+                    StudioCollaborationsTab(
+                        collaborations,
+                        scopeState.channel.id,
+                        channelKey,
+                        scopeState.storeOwner,
+                        linked = linkedCollaboration?.id,
+                        onLinkedOpened = onLinkedOpened
+                    )
+                }
                 ContentSubSection.DUPLICATES -> {
                     val vm: StudioDuplicatesViewModel = viewModel(
                         viewModelStoreOwner = scopeState.storeOwner,

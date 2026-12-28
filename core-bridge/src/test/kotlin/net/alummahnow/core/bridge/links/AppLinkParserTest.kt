@@ -147,4 +147,21 @@ class AppLinkParserTest {
         assertEquals(AppLink.Studio(lang = "en"), parse("/en/studio/a%2Fb/content"))
         assertEquals(AppLink.Studio("ch1", StudioSection.CONTENT, lang = "en"), parse("/en/studio/ch1/content/videos/x%3Fy"))
     }
+
+    @Test fun `an invitation to collaborate, a channel's invitations and their settings`() {
+        assertEquals(
+            AppLink.Studio(section = StudioSection.COLLABORATIONS, lang = "en", collaborationId = "i1"),
+            parse("/en/studio/collaborations/i1")
+        )
+        assertEquals(
+            AppLink.Studio(section = StudioSection.COLLABORATIONS, lang = "ar", collaborationId = "i1"),
+            parse("/ar/studio/collaborations/i1")
+        )
+        assertEquals(AppLink.Studio("ch1", StudioSection.COLLABORATIONS, lang = "en"), parse("/en/studio/ch1/content/collaborations"))
+        assertEquals(
+            AppLink.Studio("ch1", StudioSection.COLLABORATION_SETTINGS, lang = "ar"),
+            parse("/ar/studio/ch1/settings/collaborations")
+        )
+        assertEquals(AppLink.Studio("ch1", StudioSection.CONTENT, lang = "en"), parse("/en/studio/ch1/content/videos"))
+    }
 }

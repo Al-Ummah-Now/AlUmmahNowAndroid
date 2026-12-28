@@ -60,6 +60,7 @@ import net.alummahnow.core.bridge.catalog.DiscoveryCategory
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveStatus
+import net.alummahnow.core.bridge.model.anyBlocked
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.design.components.VideoRail
@@ -69,6 +70,8 @@ import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.dateLabel
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.discovery.forCard
+import net.alummahnow.feature.viewer.discovery.isBlockedBy
 
 @Composable
 fun ExploreScreen(
@@ -88,7 +91,8 @@ fun ExploreScreen(
     val trending by exploreLoad(catalog, language, trendingAttempt) { catalog.exploreTrending(language) }
     val explore by exploreLoad(catalog, language, exploreAttempt) { catalog.discoveryExplore(language) }
     val streams by exploreLoad(live, null, 0) { live?.streams(LiveStatus.LIVE).orEmpty() }
-    val liveNow = streams?.getOrNull().orEmpty().filterNot { isBlocked(it.channelId, it.channelName) }
+    val liveNow = streams?.getOrNull().orEmpty()
+        .filterNot { anyBlocked(it.channelId, it.channelName, it.collaborators, isBlocked) }
 
     LazyColumn(
         modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -111,7 +115,7 @@ fun ExploreScreen(
                 trending?.isFailure == true -> ExploreRetry { trendingAttempt++ }
                 else -> {
                     val rail = trending?.getOrNull()
-                    val videos = rail?.videos.orEmpty().filterNot { isBlocked(it.channelId, it.channelName) }
+                    val videos = rail?.videos.orEmpty().filterNot { it.isBlockedBy(isBlocked) }
                     if (videos.isNotEmpty()) {
                         ExploreVideos(stringResource(trendingLabel(rail?.label)), videos, locale.language, onVideo)
                     }
@@ -142,7 +146,7 @@ fun ExploreScreen(
             exploreSection(R.string.explore_new_channels) { ExploreChannels(channels, locale.language, onChannel) }
         }
         data?.seasonal.orEmpty().forEach { rail ->
-            val videos = rail.videos.filterNot { isBlocked(it.channelId, it.channelName) }
+            val videos = rail.videos.filterNot { it.isBlockedBy(isBlocked) }
             if (videos.isNotEmpty()) {
                 item(key = rail.id) {
                     val ends = runCatching { Instant.parse(rail.endsAt).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
@@ -232,7 +236,8 @@ private fun ExploreVideos(title: String, videos: List<DiscoveryEntity>, language
                 durationSeconds = it.duration?.toLong(),
                 channelName = it.channelNameLocalized[language] ?: it.channelName,
                 views = it.views,
-                publishedAt = it.shownDate
+                publishedAt = it.shownDate,
+                credit = it.credit(language).forCard()
             )
         },
         onItemClick = { onVideo(it.id) },

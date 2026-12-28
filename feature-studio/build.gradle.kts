@@ -12,12 +12,15 @@ android {
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/tag-fixtures")
     // Draws widgets as a launcher does.
     sourceSets.getByName("test").kotlin.directories.add("../widget-parts/src/test/fixtures")
+    // Made-up channels and a server of collaborations.
+    sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/collab-fixtures")
 }
 
 dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":design"))
     implementation(project(":feature-tags"))
+    implementation(project(":feature-collaborations"))
     api(project(":widget-parts"))
     api(project(":feature-passkey"))
     api(project(":feature-account"))

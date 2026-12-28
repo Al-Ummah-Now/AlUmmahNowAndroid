@@ -27,7 +27,9 @@ data class UploadDraft(
      * Upload this file again into this existing (failed) video instead of creating a new one: the engine takes it through
      * `/api/videos/upload/resume/{id}`, as Desktop and the web do, and the video keeps its details.
      */
-    val reuploadVideoId: String? = null
+    val reuploadVideoId: String? = null,
+    /** Channels to invite once the video is there, in the order viewers will see them. */
+    val collaborators: List<CollaboratorChoice> = emptyList()
 )
 
 /**

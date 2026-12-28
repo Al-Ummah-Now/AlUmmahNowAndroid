@@ -9,6 +9,8 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -34,6 +36,8 @@ import java.util.Locale
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.live.LiveRepository
+import net.alummahnow.core.bridge.model.VideoCredit
+import net.alummahnow.core.bridge.model.credit
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
@@ -110,7 +114,12 @@ internal fun rememberTvSiteOpener(): (String, String) -> Unit {
 
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: LiveRepository? = null) {
+internal fun TvSearchPlayback(
+    repository: CatalogRepository,
+    id: String,
+    live: LiveRepository? = null,
+    viewer: TvCreditViewer = TvCreditViewer()
+) {
     val context = LocalContext.current
     val locale = currentLocale()
     val player = remember(id) { ExoPlayer.Builder(context).setMediaSourceFactory(captionedMediaSources(context)).build() }
@@ -118,6 +127,7 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
     var captionsOpen by remember(id) { mutableStateOf(false) }
     var failed by remember(id) { mutableStateOf(false) }
     var attempt by remember(id) { mutableIntStateOf(0) }
+    var credited by remember(id) { mutableStateOf<Pair<String, VideoCredit>?>(null) }
     DisposableEffect(player) {
         onDispose { player.release() }
     }
@@ -127,6 +137,7 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
             val item = if (live == null) {
                 val video = repository.video(id)
                 if (video.playUrl.isNullOrBlank()) throw CoreError.NotFound("playback")
+                credited = video.summary.credit(locale.language)?.let { video.summary.title.resolve(locale) to it }
                 MediaItems.playable(video, locale)
             } else {
                 val state = live.state(id)
@@ -139,10 +150,24 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
             failed = true
         }
     }
+    if (live != null) {
+        // The names on a recording come with the stream itself; without them it plays all the same.
+        LaunchedEffect(live, id) {
+            credited = try {
+                val stream = live.stream(id)
+                stream.credit(locale.language)?.let { stream.title to it }
+            } catch (_: CoreError) {
+                null
+            }
+        }
+    }
     if (failed) {
         Button(onClick = { attempt++ }) { Text(stringResource(R.string.tv_retry_video)) }
     } else {
-        TvPlayer(player, captionStyle.style.vowelMarks, onCaptions = { captionsOpen = true }) { requestFocus() }
+        val overlay: (@Composable BoxScope.(PlayerView) -> Unit)? = credited?.let { (title, credit) ->
+            { view -> TvCredit(id, title, credit, view, viewer) }
+        }
+        TvPlayer(player, captionStyle.style.vowelMarks, onCaptions = { captionsOpen = true }, overlay = overlay) { requestFocus() }
         if (captionsOpen) CaptionSettingsDialog(player, captionStyle, onDismiss = { captionsOpen = false })
     }
 }
@@ -150,13 +175,23 @@ internal fun TvSearchPlayback(repository: CatalogRepository, id: String, live: L
 /** [tvPlayerView] with its captions in the font the viewer chose. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun TvPlayer(player: Player, vowelMarks: Boolean, onCaptions: () -> Unit, onCreated: PlayerView.() -> Unit = {}) {
+internal fun TvPlayer(
+    player: Player,
+    vowelMarks: Boolean,
+    onCaptions: () -> Unit,
+    /** Drawn over the player: the channels of a video of two or more. */
+    overlay: (@Composable BoxScope.(PlayerView) -> Unit)? = null,
+    onCreated: PlayerView.() -> Unit = {}
+) {
     val locale = currentLocale()
     var view by remember { mutableStateOf<PlayerView?>(null) }
-    AndroidView(
-        factory = { context -> tvPlayerView(context, player, locale, onCaptions).apply(onCreated).also { view = it } },
-        modifier = Modifier.fillMaxSize()
-    )
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { context -> tvPlayerView(context, player, locale, onCaptions).apply(onCreated).also { view = it } },
+            modifier = Modifier.fillMaxSize()
+        )
+        view?.let { overlay?.invoke(this, it) }
+    }
     view?.let {
         CaptionsButton(player, it)
         it.subtitleView?.let { captions -> StockViewCaptions(player, captions, vowelMarks) }

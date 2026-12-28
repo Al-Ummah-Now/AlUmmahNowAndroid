@@ -59,7 +59,11 @@ import net.alummahnow.core.bridge.live.LiveEventType
 import net.alummahnow.core.bridge.live.LiveKind
 import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.live.LiveStream
+import net.alummahnow.core.bridge.model.VideoCredit
+import net.alummahnow.design.components.CardCredit
+import net.alummahnow.design.components.ChannelCreditBlock
 import net.alummahnow.design.components.ConfirmDialog
+import net.alummahnow.design.components.CreditChannel
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.SectionHeader
@@ -67,6 +71,7 @@ import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.dateTimeLabel
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.isolate
@@ -132,6 +137,10 @@ internal fun whenLabel(stream: LiveStream): String? = when (stream.status) {
     else -> stream.scheduledStart?.let { startLabel(it) }
 }
 
+/** The channels named on a stream's recording, for a card; empty for one channel. */
+fun LiveStream.creditChannels(language: String): List<CreditChannel> =
+    credit(language)?.channels.orEmpty().map { CreditChannel(it.name, it.avatarUrl) }
+
 /** [showsChannel] is off on the channel's own page. */
 @Composable
 fun LiveCard(
@@ -165,7 +174,17 @@ fun LiveCard(
             stream.status == LiveStatus.LIVE,
             Modifier.padding(horizontal = FanousTokens.Spacing.xs)
         )
-        val meta = joinMeta(stream.channelName.takeIf { showsChannel }, whenText)
+        // A recording of two channels names them on their own line, also on the page of one of them.
+        val credit = stream.creditChannels(currentLocale().language)
+        if (credit.isNotEmpty()) {
+            CardCredit(
+                credit,
+                MaterialTheme.typography.bodySmall,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.padding(horizontal = FanousTokens.Spacing.xs)
+            )
+        }
+        val meta = joinMeta(stream.channelName.takeIf { showsChannel && credit.isEmpty() }, whenText)
         if (meta.isNotEmpty()) {
             Text(
                 meta,
@@ -270,7 +289,8 @@ private fun NoticeText(text: String) = Text(
 internal fun LiveDetails(
     content: LiveWatchContent,
     modifier: Modifier = Modifier,
-    safety: LiveSafetyActions? = null
+    safety: LiveSafetyActions? = null,
+    credit: (@Composable (LiveStream, VideoCredit) -> Unit)? = null
 ) {
     val watching = content.viewers?.takeIf {
         content.mode == LiveMode.LIVE && it > 0
@@ -337,7 +357,12 @@ internal fun LiveDetails(
                 }
             }
         }
-        val meta = joinMeta(content.stream.channelName, watching)
+        val channels = content.stream.credit(currentLocale().language)
+        val meta = joinMeta(content.stream.channelName.takeIf { channels == null }, watching)
+        if (channels != null) {
+            credit?.invoke(content.stream, channels)
+                ?: ChannelCreditBlock(content.stream.creditChannels(currentLocale().language), null, null)
+        }
         if (meta.isNotEmpty()) {
             Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

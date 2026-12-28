@@ -235,7 +235,9 @@ data class StudioVideo(
     val failureRecovery: String? = null,
     /** Why it failed, the web's reason code; a newer server can send one this app doesn't know. */
     val failureReason: String? = null,
-    val channelId: String? = null
+    val channelId: String? = null,
+    /** Its collaborators are shown to viewers as names only. */
+    val madeForKids: Boolean = false
 ) {
     /** What a failed video can be asked to do again without its file. */
     val failureRetry: FailureRetry?
@@ -481,6 +483,9 @@ data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = em
     /** Suggested playlists and the picker's Suggested list (wiki AUN-PLAYLIST-SUGGEST): needs `playlist.manage`. */
     val playlistSuggestions: Boolean get() = PLAYLIST_SUGGESTIONS in enabled
 
+    /** Naming other channels on a video, invitations and joined videos (wiki AUN-958). */
+    val collaborations: Boolean get() = COLLABORATIONS in enabled
+
     companion object {
         const val UPLOAD = "upload"
         const val LIVE = "live"
@@ -491,6 +496,7 @@ data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = em
         const val DUPLICATES = "duplicates"
         const val STUDIO_DUPLICATES = "studioDuplicates"
         const val PLAYLIST_SUGGESTIONS = "playlistSuggestions"
+        const val COLLABORATIONS = "collaborations"
         const val PLAYER_CREDITS = "playerCredits"
         const val VIEWER_CAPTION_DOWNLOAD = "viewerCaptionDownload"
 

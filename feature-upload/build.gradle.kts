@@ -8,12 +8,15 @@ android {
     namespace = "net.alummahnow.feature.upload"
     // The tag endpoints' answers.
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/tag-fixtures")
+    // Made-up channels and a server of collaborations.
+    sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/collab-fixtures")
 }
 
 dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":design"))
     implementation(project(":feature-tags"))
+    implementation(project(":feature-collaborations"))
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -35,6 +35,7 @@ import net.alummahnow.core.bridge.attestation.withNativeProof
 import net.alummahnow.core.bridge.catalog.PlaylistDetails
 import net.alummahnow.core.bridge.internal.ListEnvelope
 import net.alummahnow.core.bridge.internal.toSummary
+import net.alummahnow.core.bridge.model.VideoCollaborator
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -403,7 +404,10 @@ class CoreViewerRepository(
                 durationSeconds = o.long("videoDuration"),
                 channelName = o.str("channelName"),
                 progress = o.double("percentageWatched")?.let { (it / PERCENT).toFloat().coerceIn(0f, 1f) },
-                atMs = o.str("lastWatchedAt")?.let(::epochMs)
+                atMs = o.str("lastWatchedAt")?.let(::epochMs),
+                channelId = o.str("channelId"),
+                channelAvatarUrl = o.str("channelAvatarUrl"),
+                collaborators = collaborators(o)
             )
         }
         val next = answer.str("cursor")?.takeIf { answer.bool("hasMore") == true }
@@ -441,10 +445,18 @@ class CoreViewerRepository(
                 channelName = o.str("channelName") ?: o.obj("channel")?.str("name"),
                 atMs = (o.str("likedAt") ?: o.str("addedAt"))?.let(::epochMs),
                 views = o.long("views"),
-                publishedAt = o.str("publishedAt")?.takeIf { it.isNotBlank() } ?: o.str("dateCreated")
+                publishedAt = o.str("publishedAt")?.takeIf { it.isNotBlank() } ?: o.str("dateCreated"),
+                channelId = o.str("channelId"),
+                channelAvatarUrl = o.str("channelAvatarUrl"),
+                collaborators = collaborators(o)
             )
         }
         return LibraryPage(items, r.str("nextCursor"), r.long("total")?.toInt())
+    }
+
+    /** The channels credited on a listed video; the ones that can't be read are left out. */
+    private fun collaborators(video: JsonObject): List<VideoCollaborator> = video.array("collaborators").mapNotNull {
+        runCatching { json.decodeFromJsonElement(VideoCollaborator.serializer(), it) }.getOrNull()
     }
 
     // --- Video comments ---
@@ -551,7 +563,8 @@ class CoreViewerRepository(
             isHeld = o.bool("isHeld") ?: false,
             parentId = o.str("parentCommentId"),
             isEditHeld = o.bool("isEditHeld") ?: false,
-            textVersion = o.str("textVersion")
+            textVersion = o.str("textVersion"),
+            authorRole = CommentAuthorRole.from(o.str("authorRole"))
         )
     }
 

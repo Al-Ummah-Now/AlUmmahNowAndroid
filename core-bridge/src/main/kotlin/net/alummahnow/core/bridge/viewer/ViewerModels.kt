@@ -1,5 +1,9 @@
 package net.alummahnow.core.bridge.viewer
 
+import net.alummahnow.core.bridge.model.CreditedChannel
+import net.alummahnow.core.bridge.model.VideoCollaborator
+import net.alummahnow.core.bridge.model.VideoCredit
+
 /**
  * What a signed-in viewer does on the site (apps/web on origin/main, 2026-12-15), as the videos API answers it.
  * Every model here is a plain value: the UI never sees JSON.
@@ -96,8 +100,16 @@ data class LibraryVideo(
     val atMs: Long? = null,
     /** Liked and Watch later only (a history entry carries neither): lifetime views, and when it was published. */
     val views: Long? = null,
-    val publishedAt: String? = null
-)
+    val publishedAt: String? = null,
+    val channelId: String? = null,
+    val channelAvatarUrl: String? = null,
+    /** The other channels credited on the video, in the owner's order. */
+    val collaborators: List<VideoCollaborator> = emptyList()
+) {
+    /** The channels named on the video, or null for one channel. */
+    fun credit(language: String): VideoCredit? =
+        VideoCredit.of(CreditedChannel(channelId, channelName.orEmpty(), null, channelAvatarUrl), collaborators, language)
+}
 
 data class LibraryPage(val items: List<LibraryVideo>, val nextCursor: String?, val total: Int? = null)
 
@@ -120,6 +132,16 @@ enum class CommentSort(val apiValue: String) {
 
 data class CommentAuthor(val userId: String?, val channelId: String?, val displayName: String, val avatarUrl: String?, val handle: String?)
 
+/** A comment written as the video's own channel, or as a channel credited on it (API `authorRole`). */
+enum class CommentAuthorRole(val apiValue: String) {
+    CREATOR("creator"),
+    COLLABORATOR("collaborator");
+
+    companion object {
+        fun from(value: String?) = entries.firstOrNull { it.apiValue == value }
+    }
+}
+
 data class ViewerComment(
     val id: String,
     val text: String,
@@ -136,7 +158,9 @@ data class ViewerComment(
     /** The writer changed a public comment and the new [text] waits for the channel; everyone else sees the earlier one. */
     val isEditHeld: Boolean = false,
     /** Names the waiting [text], for who may approve it: an approval counts only for the text it was given for. */
-    val textVersion: String? = null
+    val textVersion: String? = null,
+    /** The writer is one of the video's channels; null for everyone else. */
+    val authorRole: CommentAuthorRole? = null
 ) {
     /** A text of it waits for the channel. */
     val isWaiting: Boolean get() = isHeld || isEditHeld

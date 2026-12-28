@@ -33,7 +33,11 @@ data class VideoSummary(
     /** A Short (the shared `isShortOrFlag` rule): Up next keeps a long video with long videos and a Short with Shorts. */
     val isShortFormat: Boolean = false,
     /** Recommendations only: the next video of the seed's numbered series, which plays next (API `seriesNext`). */
-    val seriesNext: Boolean = false
+    val seriesNext: Boolean = false,
+    /** The other channels credited on the video, in the owner's order; empty for a video of one channel. */
+    val collaborators: List<VideoCollaborator> = emptyList(),
+    /** Made for kids: its channels are named without links or Subscribe. */
+    val madeForKids: Boolean = false
 ) {
     /**
      * The channel name to show in [language], as the website's `channelLabel` picks it: the name in that language,

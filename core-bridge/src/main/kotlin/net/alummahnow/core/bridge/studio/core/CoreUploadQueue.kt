@@ -31,6 +31,8 @@ import net.alummahnow.core.UploadState
 import net.alummahnow.core.Visibility as CoreVisibility
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.CollaborationsRepository
+import net.alummahnow.core.bridge.studio.CollaboratorChoice
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.TagRules
@@ -75,7 +77,9 @@ class CoreUploadQueue(
     /** Free bytes on a folder's volume; tests fill the disk. */
     private val freeBytes: (File) -> Long = StagingSpace::freeBytes,
     /** Opens a staged copy for writing; tests fill the disk part way. */
-    private val openTarget: (File) -> java.io.OutputStream = { it.outputStream() }
+    private val openTarget: (File) -> java.io.OutputStream = { it.outputStream() },
+    /** Null: no collaborators here. */
+    private val collaborationsFor: (userId: String) -> CollaborationsRepository? = { null }
 ) : UploadQueue {
     private val app = context.applicationContext
     private val newEngine = newEngine ?: { userId, dir ->
@@ -139,7 +143,8 @@ class CoreUploadQueue(
         val sizeBytes: Long = 0,
         /** Set when there was no room for its copy: what it needs and what was free. It waits for Retry. */
         val noRoomNeeded: Long? = null,
-        val noRoomFree: Long? = null
+        val noRoomFree: Long? = null,
+        val collaborators: List<CollaboratorChoice> = emptyList()
     ) {
         val noRoom: SpaceShortfall? get() = noRoomNeeded?.let { SpaceShortfall(it, noRoomFree ?: 0) }
 
@@ -249,7 +254,8 @@ class CoreUploadQueue(
                         titleLocalized = d.titleLocalized,
                         descriptionLocalized = d.descriptionLocalized,
                         reuploadVideoId = d.reuploadVideoId?.trim()?.ifEmpty { null },
-                        sizeBytes = d.sizeBytes.coerceAtLeast(0)
+                        sizeBytes = d.sizeBytes.coerceAtLeast(0),
+                        collaborators = d.collaborators
                     )
                 }
                 // Signed in and uploading: the account is live (again).
@@ -466,11 +472,12 @@ class CoreUploadQueue(
 
     private suspend fun applyAfterUpload(videoId: String, f: FollowUp) {
         val d = f.draft
-        if (d.language == null && d.playlistIds.isEmpty() && d.scheduleAtIso == null) return
-        val repo = repositoryFor(d.userId)
+        val collaborations = if (d.collaborators.isEmpty()) null else collaborationsFor(d.userId)
+        val repo by lazy { repositoryFor(d.userId) }
         if (d.language != null) repo.update(videoId, d.channelId, VideoEdit(language = d.language))
         if (d.playlistIds.isNotEmpty()) repo.addToPlaylists(videoId, d.channelId, d.playlistIds, "${d.batchId}-${d.index}")
         if (d.scheduleAtIso != null) repo.schedule(videoId, d.channelId, d.scheduleAtIso, d.timezone ?: "UTC")
+        collaborations?.inviteAfterUpload(videoId, d.channelId, d.collaborators)
         AunLog.i("upload", "post-upload settings applied")
     }
 

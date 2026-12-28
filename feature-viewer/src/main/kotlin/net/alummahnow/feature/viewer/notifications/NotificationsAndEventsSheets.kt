@@ -55,6 +55,7 @@ import net.alummahnow.core.bridge.notifications.EventsRepository
 import net.alummahnow.core.bridge.notifications.NotificationEntry
 import net.alummahnow.core.bridge.notifications.NotificationMenuOpenMode
 import net.alummahnow.core.bridge.notifications.NotificationQuietHours
+import net.alummahnow.core.bridge.notifications.NotificationSettings
 import net.alummahnow.core.bridge.notifications.NotificationsRepository
 import net.alummahnow.core.bridge.notifications.PrayerQuietWindow
 import net.alummahnow.core.bridge.notifications.QuietHoursPatch
@@ -94,6 +95,8 @@ fun NotificationsSheet(
     val scope = rememberCoroutineScope()
     var inbox by remember { mutableStateOf<Loadable<InboxState>>(Loadable.Loading) }
     var attempt by remember { mutableIntStateOf(0) }
+    var choices by remember(repository) { mutableStateOf<NotificationSettings?>(null) }
+    LaunchedEffect(repository) { choices = readNotificationSettings(repository) }
 
     LaunchedEffect(repository, attempt) {
         inbox = Loadable.Loading
@@ -174,6 +177,9 @@ fun NotificationsSheet(
                     }
                 }
             }
+            choices?.takeIf { it.offers(NotificationSettings.COLLABORATIONS) }?.let { current ->
+                item(key = "settings") { CollaborationNoticesSetting(repository, current) { choices = it } }
+            }
             if (quietHoursEnabled) {
                 item(key = "divider") { HorizontalDivider() }
                 item(key = "quiet-hours") { QuietHoursLoader(repository, localPrayerWindows) }
@@ -240,7 +246,7 @@ private fun SheetError(state: Loadable.Failed, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun msgOrFallback(key: String, msgRes: Int, vararg args: String): String =
+internal fun msgOrFallback(key: String, msgRes: Int, vararg args: String): String =
     if (args.all { it.isNotBlank() }) {
         aunString(msgRes, *args.map { isolate(it) }.toTypedArray())
     } else {
@@ -280,7 +286,7 @@ internal fun notificationTitle(item: NotificationEntry): String {
         "tierRequestApproved" -> msgOrFallback(key, DesignR.string.aun_notif_tier_approved_msg, tier)
         "tierRequestDeclined" -> msgOrFallback(key, DesignR.string.aun_notif_tier_declined_msg, tier)
         "tierRequestReceived" -> msgOrFallback(key, DesignR.string.aun_notif_tier_received_msg, tier)
-        else -> stringResource(NotificationTexts.resFor(key))
+        else -> collaborationNotice(item) ?: stringResource(NotificationTexts.resFor(key))
     }
 }
 

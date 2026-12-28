@@ -20,6 +20,7 @@ import net.alummahnow.core.bridge.studio.ChannelRefusal
 import net.alummahnow.core.bridge.studio.ChannelRole
 import net.alummahnow.core.bridge.studio.ChannelTeam
 import net.alummahnow.core.bridge.studio.ChannelTeamRepository
+import net.alummahnow.core.bridge.studio.CollaborationsRepository
 import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentQuery
@@ -338,6 +339,10 @@ class FakeContainer(base: File, override val session: FakeSession, private val r
     /** The channel's team and the person's invitations, absent unless a test gives them. */
     var teams: ChannelTeamRepository? = null
     override fun teamRepositoryFor(userId: String) = teams
+
+    /** Channel collaborations, absent unless a test gives them. */
+    var collaborations: CollaborationsRepository? = null
+    override fun collaborationsFor(userId: String) = collaborations
     override fun forget(userId: String) {
         forgotten += userId
     }

@@ -12,6 +12,8 @@ import java.util.Locale
 import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.model.credit
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.player.offline.OfflineDownloadRecord
 
 /** Builds Media3 items from core models. One place, so phone, TV and Android Auto behave identically. */
@@ -129,7 +131,9 @@ object MediaItems {
     ): MediaMetadata =
         MediaMetadata.Builder()
             .setTitle(video.title.resolve(locale))
-            .setArtist(video.channelName)
+            .setArtist(
+                video.credit(locale.language)?.let { c -> AunFormat.joinList(c.channels.map { it.name }, locale) } ?: video.channelName
+            )
             .setArtworkUri(video.thumbnailUrl?.let(Uri::parse))
             .setDurationMs(video.durationSeconds?.times(1000))
             .setIsBrowsable(false)

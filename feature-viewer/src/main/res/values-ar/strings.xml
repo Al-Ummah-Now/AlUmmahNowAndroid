@@ -311,4 +311,11 @@
     <string name="viewer_hub_empty_watch_later">احفظ المرئيات لمشاهدتها لاحقًا وستظهر هنا</string>
     <string name="viewer_hub_empty_liked">ستظهر هنا المرئيات التي تعجبك</string>
     <string name="viewer_hub_empty_playlists">ستظهر هنا قوائم التشغيل التي تنشئها</string>
+    <string name="collection_collaborations">التعاونات</string>
+    <string name="comment_role_creator">صاحب المرئي</string>
+    <string name="comment_role_collaborator">متعاون</string>
+    <string name="credit_sheet_title">القنوات المشاركة في هذا المرئي</string>
+    <string name="credit_your_channel">قناتك</string>
+    <string name="credit_subscribe_to">اشترك في %1$s</string>
+    <string name="credit_subscribed_to">أنت مشترك في %1$s</string>
 </resources>

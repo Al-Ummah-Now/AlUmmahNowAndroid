@@ -58,7 +58,10 @@ import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.credit
 import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.ChannelCreditBlock
+import net.alummahnow.design.components.CreditChannel
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.format.currentLocale
@@ -313,7 +316,11 @@ private fun VideoPage(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() }
             )
-            video.summary.channelName?.takeIf { it.isNotBlank() }?.let { channelName ->
+            val credit = video.summary.credit(locale.language)
+            if (credit != null) {
+                ChannelCreditBlock(credit.channels.map { CreditChannel(it.name, it.avatarUrl) }, button = null, onOpen = null)
+            }
+            video.summary.channelName?.takeIf { it.isNotBlank() && credit == null }?.let { channelName ->
                 Text(
                     isolate(channelName),
                     style = MaterialTheme.typography.bodyMedium,

@@ -60,6 +60,7 @@ import androidx.window.core.layout.WindowSizeClass
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.live.LiveEventType
 import net.alummahnow.core.bridge.live.LiveStream
+import net.alummahnow.core.bridge.model.VideoCredit
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
@@ -68,6 +69,7 @@ import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.LanternLoader
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.fanousMaterial
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
@@ -232,6 +234,10 @@ fun LiveWatchScreen(
     isChannelBlocked: Boolean = false,
     onUnblockChannel: (() -> Unit)? = null,
     chatControls: LiveChatControls? = null,
+    /** The blocked channel's name, when it is not the stream's own but one credited on the recording. */
+    blockedChannelName: String? = null,
+    /** The channel block of a recording of two channels or more, drawn by the app. */
+    credit: (@Composable (LiveStream, VideoCredit) -> Unit)? = null,
     /** The picture-in-picture button; null leaves it out (the device has none). */
     pip: PlayerPictureInPicture? = null
 ) {
@@ -250,6 +256,7 @@ fun LiveWatchScreen(
                     }
                 }
                 if (isChannelBlocked) {
+                    val blockedName = blockedChannelName ?: content.stream.channelName
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -263,10 +270,10 @@ fun LiveWatchScreen(
                             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
                         ) {
                             Text(
-                                if (content.stream.channelName.isNullOrBlank()) {
+                                if (blockedName.isNullOrBlank()) {
                                     stringResource(R.string.live_channel_blocked_unnamed)
                                 } else {
-                                    aunString(R.string.live_channel_blocked, isolate(content.stream.channelName.orEmpty()))
+                                    aunString(R.string.live_channel_blocked, isolate(blockedName))
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -300,7 +307,7 @@ fun LiveWatchScreen(
                         top(Modifier.fillMaxSize())
                     } else {
                         pageState.SaveableStateProvider(content.stream.id) {
-                            LiveLayout(content, top, onReturnToLive, safety, chatControls)
+                            LiveLayout(content, top, onReturnToLive, safety, chatControls, credit)
                         }
                     }
                 }
@@ -336,7 +343,8 @@ private fun LiveLayout(
     top: @Composable (Modifier) -> Unit,
     onReturnToLive: () -> Unit,
     safety: LiveSafetyActions?,
-    chatControls: LiveChatControls?
+    chatControls: LiveChatControls?,
+    credit: (@Composable (LiveStream, VideoCredit) -> Unit)?
 ) {
     val details: @Composable () -> Unit = {
         Column(Modifier.padding(FanousTokens.Spacing.lg)) {
@@ -347,7 +355,7 @@ private fun LiveLayout(
                     modifier = Modifier.align(Alignment.End).padding(bottom = FanousTokens.Spacing.sm).testTag("live-return")
                 )
             }
-            LiveDetails(content, safety = safety)
+            LiveDetails(content, safety = safety, credit = credit)
         }
     }
     val chat: @Composable (Modifier) -> Unit = { m ->
@@ -391,7 +399,10 @@ private fun PlayMediaEffect(player: Player, content: LiveWatchContent) {
                     .setUri(media.url.toUri())
                     .setMimeType(MimeTypes.APPLICATION_M3U8)
                     .setMediaMetadata(
-                        MediaMetadata.Builder().setTitle(content.stream.title).setArtist(content.stream.channelName).build()
+                        MediaMetadata.Builder().setTitle(content.stream.title).setArtist(
+                            content.stream.credit(locale.language)?.let { c -> AunFormat.joinList(c.channels.map { it.name }, locale) }
+                                ?: content.stream.channelName
+                        ).build()
                     )
                     .build()
             )

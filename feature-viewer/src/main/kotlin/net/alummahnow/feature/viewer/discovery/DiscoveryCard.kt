@@ -107,11 +107,14 @@ internal fun DiscoveryCard(
                 }
             }
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (channelAvatar && type in listOf("video", "short", "post") && channelName != null) {
+                val credit = entity.credit(locale.language, channel).forCard()
+                // Two channels or more stand together on the card's channel line.
+                val showsAvatar = channelAvatar && credit.isEmpty() && type in listOf("video", "short", "post")
+                if (showsAvatar && channelName != null) {
                     DiscoveryAvatar(entity.channelAvatarUrl ?: channel?.avatarUrl, channelName, Modifier.size(34.dp))
                 }
                 if (type in VIDEO_TYPES) {
-                    VideoCardText(title, channelName, videoCardMeta(entity.views, entity.shownDate))
+                    VideoCardText(title, channelName, videoCardMeta(entity.views, entity.shownDate), credit = credit)
                 } else {
                     DiscoveryText(entity, type, title, channelName)
                 }

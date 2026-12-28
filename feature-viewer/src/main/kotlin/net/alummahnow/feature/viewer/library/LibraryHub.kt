@@ -54,10 +54,12 @@ import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.components.VideoCardText
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.countLabel
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.format.videoCardMeta
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.discovery.forCard
 
 /** One section of You: its first items, its size when known, and whether it is loading or failed. */
 data class HubSection<T>(
@@ -308,7 +310,8 @@ private fun VideoTile(video: LibraryVideo, showProgress: Boolean, onClick: () ->
             channel = video.channelName,
             // A history entry carries neither views nor a date, so its row keeps no line for them.
             meta = if (showProgress) null else videoCardMeta(video.views, video.publishedAt),
-            modifier = Modifier.padding(top = FanousTokens.Spacing.xs)
+            modifier = Modifier.padding(top = FanousTokens.Spacing.xs),
+            credit = video.credit(currentLocale().language).forCard()
         )
     }
 }

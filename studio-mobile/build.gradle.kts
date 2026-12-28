@@ -21,6 +21,8 @@ android {
     androidResources { generateLocaleConfig = true }
     // The brand channel's screenshot fixtures: one source of videos, views and dates for every module that draws them.
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
+    // Made-up channels and a server of collaborations.
+    sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/collab-fixtures")
     // Device-test helpers the apps share (typePassword).
     sourceSets.getByName("androidTest").kotlin.directories.add("../core-bridge/src/androidTest/fixtures")
 }
@@ -40,6 +42,7 @@ dependencies {
     implementation(project(":feature-upload"))
     implementation(project(":feature-studio"))
     implementation(project(":feature-tags"))
+    implementation(project(":feature-collaborations"))
     implementation(project(":feature-duplicates"))
     implementation(project(":feature-playlist-suggest"))
     implementation(project(":feature-editor"))

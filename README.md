@@ -106,6 +106,7 @@ integrity-play/             Play Integrity token source
 push/                       E22 push (FCM token, foreground notifications) for the viewer and Studio
 feature-home/, feature-watch/, feature-live/   viewer screens and view-models
 feature-tv/                 TV screens (placeholder)
+feature-collaborations/     channel collaborations in Studio: the Collaborators field, invitations, joined videos, settings
 feature-tags/               the tag box of every Studio form, with its suggestions (its rules: core-bridge `TagRules`)
 feature-studio/, feature-upload/, feature-editor/, feature-passkey/   Studio
 viewer-mobile/, viewer-tv/, studio-mobile/, admin-mobile/   the four apps

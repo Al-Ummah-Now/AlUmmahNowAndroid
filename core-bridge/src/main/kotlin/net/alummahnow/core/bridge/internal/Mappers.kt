@@ -25,7 +25,9 @@ internal fun VideoDto.toSummary() = VideoSummary(
     channelAvatarUrl = channelAvatarUrl?.takeIf { it.isNotBlank() },
     channelVerified = channelIsVerified == true,
     isShortFormat = isShort ?: isShortByFormat(),
-    seriesNext = seriesNext == true
+    seriesNext = seriesNext == true,
+    collaborators = collaborators,
+    madeForKids = madeForKids == true
 )
 
 /** shared-types `classifyVideoFormat`: the uploader's choice, else at most 3 minutes and not wider than tall. */

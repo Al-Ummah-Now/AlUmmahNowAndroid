@@ -72,6 +72,8 @@ import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.anyBlocked
+import net.alummahnow.core.bridge.model.blockedChannels
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.TelemetryConsent
@@ -656,6 +658,7 @@ internal fun ViewerNavHost(
                 onBack = { nav.popBackStack() },
                 onSearch = openSearch,
                 blocked = container.blockStore::isChannelBlocked,
+                onChannel = { nav.navigate(Routes.channel(it)) },
                 viewer = viewerRepo,
                 userId = userId,
                 community = community,
@@ -760,10 +763,13 @@ internal fun ViewerNavHost(
                 }
             }
             val currentVideo = (filteredState as? WatchUiState.Content)?.video
-            val isChannelBlocked = remember(currentVideo, blockedEntries) {
-                currentVideo != null &&
-                    container.blockStore.isChannelBlocked(currentVideo.summary.channelId, currentVideo.summary.channelName)
+            // The channel, or one credited on the video
+            val blockedHere = remember(currentVideo, blockedEntries) {
+                currentVideo?.summary?.let {
+                    blockedChannels(it.channelId, it.channelName, it.collaborators, container.blockStore::isChannelBlocked)
+                }.orEmpty()
             }
+            val isChannelBlocked = blockedHere.isNotEmpty()
             val player = rememberPlayer()
             var fullscreen by rememberFullscreen(inPip, onFullscreen)
             if (currentVideo != null && !isChannelBlocked) {
@@ -823,10 +829,17 @@ internal fun ViewerNavHost(
                 onRetry = vm::load,
                 safety = safety,
                 isChannelBlocked = isChannelBlocked,
-                onUnblockChannel = currentVideo?.summary?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
+                blockedChannelName = blockedHere.firstOrNull()?.let { (id, _) ->
+                    currentVideo?.summary?.collaborators?.firstOrNull { it.id == id }?.label(locale.language)
+                },
+                onUnblockChannel = blockedHere.firstOrNull()?.let { (id, name) -> { container.blockStore.unblockChannel(id, name) } },
                 startPositionMs = startSeconds * MILLIS_PER_SECOND,
                 engagement = remember(viewerRepo, userId, community) {
-                    viewerRepo?.let { watchEngagementSlots(it, userId, onSignIn = account::signIn, community = community) }
+                    viewerRepo?.let {
+                        watchEngagementSlots(it, userId, onSignIn = account::signIn, community = community) { channel ->
+                            nav.navigate(Routes.channel(channel))
+                        }
+                    }
                 },
                 onChannelClick = { nav.navigate(Routes.channel(it)) },
                 playback = WatchPlayback(
@@ -884,7 +897,8 @@ internal fun ViewerNavHost(
                 openPage = openPage,
                 rememberPlayer = rememberPlayer,
                 onNavigateBack = { nav.popBackStack() },
-                chat = viewerRepo?.let { repo -> LiveChatHooks(repo, userId, community, account::signIn) }
+                chat = viewerRepo?.let { repo -> LiveChatHooks(repo, userId, community, account::signIn) },
+                credits = CreditHooks(viewerRepo, userId, community::ownChannels, account::signIn) { nav.navigate(Routes.channel(it)) }
             )
         }
         composable(Routes.POST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
@@ -1214,10 +1228,11 @@ private fun LiveWatchRoute(
     openPage: (String) -> Unit,
     rememberPlayer: @Composable () -> Player?,
     onNavigateBack: () -> Unit,
-    chat: LiveChatHooks? = null
+    chat: LiveChatHooks? = null,
+    credits: CreditHooks
 ) {
     val factory = LiveWatchViewModel.Factory(id, container.live, container.catalog) {
-        container.blockStore.isChannelBlocked(it.channelId, it.channelName)
+        anyBlocked(it.channelId, it.channelName, it.collaborators, container.blockStore::isChannelBlocked)
     }
     val vm: LiveWatchViewModel = viewModel(key = id, factory = factory)
     val state by vm.state.collectAsStateWithLifecycle()
@@ -1234,9 +1249,10 @@ private fun LiveWatchRoute(
         }
     }
     val currentStream = (filteredState as? LiveWatchUiState.Content)?.content?.stream
-    val isChannelBlocked = remember(currentStream, blockedEntries) {
-        currentStream != null &&
-            container.blockStore.isChannelBlocked(currentStream.channelId, currentStream.channelName)
+    val blockedHere = remember(currentStream, blockedEntries) {
+        currentStream?.let {
+            blockedChannels(it.channelId, it.channelName, it.collaborators, container.blockStore::isChannelBlocked)
+        }.orEmpty()
     }
     val player = rememberPlayer()
     var fullscreen by rememberFullscreen(inPip, onFullscreen)
@@ -1289,8 +1305,12 @@ private fun LiveWatchRoute(
         },
         onRetry = vm::load,
         safety = safety,
-        isChannelBlocked = isChannelBlocked,
-        onUnblockChannel = currentStream?.let { s -> { container.blockStore.unblockChannel(s.channelId, s.channelName) } },
+        isChannelBlocked = blockedHere.isNotEmpty(),
+        blockedChannelName = blockedHere.firstOrNull()?.let { (id, _) ->
+            currentStream?.collaborators?.firstOrNull { it.id == id }?.label(locale.language)
+        },
+        onUnblockChannel = blockedHere.firstOrNull()?.let { (id, name) -> { container.blockStore.unblockChannel(id, name) } },
+        credit = { stream, credit -> VideoCreditBlock(stream.id, credit, credits) },
         chatControls = chatControls,
         pip = rememberPlayerPictureInPicture(pip, player)
     )

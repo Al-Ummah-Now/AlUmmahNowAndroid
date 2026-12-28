@@ -7,6 +7,7 @@ import net.alummahnow.core.bridge.ServerFailure
 import net.alummahnow.core.bridge.attestation.NATIVE_PROOF_REQUIRED
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.ChannelRefusal
+import net.alummahnow.core.bridge.studio.CollaborationRefusal
 import net.alummahnow.core.bridge.studio.LiveRefusal
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.TeamRefusal
@@ -116,6 +117,21 @@ internal fun mapTeamError(e: Throwable): Throwable {
         else -> null
     }
     return refusal?.let(StudioError::TeamRefused) ?: mapCoreError(e)
+}
+
+/** [mapCoreError] for the collaboration routes. Feature off stays [StudioError.FeatureOff]: it hides, it is never explained. */
+internal fun mapCollaborationError(e: Throwable): Throwable {
+    val refusal = when (e) {
+        is AunException.Forbidden -> CollaborationRefusal.from(e.code, e.detail)
+        is AunException.NotFound -> CollaborationRefusal.from(e.code, e.detail)
+        is AunException.Conflict -> CollaborationRefusal.from(e.code, e.detail)
+        is AunException.InvalidInput -> CollaborationRefusal.from(e.code, e.detail)
+        is AunException.Http -> CollaborationRefusal.from(e.code, e.detail)
+        is AunException.Api -> CollaborationRefusal.from(e.body.code)
+        is AunException.RateLimited -> CollaborationRefusal.RATE_LIMITED
+        else -> null
+    }
+    return refusal?.let(StudioError::CollaborationRefused) ?: mapCoreError(e)
 }
 
 /** Runs [block], rethrowing aun-core errors as bridge errors. */
