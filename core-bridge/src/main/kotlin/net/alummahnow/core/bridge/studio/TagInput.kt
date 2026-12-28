@@ -42,7 +42,7 @@ data class TagInput(val tags: List<String> = emptyList(), val text: String = "")
         val boundary = inserted.firstOrNull { TagRules.isBoundary(new, it) } ?: return copy(text = new.trimStart())
         if (inserted.count() > 1) return add(new)
         val after = if (TagRules.isSeparator(new[boundary])) boundary + 1 else boundary
-        return add(new.substring(0, boundary), keep = new.substring(after).trimStart())
+        return add(new.substring(0, after), keep = new.substring(after).trimStart())
     }
 
     /** The box after Enter, leaving it, or Save: everything that can be a tag is one. */
@@ -51,12 +51,19 @@ data class TagInput(val tags: List<String> = emptyList(), val text: String = "")
     private fun add(written: String, keep: String = ""): TagInput {
         val added = tags.toMutableList()
         val known = keys.toMutableSet()
-        val left = mutableListOf<String>()
-        TagRules.parse(written).forEach { tag ->
-            if (!known.add(TagRules.key(tag))) return@forEach
-            if (TagRules.tooLong(tag) || added.size >= TagRules.MAX_COUNT) left += tag else added += tag
+        val left = mutableListOf<TagRules.Piece>()
+        TagRules.pieces(written).forEach { piece ->
+            if (!known.add(TagRules.key(piece.tag))) return@forEach
+            if (TagRules.tooLong(piece.tag) || added.size >= TagRules.MAX_COUNT) left += piece else added += piece.tag
         }
-        return TagInput(added, (left + keep).filter { it.isNotEmpty() }.joinToString(", "))
+        val text = left.joinToString(", ") { it.tag }
+        return TagInput(added, if (keep.isEmpty() || left.isEmpty()) text + keep + left.ending(written) else "$text, $keep")
+    }
+
+    /** What stays keeps the separator that was behind it, or the next tag would run into it. */
+    private fun List<TagRules.Piece>.ending(written: String): String {
+        val next = lastOrNull()?.let { written.getOrNull(it.end) } ?: return ""
+        return if (TagRules.isSeparator(next) && !next.isWhitespace()) next.toString() else ","
     }
 
     /** A suggestion was picked. With [replacesTyped] it completes the tag being typed, which goes. */
@@ -65,8 +72,14 @@ data class TagInput(val tags: List<String> = emptyList(), val text: String = "")
         val canAdd = clean in this || !isFull
         if (clean.isEmpty() || TagRules.tooLong(clean) || !canAdd) return this
         val typed = lastPiece.takeIf { replacesTyped }
-        val rest = if (typed == null) text else text.substring(0, typed.start).trimEnd { it.isWhitespace() || TagRules.isSeparator(it) }
+        val rest = if (typed == null) text else before(typed)
         return TagInput(if (clean in this) tags else tags + clean, rest)
+    }
+
+    /** What is in the box before [piece], with a separator at its end. */
+    private fun before(piece: TagRules.Piece): String {
+        val rest = text.substring(0, piece.start).trimEnd()
+        return if (rest.isEmpty() || TagRules.isSeparator(rest.last())) rest else "$rest,"
     }
 
     /** Add all: as many of [suggested] as there is room for. */

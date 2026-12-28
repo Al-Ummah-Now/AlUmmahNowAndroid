@@ -27,7 +27,7 @@ class TagInputTest {
 
     @Test fun `a list with a tag that is too long loses nothing`() {
         val box = TagInput(listOf("seerah")).typed("fiqh, $long, salah")
-        assertEquals(TagInput(listOf("seerah", "fiqh", "salah"), long), box)
+        assertEquals("with the comma behind it, for the next tag", TagInput(listOf("seerah", "fiqh", "salah"), "$long,"), box)
         assertEquals(setOf(TagProblem.TOO_LONG), box.problems)
         assertEquals("Save keeps it too", box, box.committed())
         val shorter = box.typed("x".repeat(20))
@@ -36,8 +36,33 @@ class TagInputTest {
         assertEquals("x".repeat(20), shorter.committed().tags.last())
     }
 
-    @Test fun `a separator after a tag that is too long leaves it`() {
-        assertEquals(TagInput(text = long), TagInput(text = long).typed("$long,"))
+    @Test fun `the tag typed after one that is too long does not run into it`() {
+        listOf(",", "،", ";", "؛").forEach { separator ->
+            val refused = TagInput(text = long).keys(separator)
+            assertEquals(TagInput(text = "$long$separator"), refused)
+            assertEquals(setOf(TagProblem.TOO_LONG), refused.problems)
+            assertEquals("Save does not take it away", refused, refused.committed())
+            assertEquals("", refused.query)
+            assertEquals(TagInput(listOf("fiqh"), "$long$separator"), refused.keys(" fiqh$separator"))
+            assertEquals("fiqh", refused.keys("fiqh").query)
+            assertEquals("after Enter too", refused.copy(tags = listOf("fiqh")), refused.keys("fiqh").committed())
+        }
+        assertEquals("$long, #fiqh", TagInput(text = long).keys(" #fiqh").text)
+    }
+
+    @Test fun `the tag typed after one that has no room does not run into it`() {
+        listOf(",", "،").forEach { separator ->
+            val refused = full.keys("salah$separator")
+            assertEquals("salah$separator", refused.text)
+            val both = refused.keys("fiqh$separator")
+            assertEquals("salah, fiqh$separator", both.text)
+            assertEquals(full.tags.drop(2) + listOf("salah", "fiqh"), both.without("t1").without("t2").committed().tags)
+        }
+    }
+
+    @Test fun `a pasted list that ends with a separator keeps it after what stays`() {
+        assertEquals(TagInput(listOf("fiqh"), "$long،"), TagInput().typed("fiqh، $long، "))
+        assertEquals("nothing stays, so no separator does", TagInput(listOf("fiqh")), TagInput().typed("fiqh, "))
     }
 
     @Test fun `tags beyond thirty stay in the box`() {
@@ -66,7 +91,8 @@ class TagInputTest {
         assertEquals("fri", box.query)
         assertEquals(TagInput(listOf("a", "Friday sermon")), box.pick("Friday sermon", replacesTyped = true))
         assertEquals(TagInput(listOf("a", "صلاة"), "fri"), box.pick("صلاة"))
-        assertEquals(TagInput(listOf("a", "fiqh"), long), TagInput(listOf("a"), "$long, fi").pick("fiqh", replacesTyped = true))
+        assertEquals(TagInput(listOf("a", "fiqh"), "$long,"), TagInput(listOf("a"), "$long, fi").pick("fiqh", replacesTyped = true))
+        assertEquals(TagInput(listOf("fiqh"), "$long,"), TagInput(text = "$long #fi").pick("fiqh", replacesTyped = true))
     }
 
     @Test fun `a suggestion that is on the item already is not added twice`() {

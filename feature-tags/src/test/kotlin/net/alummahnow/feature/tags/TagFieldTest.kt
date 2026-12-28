@@ -32,10 +32,12 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.alummahnow.core.AunException
@@ -138,11 +140,23 @@ class TagFieldTest {
     @Test fun `a tag that is too long stays in the box and says so`() {
         show()
         node("tags").performTextReplacement("fiqh, $long, salah")
-        compose.runOnIdle { assertEquals(TagInput(listOf("fiqh", "salah"), long), input) }
+        compose.runOnIdle { assertEquals(TagInput(listOf("fiqh", "salah"), "$long,"), input) }
         node("tags-too-long").assertTextEquals("This tag is too long. A tag can have up to 50 characters.").assertIsDisplayed()
         node("tags").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
         node("tags").performTextReplacement("short")
         gone("tags-too-long")
+    }
+
+    @Test fun `typing goes on after a refused tag's comma`() {
+        show(TagInput(text = long))
+        node("tags").performTextInputSelection(TextRange(long.length))
+        node("tags").performTextInput("،")
+        node("tags").performTextInput("fiqh")
+        compose.runOnIdle { assertEquals("$long،fiqh", input.text) }
+        node("tags").performTextInput("،")
+        compose.runOnIdle { assertEquals(TagInput(listOf("fiqh"), "$long،"), input) }
+        node("tags").performTextInput("salah")
+        compose.runOnIdle { assertEquals("$long،salah", input.text) }
     }
 
     @Test fun `tags over the limit stay in the box and say so`() {
