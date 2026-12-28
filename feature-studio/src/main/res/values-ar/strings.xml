@@ -240,6 +240,8 @@
     <string name="studio_held_edit">عُدّل التعليق، والنص الجديد بانتظار موافقتك.</string>
     <string name="studio_held_public_text">النص الظاهر للجميع الآن:</string>
     <string name="studio_held_keep_text">إبقاء النص الحالي</string>
+    <string name="studio_held_text_more">عرض المزيد</string>
+    <string name="studio_held_text_less">عرض أقل</string>
     <string name="studio_held_text_kept">بقي النص الحالي.</string>
     <string name="studio_held_text_changed">لم يُنشر شيء، فقد عدّل الكاتب التعليق. يظهر الآن النص الجديد.</string>
     <string name="studio_held_text_changed_row">عدّل الكاتب هذا التعليق قبل أن تقرّر، فلم يُنشر شيء. هذا هو النص الجديد، فقرّر من جديد.</string>

@@ -200,6 +200,8 @@
     <string name="studio_held_edit">Edited: this new text is waiting for your approval.</string>
     <string name="studio_held_public_text">Everyone sees this text now:</string>
     <string name="studio_held_keep_text">Keep the current text</string>
+    <string name="studio_held_text_more">Show more</string>
+    <string name="studio_held_text_less">Show less</string>
     <string name="studio_held_text_kept">The current text stays.</string>
     <string name="studio_held_text_changed">Nothing was published: the writer changed the comment. The new text is shown.</string>
     <string name="studio_held_text_changed_row">The writer changed this comment while you were deciding, so nothing was published. This is the new text: decide again.</string>
