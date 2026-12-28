@@ -39,7 +39,7 @@ data class TagInput(val tags: List<String> = emptyList(), val text: String = "")
         val prefix = text.commonPrefixWith(new).length
         val suffix = text.drop(prefix).commonSuffixWith(new.drop(prefix)).length
         val inserted = prefix until new.length - suffix
-        val boundary = inserted.firstOrNull { TagRules.isBoundary(new, it) } ?: return copy(text = new)
+        val boundary = inserted.firstOrNull { TagRules.isBoundary(new, it) } ?: return copy(text = new.trimStart())
         if (inserted.count() > 1) return add(new)
         val after = if (TagRules.isSeparator(new[boundary])) boundary + 1 else boundary
         return add(new.substring(0, boundary), keep = new.substring(after).trimStart())
@@ -62,7 +62,8 @@ data class TagInput(val tags: List<String> = emptyList(), val text: String = "")
     /** A suggestion was picked. With [replacesTyped] it completes the tag being typed, which goes. */
     fun pick(tag: String, replacesTyped: Boolean = false): TagInput {
         val clean = TagRules.clean(tag)
-        if (clean.isEmpty() || TagRules.tooLong(clean) || (isFull && clean !in this)) return this
+        val canAdd = clean in this || !isFull
+        if (clean.isEmpty() || TagRules.tooLong(clean) || !canAdd) return this
         val typed = lastPiece.takeIf { replacesTyped }
         val rest = if (typed == null) text else text.substring(0, typed.start).trimEnd { it.isWhitespace() || TagRules.isSeparator(it) }
         return TagInput(if (clean in this) tags else tags + clean, rest)

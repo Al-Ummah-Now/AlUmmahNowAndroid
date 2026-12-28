@@ -124,7 +124,8 @@ private fun Cross(description: String, tag: String, onClick: () -> Unit) = Box(
         .semantics { contentDescription = description }.testTag(tag),
     contentAlignment = Alignment.Center
 ) {
-    Icon(Icons.Filled.Close, contentDescription = null, tint = LocalFanous.current.colors.textSecondary.color, modifier = Modifier.size(16.dp))
+    val tint = LocalFanous.current.colors.textSecondary.color
+    Icon(Icons.Filled.Close, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
 }
 
 @Composable

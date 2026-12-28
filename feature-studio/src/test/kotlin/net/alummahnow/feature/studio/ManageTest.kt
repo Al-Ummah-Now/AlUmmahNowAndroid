@@ -335,7 +335,8 @@ class ManageTest {
         val state = ContentUiState(videos = sampleVideos, selected = setOf("v1"), loading = false, softDelete = true)
         rotation.setContent { AunTheme { ContentScreen(state, actions) } }
         compose.onNodeWithTag("bulk-edit").performClick()
-        compose.onNodeWithTag("bulk-add-tags").performTextInput("fiqh, half a wo")
+        compose.onNodeWithTag("bulk-add-tags").performTextInput("fiqh,")
+        compose.onNodeWithTag("bulk-add-tags").performTextInput("half a wo")
         rotation.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("bulk-add-tags").assertTextContains("half a wo")
         compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
@@ -396,7 +397,8 @@ class ManageTest {
         val form = if (lang == Lang.AR) {
             EditForm("مقدمة في التفسير", "المرئي الأول في السلسلة.", true, "quran_tafsir", "ar", TagInput(listOf("تفسير", "قرآن")))
         } else {
-            EditForm("Introduction to Tafsir", "The first video in the series.", true, "quran_tafsir", "ar", TagInput(listOf("tafsir", "quran")))
+            val tags = TagInput(listOf("tafsir", "quran"))
+            EditForm("Introduction to Tafsir", "The first video in the series.", true, "quran_tafsir", "ar", tags)
         }
         val revised = if (lang == Lang.AR) "مقدمة في التفسير (منقّحة)" else "Introduction to Tafsir (revised)"
         return VideoEditUiState(loading = false, original = form, form = form.copy(title = revised))
