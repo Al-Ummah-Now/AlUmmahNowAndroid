@@ -46,6 +46,40 @@ class CoreStudioCommentActionsTest {
     }
 
     @Test
+    fun `every decision names the text it was made on`() = runTest {
+        val bodies = mutableListOf<String?>()
+        val repository = CoreStudioRepository(client = { error("Unexpected client access") }, executePath = { call ->
+            if (call.method == "GET") {
+                """{"success":true,"total":1,"items":[{"id":"comment","text":"New","publicText":"Old","textVersion":"3f2a",
+                    "kind":"post","targetId":"post","author":{"userId":"user","resolvedDisplayName":"Name"}}]}"""
+            } else {
+                bodies += call.bodyJson
+                """{"success":true,"results":[{"commentId":"comment","ok":true}]}"""
+            }
+        })
+        val comment = repository.commentsSummary("channel").items.single()
+        assertEquals("Old", comment.publicText)
+        CommentModeration.entries.forEach { repository.moderateComment("channel", comment, it) }
+        assertEquals(
+            listOf("approve", "remove", "discard_edit").map {
+                """{"action":"$it","items":[{"kind":"post","targetId":"post","commentId":"comment","textVersion":"3f2a"}]}"""
+            },
+            bodies
+        )
+    }
+
+    @Test
+    fun `a text changed since comes back as the text to decide on`() = runTest {
+        val repository = CoreStudioRepository(client = { error("Unexpected client access") }, executePath = {
+            """{"success":true,"results":[{"commentId":"comment","ok":false,"error":"text_changed",
+                "current":{"text":"Newer","publicText":"Old","textVersion":"77c1"}}]}"""
+        })
+        val comment = HeldComment("comment", "New", "Name", "user", "post", "post", false, "3f2a", "Old")
+        val failure = runCatching { repository.moderateComment("channel", comment, CommentModeration.APPROVE) }.exceptionOrNull()
+        assertEquals(comment.copy(text = "Newer", textVersion = "77c1"), (failure as StudioError.CommentChanged).current)
+    }
+
+    @Test
     fun `rejects a failed item even when the bulk request succeeds`() = runTest {
         val repository = CoreStudioRepository(client = { error("Unexpected client access") }, executePath = {
             """{"success":true,"results":[{"commentId":"comment","ok":false,"error":"forbidden"}]}"""

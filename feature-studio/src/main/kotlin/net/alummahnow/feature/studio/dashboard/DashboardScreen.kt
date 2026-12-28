@@ -382,7 +382,7 @@ private fun CommentsSection(
                     color = LocalFanous.current.colors.link.color,
                     fontWeight = FontWeight.SemiBold
                 )
-                HeldCommentRows(section.value.items, state.pendingComments, state.loadingMoreComments, onAction)
+                HeldCommentRows(section.value.items, state.pendingComments, state.changedComments, state.loadingMoreComments, onAction)
                 if (section.value.nextCursor != null) {
                     FanousButton(
                         stringResource(if (state.loadingMoreComments) R.string.studio_held_pending else R.string.studio_held_more),

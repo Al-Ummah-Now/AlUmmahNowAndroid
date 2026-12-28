@@ -110,6 +110,43 @@ class StudioNotificationShots {
         captureScreenRoboImage("src/test/screenshots/${name}_inbox.png")
     }
 
+    /** The inbox of a creator whose channel reads comments first. */
+    private fun waitingComments(device: Device, locale: StoreLocale) {
+        RuntimeEnvironment.setQualifiers("${locale.qualifier}-${device.qualifiers}")
+        Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val originalZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        val repo = FakeStudioNotifications().apply {
+            items = listOf(
+                entry("video", "videoCommentHeld", true, "2026-12-01T14:10:00Z", BrandChannel.kahf),
+                entry("post", "postCommentHeld", true, "2026-12-01T12:40:00Z", BrandChannel.tafsir),
+                entry("edit", "commentEditHeld", false, "2026-12-01T11:00:00Z", BrandChannel.khutbah)
+            )
+        }
+        try {
+            compose.setContent {
+                AunTheme(mode = ThemeMode.DARK) {
+                    WithFixtureImages {
+                        Shell(badge = 2, onNotifications = {})
+                        NotificationsSheet(
+                            repository = repo,
+                            quietHoursEnabled = false,
+                            onBadgeChange = {},
+                            onOpenAction = { _, _ -> },
+                            onDismiss = {}
+                        )
+                    }
+                }
+            }
+            compose.onNodeWithTag("notification-edit").assertIsDisplayed()
+            captureScreenRoboImage(
+                "src/test/screenshots/notifications_waiting_comments_${device.name.lowercase()}_${locale.name.lowercase()}_dark.png"
+            )
+        } finally {
+            TimeZone.setDefault(originalZone)
+        }
+    }
+
     @Composable
     private fun Shell(badge: Int, onNotifications: () -> Unit) {
         val wide = LocalConfiguration.current.screenWidthDp.dp >= RAIL_BREAKPOINT
@@ -155,6 +192,14 @@ class StudioNotificationShots {
         FOLDABLE("w720dp-h800dp-port-xhdpi"),
         TABLET(StoreDevice.TABLET_10.qualifiers)
     }
+
+    @Test fun waitingCommentsPhoneEn() = waitingComments(Device.PHONE, StoreLocale.EN)
+
+    @Test fun waitingCommentsPhoneAr() = waitingComments(Device.PHONE, StoreLocale.AR)
+
+    @Test fun waitingCommentsTabletEn() = waitingComments(Device.TABLET, StoreLocale.EN)
+
+    @Test fun waitingCommentsTabletAr() = waitingComments(Device.TABLET, StoreLocale.AR)
 
     @Test fun phoneEnLight() = frames(Device.PHONE, StoreLocale.EN, ThemeMode.LIGHT)
 

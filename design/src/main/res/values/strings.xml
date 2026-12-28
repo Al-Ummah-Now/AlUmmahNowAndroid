@@ -96,6 +96,9 @@
     <string name="aun_notif_live_started_msg">%1$s is live: %2$s</string>
     <string name="aun_notif_comment_reply_msg">%1$s replied to your comment</string>
     <string name="aun_notif_new_comment_msg">New comment on “%1$s”</string>
+    <string name="aun_notif_post_comment_held_msg">A comment on a post by %1$s is waiting for your approval</string>
+    <string name="aun_notif_video_comment_held_msg">A comment on your video “%1$s” is waiting for your approval</string>
+    <string name="aun_notif_comment_edit_held_msg">A comment on %1$s was changed. The new text is waiting for your approval</string>
     <string name="aun_notif_new_subscriber_msg">%1$s has a new subscriber</string>
     <string name="aun_notif_upload_ready_msg">Your video “%1$s” has finished processing</string>
     <string name="aun_notif_upload_failed_msg">Your video “%1$s” could not be processed</string>
@@ -137,6 +140,9 @@
     <string name="notification_newPost">A channel you follow published a post</string>
     <string name="notification_commentReply">Someone replied to your comment</string>
     <string name="notification_newComment">New comment on your video</string>
+    <string name="notification_postCommentHeld">A comment on your post is waiting for your approval</string>
+    <string name="notification_videoCommentHeld">A comment on your video is waiting for your approval</string>
+    <string name="notification_commentEditHeld">A comment was changed. The new text is waiting for your approval</string>
     <string name="notification_newSubscriber">Your channel has a new subscriber</string>
     <string name="notification_uploadReady">Your video has finished processing</string>
     <string name="notification_uploadFailed">Your video could not be processed</string>

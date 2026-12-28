@@ -11,12 +11,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
 import net.alummahnow.core.bridge.viewer.BellLevel
+import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
@@ -62,10 +64,11 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
     }
 
-    private fun show(prepare: (FakeViewerRepository) -> Unit = {}) {
+    private fun show(ownsVideos: Boolean = false, prepare: (FakeViewerRepository) -> Unit = {}) {
         val session = FakeAccountSession()
         session.sign(if (look.ar) FakeAccountSession.SALMA.copy(displayName = "سلمى حداد") else FakeAccountSession.SALMA)
         val container = SignInContainer(context, session, arabic = look.ar)
+        if (ownsVideos) container.ownerUserId = FakeAccountSession.SALMA.userId
         prepare(container.viewer!!)
         compose.setContent {
             AunTheme(mode = look.mode) {
@@ -191,6 +194,42 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
         compose.onNodeWithTag("comment-menu-c3").performClick()
         waitForTag("comment-edit")
         capture("viewer_comment_menu_own")
+    }
+
+    /** Salma changes her comment on a channel that reads comments first: only she sees the new text. */
+    @Test
+    fun commentEditHeld() {
+        show { it.commentSettings = CommentSettings.HELD }
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comments-list")
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-c4"))
+        compose.onNodeWithTag("comment-menu-c3").performClick()
+        compose.onNodeWithTag("comment-edit").performClick()
+        val new = if (look.ar) "هل من رابط للنص المكتوب والترجمة؟" else "Is there a link to the text and its translation?"
+        compose.onNodeWithTag("comment-edit-field").performTextReplacement(new)
+        compose.onNodeWithTag("comment-edit-save").performClick()
+        waitForTag("comment-edit-held-c3")
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-c4"))
+        capture("viewer_comment_edit_held")
+    }
+
+    /** Salma owns the video and approves a comment its writer has just changed: the new text, still held. */
+    @Test
+    fun commentTextChanged() {
+        lateinit var repo: FakeViewerRepository
+        show(ownsVideos = true) {
+            repo = it
+            it.commentsList[1] = it.commentsList[1].copy(isHeld = true, textVersion = "1")
+        }
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comment-approve-c2")
+        val new = if (look.ar) "تلاوة جميلة، بارك الله فيكم ونفع بكم." else "A beautiful recitation. May Allah bless you and your work."
+        repo.commentsList[1] = repo.commentsList[1].copy(text = new, textVersion = "2")
+        compose.onNodeWithTag("comment-approve-c2").performClick()
+        waitForTag("comment-text-changed-c2")
+        capture("viewer_comment_text_changed")
     }
 
     /** Someone else's comment: Report and Block. */

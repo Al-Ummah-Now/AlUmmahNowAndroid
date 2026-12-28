@@ -137,9 +137,17 @@ private val STUDIO_WEB_SECTIONS = setOf(
 
 private val PERMISSIONS = listOf("settings", "permissions")
 
-/** The notifications of an upload point at the watch page and at the site's editor; here they open the video's own editor. */
-internal fun studioNotificationTarget(target: String, key: String?): String =
-    if (key == "uploadReady" || key == "uploadFailed") target.replace(UPLOADED_VIDEO, "$1/studio/video/$2/edit") else target
+/**
+ * The notifications of an upload point at the watch page and at the site's editor; here they open the video's own editor.
+ * Those of a waiting comment point at the site's comments page; here waiting comments are on the Dashboard.
+ */
+internal fun studioNotificationTarget(target: String, key: String?): String = when (key) {
+    "uploadReady", "uploadFailed" -> target.replace(UPLOADED_VIDEO, "$1/studio/video/$2/edit")
+    "postCommentHeld", "videoCommentHeld", "commentEditHeld" -> target.replace(WAITING_COMMENTS, "$1/dashboard")
+    else -> target
+}
+
+private val WAITING_COMMENTS = Regex("^((?:https://[^/]+)?(?:/(?:en|ar))?/studio/[^/?#]+)/comments(?:[?#].*)?$")
 
 private val UPLOADED_VIDEO = Regex("^((?:https://[^/]+)?(?:/(?:en|ar))?)/video/([A-Za-z0-9_-]{1,128})(?:/edit)?$")
 

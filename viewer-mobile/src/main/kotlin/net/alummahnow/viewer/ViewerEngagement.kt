@@ -12,7 +12,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.Flow
 import net.alummahnow.core.bridge.SupportLinks
@@ -21,6 +24,7 @@ import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.viewer.ChatModeration
 import net.alummahnow.core.bridge.viewer.CommentAuthor
+import net.alummahnow.core.bridge.viewer.CommentReviewWatching
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.format.aunString
@@ -272,6 +276,7 @@ internal class CommunityHooks(
     val personalPhoto: Pair<String, String>? = null,
     /** The identity chosen in the account menu's "Acting as": composers show its avatar. */
     val identity: ComposerIdentity? = null,
+    val reviews: CommentReviewWatching? = null,
     val openUrl: (String) -> Unit
 ) {
     /** The channels the signed-in account manages: what they wrote is its own (no Report or Block). */
@@ -324,6 +329,12 @@ internal fun VideoComments(
             onOpen = { setOpen(true) }
         )
         else -> entry(state.total) { setOpen(true) }
+    }
+    // The live connection is open only while a comment of the viewer's own waits on screen.
+    val followed = community.reviews?.takeIf { open && drawSheet && state.waiting(userId).isNotEmpty() }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(vm, followed, lifecycle) {
+        followed?.let { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.followReviews(it) } }
     }
     if (open && drawSheet) {
         CompositionLocalProvider(LocalOwnChannels provides community.ownChannels) {

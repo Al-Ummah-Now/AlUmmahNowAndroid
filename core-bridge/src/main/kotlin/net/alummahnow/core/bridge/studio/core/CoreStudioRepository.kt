@@ -308,7 +308,9 @@ class CoreStudioRepository(
                 author?.s("userId")?.takeIf(String::isNotBlank),
                 row.s("kind"),
                 row.s("targetId")?.takeIf(String::isNotBlank),
-                row.s("heldBy") == "moderation"
+                row.s("heldBy") == "moderation",
+                row.s("textVersion")?.takeIf(String::isNotBlank),
+                row.s("publicText")
             )
         }
         val total = if ("total" in page) page.l("total").toInt().coerceAtLeast(items.size) else items.size
@@ -321,6 +323,7 @@ class CoreStudioRepository(
             put("kind", requireNotNull(comment.kind))
             put("targetId", requireNotNull(comment.targetId))
             put("commentId", comment.id)
+            comment.textVersion?.let { put("textVersion", it) }
         }
         val body = buildJsonObject {
             put("action", action.apiValue)
@@ -334,6 +337,13 @@ class CoreStudioRepository(
             channelId = channelId
         )
         val result = successfulCommentResponse(response).a("results").singleOrNull()?.obj()
+        val current = result?.takeIf { it.s("commentId") == comment.id && it.s("error") == "text_changed" }?.o("current")
+        val changedText = current?.s("text")
+        if (changedText != null) {
+            throw StudioError.CommentChanged(
+                comment.copy(text = changedText, textVersion = current.s("textVersion"), publicText = current.s("publicText"))
+            )
+        }
         if (result?.s("commentId") != comment.id || result.b("ok") != true) {
             throw StudioError.Invalid("Comment moderation failed")
         }

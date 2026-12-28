@@ -197,6 +197,12 @@
     <string name="studio_held_hide_prompt">Only this user will be able to see their future comments on your channel. Their existing comments will be cleared from this list for this session.</string>
     <string name="studio_held_approved">Comment approved.</string>
     <string name="studio_held_removed">Comment removed.</string>
+    <string name="studio_held_edit">Edited: this new text is waiting for your approval.</string>
+    <string name="studio_held_public_text">Everyone sees this text now:</string>
+    <string name="studio_held_keep_text">Keep the current text</string>
+    <string name="studio_held_text_kept">The current text stays.</string>
+    <string name="studio_held_text_changed">Nothing was published: the writer changed the comment. The new text is shown.</string>
+    <string name="studio_held_text_changed_row">The writer changed this comment while you were deciding, so nothing was published. This is the new text: decide again.</string>
     <string name="studio_held_reported">Report sent.</string>
     <string name="studio_held_hidden">User hidden from the channel.</string>
     <string name="studio_held_unknown_author">Unknown author</string>

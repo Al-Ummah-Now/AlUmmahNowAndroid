@@ -41,6 +41,30 @@ class HeldCommentActionsTest {
 
     @Test fun remove() = verify(HeldCommentAction.Remove, listOf(second, third), "channel:first:REMOVE")
 
+    @Test fun keepText() = verify(HeldCommentAction.KeepText, listOf(second, third), "channel:first:KEEP_TEXT")
+
+    @Test
+    fun `a text changed meanwhile is shown to decide on again`() = runTest(dispatcher) {
+        val repo = TestRepository()
+        val vm = DashboardViewModel(repo, "channel")
+        advanceUntilIdle()
+        val now = first.copy(text = "Changed", textVersion = "2")
+        repo.result = CompletableDeferred<Unit>().apply { completeExceptionally(StudioError.CommentChanged(now)) }
+        vm.actOnComment(first.id, HeldCommentAction.Approve)
+        advanceUntilIdle()
+
+        assertEquals(CommentsSummary(3, 0, listOf(now, second, third)), summary(vm))
+        assertEquals(setOf(first.id), content(vm).changedComments)
+        assertEquals(R.string.studio_held_text_changed, content(vm).commentMessage)
+        assertEquals(emptySet<String>(), content(vm).pendingComments)
+
+        repo.result = CompletableDeferred(Unit)
+        vm.actOnComment(first.id, HeldCommentAction.Approve)
+        advanceUntilIdle()
+        assertEquals("2", repo.versions.last())
+        assertEquals(listOf(second, third), items(vm))
+    }
+
     @Test fun report() = verify(
         HeldCommentAction.Report(CommentReportReason.SPAM, "Details"),
         comments,
@@ -205,11 +229,13 @@ class HeldCommentActionsTest {
         private val pages: Map<String?, CommentsSummary> = mapOf(null to CommentsSummary(comments.size, 0, comments))
     ) : StudioRepository by FakeRepository() {
         val calls = mutableListOf<String>()
+        val versions = mutableListOf<String?>()
         var result = CompletableDeferred<Unit>()
 
         override suspend fun commentsSummary(channelId: String, cursor: String?) = pages.getValue(cursor)
 
         override suspend fun moderateComment(channelId: String, comment: HeldComment, action: CommentModeration) {
+            versions += comment.textVersion
             submit("$channelId:${comment.id}:$action")
         }
 

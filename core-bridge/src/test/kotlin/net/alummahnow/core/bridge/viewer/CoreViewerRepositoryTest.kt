@@ -82,14 +82,44 @@ class CoreViewerRepositoryTest {
                 else -> """{"success":true}"""
             }
         }
-        repo.approveComment("v1", "c9")
+        repo.approveComment("v1", "c9", "3f2a")
         assertEquals(VideoDownloadLink("https://cdn.example/dl/v1/r1/a.mp4", 2048), repo.videoDownload("v1"))
 
         assertEquals("/api/videos/{id}/comments/{cid}/approve", calls[0].pathTemplate)
         assertEquals(mapOf("id" to "v1", "cid" to "c9"), calls[0].pathParams)
+        assertEquals(mapOf("textVersion" to "3f2a"), calls[0].query)
         assertEquals("POST", calls[1].method)
         assertEquals("""{"disposition":"attachment"}""", calls[1].bodyJson)
         assertTrue(calls.all { it.authRequired })
+    }
+
+    @Test
+    fun `an approval of a text the writer changed is refused with its code`() = runTest {
+        val repo = repository { throw AunException.Conflict("text_changed", "") }
+        val error = runCatching { repo.approveComment("v1", "c9", "3f2a") }.exceptionOrNull()
+        assertEquals(ViewerRejected.TEXT_CHANGED, (error as ViewerRejected).code)
+    }
+
+    @Test
+    fun `waiting comments and edits come with their state`() = runTest {
+        val repo = repository { call ->
+            when (call.method to call.pathTemplate) {
+                "GET" to "/api/videos/{id}/comments" -> """{"success":true,"result":{"total":2,"nextCursor":null,"comments":[
+                    {"id":"held","text":"New","author":{"userId":"u2"},"isHeld":true,"textVersion":"3f2a"},
+                    {"id":"edited","text":"Mine, changed","author":{"userId":"u1"},"isHeld":false,"isEditHeld":true}]}}"""
+                "PUT" to "/api/videos/{id}/comments/{cid}" ->
+                    """{"success":true,"result":{"comment":{"id":"edited","text":"Mine","isEdited":true,"isEditHeld":true}}}"""
+                "PUT" to "/api/community/channels/{cid}/posts/{pid}/comments/{id}" ->
+                    """{"success":true,"comment":{"id":"p1","content":"Mine","isEdited":true,"isHeld":false,"isEditHeld":true}}"""
+                else -> """{"comments":[{"id":"p1","content":"A & B","isHeld":true},{"id":"p2","content":"C"}]}"""
+            }
+        }
+        val (held, edited) = repo.comments("v1", CommentSort.TOP, null).comments
+        assertEquals(listOf(true, false, "3f2a"), listOf(held.isHeld, held.isEditHeld, held.textVersion))
+        assertEquals(listOf(false, true, null), listOf(edited.isHeld, edited.isEditHeld, edited.textVersion))
+        assertEquals(SavedCommentEdit("Mine", isEditHeld = true), repo.editComment("v1", "edited", "Mine"))
+        assertEquals(SavedCommentEdit("Mine", isEditHeld = true), repo.editPostComment("c1", "post", "p1", "Mine"))
+        assertEquals(listOf(true, false), repo.postComments("c1", "post", CommentSort.TOP, null).comments.map { it.isHeld })
     }
 
     @Test
