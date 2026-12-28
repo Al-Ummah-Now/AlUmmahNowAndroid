@@ -39,18 +39,24 @@ data class TagContext(
         fun of(titles: List<String>, description: String): TagContext =
             TagContext(title = byLanguage(titles, MAX_TITLE), description = byLanguage(listOf(description), MAX_DESCRIPTION))
 
-        /** [video] with the title and description as they are being edited. */
+        /** [video] with the title and description as they are being edited: what the form no longer says is not looked in. */
         fun of(video: StudioVideo, title: String, description: String): TagContext {
             val typed = of(listOf(title), description)
             return TagContext(
                 videoId = video.id,
-                title = video.titleLocalized.spoken(MAX_TITLE) + typed.title,
-                description = video.descriptionLocalized.spoken(MAX_DESCRIPTION) + typed.description
+                title = video.titleLocalized.besides(video.title, MAX_TITLE) + typed.title,
+                description = video.descriptionLocalized.besides(video.description, MAX_DESCRIPTION) + typed.description
             )
         }
 
-        private fun Map<String, String>.spoken(max: Int) =
-            filter { (language, text) -> language in LANGUAGES && text.isNotBlank() }.mapValues { it.value.trim().take(max) }
+        /** The texts the form does not show: [edited] is the one it does. */
+        private fun Map<String, String>.besides(edited: String, max: Int): Map<String, String> {
+            val shown = edited.trim()
+            val others = if (shown.isEmpty()) LANGUAGES else LANGUAGES - TagRules.languageOf(shown)
+            return mapValues { it.value.trim() }
+                .filter { (language, text) -> language in others && text.isNotEmpty() && text != shown }
+                .mapValues { it.value.take(max) }
+        }
 
         private fun byLanguage(texts: List<String>, max: Int): Map<String, String> = texts.map { it.trim() }
             .filter { it.isNotEmpty() }

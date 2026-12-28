@@ -30,7 +30,7 @@ class TagRepositoryTest {
         assertEquals("GET", call.method)
         assertEquals("/api/channels/{channelId}/tag-suggestions", call.pathTemplate)
         assertEquals(mapOf("channelId" to "c1"), call.pathParams)
-        assertEquals(mapOf("limit" to "10"), call.query)
+        assertEquals(mapOf("limit" to "50"), call.query)
         assertEquals(TagSuggestion("fiqh", TagSource.CHANNEL), tags.first())
         assertEquals(TagSuggestion("زكاة", TagSource.GLOSSARY), tags.last())
         server.tagSuggestions("c1", "صلا")
@@ -75,6 +75,20 @@ class TagRepositoryTest {
             TagContext("v1", mapOf("en" to "New", "ar" to "التفسير"), mapOf("ar" to "الدرس الأول")),
             TagContext.of(video, "New", "الدرس الأول")
         )
+    }
+
+    @Test fun `a text that was emptied or is in another language now is not looked in`() = runTest {
+        val video = StudioVideo(
+            "v1",
+            "Old",
+            description = "الدرس الأول",
+            titleLocalized = mapOf("en" to "Old", "ar" to "التفسير"),
+            descriptionLocalized = mapOf("ar" to "الدرس الأول"),
+            status = ContentStatus.PUBLISHED
+        )
+        assertEquals(TagContext("v1", mapOf("ar" to "جديد")), TagContext.of(video, "جديد", " "))
+        server.itemTagSuggestions("c1", TagContext.of(video.copy(titleLocalized = emptyMap()), "", ""), emptyList())
+        assertEquals("""{"videoId":"v1","title":{},"description":{}}""", server.calls.single().bodyJson)
     }
 
     @Test fun `counterparts keep the order, and none is no error`() = runTest {
