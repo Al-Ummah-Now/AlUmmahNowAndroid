@@ -78,6 +78,7 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.TagContext
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.VideoCategories
@@ -103,6 +104,7 @@ import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.format.titleTooLongText
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.feature.tags.TagField
 
 /** Callbacks of [UploadScreen]; [onPick] opens the system picker. */
 class UploadActions(
@@ -272,13 +274,13 @@ private fun Form(state: UploadUiState, titles: List<String>, actions: UploadActi
             }
         }
 
-        SetForAllSection(state, actions)
+        SetForAllSection(state, titles, actions)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SetForAllSection(state: UploadUiState, actions: UploadActions) {
+private fun SetForAllSection(state: UploadUiState, titles: List<String>, actions: UploadActions) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)) {
         Heading(stringResource(R.string.upload_set_for_all))
@@ -331,13 +333,12 @@ private fun SetForAllSection(state: UploadUiState, actions: UploadActions) {
                 }
             }
         }
-        OutlinedTextField(
-            value = state.form.tagsText,
-            onValueChange = { v -> actions.onForm { it.copy(tagsText = v) } },
-            label = { Text(stringResource(R.string.upload_tags)) },
-            supportingText = { Text(stringResource(R.string.upload_tags_help)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("upload-tags")
+        TagField(
+            input = state.form.tags,
+            onChange = { change -> actions.onForm { it.copy(tags = change(it.tags)) } },
+            label = stringResource(R.string.upload_tags),
+            name = "upload-tags",
+            about = remember(titles, state.form.description) { TagContext.of(titles, state.form.description) }
         )
         ScheduleRow(state.form.scheduleAt, actions)
 

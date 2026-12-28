@@ -99,7 +99,7 @@ class LiveSession internal constructor(
         broadcaster.reset()
         broadcaster.setMuted(false)
         isStreamOurs = false
-        val draft = stream?.let { LiveStreamDraft(it.title, it.isPrivate, it.allowChat) } ?: LiveStreamDraft()
+        val draft = stream?.let(::LiveStreamDraft) ?: LiveStreamDraft()
         sentDraft = draft.takeIf { stream != null }
         mutableState.update { devicesOf(it).copy(step = LiveStep.SETUP, owner = owner, streamId = stream?.id, draft = draft) }
         if (isPageShown) openCamera()
@@ -279,7 +279,11 @@ class LiveSession internal constructor(
     // region On air
 
     fun updateDraft(change: (LiveStreamDraft) -> LiveStreamDraft) = mutableState.update {
-        if (it.step == LiveStep.SETUP) it.copy(draft = change(it.draft), isTitleMissing = false) else it
+        if (it.step == LiveStep.SETUP) {
+            it.copy(draft = change(it.draft), isTitleMissing = false, problem = it.problem.takeIf { p -> p != LiveProblem.TAGS_LEFT })
+        } else {
+            it
+        }
     }
 
     /** From the setup, after a stop, or to go on with a stream the app was closed on. */
@@ -290,11 +294,10 @@ class LiveSession internal constructor(
             mutableState.update { it.copy(isTitleMissing = true) }
             return
         }
-        val missing = missingPermission()
-        if (missing != null) {
-            mutableState.update { it.copy(problem = missing) }
-            return
-        }
+        val draft = now.draft.committed()
+        val problem = missingPermission() ?: LiveProblem.TAGS_LEFT.takeIf { draft.hasTagsLeft }
+        mutableState.update { it.copy(draft = draft, problem = problem ?: it.problem) }
+        if (problem != null) return
         mutableState.update { it.copy(step = LiveStep.STARTING, problem = null, connection = LiveConnection.GOOD, endedAtMs = null) }
         starting = scope.launch { startSending() }
     }

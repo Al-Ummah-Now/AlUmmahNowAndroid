@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.FailureRetry
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.TagContext
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.VideoCategories
@@ -68,6 +69,7 @@ import net.alummahnow.feature.studio.TITLE_TOO_LONG
 import net.alummahnow.feature.studio.content.FailureNotice
 import net.alummahnow.feature.studio.content.failureText
 import net.alummahnow.feature.studio.studioText
+import net.alummahnow.feature.tags.TagField
 
 /** Single-video edit. Leaving with unsaved changes asks first (Cancel focused). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -224,13 +226,12 @@ private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -
     Choice(stringResource(R.string.studio_field_language), f.language, VideoLanguages.all, {
         StudioLabels.language(it)
     }, "edit-language") { v -> onChange { it.copy(language = v) } }
-    OutlinedTextField(
-        value = f.tagsText,
-        onValueChange = { v -> onChange { it.copy(tagsText = v) } },
-        label = { Text(stringResource(R.string.studio_field_tags)) },
-        supportingText = { Text(stringResource(R.string.studio_tags_hint)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().testTag("edit-tags")
+    TagField(
+        input = f.tags,
+        onChange = { change -> onChange { it.copy(tags = change(it.tags)) } },
+        label = stringResource(R.string.studio_field_tags),
+        name = "edit-tags",
+        about = remember(state.video, f.title, f.description) { state.video?.let { TagContext.of(it, f.title, f.description) } }
     )
     // The cap's message already shows under the title field: not twice.
     state.error?.takeUnless { it == TITLE_TOO_LONG && tooLong }?.let {

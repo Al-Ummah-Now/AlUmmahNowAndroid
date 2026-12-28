@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -236,7 +237,8 @@ fun ContentViewModel.actions(
 fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modifier = Modifier) {
     // What the sheet or the question is about: the list can reload under it, and a video that left it (its processing
     // ended, say) also leaves the selection. The answer is still about the videos it was asked for.
-    var bulkEditing by remember { mutableStateOf<Set<String>?>(null) }
+    // Saved with what is typed in the sheet: a rotation keeps both
+    var bulkEditing by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var confirmDelete by remember { mutableStateOf<Set<String>?>(null) }
     var confirmForever by remember { mutableStateOf<StudioVideo?>(null) }
     val deleted = state.status == ContentStatus.DELETED
@@ -249,7 +251,7 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
                 SelectionBar(
                     state,
                     deleted,
-                    onBulkEdit = { bulkEditing = state.selected },
+                    onBulkEdit = { bulkEditing = ArrayList(state.selected) },
                     onDelete = { confirmDelete = state.selected },
                     actions = actions
                 )
@@ -310,7 +312,7 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
     bulkEditing?.let { ids ->
         BulkEditSheet(count = ids.size, onApply = {
             bulkEditing = null
-            actions.onBulkEdit(BulkEdit(ids, it))
+            actions.onBulkEdit(BulkEdit(ids.toSet(), it))
         }, onDismiss = { bulkEditing = null })
     }
     confirmDelete?.let { ids ->

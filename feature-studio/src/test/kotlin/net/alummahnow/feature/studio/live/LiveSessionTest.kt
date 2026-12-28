@@ -23,6 +23,7 @@ import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioLiveRepository
 import net.alummahnow.core.bridge.studio.StudioLiveState
 import net.alummahnow.core.bridge.studio.StudioLiveStream
+import net.alummahnow.core.bridge.studio.TagInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -35,6 +36,7 @@ private val OWNER = LiveOwner("u1", "c1")
 /** The live routes, with every write in [log]. */
 internal class FakeLiveRepository : StudioLiveRepository {
     val log = mutableListOf<String>()
+    var sentTags: TagInput? = null
     var createError: Throwable? = null
     var createWaits: CompletableDeferred<Unit>? = null
     var ingest: Result<LiveIngest?> = Result.success(FakeEdge.ingest())
@@ -53,6 +55,7 @@ internal class FakeLiveRepository : StudioLiveRepository {
     override suspend fun createLiveStream(channelId: String, draft: LiveStreamDraft): StudioLiveStream {
         createWaits?.await()
         createError?.let { throw it }
+        sentTags = draft.tags
         log += "create $channelId ${draft.title} private=${draft.isPrivate} chat=${draft.allowChat}"
         return StudioLiveStream("s1", draft.title, LiveStreamStatus.SCHEDULED)
     }
@@ -168,6 +171,21 @@ class LiveSessionTest {
         advanceTimeBy(100)
         assertEquals(LiveStep.ON_AIR, rig.state.step)
         return encoder
+    }
+
+    @Test fun `a tag that is too long is not cut and stops the start`() = live { rig ->
+        rig.setUp()
+        val long = "x".repeat(60)
+        rig.session.updateDraft { it.copy(tags = TagInput(text = "fiqh, $long")) }
+        rig.session.goLive()
+        assertEquals(LiveStep.SETUP, rig.state.step)
+        assertEquals(LiveProblem.TAGS_LEFT, rig.state.problem)
+        assertEquals(TagInput(listOf("fiqh"), long), rig.state.draft.tags)
+        assertTrue(repo.log.isEmpty())
+        rig.session.updateDraft { it.copy(tags = it.tags?.typed(" salah ")) }
+        assertNull(rig.state.problem)
+        goOnAir(rig)
+        assertEquals(TagInput(listOf("fiqh", "salah")), repo.sentTags)
     }
 
     @Test fun `from the setup to the page after the stream`() = live { rig ->

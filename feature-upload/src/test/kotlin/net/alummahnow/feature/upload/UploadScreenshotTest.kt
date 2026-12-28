@@ -10,6 +10,7 @@ import java.util.Locale
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.design.theme.AunTheme
@@ -45,7 +46,7 @@ class UploadScreenshotTest {
                 category = "quran_tafsir",
                 language = "ar",
                 playlistIds = setOf("p1"),
-                tagsText = "تفسير، قرآن"
+                tags = TagInput(listOf("تفسير", "قرآن"))
             ),
             playlists = playlists,
             queue = listOf(
@@ -67,7 +68,7 @@ class UploadScreenshotTest {
                 category = "quran_tafsir",
                 language = "ar",
                 playlistIds = setOf("p1"),
-                tagsText = "tafsir, quran"
+                tags = TagInput(listOf("tafsir", "quran"))
             ),
             playlists = playlists,
             queue = listOf(

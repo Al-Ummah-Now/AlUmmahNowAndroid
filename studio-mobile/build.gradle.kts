@@ -39,6 +39,7 @@ dependencies {
     implementation(project(":push"))
     implementation(project(":feature-upload"))
     implementation(project(":feature-studio"))
+    implementation(project(":feature-tags"))
     implementation(project(":feature-duplicates"))
     implementation(project(":feature-playlist-suggest"))
     implementation(project(":feature-editor"))

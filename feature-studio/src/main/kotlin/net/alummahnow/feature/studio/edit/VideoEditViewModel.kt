@@ -12,11 +12,11 @@ import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.TITLE_TOO_LONG
 import net.alummahnow.feature.studio.attempt
-import net.alummahnow.feature.studio.content.tags
 import net.alummahnow.feature.studio.studioMessage
 
 data class EditForm(
@@ -25,10 +25,10 @@ data class EditForm(
     val isPublic: Boolean = true,
     val category: String? = null,
     val language: String? = null,
-    val tagsText: String = ""
+    val tags: TagInput = TagInput()
 ) {
     companion object {
-        fun of(v: StudioVideo) = EditForm(v.title, v.description, v.isPublic, v.category, v.language, v.tags.joinToString(", "))
+        fun of(v: StudioVideo) = EditForm(v.title, v.description, v.isPublic, v.category, v.language, TagInput.of(v.tags))
     }
 }
 
@@ -80,15 +80,16 @@ class VideoEditViewModel(
         val s = mutableState.value
         if (s.saving || s.loading || saveJob?.isActive == true) return
         val o = s.original ?: return
-        val f = s.form
-        // A blank title, or one over the cap, is refused, never cut (the field already says so).
+        val f = s.form.copy(tags = s.form.tags.committed())
+        // A blank title, one over the cap, or text that can't be a tag is refused, never cut (the field already says so).
         val refused = when {
             f.title.isBlank() -> R.string.studio_title_required
             VideoTitle.tooLong(f.title) -> TITLE_TOO_LONG
+            f.tags.text.isNotEmpty() -> net.alummahnow.feature.tags.R.string.tags_left
             else -> null
         }
         if (refused != null) {
-            mutableState.update { it.copy(error = refused) }
+            mutableState.update { it.copy(form = f, error = refused) }
             return
         }
         // Only what changed is sent.
@@ -98,9 +99,9 @@ class VideoEditViewModel(
             isPublic = f.isPublic.takeIf { it != o.isPublic },
             category = if (f.category != o.category) f.category ?: VideoEdit.CLEAR else null,
             language = f.language?.takeIf { it != o.language },
-            tags = tags(f.tagsText).takeIf { it != tags(o.tagsText) }
+            tags = f.tags.tags.takeIf { it != o.tags.tags }
         )
-        mutableState.update { it.copy(saving = true, error = null) }
+        mutableState.update { it.copy(form = f, saving = true, error = null) }
         saveJob = viewModelScope.launch {
             attempt("studio", "save video") { repository.update(videoId, channelId, edit) }.fold(
                 onSuccess = { v ->

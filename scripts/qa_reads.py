@@ -43,6 +43,9 @@ NOT_CHECKED = {
             "setInPlaylist setLiked setPostCommentLiked setPostLiked setSubscribed setWatchLater updatePostContent "
             "updateProfile uploadImage videoDownload vote",
     },
+    "help for the tag box, which works the same without an answer or on a server without the route": {
+        "CoreStudioRepository": "itemTagSuggestions tagCounterparts tagSuggestions",
+    },
     "part of deleting the account": {"AccountDeletion": "*", "HttpDeletionApi": "*"},
     "part of a passkey sign-in, which needs a device": {"PasskeyApi": "*", "PasskeyFlow": "*"},
     "answers with a stream key, which stays out of CI": {"CoreStudioRepository": "encoderIngest liveIngest"},

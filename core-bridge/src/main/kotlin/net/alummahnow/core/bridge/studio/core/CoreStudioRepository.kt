@@ -42,6 +42,7 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.HeldComment
+import net.alummahnow.core.bridge.studio.ItemTagSuggestions
 import net.alummahnow.core.bridge.studio.LiveChatLine
 import net.alummahnow.core.bridge.studio.LiveChatPage
 import net.alummahnow.core.bridge.studio.LiveIngest
@@ -58,6 +59,11 @@ import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioSuggestion
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.TagContext
+import net.alummahnow.core.bridge.studio.TagCounterpart
+import net.alummahnow.core.bridge.studio.TagRules
+import net.alummahnow.core.bridge.studio.TagSource
+import net.alummahnow.core.bridge.studio.TagSuggestion
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.VideoStat
@@ -383,7 +389,7 @@ class CoreStudioRepository(
             edit.isPublic?.let { put("isPublic", it) }
             edit.category?.let { if (it == VideoEdit.CLEAR) put("category", JsonNull) else put("category", it) }
             edit.language?.let { put("language", it) }
-            edit.tags?.let { t -> put("tags", JsonArray(t.map(::JsonPrimitive))) }
+            edit.tags?.let { t -> put("tags", tagArray(t)) }
         }
         val res = call("PUT", "/api/videos/{id}", mapOf("id" to id), body = body, channelId = channelId)
         return J.parse(res).unwrap().obj()?.let(StudioMappers::video) ?: video(id)
@@ -398,8 +404,8 @@ class CoreStudioRepository(
                 buildJsonObject {
                     changes.isPublic?.let { put("isPublic", it) }
                     changes.category?.let { if (it == VideoEdit.CLEAR) put("category", JsonNull) else put("category", it) }
-                    if (changes.addTags.isNotEmpty()) put("addTags", JsonArray(changes.addTags.map(::JsonPrimitive)))
-                    if (changes.removeTags.isNotEmpty()) put("removeTags", JsonArray(changes.removeTags.map(::JsonPrimitive)))
+                    if (changes.addTags.isNotEmpty()) put("addTags", tagArray(changes.addTags))
+                    if (changes.removeTags.isNotEmpty()) put("removeTags", tagArray(changes.removeTags))
                 }
             )
         }
@@ -407,6 +413,42 @@ class CoreStudioRepository(
             call("POST", "/api/videos/bulk-update", body = body, channelId = channelId, idempotent = true),
             ids
         )
+    }
+
+    private fun tagArray(tags: List<String>) = JsonArray(TagRules.list(tags).map(::JsonPrimitive))
+
+    override suspend fun tagSuggestions(channelId: String, query: String): List<TagSuggestion> {
+        val asked = mapOf("q" to query, "limit" to TAG_LIMIT.toString())
+        return suggestedTags(J.parse(call("GET", TAG_SUGGESTIONS, mapOf("channelId" to channelId), asked)).unwrap().obj())
+    }
+
+    override suspend fun itemTagSuggestions(channelId: String, about: TagContext, tags: List<String>): ItemTagSuggestions {
+        val body = buildJsonObject {
+            about.videoId?.let { put("videoId", it) }
+            if (about.title.isNotEmpty()) put("title", JsonObject(about.title.mapValues { JsonPrimitive(it.value) }))
+            if (about.description.isNotEmpty()) put("description", JsonObject(about.description.mapValues { JsonPrimitive(it.value) }))
+            if (tags.isNotEmpty()) put("tags", tagArray(tags))
+        }
+        val answer = J.parse(call("POST", TAG_SUGGESTIONS, mapOf("channelId" to channelId), body = body)).unwrap().obj()
+        return ItemTagSuggestions(suggestedTags(answer), isPending = answer?.s("status") == "pending")
+    }
+
+    /** What can't be a tag is never offered. */
+    private fun suggestedTags(answer: JsonObject?): List<TagSuggestion> = answer?.a("suggestions").orEmpty().mapNotNull { row ->
+        val tag = row.obj()?.s("tag")?.let(TagRules::clean)?.takeUnless { it.isEmpty() || TagRules.tooLong(it) }
+        tag?.let { TagSuggestion(it, TagSource.from(row.obj()?.s("source"))) }
+    }.distinctBy { TagRules.key(it.tag) }
+
+    override suspend fun tagCounterparts(channelId: String, tags: List<String>): List<TagCounterpart> {
+        require(tags.size in 1..TagRules.MAX_COUNT)
+        val body = buildJsonObject { put("tags", JsonArray(tags.map(::JsonPrimitive))) }
+        val answer = J.parse(call("POST", "/api/channels/{channelId}/tag-counterparts", mapOf("channelId" to channelId), body = body))
+        return answer.unwrap().obj()?.a("counterparts").orEmpty().mapNotNull { row ->
+            val o = row.obj() ?: return@mapNotNull null
+            val tag = o.s("tag") ?: return@mapNotNull null
+            val other = o.s("counterpart")?.let(TagRules::clean)?.takeUnless { it.isEmpty() || TagRules.tooLong(it) }
+            TagCounterpart(tag, other, o.s("counterpartLanguage").takeIf { other != null })
+        }
     }
 
     private val softDeleteByChannel = ConcurrentHashMap<String, Boolean>()
@@ -609,6 +651,7 @@ class CoreStudioRepository(
         put("title", title.trim())
         put("isPrivate", isPrivate)
         put("allowChat", allowChat)
+        tags?.let { put("tags", tagArray(it.committed().tags)) }
     }
 
     private fun liveStreamOf(o: JsonObject): StudioLiveStream? {
@@ -626,7 +669,8 @@ class CoreStudioRepository(
             thumbnailUrl = o.s("thumbnailUrl")?.ifEmpty { null },
             views = o.l("views"),
             peakViewers = o.l("peakViewers"),
-            hasRecording = !o.s("vodUrl").isNullOrEmpty()
+            hasRecording = !o.s("vodUrl").isNullOrEmpty(),
+            tags = if (o["tags"] is JsonArray) o.strList("tags") else null
         )
     }
 
@@ -665,6 +709,8 @@ class CoreStudioRepository(
 
     private companion object {
         const val SUGGESTION_LIMIT = 6
+        const val TAG_SUGGESTIONS = "/api/channels/{channelId}/tag-suggestions"
+        const val TAG_LIMIT = 10
         const val LIVE_PAGE = 30
         const val LIVE_CHAT_PAGE = 50
 

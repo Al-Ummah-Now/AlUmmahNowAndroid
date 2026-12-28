@@ -22,6 +22,8 @@ import net.alummahnow.core.bridge.studio.HeldComment
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.TagContext
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadQueue
@@ -64,8 +66,19 @@ class UploadTest {
     }
 
     @Test
-    fun `tags split on Latin and Arabic commas, deduplicated`() {
-        assertEquals(listOf("fiqh", "سيرة", "Ramadan"), TitlePattern.tags("fiqh, سيرة،Ramadan , FIQH,,"))
+    fun `a tag too long to add stops the upload, stays in the box, and the others are kept`() = runTest {
+        val queue = FakeQueue()
+        val vm = UploadViewModel(queue, FakeRepo(), "c1", "C", { today }, { now }, { zone })
+        val long = "x".repeat(60)
+        vm.addFiles(listOf(file("a.mp4")))
+        vm.updateForm { it.copy(tags = TagInput(text = "fiqh, $long")) }
+        vm.start()
+        assertTrue(queue.drafts.isEmpty())
+        assertEquals(net.alummahnow.feature.tags.R.string.tags_left, vm.state.value.error)
+        assertEquals(TagInput(listOf("fiqh"), long), vm.state.value.form.tags)
+        vm.updateForm { it.copy(tags = it.tags.typed("prayer")) }
+        vm.start()
+        assertEquals(listOf("fiqh", "prayer"), queue.drafts.single().single().tags)
     }
 
     @Test
@@ -85,7 +98,7 @@ class UploadTest {
                 category = "fiqh",
                 language = "ar",
                 visibility = Visibility.PRIVATE,
-                tagsText = "x, y"
+                tags = TagInput(listOf("x"), " y ")
             )
         }
         vm.togglePlaylist("p1")
@@ -274,6 +287,9 @@ private class FakeRepo : StudioRepository {
     override suspend fun reportComment(commentId: String, reason: CommentReportReason, description: String?) = error("unused")
     override suspend fun hideCommentAuthor(channelId: String, authorId: String) = error("unused")
     override suspend fun suggestions(channelId: String, text: String) = error("unused")
+    override suspend fun tagSuggestions(channelId: String, query: String) = error("unused")
+    override suspend fun itemTagSuggestions(channelId: String, about: TagContext, tags: List<String>) = error("unused")
+    override suspend fun tagCounterparts(channelId: String, tags: List<String>) = error("unused")
     override suspend fun video(id: String) = error("unused")
     override suspend fun update(id: String, channelId: String, edit: VideoEdit) = error("unused")
     override suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges) = error("unused")

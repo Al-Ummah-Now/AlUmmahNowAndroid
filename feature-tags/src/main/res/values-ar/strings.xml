@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_hint">افصل بين الوسوم بفاصلة، أو ابدأ كل وسم بعلامة #</string>
+    <string name="tags_too_long">هذا الوسم طويل جدًا. الحد الأقصى للوسم %1$s.</string>
+    <string name="tags_too_many">يمكنك إضافة %1$s كحد أقصى. ما زالت الوسوم الأخرى في الخانة.</string>
+    <plurals name="tags_count">
+        <item quantity="zero">%1$d وسم</item>
+        <item quantity="one">وسم واحد</item>
+        <item quantity="two">وسمين</item>
+        <item quantity="few">%1$d وسوم</item>
+        <item quantity="many">%1$d وسمًا</item>
+        <item quantity="other">%1$d وسم</item>
+    </plurals>
+    <string name="tags_left">تعذّرت إضافة بعض الوسوم. عدّل ما بقي في خانة الوسوم، ثم حاول مرة أخرى.</string>
+    <string name="tags_from_video">من هذا المرئي</string>
+    <string name="tags_from_stream">من هذا البث</string>
+    <string name="tags_suggested">وسوم مقترحة</string>
+    <string name="tags_other_language">باللغة الأخرى</string>
+    <string name="tags_add_all">إضافة الكل</string>
+    <string name="tags_looking">جارٍ البحث عن المزيد…</string>
+    <string name="tags_add_cd">إضافة الوسم %1$s</string>
+    <string name="tags_remove_cd">إزالة الوسم %1$s</string>
+    <string name="tags_dismiss_cd">تجاهل اقتراح %1$s</string>
+    <string name="tags_arabic">العربية</string>
+    <string name="tags_english">الإنجليزية</string>
+    <string name="tags_source_title">من العنوان</string>
+    <string name="tags_source_description">من الوصف</string>
+    <string name="tags_source_transcript">من النص المكتوب</string>
+    <string name="tags_source_translation">من الترجمة</string>
+    <string name="tags_source_channel">مستخدم في قناتك</string>
+    <string name="tags_source_glossary">من قائمة المصطلحات الإسلامية</string>
+</resources>

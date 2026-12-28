@@ -33,6 +33,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.TagRules
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -238,7 +239,7 @@ class CoreUploadQueue(
                         isPublic = effectiveVisibility == Visibility.PUBLIC,
                         category = d.category,
                         language = d.language,
-                        tags = d.tags,
+                        tags = TagRules.list(d.tags),
                         playlistIds = d.playlistIds,
                         scheduleAtIso = d.scheduleAtIso,
                         timezone = d.timezone,

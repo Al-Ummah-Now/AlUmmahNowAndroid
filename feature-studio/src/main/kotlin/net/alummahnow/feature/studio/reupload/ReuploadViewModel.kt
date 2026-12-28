@@ -15,6 +15,7 @@ import net.alummahnow.core.bridge.studio.ReuploadCheck
 import net.alummahnow.core.bridge.studio.ReuploadMatcher
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.TagRules
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -112,7 +113,7 @@ class ReuploadViewModel(
             channelId = channelId,
             visibility = if (v.isPublic) Visibility.PUBLIC else Visibility.PRIVATE,
             category = v.category,
-            tags = v.tags.filter { it.isNotBlank() }.map { it.trim() },
+            tags = TagRules.list(v.tags),
             titleLocalized = v.titleLocalized.filterValues { it.isNotBlank() },
             descriptionLocalized = v.descriptionLocalized.filterValues { it.isNotBlank() },
             reuploadVideoId = v.id

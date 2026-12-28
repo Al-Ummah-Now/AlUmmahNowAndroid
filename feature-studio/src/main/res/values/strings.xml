@@ -66,7 +66,6 @@
     <string name="studio_category_none">None</string>
     <string name="studio_add_tags">Add tags</string>
     <string name="studio_remove_tags">Remove tags</string>
-    <string name="studio_tags_hint">Separate tags with commas</string>
     <string name="studio_apply">Apply</string>
     <string name="studio_bulk_max">Select up to %1$d videos at a time.</string>
     <string name="studio_edit_title">Edit video</string>

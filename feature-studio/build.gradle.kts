@@ -8,6 +8,8 @@ android {
     namespace = "net.alummahnow.feature.studio"
     // The brand channel's screenshot fixtures: one source of videos, views and dates for every module that draws them.
     sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/fixtures")
+    // The tag endpoints' answers.
+    sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/tag-fixtures")
     // Draws widgets as a launcher does.
     sourceSets.getByName("test").kotlin.directories.add("../widget-parts/src/test/fixtures")
 }
@@ -15,6 +17,7 @@ android {
 dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":design"))
+    implementation(project(":feature-tags"))
     api(project(":widget-parts"))
     api(project(":feature-passkey"))
     api(project(":feature-account"))

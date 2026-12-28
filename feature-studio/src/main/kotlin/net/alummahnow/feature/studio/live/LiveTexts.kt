@@ -33,6 +33,7 @@ internal fun LiveProblem.text(): Int = when (this) {
     LiveProblem.REMOVED -> R.string.studio_live_problem_removed
     LiveProblem.FORBIDDEN -> R.string.studio_live_problem_forbidden
     LiveProblem.TITLE_TOO_LONG -> R.string.studio_live_problem_title_too_long
+    LiveProblem.TAGS_LEFT -> net.alummahnow.feature.tags.R.string.tags_left
     LiveProblem.CHAT_TOO_LONG -> R.string.studio_live_problem_chat_too_long
     LiveProblem.CHAT_BLOCKED_WORD -> R.string.studio_live_problem_chat_blocked_word
     LiveProblem.CHAT_SLOW -> R.string.studio_live_problem_chat_slow

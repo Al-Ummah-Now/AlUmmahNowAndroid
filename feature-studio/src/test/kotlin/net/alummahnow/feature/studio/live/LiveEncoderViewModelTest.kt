@@ -15,6 +15,7 @@ import net.alummahnow.core.bridge.studio.LiveStreamKey
 import net.alummahnow.core.bridge.studio.LiveStreamStatus
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.StudioLiveState
+import net.alummahnow.core.bridge.studio.TagInput
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +79,21 @@ class LiveEncoderViewModelTest {
         assertNull("the key is gone with the stream", model.state.value.ingest)
         assertEquals("the server's own count is the higher one", 164L, model.state.value.peakViewers)
         assertEquals(listOf("create c1 Evening adhkar private=false chat=true", "start s1", "end s1 c1"), repo.log)
+    }
+
+    @Test fun `a tag that is too long is not cut and stops the stream from being made`() = page { model ->
+        server(LiveStreamStatus.SCHEDULED)
+        val long = "x".repeat(60)
+        model.updateDraft { it.copy(title = "Evening adhkar", tags = TagInput(text = "fiqh, $long")) }
+        model.create()
+        assertEquals(LiveProblem.TAGS_LEFT, model.state.value.problem)
+        assertEquals(TagInput(listOf("fiqh"), long), model.state.value.draft.tags)
+        assertTrue(repo.log.isEmpty())
+        model.updateDraft { it.copy(tags = it.tags?.typed(" salah ")) }
+        assertNull(model.state.value.problem)
+        model.create()
+        assertEquals(EncoderStep.READY, model.state.value.step)
+        assertEquals(TagInput(listOf("fiqh", "salah")), repo.sentTags)
     }
 
     @Test fun `go live comes first, then the picture`() {

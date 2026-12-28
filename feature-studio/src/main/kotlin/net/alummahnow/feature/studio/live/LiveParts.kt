@@ -77,6 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.alummahnow.core.bridge.studio.LiveStreamDraft
+import net.alummahnow.core.bridge.studio.TagContext
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.design.components.FanousMaterialKind
 import net.alummahnow.design.components.fanousMaterial
 import net.alummahnow.design.format.LocalNowMs
@@ -88,6 +90,7 @@ import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.tags.TagField
 
 // Over the picture the parts are dark in both modes, as the player's controls are.
 internal val GlassFill = FanousTokens.Night.copy(alpha = 0.9f)
@@ -423,6 +426,24 @@ internal fun LiveTitleField(draft: LiveStreamDraft, isTitleMissing: Boolean, onD
             problem = missing.takeIf { isTitleMissing }
         )
         if (isTitleMissing) LiveProblemText(missing)
+    }
+}
+
+/** The stream's tags. Suggestions come from its title. */
+@Composable
+internal fun LiveTagsField(draft: LiveStreamDraft, onDraft: ((LiveStreamDraft) -> LiveStreamDraft) -> Unit) {
+    val label = stringResource(R.string.studio_field_tags)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LiveLabel(label, Modifier.clearAndSetSemantics { })
+        TagField(
+            input = draft.tags ?: TagInput(),
+            onChange = { change -> onDraft { it.copy(tags = change(it.tags ?: TagInput())) } },
+            label = label,
+            name = "live-tags",
+            about = remember(draft.title) { TagContext.of(listOf(draft.title), description = "") },
+            isStream = true,
+            frame = { isWrong -> Modifier.liveField(isWrong = isWrong) }
+        )
     }
 }
 
