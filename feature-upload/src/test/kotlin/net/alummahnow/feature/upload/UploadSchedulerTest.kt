@@ -38,6 +38,10 @@ class UploadSchedulerTest {
         assertTrue(job.isUserInitiated)
         assertTrue(job.isPersisted)
         assertEquals(JobInfo.NETWORK_TYPE_ANY, job.networkType)
+        // On a line that comes and goes, the wait after each stop must not double up to hours.
+        assertEquals(JobInfo.BACKOFF_POLICY_LINEAR, job.backoffPolicy)
+        assertEquals(10_000, job.initialBackoffMillis)
+        assertEquals(JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), job.estimatedNetworkUploadBytes)
 
         jobs.cancel(job.id)
         assertNull(jobs.getPendingJob(job.id))

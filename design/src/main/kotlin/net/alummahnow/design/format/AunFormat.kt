@@ -285,6 +285,10 @@ object AunFormat {
     fun dayMonth(date: LocalDate, locale: Locale): String =
         digits(date.format(dateFormatter(DateTimeFormatter.ofPattern("d MMM"), locale)), locale)
 
+    /** A day of this year in a sentence ("December 30" / «٣٠ ديسمبر»), with ٠–٩ in Arabic. */
+    fun monthDay(date: LocalDate, locale: Locale): String =
+        digits(date.format(dateFormatter(DateTimeFormatter.ofPattern(if (isArabic(locale)) "d MMMM" else "MMMM d"), locale)), locale)
+
     /** The Hijri (Umm al-Qura) calendar date of [date], e.g. "5 Jumada II 1448" / «٥ جمادى الآخرة ١٤٤٨». */
     fun hijriDate(date: LocalDate, locale: Locale): String {
         val hijri = java.time.chrono.HijrahDate.from(date)

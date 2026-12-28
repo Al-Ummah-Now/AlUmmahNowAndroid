@@ -177,7 +177,7 @@
     <string name="studio_terms_error">تعذّر حفظ موافقتك. حاول مرة أخرى.</string>
     <string name="studio_terms_changed">تحدّثت شروط الاستخدام. راجع النسخة الأحدث ووافق مجددًا.</string>
     <string name="studio_terms_load_error">تعذّر التحقق من حالة الشروط. حاول مرة أخرى.</string>
-    <string name="studio_terms_upload_refused">رُفض رفع أحد المرئيات لأن هذه الشروط لم تُقبل بعد. بعد الموافقة، اضغط «إعادة المحاولة» على ذلك المرئي.</string>
+    <string name="studio_terms_upload_refused">وافق على شروط المنشئين لبدء هذا الرفع.</string>
     <string name="studio_status_in_review">قيد المراجعة</string>
     <string name="studio_status_not_approved">لم تتم الموافقة</string>
     <string name="studio_empty_in_review">لا يوجد شيء قيد المراجعة.</string>
@@ -350,7 +350,7 @@
     <string name="studio_reupload_preparing">جارٍ تجهيز الملف…</string>
     <string name="studio_reupload_uploading">جارٍ الرفع مرة أخرى: %1$s</string>
     <string name="studio_reupload_background">يمكنك إغلاق هذه النافذة، فالرفع مستمر وتجده في صفحة الرفع.</string>
-    <string name="studio_reupload_done">رُفع الملف. تجري معالجته على الخادم.</string>
+    <string name="studio_reupload_done">اكتمل الرفع. نجهّز المرئي الآن.</string>
     <string name="studio_reupload_failed">توقف الرفع.</string>
     <string name="studio_reupload_retry">حاول مرة أخرى</string>
     <string name="studio_reupload_close">إغلاق</string>

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Runs on the emulator, called by ci-emulator.sh: an upload through a slow line that breaks (AlUmmahNow's
+# scripts/slow-line, SLOW_LINE is its path) to a stand-in server. The app is killed on the way and started again.
+# Needs no account and no internet. The line is 20 times faster and its breaks 20 times closer than the real one.
+set -euo pipefail
+: "${SLOW_LINE:?path of slow-line.mjs}"
+HERE=$(cd "$(dirname "$0")" && pwd)
+PKG=net.alummahnow.studio.qa
+CLS=net.alummahnow.studio.SlowUploadTest
+RUNNER=$PKG.test/androidx.test.runner.AndroidJUnitRunner
+OUT=slow-upload
+LINE_PORT=9400
+CONTROL=http://127.0.0.1:9401
+SERVER_PORT=9402
+mkdir -p "$OUT"
+pids=()
+stop_all() { for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done; pids=(); }
+trap stop_all EXIT
+
+adb install -r studio-mobile/build/outputs/apk/qa/debug/studio-mobile-qa-debug.apk
+adb install -r studio-mobile/build/outputs/apk/androidTest/qa/debug/studio-mobile-qa-debug-androidTest.apk
+adb reverse "tcp:$LINE_PORT" "tcp:$LINE_PORT"
+
+step() { adb shell am instrument -w -r -e class "$CLS#$1" -e slowUpload true -e bytes "$2" "$RUNNER" > "$3" 2>&1 || true; }
+
+# name, bytes, then the line's options
+upload_over() {
+  local name=$1 bytes=$2 log state stats
+  shift 2
+  log="$OUT/$name"
+  node "$HERE/slow-upload-server.mjs" "$SERVER_PORT" > "$log-server.txt" 2>&1 &
+  pids+=($!)
+  node "$SLOW_LINE" "$@" --scale 20 --port "$LINE_PORT" --control 9401 --target "127.0.0.1:$SERVER_PORT" > "$log-line.txt" 2>&1 &
+  pids+=($!)
+  curl --retry 20 --retry-connrefused --retry-delay 1 -sf "$CONTROL/stats" > /dev/null
+  curl --retry 20 --retry-connrefused --retry-delay 1 -sf "http://127.0.0.1:$SERVER_PORT/state" > /dev/null
+
+  # This one kills its own app part way, so it never reports an end.
+  step startThenDie "$bytes" "$log-1.txt"
+  state=$(curl -sf "http://127.0.0.1:$SERVER_PORT/state")
+  echo "$name, app killed: $state"
+  jq -e '.stored > 0 and .stored < .size' <<< "$state" > /dev/null || {
+    cat "$log-1.txt"
+    echo "::error::$name: the app was not killed part way"
+    return 1
+  }
+  step goOn "$bytes" "$log-2.txt"
+  state=$(curl -sf "http://127.0.0.1:$SERVER_PORT/state")
+  stats=$(curl -sf "$CONTROL/stats")
+  echo "$name, done: $state; line: $stats"
+  grep -q "^OK (1 test)" "$log-2.txt" || { cat "$log-2.txt"; echo "::error::$name: the upload did not go on"; return 1; }
+  # One video, every byte right, and at most 1.15 times the file sent
+  jq -e --argjson n "$bytes" '.initiates == 1 and .creates == 1 and .wrong == 0 and .stored == $n' <<< "$state" > /dev/null ||
+    { echo "::error::$name: the server has something else"; return 1; }
+  jq -e --argjson n "$bytes" '.up <= $n * 1.15' <<< "$stats" > /dev/null ||
+    { echo "::error::$name: too much was sent"; return 1; }
+  stop_all
+  sleep 1
+}
+
+upload_over broken 6000000 --line slow-broken
+upload_over silent 6000000 --line slow-broken --cut-mode silent
+upload_over comes-and-goes 20000000 --line comes-and-goes

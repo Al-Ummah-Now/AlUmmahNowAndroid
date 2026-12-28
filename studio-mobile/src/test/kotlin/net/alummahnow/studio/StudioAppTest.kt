@@ -201,7 +201,7 @@ class StudioAppTest {
     }
 
     @Test
-    fun `an upload refused for the Terms opens the gate with the reason, and the person retries it after agreeing`() {
+    fun `an upload refused for the Terms opens the gate with the reason, and agreeing starts it`() {
         show()
         openUpload()
         waitFor("upload-pick")
@@ -210,13 +210,16 @@ class StudioAppTest {
         container.uploads.items.value = listOf(item)
         waitFor("creator-terms-refused")
 
+        assertEquals(emptyList<String>(), container.uploads.retried)
+
         agree()
-        waitFor("upload-reason-u1")
-        compose.onNodeWithTag("upload-reason-u1").performScrollTo().assertIsDisplayed()
-            .assertTextContains("Refused because the Terms weren't accepted. Once you've agreed, tap Retry.")
-        assertEquals(emptyList<String>(), container.uploads.retried) // only the person retries
-        compose.onNodeWithTag("upload-retry-u1").performScrollTo().performClick()
-        assertEquals(listOf("u1"), container.uploads.retried)
+        waitFor("upload-item-u1")
+        compose.waitUntil(TIMEOUT_MS) { container.uploads.retried == listOf("u1") }
+        // Still refused in this stand-in: the row says what it needs, and its button tries again.
+        compose.onNodeWithTag("upload-phase-u1").performScrollTo().assertIsDisplayed()
+            .assertTextContains("Agree to the Creator Terms to start this upload.")
+        compose.onNodeWithTag("upload-terms-u1").performScrollTo().performClick()
+        assertEquals(listOf("u1", "u1"), container.uploads.retried)
     }
 
     @Test
@@ -232,12 +235,12 @@ class StudioAppTest {
     }
 
     @Test
-    fun `an upload refused for another reason opens no gate and says the server refused it`() {
+    fun `an upload refused for another reason opens no gate and says that the account cannot upload`() {
         show()
         openUpload()
         container.uploads.items.value = listOf(UploadItem("u1", "x", UploadPhase.FAILED, 0, 10, null, "forbidden: role"))
-        waitFor("upload-reason-u1")
-        compose.onNodeWithTag("upload-reason-u1").assertTextContains("The server refused this upload.", substring = true)
+        waitFor("upload-phase-u1")
+        compose.onNodeWithTag("upload-phase-u1").assertTextContains("This account can’t upload right now.")
         compose.onNodeWithTag("creator-terms-gate").assertDoesNotExist()
     }
 
@@ -247,7 +250,8 @@ class StudioAppTest {
         openUpload()
         container.uploads.items.value = listOf(UploadItem("u1", "x", UploadPhase.FAILED, 0, 10, null, "network error: x"))
         waitFor("upload-item-u1")
-        compose.onNodeWithTag("upload-reason-u1").assertDoesNotExist()
+        compose.onNodeWithTag("upload-phase-u1").assertTextContains("The upload stopped.")
+        compose.onNodeWithTag("upload-terms-u1").assertDoesNotExist()
     }
 
     @Test

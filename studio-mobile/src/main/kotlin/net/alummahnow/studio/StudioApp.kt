@@ -221,6 +221,8 @@ fun StudioApp(
                 val signedIn = session.active.value
                 passkeys.signedIn(signedIn)
                 deletion.signInCompleted(url, signedIn)
+                // Uploads that waited for it go on.
+                container.appScope.launch { container.uploads.goOn() }
             }
         }
     }
@@ -341,6 +343,15 @@ fun StudioApp(
         if (queueOf == current.userId) termsModel.uploadsRefused(uploadItems.filter { it.isRefused }.map { it.id }.toSet())
     }
     val termsRefused by termsModel.refusedForTerms.collectAsStateWithLifecycle()
+    // Agreeing to the Terms is what starts an upload that was refused for them.
+    var termsWereMissing by remember(current.userId) { mutableStateOf(false) }
+    LaunchedEffect(termsState) {
+        if (termsState is CreatorTermsUiState.Required) termsWereMissing = true
+        if (termsState == CreatorTermsUiState.Accepted && termsWereMissing) {
+            termsWereMissing = false
+            termsRefused.forEach(container.uploads::retry)
+        }
+    }
     val exportsWaiting by container.exports.waiting.collectAsStateWithLifecycle()
     // E22 push follows the active account: registering again on a switch moves this install to it.
     val push = container.push
@@ -927,7 +938,12 @@ fun StudioApp(
                                         upload,
                                         termsRefused = termsRefused,
                                         snackbarHostState = snackbar,
-                                        searchChannels = collaborations?.takeIf { channelScope.features.collaborations }?.let { it::search }
+                                        searchChannels = collaborations
+                                            ?.takeIf { channelScope.features.collaborations }
+                                            ?.let { it::search },
+                                        onSignIn = { startSignIn(SignInMode.DEFAULT) },
+                                        // Agreed meanwhile: it can start. If not, the refusal brings the Terms up here.
+                                        onTerms = container.uploads::retry
                                     )
                                 }
                             }

@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.studio
 
+import java.time.LocalDate
 import kotlinx.coroutines.flow.StateFlow
 import net.alummahnow.core.bridge.model.VideoTitle
 
@@ -40,33 +41,64 @@ data class SpaceShortfall(val neededBytes: Long, val freeBytes: Long)
 
 enum class UploadPhase { PREPARING, QUEUED, WAITING, UPLOADING, FINISHING, PAUSED, DONE, FAILED, CANCELLED }
 
+/** What an upload in [UploadPhase.WAITING] waits for. */
+enum class UploadWaiting {
+    /** The connection. It goes on by itself. */
+    INTERNET,
+
+    /** The person: their sign-in ended. */
+    SIGN_IN,
+
+    /** The channel can take no more videos until [UploadItem.retryAtMs]. */
+    LATER
+}
+
+/** Why a failed upload stopped, when it is one of the reasons the person is told. */
+enum class UploadStop { TERMS, DELETED, PLAN, TOO_LARGE, ACCOUNT, FILE_GONE }
+
 data class UploadItem(
     val id: String,
     val title: String,
     val phase: UploadPhase,
+    /** What the server has saved; never bytes that are still on their way. */
     val sentBytes: Long,
     val totalBytes: Long,
     val videoId: String?,
+    /** Why it failed; null while it goes on, also after a break. */
     val error: String?,
     /** Failed before it started: no room on the device for its copy. Retry tries again once there is. */
-    val noRoom: SpaceShortfall? = null
+    val noRoom: SpaceShortfall? = null,
+    /** Set while [phase] is [UploadPhase.WAITING]. */
+    val waiting: UploadWaiting? = null,
+    /** Set when it failed for a known reason. */
+    val stop: UploadStop? = null,
+    /** The internet is slow; uploads then go one at a time. */
+    val slow: Boolean = false,
+    /** How long it still takes; null while that can't be told. */
+    val secondsLeft: Long? = null,
+    /** For [UploadWaiting.LATER]. */
+    val retryAtMs: Long? = null,
+    /** The last day to finish it, a calendar day in no time zone: after it the server removes it. Null when it names no day. */
+    val finishBy: LocalDate? = null,
+    /** It goes on after a break and nothing new was saved yet. */
+    val resumed: Boolean = false
 ) {
     val fraction: Float get() = if (totalBytes <= 0) 0f else (sentBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
     val isActive: Boolean get() = phase in
         setOf(UploadPhase.PREPARING, UploadPhase.QUEUED, UploadPhase.WAITING, UploadPhase.UPLOADING, UploadPhase.FINISHING)
 
-    /**
-     * Failed because the server refused it (HTTP 403). The core keeps no code for a 403 (AlUmmahNowCore#61), only
-     * its error's `forbidden:` prefix; whether the Terms are why is asked of the server, never read from the text.
-     */
-    val isRefused: Boolean get() = phase == UploadPhase.FAILED && error?.startsWith("forbidden:") == true
+    /** Nothing happens until the person or time does something: no background work is kept for it. */
+    val rests: Boolean get() = phase == UploadPhase.WAITING && (waiting == UploadWaiting.SIGN_IN || waiting == UploadWaiting.LATER)
+
+    /** Failed because the server refused it (HTTP 403). Whether the Terms are why is asked of the server. */
+    val isRefused: Boolean get() = phase == UploadPhase.FAILED &&
+        (stop == UploadStop.TERMS || error?.startsWith("forbidden:") == true)
 
     /** Failed because a title is over the cap (the API's 400 `title_too_long`): the person shortens it, a retry won't help. */
     val isTitleTooLong: Boolean get() = phase == UploadPhase.FAILED && error?.contains(VideoTitle.TOO_LONG) == true
     val isFinished: Boolean get() = phase in setOf(UploadPhase.DONE, UploadPhase.FAILED, UploadPhase.CANCELLED)
 }
 
-/** Resumable (TUS) uploads for the active account, driven by a WorkManager foreground worker. */
 interface UploadQueue {
     val items: StateFlow<List<UploadItem>>
 
@@ -76,6 +108,15 @@ interface UploadQueue {
     fun pause(id: String)
     fun resume(id: String)
     fun retry(id: String)
+
+    /**
+     * The person chose the file of an upload again because its own was gone ([UploadStop.FILE_GONE]). The same video goes
+     * on from the saved place; false when it is another file.
+     */
+    suspend fun chooseFile(id: String, source: String, sizeBytes: Long): Boolean
+
+    /** The person signed in or came back to the app: what waits tries again now. */
+    suspend fun goOn()
     suspend fun cancel(id: String)
     fun remove(id: String)
 

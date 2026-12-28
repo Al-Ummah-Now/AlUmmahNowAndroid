@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,11 +15,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.design.language.AppLanguage
@@ -29,7 +26,6 @@ import net.alummahnow.design.theme.customTab
 import net.alummahnow.design.theme.enableThemedEdgeToEdge
 import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.studio.widgets.StudioWidgetsActivity
-import net.alummahnow.feature.upload.UploadScheduler
 import net.alummahnow.push.AppPushNotifications
 
 class MainActivity : ComponentActivity() {
@@ -69,15 +65,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            lifecycleScope.launch {
-                val app = application as StudioApplication
-                val saved = withContext(Dispatchers.IO) { app.hasSavedUploads() }
-                if (saved && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    UploadScheduler.recover(this@MainActivity)
-                }
-            }
-        }
+        // What waits tries again now, and uploads whose background work was lost or ended get it back.
+        lifecycleScope.launch { (application as StudioApplication).container.uploads.goOn() }
     }
 
     override fun onNewIntent(intent: Intent) {

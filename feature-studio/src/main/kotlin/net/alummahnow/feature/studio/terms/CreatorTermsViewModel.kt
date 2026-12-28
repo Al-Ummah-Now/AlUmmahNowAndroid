@@ -46,7 +46,7 @@ class CreatorTermsViewModel(private val repository: StudioRepository) : ViewMode
     private var newestLoad = 0
     private val mutableRefused = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Uploads the server refused while it said the Terms were not accepted. The person retries them. */
+    /** Uploads the server refused while it said the Terms were not accepted. They start once the person agreed. */
     val refusedForTerms: StateFlow<Set<String>> = mutableRefused.asStateFlow()
 
     /** Refused uploads as last reported, and those whose reason is not known yet. */

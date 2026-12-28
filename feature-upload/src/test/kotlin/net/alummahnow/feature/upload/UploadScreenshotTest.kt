@@ -13,6 +13,8 @@ import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
+import net.alummahnow.core.bridge.studio.UploadStop
+import net.alummahnow.core.bridge.studio.UploadWaiting
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import org.junit.Test
@@ -90,7 +92,7 @@ class UploadScreenshotTest {
         UploadScreen(state, titles, actions)
     }
 
-    /** A refused upload says why: the Terms (known), or the server's refusal (reason not known). */
+    /** A refused upload says why: the Terms, or the account. */
     private fun refused(arabic: Boolean) = @Composable {
         val (first, second) = if (arabic) "تذكير رمضان" to "السيرة: الهجرة" else "Ramadan reminder" to "Seerah: the Hijrah"
         val queue = listOf(
@@ -240,4 +242,75 @@ class UploadScreenshotTest {
     @Test fun arLight() = shoot("upload_ar_light_phone", "ar-ldrtl-w411dp-h1600dp-port-xxhdpi", ThemeMode.LIGHT)
 
     @Test fun tabletArDark() = shoot("upload_ar_dark_tablet", "ar-ldrtl-w1280dp-h800dp-land-xhdpi", ThemeMode.DARK)
+
+    /** The states of the approved design: good and slow line, no internet, what needs the person, and the ends. */
+    private fun stateQueue(name: String, ar: Boolean): List<UploadItem> {
+        fun t(en: String, arabic: String) = if (ar) arabic else en
+        val patience = t("Friday khutbah: patience", "خطبة الجمعة: الصبر")
+        val tafsir = t("Tafsir of Surah Al-Kahf, part 2", "تفسير سورة الكهف، الجزء الثاني")
+        val ramadan = t("Ramadan reminders", "تذكيرات رمضان")
+        val long = t(
+            "VID_20261227_193015_Lecture_on_the_rights_of_neighbours_full_recording_final",
+            "محاضرة_عن_حقوق_الجار_التسجيل_الكامل_النسخة_النهائية_للنشر_على_القناة"
+        )
+        fun item(id: String, title: String, phase: UploadPhase, percent: Long) = UploadItem(id, title, phase, percent, 100, "v", null)
+        val up = item("q1", patience, UploadPhase.UPLOADING, 42)
+        val turn = item("q2", tafsir, UploadPhase.QUEUED, 8)
+        val last = item("q3", long, UploadPhase.QUEUED, 0)
+        return when (name) {
+            "good" -> listOf(up.copy(secondsLeft = 240), item("q2", tafsir, UploadPhase.UPLOADING, 8).copy(secondsLeft = 720), last)
+            "slow" -> listOf(up.copy(secondsLeft = 10_800, slow = true), turn, last)
+            "offline" -> listOf(up.copy(phase = UploadPhase.WAITING, waiting = UploadWaiting.INTERNET), turn, last)
+            "ends" -> listOf(
+                up.copy(resumed = true),
+                item("q2", tafsir, UploadPhase.PAUSED, 68),
+                item("q3", ramadan, UploadPhase.DONE, 100)
+            )
+            else -> listOf(
+                item("q1", tafsir, UploadPhase.WAITING, 68).copy(waiting = UploadWaiting.SIGN_IN),
+                item("q2", patience, UploadPhase.PAUSED, 42).copy(finishBy = LocalDate.of(2026, 12, 30)),
+                item("q3", t("The night prayer", "قيام الليل"), UploadPhase.FAILED, 0).copy(stop = UploadStop.FILE_GONE),
+                item("q4", t("Seerah: the Hijrah", "السيرة: الهجرة"), UploadPhase.WAITING, 0)
+                    .copy(waiting = UploadWaiting.LATER, retryAtMs = SHOT_NOW + 5 * DAY / 24),
+                item("q5", ramadan, UploadPhase.FAILED, 0).copy(stop = UploadStop.DELETED),
+                item("q6", long, UploadPhase.FAILED, 0).copy(stop = UploadStop.TERMS)
+            )
+        }
+    }
+
+    private fun shootStates(qualifiers: String, mode: ThemeMode, device: String, fontScale: Float = 1f) {
+        val ar = qualifiers.startsWith("ar")
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        for (name in listOf("good", "slow", "offline", "needs_you", "ends")) {
+            val language = if (ar) "ar" else "en"
+            captureRoboImage("src/test/screenshots/upload_state_${name}_${language}_${mode.name.lowercase()}_$device.png") {
+                AunTheme(mode = mode) {
+                    UploadScreen(UploadUiState(queue = stateQueue(name, ar)), emptyList(), actions, nowMs = SHOT_NOW)
+                }
+            }
+        }
+    }
+
+    @Test fun statesEnDark() = shootStates("en-ldltr-w411dp-h1700dp-port-xxhdpi", ThemeMode.DARK, "phone")
+
+    @Test fun statesEnLight() = shootStates("en-ldltr-w411dp-h1700dp-port-xxhdpi", ThemeMode.LIGHT, "phone")
+
+    @Test fun statesArDark() = shootStates("ar-ldrtl-w411dp-h1700dp-port-xxhdpi", ThemeMode.DARK, "phone")
+
+    @Test fun statesArLight() = shootStates("ar-ldrtl-w411dp-h1700dp-port-xxhdpi", ThemeMode.LIGHT, "phone")
+
+    @Test fun statesTabletEn() = shootStates("en-ldltr-w1280dp-h900dp-land-xhdpi", ThemeMode.DARK, "tablet")
+
+    @Test fun statesTabletAr() = shootStates("ar-ldrtl-w1280dp-h900dp-land-xhdpi", ThemeMode.DARK, "tablet")
+
+    @Test fun statesFont200Ar() = shootStates("ar-ldrtl-w411dp-h2800dp-port-xxhdpi", ThemeMode.LIGHT, "font200", fontScale = 2f)
+
+    private companion object {
+        const val DAY = 86_400_000L
+
+        /** 2026-12-29T12:00:00Z */
+        const val SHOT_NOW = 1_798_545_600_000L
+    }
 }

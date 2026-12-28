@@ -230,6 +230,8 @@ class FakeUploadQueue(private val session: FakeSession) : UploadQueue {
     override fun retry(id: String) {
         retried += id
     }
+    override suspend fun chooseFile(id: String, source: String, sizeBytes: Long) = true
+    override suspend fun goOn() = Unit
     override suspend fun cancel(id: String) = Unit
     override fun remove(id: String) = Unit
     val held = mutableSetOf<String>()

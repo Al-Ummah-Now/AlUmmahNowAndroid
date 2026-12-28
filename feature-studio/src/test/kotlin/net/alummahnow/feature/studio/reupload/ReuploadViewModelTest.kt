@@ -51,6 +51,8 @@ class ReuploadViewModelTest {
         override fun retry(id: String) {
             retried += id
         }
+        override suspend fun chooseFile(id: String, source: String, sizeBytes: Long) = true
+        override suspend fun goOn() = Unit
         override suspend fun cancel(id: String) = Unit
         override fun remove(id: String) = Unit
         override suspend fun holdUploads(userId: String) = Unit

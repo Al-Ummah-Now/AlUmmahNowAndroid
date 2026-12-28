@@ -1,8 +1,11 @@
 package net.alummahnow.feature.upload
 
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.alummahnow.core.bridge.studio.SpaceShortfall
+import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadPhase
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +32,8 @@ class NoRoomTextTest {
         val out = mutableListOf<String>()
         compose.setContent {
             videos.forEach { out += visible(noRoomText(NoRoom(shortfall, it))) }
-            out += visible(noRoomRowText(shortfall))
+            val item = UploadItem("q1", "t", UploadPhase.FAILED, 0, 1, null, null, shortfall)
+            out += visible(LocalResources.current.uploadRow(item, RowContext(0)).main)
         }
         compose.waitForIdle()
         return out
@@ -42,7 +46,7 @@ class NoRoomTextTest {
                 "Not enough space on this device. This video needs 5.5\u00A0GB $need",
                 "Not enough space on this device. These 3 videos need 5.5\u00A0GB $need",
                 "Not enough space on this device: it needs 5.5\u00A0GB of free space, and 3.1\u00A0GB is free. " +
-                    "Free up space, then tap Retry."
+                    "Free up space, then tap Try again."
             ),
             render("en-ldltr", 1, 3)
         )

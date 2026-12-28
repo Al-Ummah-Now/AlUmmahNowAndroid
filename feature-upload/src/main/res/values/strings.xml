@@ -35,13 +35,8 @@
     <string name="upload_retry_cd">Retry %1$s</string>
     <string name="upload_dismiss_cd">Remove %1$s from the list</string>
     <string name="upload_phase_preparing">Preparing</string>
-    <string name="upload_phase_queued">Waiting to start</string>
-    <string name="upload_phase_waiting">Waiting for a connection</string>
-    <string name="upload_phase_uploading">Uploading</string>
     <string name="upload_phase_finishing">Finishing</string>
-    <string name="upload_phase_paused">Paused</string>
-    <string name="upload_phase_done">Uploaded. Processing on the server.</string>
-    <string name="upload_phase_failed">Upload failed</string>
+    <string name="upload_phase_done">Uploaded. We’re getting the video ready.</string>
     <string name="upload_phase_cancelled">Cancelled</string>
     <string name="upload_error_no_files">Choose at least one video.</string>
     <string name="upload_error_title">Every video needs a title.</string>
@@ -51,9 +46,6 @@
     <string name="upload_error_queue">The videos couldn\'t be queued. Try again.</string>
     <string name="upload_channel_name">Uploads</string>
     <string name="upload_channel_description">Progress of videos you upload</string>
-    <string name="upload_notify_title">Uploads finished</string>
-    <string name="upload_notify_partial">%1$d uploaded, %2$d failed</string>
-    <string name="upload_notify_percent">%1$d%% uploaded</string>
     <plurals name="upload_start">
         <item quantity="one">Upload %1$d video</item>
         <item quantity="other">Upload %1$d videos</item>
@@ -71,11 +63,72 @@
         <item quantity="other">%1$d videos uploaded</item>
     </plurals>
     <string name="upload_pad_numbers">Pad {n} with zeros (%1$s, %2$s …)</string>
-    <string name="upload_refused_terms">Refused because the Terms weren\'t accepted. Once you\'ve agreed, tap Retry.</string>
-    <string name="upload_refused">The server refused this upload. Check that you\'ve agreed to the Terms and can upload to this channel, then tap Retry.</string>
     <plurals name="upload_no_room">
         <item quantity="one">Not enough space on this device. This video needs %2$s of free space to get ready for upload, and %3$s is free. Free up space, then try again.</item>
         <item quantity="other">Not enough space on this device. These %1$d videos need %2$s of free space to get ready for upload, and %3$s is free. Free up space, then try again.</item>
     </plurals>
-    <string name="upload_no_room_row">Not enough space on this device: it needs %1$s of free space, and %2$s is free. Free up space, then tap Retry.</string>
+    <string name="upload_no_room_row">Not enough space on this device: it needs %1$s of free space, and %2$s is free. Free up space, then tap Try again.</string>
+    <string name="upload_up">%1$s uploaded, %2$s</string>
+    <string name="upload_up_only">%1$s uploaded</string>
+    <string name="upload_slow">Your internet is slow. The upload is still going.</string>
+    <string name="upload_offline">Waiting for internet. Your upload goes on by itself.</string>
+    <string name="upload_saved">%1$s is saved.</string>
+    <string name="upload_turn">Waiting its turn</string>
+    <string name="upload_turn_slow">On slow internet, videos upload one at a time.</string>
+    <string name="upload_paused">Paused. %1$s is saved.</string>
+    <string name="upload_resumed">Going on from %1$s</string>
+    <string name="upload_sign_in">Sign in to finish this upload.</string>
+    <string name="upload_terms_need">Agree to the Creator Terms to start this upload.</string>
+    <string name="upload_expires">Finish it by %1$s, or it is removed.</string>
+    <string name="upload_gone">The video file is no longer on this device.</string>
+    <string name="upload_gone_do">Choose it again to finish the upload.</string>
+    <string name="upload_gone_same">Choose the same video file to go on.</string>
+    <string name="upload_deleted">This video was deleted, so its upload stopped.</string>
+    <string name="upload_plan">Your channel can’t take more videos right now.</string>
+    <string name="upload_large">This video is too large for your channel.</string>
+    <string name="upload_large_do">Choose a smaller file.</string>
+    <string name="upload_account">This account can’t upload right now.</string>
+    <string name="upload_stopped">The upload stopped.</string>
+    <string name="upload_button_sign_in">Sign in</string>
+    <string name="upload_button_choose">Choose the video</string>
+    <string name="upload_button_again">Try again</string>
+    <string name="upload_button_terms">Read the Terms</string>
+    <string name="upload_left_moment">less than a minute left</string>
+    <plurals name="upload_left_minutes">
+        <item quantity="one">about %1$d minute left</item>
+        <item quantity="other">about %1$d minutes left</item>
+    </plurals>
+    <plurals name="upload_left_hours">
+        <item quantity="one">about %1$d hour left</item>
+        <item quantity="other">about %1$d hours left</item>
+    </plurals>
+    <plurals name="upload_left_days">
+        <item quantity="one">about %1$d day left</item>
+        <item quantity="other">about %1$d days left</item>
+    </plurals>
+    <plurals name="upload_again_minutes">
+        <item quantity="one">Try again in %1$d minute.</item>
+        <item quantity="other">Try again in %1$d minutes.</item>
+    </plurals>
+    <plurals name="upload_again_hours">
+        <item quantity="one">Try again in %1$d hour.</item>
+        <item quantity="other">Try again in %1$d hours.</item>
+    </plurals>
+    <plurals name="upload_again_days">
+        <item quantity="one">Try again in %1$d day.</item>
+        <item quantity="other">Try again in %1$d days.</item>
+    </plurals>
+    <string name="upload_notify_one">Uploading “%1$s”</string>
+    <string name="upload_notify_slow">Slow internet, still going.</string>
+    <string name="upload_notify_waiting">Waiting for internet</string>
+    <string name="upload_notify_waiting_body">Your upload goes on by itself. %1$s is saved.</string>
+    <string name="upload_notify_paused">Upload paused</string>
+    <string name="upload_notify_paused_body">%1$s is saved. Open Studio to go on.</string>
+    <string name="upload_notify_sign_in">Sign in to finish your upload</string>
+    <string name="upload_notify_sign_in_body">“%1$s” is %2$s uploaded and saved.</string>
+    <string name="upload_notify_stopped">An upload stopped</string>
+    <string name="upload_notify_gone_body">The file of “%1$s” is no longer on this phone. Choose it again to finish.</string>
+    <string name="upload_notify_done_one">“%1$s” is uploaded</string>
+    <string name="upload_notify_done_one_body">We’re getting it ready.</string>
+    <string name="upload_notify_done_body">We’re getting them ready.</string>
 </resources>

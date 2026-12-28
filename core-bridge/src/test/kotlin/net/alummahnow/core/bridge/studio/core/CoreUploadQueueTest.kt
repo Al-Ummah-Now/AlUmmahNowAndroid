@@ -736,6 +736,24 @@ internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = 
     override fun remove(id: String) {
         uploads.remove(id)
     }
+    override fun poke() {
+        actions += "poke"
+        onPoke()
+    }
+    override fun networkChanged() {
+        actions += "network changed"
+    }
+    var onPoke: () -> Unit = {}
+
+    /** Content the upload began with; another file is refused, as the core does. */
+    override suspend fun chooseFile(id: String, filePath: String) {
+        if (java.io.File(filePath).readText() != "video") throw AunException.InvalidInput(code = "source_changed", detail = "another file")
+        actions += "choose $id"
+        set(id, UploadState.QUEUED)
+    }
+    fun change(id: String, block: UploadInfo.() -> UploadInfo) {
+        uploads[id] = uploads.getValue(id).block()
+    }
 }
 
 private val LOADED_QUEUED = setOf(

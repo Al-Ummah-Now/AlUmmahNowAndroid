@@ -3,7 +3,6 @@ package net.alummahnow.feature.upload
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import net.alummahnow.core.bridge.model.VideoTitle
-import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.fileSizeLabel
@@ -27,8 +26,3 @@ fun noRoomText(noRoom: NoRoom): String = aunPlural(
     fileSizeLabel(noRoom.shortfall.neededBytes),
     fileSizeLabel(noRoom.shortfall.freeBytes)
 )
-
-/** A queued video that had no room for its copy when its turn came. */
-@Composable
-fun noRoomRowText(shortfall: SpaceShortfall): String =
-    aunString(R.string.upload_no_room_row, fileSizeLabel(shortfall.neededBytes), fileSizeLabel(shortfall.freeBytes))
