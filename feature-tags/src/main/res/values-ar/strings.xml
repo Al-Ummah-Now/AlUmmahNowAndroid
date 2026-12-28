@@ -13,7 +13,8 @@
     </plurals>
     <string name="tags_left">تعذّرت إضافة بعض الوسوم. عدّل ما بقي في خانة الوسوم، ثم حاول مرة أخرى.</string>
     <string name="tags_from_video">من هذا المرئي</string>
-    <string name="tags_from_stream">من هذا البث</string>
+    <string name="tags_from_stream">من العنوان والوصف</string>
+    <string name="tags_of_channel">وسوم قناتك</string>
     <string name="tags_suggested">وسوم مقترحة</string>
     <string name="tags_other_language">باللغة الأخرى</string>
     <string name="tags_add_all">إضافة الكل</string>

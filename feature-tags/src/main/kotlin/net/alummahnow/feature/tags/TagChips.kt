@@ -146,6 +146,6 @@ internal fun sourceName(source: TagSource?): String? = when (source) {
     null -> null
 }?.let { stringResource(it) }
 
-private val CHIP = 40.dp
+internal val CHIP = 40.dp
 private val ChipContent = Arrangement.spacedBy(6.dp)
 private val Center = Alignment.CenterVertically

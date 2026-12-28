@@ -11,7 +11,8 @@
     </plurals>
     <string name="tags_left">Some tags could not be added. Change what is left in the tags box, then try again.</string>
     <string name="tags_from_video">From this video</string>
-    <string name="tags_from_stream">From this stream</string>
+    <string name="tags_from_stream">From the title and description</string>
+    <string name="tags_of_channel">Your channel’s tags</string>
     <string name="tags_suggested">Suggested tags</string>
     <string name="tags_other_language">In the other language</string>
     <string name="tags_add_all">Add all</string>

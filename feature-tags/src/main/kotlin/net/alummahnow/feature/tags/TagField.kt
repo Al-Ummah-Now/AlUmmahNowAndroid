@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,6 +35,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,6 +46,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.studio.TagContext
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.TagProblem
@@ -89,26 +97,6 @@ fun TagField(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
         TagBox(input, onChange, label, name, frame)
         Messages(input.problems, name)
-        if (groups.offers.isNotEmpty()) {
-            Group(
-                stringResource(R.string.tags_other_language),
-                "$name-offers",
-                addAll = groups.offers.mapNotNull { it.counterpart }.takeIf { it.size > 1 },
-                onAddAll = { all -> onChange { it.pickAll(all) } },
-                isAnnounced = true
-            ) {
-                groups.offers.forEach { offer ->
-                    val tag = offer.counterpart ?: return@forEach
-                    SuggestionChip(
-                        tag,
-                        detail = languageName(offer.language),
-                        note = null,
-                        onAdd = { onChange { it.pick(tag) } },
-                        onDismiss = { assist.dismiss(tag) }
-                    )
-                }
-            }
-        }
         val isTyping = input.query.isNotEmpty()
         if (groups.fromItem.isNotEmpty() || assist.isLooking) {
             Group(
@@ -136,8 +124,28 @@ fun TagField(
                 }
             }
         }
+        if (groups.offers.isNotEmpty()) {
+            Group(
+                stringResource(R.string.tags_other_language),
+                "$name-offers",
+                addAll = groups.offers.mapNotNull { it.counterpart }.takeIf { it.size > 1 },
+                onAddAll = { all -> onChange { it.pickAll(all) } },
+                isAnnounced = true
+            ) {
+                groups.offers.forEach { offer ->
+                    val tag = offer.counterpart ?: return@forEach
+                    SuggestionChip(
+                        tag,
+                        detail = languageName(offer.language),
+                        note = null,
+                        onAdd = { onChange { it.pick(tag) } },
+                        onDismiss = { assist.dismiss(tag) }
+                    )
+                }
+            }
+        }
         if (groups.own.isNotEmpty()) {
-            Group(stringResource(R.string.tags_suggested), "$name-own") {
+            Group(stringResource(if (isTyping) R.string.tags_suggested else R.string.tags_of_channel), "$name-own") {
                 groups.own.forEach { suggestion ->
                     SuggestionChip(
                         suggestion.tag,
@@ -166,6 +174,14 @@ private fun TagBox(
     val problem = problemText(input.problems)
     var wasFocused by remember { mutableStateOf(false) }
     val commit = { onChange(TagInput::committed) }
+    // Each language in its own order, and all of it from the side the chips come from
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface).ownDirection()
+        .copy(textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val textWidth = remember(input.text, textStyle, density, measurer) {
+        with(density) { measurer.measure(input.text, textStyle, maxLines = 1, softWrap = false).size.width.toDp() } + CURSOR
+    }.coerceAtLeast(TEXT_AT_LEAST)
     BasicTextField(
         value = input.text,
         onValueChange = { text -> onChange { it.typed(text) } },
@@ -192,7 +208,7 @@ private fun TagBox(
                 if (problem != null) error(problem)
             }
             .testTag(name),
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface).ownDirection(),
+        textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         // Not a single line: a tag too long to add is seen whole. Enter still adds
         maxLines = TEXT_LINES,
@@ -201,14 +217,17 @@ private fun TagBox(
         interactionSource = interactions,
         decorationBox = { field ->
             val content = @Composable {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
-                    if (input.tags.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
-                        ) { input.tags.forEach { tag -> TagChip(tag, onRemove = { onChange { it.without(tag) } }) } }
-                    }
-                    field()
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+                ) {
+                    input.tags.forEach { tag -> TagChip(tag, onRemove = { onChange { it.without(tag) } }) }
+                    // Beside the last chip while the text fits there, else on a line of its own
+                    Box(
+                        Modifier.weight(1f).widthIn(min = textWidth).heightIn(min = if (input.tags.isEmpty()) 0.dp else CHIP),
+                        contentAlignment = Alignment.CenterStart
+                    ) { field() }
                 }
             }
             if (frame != null) {
@@ -310,3 +329,5 @@ private fun Group(
 }
 
 private const val TEXT_LINES = 4
+private val TEXT_AT_LEAST = 72.dp
+private val CURSOR = 4.dp
