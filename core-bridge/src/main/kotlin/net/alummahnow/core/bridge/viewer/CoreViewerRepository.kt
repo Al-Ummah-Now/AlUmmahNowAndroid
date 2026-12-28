@@ -447,17 +447,10 @@ class CoreViewerRepository(
 
     private fun videoComment(e: JsonElement): ViewerComment? {
         val o = e as? JsonObject ?: return null
-        val a = o.obj("author") ?: JsonObject(emptyMap())
         return ViewerComment(
             id = o.str("id") ?: return null,
             text = o.str("text") ?: o.str("content").orEmpty(),
-            author = CommentAuthor(
-                a.str("userId") ?: o.str("userId"),
-                a.str("channelId") ?: o.str("channelId"),
-                a.str("displayName").orEmpty(),
-                a.str("avatarUrl"),
-                a.str("handle")
-            ),
+            author = videoCommentAuthor(o),
             createdAtMs = o.str("dateCreated")?.let(::epochMs) ?: 0,
             likesCount = o.long("likesCount") ?: 0,
             repliesCount = (o.long("repliesCount") ?: 0).toInt(),
@@ -468,6 +461,17 @@ class CoreViewerRepository(
             parentId = o.str("parentCommentId"),
             isEditHeld = o.bool("isEditHeld") ?: false,
             textVersion = o.str("textVersion")
+        )
+    }
+
+    private fun videoCommentAuthor(comment: JsonObject): CommentAuthor {
+        val a = comment.obj("author") ?: JsonObject(emptyMap())
+        return CommentAuthor(
+            a.str("userId") ?: comment.str("userId"),
+            a.str("channelId") ?: comment.str("channelId"),
+            a.str("displayName").orEmpty(),
+            a.str("avatarUrl"),
+            a.str("handle")
         )
     }
 
