@@ -43,6 +43,7 @@ import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.core.CoreChannelTeamRepository
 import net.alummahnow.core.bridge.studio.core.CoreStudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreWidgetSource
+import net.alummahnow.core.bridge.studio.widgets.WidgetStream
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
@@ -417,6 +418,8 @@ class QaReadCheckTest {
         value == null || value is Enum<*> || depth > MAX_DEPTH -> emptySet()
         value is Collection<*> -> value.flatMapTo(linkedSetOf()) { blanks(it, depth + 1) }
         !value.javaClass.name.startsWith("net.alummahnow.") -> emptySet()
+        // The widgets never show a private stream's title, so the app leaves it out itself
+        value is WidgetStream && value.isPrivate -> emptySet()
         else -> value.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) || it.isSynthetic }
             .flatMapTo(linkedSetOf()) { field ->
                 field.isAccessible = true
