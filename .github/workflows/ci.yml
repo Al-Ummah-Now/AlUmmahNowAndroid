@@ -104,6 +104,27 @@ jobs:
         run: ./gradlew assembleDebug bundleRelease :viewer-instant:checkInstantSize --max-workers=3 "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
       - name: Every bundle installs both languages (the in-app language switch needs them at once)
         run: python3 scripts/check-bundle-languages.py $(find . -path '*/build/outputs/bundle/*' -name '*.aab')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debug-apks
+          # The Admin app is staff-only (AUN-ADMIN-NATIVE, AD10): never a downloadable APK from this public repo.
+          path: |
+            **/build/outputs/apk/**/debug/*.apk
+            !admin-mobile/**
+          retention-days: 7
+
+  assemble-variants:
+    # Beside "assemble", not after it: in one job they took 32 to 41 minutes and a slow runner passed the 45 (2026-12-28)
+    name: Android Auto, another brand, Studio release variant
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
       - name: Android Auto build merges the overlay (E14-D7)
         # The car overlay must merge with the main manifest, never replace it: the flagged build keeps
         # MainActivity, the playback service and the permissions, and gains only the car metadata.
@@ -127,19 +148,11 @@ jobs:
             viewer-instant/build/brand-testbrand/outputs/apk/qa/debug/viewer-instant-qa-debug.apk \
             viewer-tv/build/brand-testbrand/outputs/apk/qaGoogle/debug/viewer-tv-qa-google-debug.apk \
             studio-mobile/build/brand-testbrand/outputs/apk/qa/debug/studio-mobile-qa-debug.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: debug-apks
-          # The Admin app is staff-only (AUN-ADMIN-NATIVE, AD10): never a downloadable APK from this public repo.
-          path: |
-            **/build/outputs/apk/**/debug/*.apk
-            !admin-mobile/**
-          retention-days: 7
       - name: Studio release variant (R8), debug-signed for testers
         # The release build type with R8 and resource shrinking, signed with this run's debug key so
         # it installs. Not for Play. Proves the release variant (keep rules, JNA/UniFFI) works on every PR.
         run: |
-          ./gradlew :studio-mobile:assembleQaRelease :studio-mobile:assembleProdRelease -PaunDebugSignRelease=true
+          ./gradlew :studio-mobile:assembleQaDebug :studio-mobile:assembleQaRelease :studio-mobile:assembleProdRelease -PaunDebugSignRelease=true
       - uses: actions/upload-artifact@v4
         with:
           name: studio-apks-debug-signed
