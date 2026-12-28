@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Locale
@@ -98,6 +101,14 @@ class GoLiveScreenTest {
         assertEquals(listOf("allow"), calls)
     }
 
+    @Test fun `the button that helps is seen whole above the form`() {
+        show(setup.copy(problem = LiveProblem.MICROPHONE_DENIED), GoLivePage(mustUseSettings = true))
+        compose.onNodeWithTag("live-allow").assertHeightIsAtLeast(48.dp).assertIsDisplayed()
+        val button = compose.onNodeWithTag("live-allow").fetchSemanticsNode()
+        assertEquals(button.size.height.toFloat(), button.boundsInRoot.height, 1f)
+        compose.onNodeWithTag("live-go").assertIsDisplayed()
+    }
+
     @Test fun `nothing looks refused while Android asks`() {
         show(setup.copy(problem = LiveProblem.CAMERA_DENIED), GoLivePage(isAskingPermission = true))
         compose.onAllNodesWithTag("live-camera-message").assertCountEquals(0)
@@ -139,8 +150,9 @@ class GoLiveScreenTest {
         }
     }
 
+    /** On a screen that shows the whole form: a control cut by the sheet's edge has a smaller target until it is scrolled. */
     @Test fun `setup has targets of 48dp`() {
-        show(setup)
+        show(setup, qualifiers = "en-ldltr-w411dp-h1500dp-port-mdpi")
         assertTargets()
     }
 
@@ -151,7 +163,8 @@ class GoLiveScreenTest {
 
     @Test fun `with the largest letters Go live is still in reach on a small phone`() {
         show(setup, qualifiers = "ar-ldrtl-w360dp-h640dp-mdpi", fontScale = 2f)
-        compose.onNodeWithTag("live-go").performScrollTo().performClick()
+        compose.onNodeWithTag("live-go").assertIsDisplayed().performClick()
         assertEquals(listOf("go"), calls)
+        compose.onNodeWithTag("live-tags").performScrollTo().assertIsDisplayed()
     }
 }

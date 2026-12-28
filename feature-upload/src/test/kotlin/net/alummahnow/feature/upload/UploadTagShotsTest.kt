@@ -56,7 +56,7 @@ class UploadTagShotsTest(private val frame: String) {
 
     @Test fun left() = shoot(
         "tags_left",
-        TagInput(listOf("fiqh"), "The fiqh of prayer for travellers, for those who are sick, and for anyone who joins late"),
+        TagInput(listOf("fiqh"), "The fiqh of prayer for travellers and for those who are sick and for anyone who joins late"),
         error = net.alummahnow.feature.tags.R.string.tags_left
     )
 

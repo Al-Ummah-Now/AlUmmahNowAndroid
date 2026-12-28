@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -180,6 +181,8 @@ class TagFieldTest {
         show(TagInput(listOf(tag)))
         compose.onNodeWithText(tag).performTouchInput { longClick() }
         compose.onAllNodesWithText(tag).assertCountEquals(2)
+        // The text field, and with it its menu, has no part in it
+        node("tags").assertIsNotFocused()
     }
 
     @Test fun `the item's suggestions say where they came from`() {

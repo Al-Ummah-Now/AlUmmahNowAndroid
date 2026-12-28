@@ -7,8 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import net.alummahnow.core.bridge.studio.LiveStreamDraft
@@ -88,6 +92,9 @@ class TagShotsTest(private val frame: String) {
     @Test fun bulk() = shoot("bulk", {
         compose.onNodeWithTag("bulk-add-tags").performTextReplacement("Prayer, ${mixed.last()}, ")
         compose.onNodeWithTag("bulk-remove-tags").performTextReplacement(LONG)
+        // The whole sheet, where it stops halfway
+        val stops = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+        if (stops.fetchSemanticsNodes().isNotEmpty()) stops.onFirst().performSemanticsAction(SemanticsActions.Expand)
     }) { BulkEditSheet(3, {}, {}) }
 
     @Test fun live() = shoot("live") {
@@ -105,7 +112,7 @@ class TagShotsTest(private val frame: String) {
     }
 
     companion object {
-        private const val LONG = "The fiqh of prayer for travellers, for those who are sick, and for anyone who joins late"
+        private const val LONG = "The fiqh of prayer for travellers and for those who are sick and for anyone who joins late"
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")

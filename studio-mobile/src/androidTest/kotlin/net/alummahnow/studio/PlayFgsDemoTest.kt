@@ -238,7 +238,7 @@ class PlayFgsDemoTest {
             compose.onNode(hasText("Private")).performClick()
             hold(900)
             check(state.value.draft.isPrivate && state.value.draft.title == LiveDemoPlayback.TITLE)
-            val go = compose.onNodeWithTag("live-go").performScrollTo()
+            val go = compose.onNodeWithTag("live-go")
             hold(600)
             AunLog.i(TAG, "starting stream")
             go.performClick()

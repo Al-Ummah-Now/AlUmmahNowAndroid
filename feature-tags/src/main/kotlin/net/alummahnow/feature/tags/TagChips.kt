@@ -3,6 +3,8 @@ package net.alummahnow.feature.tags
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,7 +53,9 @@ import net.alummahnow.design.theme.color
 internal fun TagChip(tag: String, onRemove: () -> Unit) {
     val f = LocalFanous.current
     Row(
-        Modifier.clip(CircleShape).background(f.colors.surfaceRaised.color).border(1.dp, f.colors.outline.color, CircleShape),
+        // A touch on a chip is not one on the text field around it, whose menu a long press opens
+        Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
+            .clip(CircleShape).background(f.colors.surfaceRaised.color).border(1.dp, f.colors.outline.color, CircleShape),
         verticalAlignment = Alignment.CenterVertically
     ) {
         WithTooltip(tag, Modifier.weight(1f, fill = false)) {

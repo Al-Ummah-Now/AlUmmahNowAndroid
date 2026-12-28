@@ -43,7 +43,7 @@ class TagFieldShotsTest(private val frame: String) {
     private val isArabic = frame.startsWith("ar")
     private val server = TagServer()
     private val mixed = listOf("fiqh", "صلاة", "Friday sermon", "أسباب النزول", "The fiqh of prayer for travellers and the sick now", "C#")
-    private val long = "The fiqh of prayer for travellers, for those who are sick, and for anyone who joins late"
+    private val long = "The fiqh of prayer for travellers and for those who are sick and for anyone who joins late"
 
     private fun shoot(name: String, start: TagInput, about: TagContext? = null, act: () -> Unit = {}) {
         val screen = if (frame.endsWith("tablet")) "w1280dp-h800dp-land-xhdpi" else "w411dp-h891dp-port-xxhdpi"
