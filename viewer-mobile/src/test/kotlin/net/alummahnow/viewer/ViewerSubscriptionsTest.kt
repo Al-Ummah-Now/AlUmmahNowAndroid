@@ -153,7 +153,8 @@ class ViewerSubscriptionsTest {
         open(server)
         wait(hasTestTag(channel))
         compose.onAllNodesWithTag(channel)[1].performClick()
-        compose.waitUntil(10_000) { server.calls.any { it == """POST ${SubscriptionServer.VISITS} {"target":"channel","channelId":"history"}""" } }
+        val visit = """POST ${SubscriptionServer.VISITS} {"target":"channel","channelId":"history"}"""
+        compose.waitUntil(10_000) { visit in server.calls }
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         wait(hasTestTag(channel))
         assertEquals("Islamic history", spoken(channel)[1])

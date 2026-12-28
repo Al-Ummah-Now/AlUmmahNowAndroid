@@ -62,7 +62,9 @@ fun rememberSubscriptionRow(viewer: ViewerRepository, userId: String): Subscript
 @Composable
 fun rememberSubscriptions(viewer: ViewerRepository, userId: String): SubscriptionsViewModel {
     val language = currentLocale().language
-    return viewModel(key = "subscriptions-$userId-$language-${System.identityHashCode(viewer)}") { SubscriptionsViewModel(viewer, language) }
+    return viewModel(key = "subscriptions-$userId-$language-${System.identityHashCode(viewer)}") {
+        SubscriptionsViewModel(viewer, language)
+    }
 }
 
 /** The channels at the top of Subscriptions: every page of them, kept while it reads again. */

@@ -52,7 +52,9 @@ fun ConfirmDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.focusRequester(cancelFocus).then(if (tv) Modifier.focusRing(CircleShape) else Modifier).testTag("confirm-cancel")
+                modifier = Modifier.focusRequester(
+                    cancelFocus
+                ).then(if (tv) Modifier.focusRing(CircleShape) else Modifier).testTag("confirm-cancel")
             ) { Text(stringResource(R.string.aun_cancel)) }
         },
         confirmButton = {

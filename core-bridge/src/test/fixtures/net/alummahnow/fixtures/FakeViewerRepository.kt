@@ -184,6 +184,7 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
         write("bell:${level.apiValue}")
         bellLevel = level
     }
+
     /** The account's subscriptions, in the order the server gives them. */
     var subscribedChannels = listOf(SubscribedChannel(BrandChannel.CHANNEL_ID, BrandChannel.name(arabic), null, 1_200))
 
@@ -213,11 +214,12 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
     override suspend fun subscribedChannels(query: SubscriptionQuery, language: String, page: Int): SubscriptionListPage {
         read("channels:${query.search}:${query.filter.apiValue}:${query.sort.apiValue}:$page")
         val match = subscribedChannels.filter {
-            query.search.lowercase() in it.label(language).lowercase() && when (query.filter) {
-                SubscriptionFilter.ALL -> true
-                SubscriptionFilter.NEW -> it.hasNew
-                SubscriptionFilter.LIVE -> it.isLive
-            }
+            query.search.lowercase() in it.label(language).lowercase() &&
+                when (query.filter) {
+                    SubscriptionFilter.ALL -> true
+                    SubscriptionFilter.NEW -> it.hasNew
+                    SubscriptionFilter.LIVE -> it.isLive
+                }
         }
         return SubscriptionListPage(
             match.drop((page - 1) * LIST_PAGE).take(LIST_PAGE),

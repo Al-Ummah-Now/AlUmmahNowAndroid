@@ -50,7 +50,8 @@ internal class SubscriptionServer(channels: List<Channel>, private val videos: B
         val id = call.pathParams["id"]
         val change = call.method != "GET"
         if (change || path.startsWith(LIST)) {
-            calls += listOfNotNull(call.method, id?.let { path.replace("{id}", it) } ?: path, question(call), call.bodyJson).joinToString(" ")
+            calls +=
+                listOfNotNull(call.method, id?.let { path.replace("{id}", it) } ?: path, question(call), call.bodyJson).joinToString(" ")
         }
         return when {
             path == FEED -> feed()
@@ -78,7 +79,8 @@ internal class SubscriptionServer(channels: List<Channel>, private val videos: B
     private fun remove(id: String): String {
         val at = channels.indexOfFirst { it.id == id }
         removed = at to channels.removeAt(at)
-        return """{"success":true,"result":{"channelId":"$id","isSubscribed":false,"subscriberCount":1199,"unsubscribed":["me"],"bell":"all"}}"""
+        val left = """"isSubscribed":false,"subscriberCount":1199,"unsubscribed":["me"],"bell":"all""""
+        return """{"success":true,"result":{"channelId":"$id",$left}}"""
     }
 
     private fun menu(query: Map<String, String>): String {
@@ -87,7 +89,14 @@ internal class SubscriptionServer(channels: List<Channel>, private val videos: B
         val page = query["page"]?.toInt() ?: 1
         val size = query["pageSize"]?.toInt() ?: if (paged) 30 else 8
         val answer = JSONObject().put("success", true).put("total", channels.size)
-            .put("data", JSONArray(channels.drop((page - 1) * size).take(size).map { it.json().put("isLive", it.live).put("hasNew", it.new) }))
+            .put(
+                "data",
+                JSONArray(
+                    channels.drop((page - 1) * size).take(size).map {
+                        it.json().put("isLive", it.live).put("hasNew", it.new)
+                    }
+                )
+            )
         if (paged) answer.put("page", page).put("pageSize", size).put("hasMore", page * size < channels.size)
         return answer.toString()
     }
@@ -99,21 +108,32 @@ internal class SubscriptionServer(channels: List<Channel>, private val videos: B
         val managed = listOf("sort", "filter", "q").any { it in query }
         val text = query["q"].orEmpty().lowercase()
         val match = channels.filter { channel ->
-            (text in channel.en.lowercase() || text in channel.ar.orEmpty()) && when (query["filter"]) {
-                "new" -> channel.new
-                "live" -> channel.live
-                else -> true
-            }
+            (text in channel.en.lowercase() || text in channel.ar.orEmpty()) &&
+                when (query["filter"]) {
+                    "new" -> channel.new
+                    "live" -> channel.live
+                    else -> true
+                }
         }.let { found -> if (query["sort"] == "name") found.sortedBy { if (query["lang"] == "ar") it.ar ?: it.en else it.en } else found }
         val rows = match.drop((page - 1) * size).take(size).map { channel ->
             channel.json().put("subscribersCount", channel.subscribers).put("isVerified", false).apply {
-                if (managed) put("isLive", channel.live).put("hasNew", channel.new).put("latestVideoAt", channel.latest() ?: JSONObject.NULL)
+                if (managed) {
+                    put(
+                        "isLive",
+                        channel.live
+                    ).put("hasNew", channel.new).put("latestVideoAt", channel.latest() ?: JSONObject.NULL)
+                }
             }
         }
         val answer = JSONObject().put("success", true).put("data", JSONArray(rows))
             .put("total", match.size).put("page", page).put("pageSize", size)
         if (managed) {
-            val counts = JSONObject().put("all", channels.size).put("new", channels.count { it.new }).put("live", channels.count { it.live })
+            val counts = JSONObject().put("all", channels.size).put(
+                "new",
+                channels.count {
+                    it.new
+                }
+            ).put("live", channels.count { it.live })
             answer.put("counts", counts)
         }
         return answer.toString()
@@ -154,7 +174,15 @@ internal class SubscriptionServer(channels: List<Channel>, private val videos: B
         /** Seven channels: live, new, without a picture, with long names, without a video or an Arabic name. */
         val seven = listOf(
             Channel("quran", "Quran channel", "قناة القرآن", subscribers = 1_830, live = true, daysAgo = 1),
-            Channel("history", "Islamic history", "التاريخ الإسلامي", "https://fixture.invalid/channel.png", 48_200, new = true, daysAgo = 2),
+            Channel(
+                "history",
+                "Islamic history",
+                "التاريخ الإسلامي",
+                "https://fixture.invalid/channel.png",
+                48_200,
+                new = true,
+                daysAgo = 2
+            ),
             Channel(
                 "circle",
                 "The weekly circle of tafsir and hadith for students of knowledge in every city",

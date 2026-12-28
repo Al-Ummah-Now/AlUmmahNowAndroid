@@ -172,7 +172,15 @@ private fun SortButton(sort: SubscriptionSort, onSort: (SubscriptionSort) -> Uni
                     },
                     modifier = Modifier
                         .semantics { selected = choice == sort }
-                        .background(if (choice == sort) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                        .background(
+                            if (choice ==
+                                sort
+                            ) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            }
+                        )
                 )
             }
         }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -108,7 +109,18 @@ fun AllSubscriptions(
                 Modifier.fillMaxSize().testTag(if (cards) "subscriptions-grid" else "subscriptions-list"),
                 grid,
                 // The Undo bar covers no channel at the end of the list
-                contentPadding = PaddingValues(FanousTokens.Spacing.lg, 0.dp, FanousTokens.Spacing.lg, if (state.undo != null) 96.dp else 24.dp),
+                contentPadding = PaddingValues(
+                    FanousTokens.Spacing.lg,
+                    0.dp,
+                    FanousTokens.Spacing.lg,
+                    if (state.undo !=
+                        null
+                    ) {
+                        96.dp
+                    } else {
+                        24.dp
+                    }
+                ),
                 horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
             ) {
@@ -118,7 +130,12 @@ fun AllSubscriptions(
                 val channels = shown
                 when {
                     state.failed -> whole("failed") {
-                        Message(stringResource(R.string.subs_failed), "subscriptions-failed", stringResource(R.string.viewer_retry), vm::load)
+                        Message(
+                            stringResource(R.string.subs_failed),
+                            "subscriptions-failed",
+                            stringResource(R.string.viewer_retry),
+                            vm::load
+                        )
                     }
                     channels == null -> placeholders(cards)
                     state.none -> whole("none") {
