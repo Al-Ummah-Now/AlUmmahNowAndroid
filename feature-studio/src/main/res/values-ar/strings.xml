@@ -70,7 +70,6 @@
     <string name="studio_category_none">بدون</string>
     <string name="studio_add_tags">إضافة وسوم</string>
     <string name="studio_remove_tags">إزالة وسوم</string>
-    <string name="studio_tags_hint">افصل بين الوسوم بفواصل</string>
     <string name="studio_apply">تطبيق</string>
     <string name="studio_bulk_max">حدّد %1$d مرئيًا كحد أقصى في كل مرة.</string>
     <string name="studio_edit_title">تعديل المرئي</string>

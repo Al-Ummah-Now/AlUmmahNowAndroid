@@ -6,6 +6,8 @@ plugins {
 android {
     namespace = "net.alummahnow.core.bridge"
     buildFeatures { buildConfig = true }
+    // The tag endpoints' answers; the modules that draw the tag box use them too.
+    sourceSets.getByName("test").kotlin.directories.add("src/test/tag-fixtures")
     // The build's brand (docs/BRANDS.md), read by `BuildBrand`.
     defaultConfig { buildConfigField("String", "BRAND", javaLiteral(activeBrand().runtimeJson())) }
 }

@@ -172,6 +172,7 @@ import net.alummahnow.feature.studio.terms.CreatorTermsLoading
 import net.alummahnow.feature.studio.terms.CreatorTermsUiState
 import net.alummahnow.feature.studio.terms.CreatorTermsViewModel
 import net.alummahnow.feature.studio.widgets.WidgetChoice
+import net.alummahnow.feature.tags.WithTagHelp
 import net.alummahnow.feature.upload.PickedFile
 import net.alummahnow.feature.upload.UploadRoute
 import net.alummahnow.feature.upload.UploadViewModel
@@ -627,16 +628,23 @@ fun StudioApp(
         }
     )
     if (live != null && livePage == LivePage.DEVICE && liveState.step != LiveStep.CLOSED) {
-        StudioGoLivePage(
-            live,
-            liveState,
-            liveTerms,
-            onClose = { livePage = null },
-            onChannel = { owner ->
-                (channelsState as? ChannelsUiState.Content)?.channels?.firstOrNull { it.id == owner.channelId }
-                    ?.let { openExternalLink(StudioShareLinks.channel(it, BuildConfig.WEB_HOST, language)) }
-            }
-        )
+        // Whoever started the stream, which can be another account than the one shown
+        val startedBy = liveState.owner
+        val ownersRepo = remember(container, startedBy?.userId) {
+            container.repositoryFor(startedBy?.userId ?: current.userId)
+        }
+        WithTagHelp(ownersRepo, startedBy?.channelId.orEmpty()) {
+            StudioGoLivePage(
+                live,
+                liveState,
+                liveTerms,
+                onClose = { livePage = null },
+                onChannel = { owner ->
+                    (channelsState as? ChannelsUiState.Content)?.channels?.firstOrNull { it.id == owner.channelId }
+                        ?.let { openExternalLink(StudioShareLinks.channel(it, BuildConfig.WEB_HOST, language)) }
+                }
+            )
+        }
         return
     }
     val encoderStreams = channelScope?.liveStreams
@@ -648,15 +656,17 @@ fun StudioApp(
         ) {
             LiveEncoderViewModel(encoderStreams, channel.id, encoderStream, onStream = { encoderStream = it })
         }
-        StudioEncoderPage(
-            encoder,
-            liveTerms,
-            onClose = { livePage = null },
-            onChannel = {
-                livePage = null
-                openExternalLink(StudioShareLinks.channel(channel, BuildConfig.WEB_HOST, language))
-            }
-        )
+        WithTagHelp(pinnedRepo, channel.id) {
+            StudioEncoderPage(
+                encoder,
+                liveTerms,
+                onClose = { livePage = null },
+                onChannel = {
+                    livePage = null
+                    openExternalLink(StudioShareLinks.channel(channel, BuildConfig.WEB_HOST, language))
+                }
+            )
+        }
         return
     }
     val permissionsOf = channelScope?.takeIf { teamPages.permissions }
@@ -767,27 +777,29 @@ fun StudioApp(
                     }
                 val editState by edit.state.collectAsStateWithLifecycle()
                 val contentState = channelScope.content.state.collectAsStateWithLifecycle()
-                VideoEditScreen(
-                    editState,
-                    edit::update,
-                    edit::save,
-                    edit::load,
-                    onClose = {
-                        editing = null
-                        channelScope.content.load()
-                    },
-                    modifier = body,
-                    canEdit = channelScope.canEdit,
-                    onUploadAgain = onUploadAgain,
-                    reupload = editState.video?.id?.let(reuploadOf),
-                    retryOf = contentState.value::retryOffered,
-                    onRetryFailed = { video ->
-                        // The list says what came of it.
-                        editing = null
-                        tab = StudioTab.CONTENT
-                        channelScope.content.retry(video)
-                    }
-                )
+                WithTagHelp(pinnedRepo, channelScope.channel.id) {
+                    VideoEditScreen(
+                        editState,
+                        edit::update,
+                        edit::save,
+                        edit::load,
+                        onClose = {
+                            editing = null
+                            channelScope.content.load()
+                        },
+                        modifier = body,
+                        canEdit = channelScope.canEdit,
+                        onUploadAgain = onUploadAgain,
+                        reupload = editState.video?.id?.let(reuploadOf),
+                        retryOf = contentState.value::retryOffered,
+                        onRetryFailed = { video ->
+                            // The list says what came of it.
+                            editing = null
+                            tab = StudioTab.CONTENT
+                            channelScope.content.retry(video)
+                        }
+                    )
+                }
             } else {
                 val activeChannel = channelScope.channel
                 val channelKey = "${current.userId}-${activeChannel.id}"
@@ -808,16 +820,18 @@ fun StudioApp(
                     modifier = body
                 ) { t ->
                     when (t) {
-                        StudioTab.CONTENT -> StudioContentTab(
-                            scopeState = channelScope,
-                            channelKey = channelKey,
-                            repository = pinnedRepo,
-                            duplicatesRepository = pinnedDuplicates,
-                            suggestRepository = pinnedSuggest,
-                            onEditVideo = { if (channelScope.canEdit) editing = it },
-                            onUploadAgain = onUploadAgain,
-                            reuploadOf = reuploadOf
-                        )
+                        StudioTab.CONTENT -> WithTagHelp(pinnedRepo, activeChannel.id) {
+                            StudioContentTab(
+                                scopeState = channelScope,
+                                channelKey = channelKey,
+                                repository = pinnedRepo,
+                                duplicatesRepository = pinnedDuplicates,
+                                suggestRepository = pinnedSuggest,
+                                onEditVideo = { if (channelScope.canEdit) editing = it },
+                                onUploadAgain = onUploadAgain,
+                                reuploadOf = reuploadOf
+                            )
+                        }
                         StudioTab.CREATE -> if (!isUploadShown && channelScope.liveStreams != null) {
                             StudioCreateTab(
                                 channelScope.liveStreams,
@@ -870,7 +884,9 @@ fun StudioApp(
                                         scope.launch { snackbar.showSnackbar(resources.getString(R.string.studio_export_gone)) }
                                     }
                                 }
-                                UploadRoute(upload, termsRefused = termsRefused, snackbarHostState = snackbar)
+                                WithTagHelp(pinnedRepo, activeChannel.id) {
+                                    UploadRoute(upload, termsRefused = termsRefused, snackbarHostState = snackbar)
+                                }
                             }
                         }
                         StudioTab.ANALYTICS -> {

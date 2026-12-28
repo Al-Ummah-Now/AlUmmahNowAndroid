@@ -18,7 +18,6 @@
     <string name="upload_private">Private</string>
     <string name="upload_playlists">Add to playlists</string>
     <string name="upload_tags">Tags</string>
-    <string name="upload_tags_help">Separate tags with commas</string>
     <string name="upload_schedule">Schedule</string>
     <string name="upload_schedule_off">Publish when processing finishes</string>
     <string name="upload_schedule_change">Change</string>

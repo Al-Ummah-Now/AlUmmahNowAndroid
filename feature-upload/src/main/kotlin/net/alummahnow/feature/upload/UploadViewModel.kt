@@ -21,6 +21,7 @@ import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadQueue
@@ -40,7 +41,7 @@ data class SetForAll(
     val language: String? = null,
     val visibility: Visibility = Visibility.PUBLIC,
     val playlistIds: Set<String> = emptySet(),
-    val tagsText: String = "",
+    val tags: TagInput = TagInput(),
     /** Publish at this time (the video uploads private until then). */
     val scheduleAt: ZonedDateTime? = null
 )
@@ -152,6 +153,7 @@ class UploadViewModel(
 
     /** Validates and hands the batch to the background queue. */
     fun start() {
+        mutableState.update { it.copy(form = it.form.copy(tags = it.form.tags.committed())) }
         val s = mutableState.value
         val error = validate(s)
         if (error != null) {
@@ -159,7 +161,6 @@ class UploadViewModel(
             return
         }
         val titles = titles(s)
-        val tags = TitlePattern.tags(s.form.tagsText)
         val schedule = s.form.scheduleAt
         val drafts = s.files.mapIndexed { i, f ->
             UploadDraft(
@@ -173,7 +174,7 @@ class UploadViewModel(
                 visibility = s.form.visibility,
                 category = s.form.category,
                 language = s.form.language,
-                tags = tags,
+                tags = s.form.tags.tags,
                 playlistIds = s.form.playlistIds.toList(),
                 scheduleAtIso = schedule?.toInstant()?.toString(),
                 timezone = schedule?.zone?.id
@@ -212,6 +213,7 @@ class UploadViewModel(
             s.files.isEmpty() -> R.string.upload_error_no_files
             titles(s).any { it.isBlank() } -> R.string.upload_error_title
             titles(s).any(VideoTitle::tooLong) -> TITLE_TOO_LONG
+            s.form.tags.text.isNotEmpty() -> net.alummahnow.feature.tags.R.string.tags_left
             schedule != null && Duration.between(now(), schedule) < MIN_SCHEDULE_AHEAD -> R.string.upload_error_schedule_soon
             schedule != null && Duration.between(now(), schedule) > MAX_SCHEDULE_AHEAD -> R.string.upload_error_schedule_far
             else -> null

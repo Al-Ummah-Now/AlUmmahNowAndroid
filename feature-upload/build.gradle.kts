@@ -4,11 +4,16 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-android { namespace = "net.alummahnow.feature.upload" }
+android {
+    namespace = "net.alummahnow.feature.upload"
+    // The tag endpoints' answers.
+    sourceSets.getByName("test").kotlin.directories.add("../core-bridge/src/test/tag-fixtures")
+}
 
 dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":design"))
+    implementation(project(":feature-tags"))
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_hint">Separate tags with a comma, or start each one with #</string>
+    <!-- %1$s: "50 characters" -->
+    <string name="tags_too_long">This tag is too long. A tag can have up to %1$s.</string>
+    <!-- %1$s: "30 tags" -->
+    <string name="tags_too_many">You can add up to %1$s. The others are still in the box.</string>
+    <plurals name="tags_count">
+        <item quantity="one">%1$d tag</item>
+        <item quantity="other">%1$d tags</item>
+    </plurals>
+    <string name="tags_left">Some tags could not be added. Change what is left in the tags box, then try again.</string>
+    <string name="tags_from_video">From this video</string>
+    <string name="tags_from_stream">From this stream</string>
+    <string name="tags_suggested">Suggested tags</string>
+    <string name="tags_other_language">In the other language</string>
+    <string name="tags_add_all">Add all</string>
+    <string name="tags_looking">Looking for more…</string>
+    <string name="tags_add_cd">Add tag %1$s</string>
+    <string name="tags_remove_cd">Remove tag %1$s</string>
+    <string name="tags_dismiss_cd">Dismiss suggestion %1$s</string>
+    <string name="tags_arabic">Arabic</string>
+    <string name="tags_english">English</string>
+    <string name="tags_source_title">From the title</string>
+    <string name="tags_source_description">From the description</string>
+    <string name="tags_source_transcript">From the transcript</string>
+    <string name="tags_source_translation">From the translation</string>
+    <string name="tags_source_channel">Used on your channel</string>
+    <string name="tags_source_glossary">From the Islamic terms list</string>
+</resources>

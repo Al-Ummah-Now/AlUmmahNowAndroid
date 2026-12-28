@@ -27,11 +27,27 @@ data class StudioLiveStream(
     val views: Long = 0,
     val peakViewers: Long = 0,
     /** The recording can be watched. */
-    val hasRecording: Boolean = false
+    val hasRecording: Boolean = false,
+    /** Null when the server did not say. */
+    val tags: List<String>? = null
 )
 
 /** What the creator chooses before a stream starts. */
-data class LiveStreamDraft(val title: String = "", val isPrivate: Boolean = false, val allowChat: Boolean = true)
+data class LiveStreamDraft(
+    val title: String = "",
+    val isPrivate: Boolean = false,
+    val allowChat: Boolean = true,
+    /** Null until there are any: tags the server did not tell of are never written over. */
+    val tags: TagInput? = null
+) {
+    constructor(stream: StudioLiveStream) : this(stream.title, stream.isPrivate, stream.allowChat, stream.tags?.let(TagInput::of))
+
+    /** As it is sent: what is typed in the tag box is a tag, or stays there ([hasTagsLeft]). */
+    fun committed(): LiveStreamDraft = copy(tags = tags?.committed())
+
+    /** On a [committed] draft: some of the text can't be a tag. */
+    val hasTagsLeft: Boolean get() = tags?.text.orEmpty().isNotEmpty()
+}
 
 /** `GET /api/live-streams/:id/state`, which the page reads every few seconds. */
 data class StudioLiveState(

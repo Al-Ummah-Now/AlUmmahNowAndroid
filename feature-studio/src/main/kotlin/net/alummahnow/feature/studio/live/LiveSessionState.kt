@@ -58,6 +58,7 @@ enum class LiveProblem {
     REMOVED,
     FORBIDDEN,
     TITLE_TOO_LONG,
+    TAGS_LEFT,
     CHAT_TOO_LONG,
     CHAT_BLOCKED_WORD,
     CHAT_SLOW,

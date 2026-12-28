@@ -4,7 +4,7 @@ package net.alummahnow.core.bridge.studio
  * Creator Studio data for the active account (api-videos through aun-core). Every call throws
  * [net.alummahnow.core.bridge.CoreError] (or [StudioError]) on failure.
  */
-interface StudioRepository {
+interface StudioRepository : TagRepository {
     suspend fun channels(): List<StudioChannel>
     suspend fun creatorAccess(): CreatorAccess
 

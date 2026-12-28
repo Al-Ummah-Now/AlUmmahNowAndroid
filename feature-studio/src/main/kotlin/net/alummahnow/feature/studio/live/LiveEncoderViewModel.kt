@@ -73,7 +73,11 @@ class LiveEncoderViewModel(
     }
 
     fun updateDraft(change: (LiveStreamDraft) -> LiveStreamDraft) = mutableState.update {
-        if (it.step == EncoderStep.SETUP) it.copy(draft = change(it.draft), isTitleMissing = false) else it
+        if (it.step == EncoderStep.SETUP) {
+            it.copy(draft = change(it.draft), isTitleMissing = false, problem = it.problem.takeIf { p -> p != LiveProblem.TAGS_LEFT })
+        } else {
+            it
+        }
     }
 
     /** Makes the stream, for its server and key. */
@@ -84,8 +88,14 @@ class LiveEncoderViewModel(
             mutableState.update { it.copy(isTitleMissing = true) }
             return
         }
+        val draft = now.draft.committed()
+        mutableState.update { it.copy(draft = draft) }
+        if (draft.hasTagsLeft) {
+            mutableState.update { it.copy(problem = LiveProblem.TAGS_LEFT) }
+            return
+        }
         work("create stream") {
-            val id = repository.createLiveStream(channelId, now.draft).id
+            val id = repository.createLiveStream(channelId, draft).id
             streamId = id
             onStream(id)
             load(id)
@@ -119,7 +129,7 @@ class LiveEncoderViewModel(
                     stream.status == LiveStreamStatus.LIVE -> EncoderStep.ON_AIR
                     else -> EncoderStep.READY
                 },
-                draft = LiveStreamDraft(stream.title, stream.isPrivate, stream.allowChat),
+                draft = LiveStreamDraft(stream),
                 ingest = ingest,
                 hasPicture = it.hasPicture || stream.status == LiveStreamStatus.LIVE,
                 startedAtMs = msOf(stream.startedAt),

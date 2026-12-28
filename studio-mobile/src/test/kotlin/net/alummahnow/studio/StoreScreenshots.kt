@@ -13,6 +13,7 @@ import java.time.ZonedDateTime
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioPlaylist
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase.DONE
 import net.alummahnow.core.bridge.studio.UploadPhase.UPLOADING
@@ -67,7 +68,7 @@ class StoreScreenshots {
             category = "quran_recitation",
             language = "ar",
             playlistIds = setOf("p1"),
-            tagsText = if (arabic) "قرآن، تلاوة" else "quran, recitation"
+            tags = TagInput(if (arabic) listOf("قرآن", "تلاوة") else listOf("quran", "recitation"))
         ),
         playlists = listOf(
             StudioPlaylist("p1", if (arabic) "تلاوات القرآن" else "Quran recitation", true),

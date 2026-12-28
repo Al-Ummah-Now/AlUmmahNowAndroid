@@ -334,8 +334,6 @@ data class BulkChanges(
 
     companion object {
         const val MAX_BULK = 50
-        const val MAX_TAGS = 30
-        const val MAX_TAG_LENGTH = 50
     }
 }
 

@@ -25,13 +25,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import net.alummahnow.core.bridge.studio.BulkChanges
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.VideoCategories
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.design.format.StudioLabels
@@ -39,16 +43,26 @@ import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.tags.TagField
+import net.alummahnow.feature.tags.TagInputSaver
 
 /** Changes applied to every selected video; untouched fields stay as they are ("No change"). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> Unit) {
-    var visibility by remember { mutableStateOf<Boolean?>(null) }
-    var category by remember { mutableStateOf<String?>(null) }
-    var addTags by remember { mutableStateOf("") }
-    var removeTags by remember { mutableStateOf("") }
-    val changes = BulkChanges(isPublic = visibility, category = category, addTags = tags(addTags), removeTags = tags(removeTags))
+    var visibility by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var addTags by rememberSaveable(stateSaver = TagInputSaver) { mutableStateOf(TagInput()) }
+    var removeTags by rememberSaveable(stateSaver = TagInputSaver) { mutableStateOf(TagInput()) }
+    var isApplyAsked by rememberSaveable { mutableStateOf(false) }
+    val changes = BulkChanges(visibility, category, addTags.committed().tags, removeTags.committed().tags)
+    val isTagLeft = isApplyAsked && (addTags.problems + removeTags.problems).isNotEmpty()
+    val apply = {
+        isApplyAsked = true
+        addTags = addTags.committed()
+        removeTags = removeTags.committed()
+        if (addTags.text.isEmpty() && removeTags.text.isEmpty()) onApply(changes)
+    }
     val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -85,22 +99,31 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
                 }
             }
             CategoryPicker(category) { category = it }
-            OutlinedTextField(
-                value = addTags,
-                onValueChange = { addTags = it },
-                label = { Text(stringResource(R.string.studio_add_tags)) },
-                supportingText = { Text(stringResource(R.string.studio_tags_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("bulk-add-tags")
+            TagField(
+                input = addTags,
+                onChange = { addTags = it(addTags) },
+                label = stringResource(R.string.studio_add_tags),
+                name = "bulk-add-tags"
             )
-            OutlinedTextField(
-                value = removeTags,
-                onValueChange = { removeTags = it },
-                label = { Text(stringResource(R.string.studio_remove_tags)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("bulk-remove-tags")
+            TagField(
+                input = removeTags,
+                onChange = { removeTags = it(removeTags) },
+                label = stringResource(R.string.studio_remove_tags),
+                name = "bulk-remove-tags",
+                channelOnly = true
             )
-            Button(onClick = { onApply(changes) }, enabled = !changes.isEmpty, modifier = Modifier.fillMaxWidth().testTag("bulk-apply")) {
+            if (isTagLeft) {
+                Text(
+                    stringResource(net.alummahnow.feature.tags.R.string.tags_left),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("bulk-tags-left").semantics { liveRegion = LiveRegionMode.Assertive }
+                )
+            }
+            Button(
+                onClick = apply,
+                enabled = !changes.isEmpty || addTags.text.isNotBlank() || removeTags.text.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().testTag("bulk-apply")
+            ) {
                 Text(stringResource(R.string.studio_apply))
             }
         }
@@ -137,6 +160,3 @@ private fun CategoryPicker(value: String?, onChange: (String?) -> Unit) {
         }
     }
 }
-
-internal fun tags(text: String): List<String> = text.split(',', '،').map { it.trim() }.filter { it.isNotEmpty() }
-    .map { it.take(BulkChanges.MAX_TAG_LENGTH) }.distinctBy { it.lowercase() }.take(BulkChanges.MAX_TAGS)

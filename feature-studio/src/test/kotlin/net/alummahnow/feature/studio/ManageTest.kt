@@ -2,6 +2,8 @@ package net.alummahnow.feature.studio
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
@@ -24,11 +27,14 @@ import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioError
+import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.studio.analytics.AnalyticsScreen
 import net.alummahnow.feature.studio.analytics.AnalyticsUiState
 import net.alummahnow.feature.studio.analytics.AnalyticsViewModel
+import net.alummahnow.feature.studio.content.BulkEdit
+import net.alummahnow.feature.studio.content.BulkEditSheet
 import net.alummahnow.feature.studio.content.ContentActions
 import net.alummahnow.feature.studio.content.ContentNotice
 import net.alummahnow.feature.studio.content.ContentScreen
@@ -133,7 +139,7 @@ class ManageTest {
         vm.update { it.copy(title = "  ") }
         vm.save()
         assertEquals(R.string.studio_title_required, vm.state.value.error)
-        vm.update { it.copy(title = "New title", isPublic = false, tagsText = "tafsir, quran") }
+        vm.update { it.copy(title = "New title", isPublic = false, tags = it.tags.typed("quran")) }
         assertTrue(vm.state.value.dirty)
         vm.save()
         advanceUntilIdle()
@@ -143,6 +149,24 @@ class ManageTest {
         assertEquals(listOf("tafsir", "quran"), v.tags)
         assertTrue(vm.state.value.saved)
         assertFalse(vm.state.value.dirty)
+    }
+
+    @Test
+    fun `a tag that is too long is not cut and stops the save`() = runTest(dispatcher) {
+        val repo = FakeRepository()
+        val vm = VideoEditViewModel(repo, "c1", "v1")
+        advanceUntilIdle()
+        val long = "x".repeat(60)
+        vm.update { it.copy(tags = it.tags.typed("fiqh, $long")) }
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(net.alummahnow.feature.tags.R.string.tags_left, vm.state.value.error)
+        assertEquals(TagInput(listOf("tafsir", "fiqh"), long), vm.state.value.form.tags)
+        assertEquals(listOf("tafsir"), repo.videos.first { it.id == "v1" }.tags)
+        vm.update { it.copy(tags = it.tags.typed(" hadith ")) }
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(listOf("tafsir", "fiqh", "hadith"), repo.videos.first { it.id == "v1" }.tags)
     }
 
     @Test
@@ -282,6 +306,42 @@ class ManageTest {
         assertEquals(listOf("v1"), repo.bulkCalls.single().first)
     }
 
+    @Test
+    fun `a bulk edit is not applied while a tag is left in a box`() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        val applied = mutableListOf<BulkChanges>()
+        compose.setContent { AunTheme { BulkEditSheet(2, { applied += it }, {}) } }
+        compose.onNodeWithTag("bulk-add-tags").performTextInput("fiqh, ${"x".repeat(60)}")
+        compose.onNodeWithTag("bulk-remove-tags").performTextInput(" salah ")
+        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("bulk-tags-left").assertExists()
+        assertTrue(applied.isEmpty())
+        compose.onNodeWithTag("bulk-add-tags").performTextReplacement("hadith")
+        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        assertEquals(BulkChanges(addTags = listOf("fiqh", "hadith"), removeTags = listOf("salah")), applied.single())
+    }
+
+    @Test
+    fun `a rotation keeps the bulk edit and what is typed in it`() {
+        RuntimeEnvironment.setQualifiers("en-ldltr")
+        val rotation = StateRestorationTester(compose)
+        val applied = mutableListOf<BulkEdit>()
+        val actions = actions(mutableListOf()).let { a ->
+            ContentActions(
+                a.onStatus, a.onQuery, a.onPickSuggestion, a.onToggle, a.onSelectAll, a.onClearSelection, a.onEdit,
+                onBulkEdit = { applied += it }, a.onDelete, a.onRestore, a.onDeleteForever, a.onRetry, a.onLoadMore
+            )
+        }
+        val state = ContentUiState(videos = sampleVideos, selected = setOf("v1"), loading = false, softDelete = true)
+        rotation.setContent { AunTheme { ContentScreen(state, actions) } }
+        compose.onNodeWithTag("bulk-edit").performClick()
+        compose.onNodeWithTag("bulk-add-tags").performTextInput("fiqh, half a wo")
+        rotation.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("bulk-add-tags").assertTextContains("half a wo")
+        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        assertEquals(BulkEdit(setOf("v1"), BulkChanges(addTags = listOf("fiqh", "half a wo"))), applied.single())
+    }
+
     /** v1 is selected and [button] pressed; then the list reloads without v1. */
     private fun selectionLostUnder(repo: FakeRepository, button: String): ContentViewModel {
         RuntimeEnvironment.setQualifiers("en-ldltr")
@@ -334,9 +394,9 @@ class ManageTest {
     /** The video's own text (title, description, tags) in the frame's language. */
     private fun edit(lang: Lang): VideoEditUiState {
         val form = if (lang == Lang.AR) {
-            EditForm("مقدمة في التفسير", "المرئي الأول في السلسلة.", true, "quran_tafsir", "ar", "تفسير، قرآن")
+            EditForm("مقدمة في التفسير", "المرئي الأول في السلسلة.", true, "quran_tafsir", "ar", TagInput(listOf("تفسير", "قرآن")))
         } else {
-            EditForm("Introduction to Tafsir", "The first video in the series.", true, "quran_tafsir", "ar", "tafsir, quran")
+            EditForm("Introduction to Tafsir", "The first video in the series.", true, "quran_tafsir", "ar", TagInput(listOf("tafsir", "quran")))
         }
         val revised = if (lang == Lang.AR) "مقدمة في التفسير (منقّحة)" else "Introduction to Tafsir (revised)"
         return VideoEditUiState(loading = false, original = form, form = form.copy(title = revised))

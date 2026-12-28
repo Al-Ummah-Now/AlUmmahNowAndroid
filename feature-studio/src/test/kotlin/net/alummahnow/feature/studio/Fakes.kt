@@ -21,6 +21,7 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.CreatorAccess
 import net.alummahnow.core.bridge.studio.HeldComment
+import net.alummahnow.core.bridge.studio.ItemTagSuggestions
 import net.alummahnow.core.bridge.studio.ReprocessOutcome
 import net.alummahnow.core.bridge.studio.ReviewStep
 import net.alummahnow.core.bridge.studio.SignInMode
@@ -31,6 +32,9 @@ import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioSuggestion
 import net.alummahnow.core.bridge.studio.StudioVideo
+import net.alummahnow.core.bridge.studio.TagContext
+import net.alummahnow.core.bridge.studio.TagCounterpart
+import net.alummahnow.core.bridge.studio.TagSuggestion
 import net.alummahnow.core.bridge.studio.UpgradeMode
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoEdit
@@ -260,6 +264,11 @@ class FakeRepository : StudioRepository {
 
     override suspend fun suggestions(channelId: String, text: String) =
         videos.filter { it.title.contains(text, ignoreCase = true) }.map { StudioSuggestion(it.title, it.id, null) }
+
+    override suspend fun tagSuggestions(channelId: String, query: String) = emptyList<TagSuggestion>()
+    override suspend fun itemTagSuggestions(channelId: String, about: TagContext, tags: List<String>) =
+        ItemTagSuggestions(emptyList(), isPending = false)
+    override suspend fun tagCounterparts(channelId: String, tags: List<String>) = emptyList<TagCounterpart>()
 
     override suspend fun video(id: String) = (videos + deleted).firstOrNull { it.id == id } ?: throw CoreError.NotFound(id)
 

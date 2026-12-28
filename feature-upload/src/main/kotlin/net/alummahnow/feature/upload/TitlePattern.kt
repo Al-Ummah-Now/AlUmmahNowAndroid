@@ -60,13 +60,5 @@ object TitlePattern {
         locale
     )
 
-    /** Tags typed as "a, b ،c" → unique, trimmed, ≤ 30 tags of ≤ 50 chars. */
-    fun tags(text: String): List<String> =
-        text.split(',', '،').map {
-            it.trim()
-        }.filter { it.isNotEmpty() }.map { it.take(MAX_TAG) }.distinctBy { it.lowercase() }.take(MAX_TAGS)
-
-    private const val MAX_TAG = 50
-    private const val MAX_TAGS = 30
     private const val MAX_PAD = 9
 }

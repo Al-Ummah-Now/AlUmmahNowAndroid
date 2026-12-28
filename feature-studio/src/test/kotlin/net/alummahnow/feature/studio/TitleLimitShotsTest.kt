@@ -73,7 +73,7 @@ class TitleLimitShotsTest {
 
     private fun edit(lang: Lang, title: (String) -> String): VideoEditUiState {
         val base = if (lang == Lang.AR) longAr else longEn
-        val form = EditForm(base, "", true, "quran_tafsir", "ar", "")
+        val form = EditForm(base, "", true, "quran_tafsir", "ar")
         return VideoEditUiState(loading = false, original = form, form = form.copy(title = title(base)))
     }
 
