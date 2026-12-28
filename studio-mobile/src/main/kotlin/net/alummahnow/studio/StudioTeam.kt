@@ -26,11 +26,16 @@ internal class TeamPages(
     invitations: MutableState<Boolean>,
     permissions: MutableState<Boolean>,
     leaving: MutableState<Boolean>,
+    collaborations: MutableState<Boolean>,
     visit: MutableIntState
 ) {
     var invitations by invitations
     var permissions by permissions
     var leaving by leaving
+
+    /** The channel's collaboration settings. */
+    var collaborations by collaborations
+        private set
 
     /** Each visit is a new page model: no message or half-typed invitation from the last one. */
     var visit by visit
@@ -40,6 +45,18 @@ internal class TeamPages(
         visit++
         permissions = true
     }
+
+    fun openCollaborations() {
+        visit++
+        collaborations = true
+    }
+
+    /** Back to Studio's tabs. */
+    fun close() {
+        invitations = false
+        permissions = false
+        collaborations = false
+    }
 }
 
 @Composable
@@ -47,8 +64,11 @@ internal fun rememberTeamPages(userId: String, channelId: String?): TeamPages {
     val invitations = rememberSaveable(userId) { mutableStateOf(false) }
     val permissions = rememberSaveable(userId, channelId) { mutableStateOf(false) }
     val leaving = remember(userId, channelId) { mutableStateOf(false) }
+    val collaborations = rememberSaveable(userId, channelId) { mutableStateOf(false) }
     val visit = rememberSaveable(userId) { mutableIntStateOf(0) }
-    return remember(invitations, permissions, leaving, visit) { TeamPages(invitations, permissions, leaving, visit) }
+    return remember(invitations, permissions, leaving, collaborations, visit) {
+        TeamPages(invitations, permissions, leaving, collaborations, visit)
+    }
 }
 
 /** The person's invitations, read again whenever Studio is back in front: the menu says how many there are. */

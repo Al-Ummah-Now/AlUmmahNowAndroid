@@ -72,8 +72,11 @@ internal fun watchEngagementSlots(
     repository: ViewerRepository?,
     userId: String?,
     onSignIn: () -> Unit,
-    community: CommunityHooks? = null
+    community: CommunityHooks? = null,
+    onChannel: ((String) -> Unit)? = null
 ): WatchEngagementSlots {
+    val credits = CreditHooks(repository, userId, { community?.ownChannels.orEmpty() }, onSignIn, onChannel)
+
     @Composable
     fun engagement(video: VideoDetail): EngagementViewModel =
         viewModel(key = "engage-${video.id}-${viewerIdentityKey(userId, repository?.actingChannelId)}") {
@@ -136,7 +139,8 @@ internal fun watchEngagementSlots(
                     control = comments
                 )
             }
-        }
+        },
+        credit = { video, credit -> VideoCreditBlock(video.id, credit, credits) }
     )
 }
 

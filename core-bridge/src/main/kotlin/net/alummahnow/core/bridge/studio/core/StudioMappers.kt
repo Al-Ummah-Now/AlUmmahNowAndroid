@@ -132,7 +132,8 @@ object StudioMappers {
             failureKind = v.s("failureKind"),
             failureRecovery = v.o("processingFailure")?.s("recovery"),
             failureReason = v.o("processingFailure")?.s("reason"),
-            channelId = v.s("channelId")
+            channelId = v.s("channelId"),
+            madeForKids = v.b("madeForKids") == true
         )
     }
 

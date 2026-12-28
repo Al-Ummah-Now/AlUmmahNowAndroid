@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.CollaborationChannel
 import net.alummahnow.core.bridge.studio.FailureRetry
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.TagContext
@@ -64,6 +65,8 @@ import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.format.titleTooLongText
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.feature.collaborations.CollaboratorsField
+import net.alummahnow.feature.collaborations.CollaboratorsInput
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.studio.TITLE_TOO_LONG
 import net.alummahnow.feature.studio.content.FailureNotice
@@ -88,7 +91,9 @@ fun VideoEditScreen(
     reupload: UploadItem? = null,
     /** Process again or Try publishing again, where this role may; null hides it. */
     retryOf: (StudioVideo) -> FailureRetry? = { null },
-    onRetryFailed: (StudioVideo) -> Unit = {}
+    onRetryFailed: (StudioVideo) -> Unit = {},
+    /** What the Collaborators field needs; null leaves it out. */
+    collaborators: CollaboratorsActions? = null
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
     val back = { if (state.dirty) confirmDiscard = true else onClose() }
@@ -127,7 +132,7 @@ fun VideoEditScreen(
                                 onRetryFailed(video)
                             }
                         }
-                        Fields(state, onChange, onSave, canEdit)
+                        Fields(state, onChange, onSave, canEdit, collaborators)
                     }
                 }
             }
@@ -177,8 +182,22 @@ private fun UploadAgainBanner(video: StudioVideo, upload: UploadItem?, onUploadA
     }
 }
 
+class CollaboratorsActions(
+    val onChange: ((CollaboratorsInput) -> CollaboratorsInput) -> Unit,
+    /** The video's own channel, which can't be added. */
+    val channelId: String,
+    val search: suspend (String) -> List<CollaborationChannel>,
+    val onRetry: () -> Unit
+)
+
 @Composable
-private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -> Unit, onSave: () -> Unit, canEdit: Boolean) {
+private fun Fields(
+    state: VideoEditUiState,
+    onChange: ((EditForm) -> EditForm) -> Unit,
+    onSave: () -> Unit,
+    canEdit: Boolean,
+    collaborators: CollaboratorsActions?
+) {
     val f = state.form
     val tooLong = VideoTitle.tooLong(f.title)
     // A long title wraps (a few lines, then it scrolls inside the field); a line break typed or pasted becomes a space,
@@ -233,6 +252,17 @@ private fun Fields(state: VideoEditUiState, onChange: ((EditForm) -> EditForm) -
         name = "edit-tags",
         about = remember(state.video, f.title, f.description) { state.video?.let { TagContext.of(it, f.title, f.description) } }
     )
+    if (state.collaborators != null && collaborators != null) {
+        CollaboratorsField(
+            state.collaborators,
+            collaborators.onChange,
+            collaborators.channelId,
+            collaborators.search,
+            onRetry = collaborators.onRetry,
+            madeForKids = state.video?.madeForKids == true,
+            enabled = canEdit && !state.saving
+        )
+    }
     // The cap's message already shows under the title field: not twice.
     state.error?.takeUnless { it == TITLE_TOO_LONG && tooLong }?.let {
         Text(

@@ -41,6 +41,16 @@ class NotificationTextsTest {
         "channelHandleChangedByTeam",
         "channelDesignResetByTeam",
         "channelMoveOffered",
+        "collaborationInvited",
+        "collaborationAccepted",
+        "collaborationDeclined",
+        "collaborationWithdrawn",
+        "collaborationRemoved",
+        "collaborationRemovedByTeam",
+        "collaborationCancelledByTeam",
+        "collaborationFileReplaced",
+        "collaborationAudienceChanged",
+        "collaborationTakenDown",
         "channelMoveAccepted",
         "channelMoveDeclined",
         "channelMoveCancelled",
@@ -48,7 +58,7 @@ class NotificationTextsTest {
     )
 
     @Test fun `every server key has its own text, for background pushes and the inbox`() {
-        assertEquals(37, serverKeys.size)
+        assertEquals(47, serverKeys.size)
         for (key in serverKeys) assertNotEquals(key, R.string.aun_notif_default, NotificationTexts.resFor(key))
         assertEquals(serverKeys.size, serverKeys.map(NotificationTexts::resFor).toSet().size)
     }

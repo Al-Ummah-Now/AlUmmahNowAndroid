@@ -44,11 +44,13 @@ sealed interface AppLink {
         /** The period of the Analytics page (`?period=7|28|90|365`), as a home screen widget shows it. */
         val range: AnalyticsRange? = null,
         /** The one live stream of [StudioSection.LIVE]. */
-        val streamId: String? = null
+        val streamId: String? = null,
+        /** One invitation to collaborate (`/studio/collaborations/{id}`): the server says which channel it is for. */
+        val collaborationId: String? = null
     ) : AppLink
 }
 
-enum class StudioSection { DASHBOARD, CONTENT, ANALYTICS, PERMISSIONS, LIVE }
+enum class StudioSection { DASHBOARD, CONTENT, ANALYTICS, PERMISSIONS, LIVE, COLLABORATIONS, COLLABORATION_SETTINGS }
 
 /** Parsed link together with optional playback query parameters (`?t=`, `?list=`, `?index=`, `?lang=`). */
 data class AppLinkInvocation(
@@ -63,6 +65,9 @@ data class AppLinkInvocation(
 object AppLinkParser {
     /** `{channel}/content/live/{id}`, after `/studio`. */
     private const val LIVE_STREAM_PARTS = 4
+
+    /** `{channel}/content/{page}`, after `/studio`. */
+    private const val PAGE_PARTS = 3
     private val LOCALES = setOf("en", "ar")
 
     /**
@@ -166,12 +171,18 @@ object AppLinkParser {
     /**
      * The web Studio's routes: `/studio`, `/studio/video/{id}/{action}`, `/studio/go/…`, `/studio/{channel}`,
      * `/studio/{channel}/{dashboard|analytics}`, `/studio/{channel}/content/videos[/{id}/edit]`,
-     * `/studio/{channel}/content/live/{id}`, `/studio/{channel}/settings/permissions`.
+     * `/studio/{channel}/content/live/{id}`, `/studio/{channel}/settings/permissions`, `/studio/collaborations/{id}`,
+     * `/studio/{channel}/{content|settings}/collaborations`.
      */
     private fun studio(s: List<String>, lang: String?): AppLink.Studio {
         val first = s.firstOrNull()?.takeIf(::isSafeId) ?: return AppLink.Studio(lang = lang)
         return when (first) {
             "video" -> AppLink.Studio(videoId = s.getOrNull(1)?.takeIf(::isSafeId), lang = lang)
+            "collaborations" -> AppLink.Studio(
+                section = StudioSection.COLLABORATIONS,
+                lang = lang,
+                collaborationId = s.getOrNull(1)?.takeIf(::isSafeId)
+            )
             "go" -> AppLink.Studio(
                 section = when (s.getOrNull(1)) {
                     "analytics" -> StudioSection.ANALYTICS
@@ -185,12 +196,22 @@ object AppLinkParser {
                 null, "dashboard" -> AppLink.Studio(first, StudioSection.DASHBOARD, lang = lang)
                 "analytics" -> AppLink.Studio(first, StudioSection.ANALYTICS, lang = lang)
                 "content" -> {
+                    if (s.size == PAGE_PARTS && s[2] == "collaborations") {
+                        return AppLink.Studio(first, StudioSection.COLLABORATIONS, lang = lang)
+                    }
                     val stream = if (s.size == LIVE_STREAM_PARTS && s[2] == "live") s[LIVE_STREAM_PARTS - 1].takeIf(::isSafeId) else null
                     if (stream != null) return AppLink.Studio(first, StudioSection.LIVE, lang = lang, streamId = stream)
                     val video = if (s.getOrNull(2) == "videos") s.getOrNull(3)?.takeIf(::isSafeId) else null
                     AppLink.Studio(first, StudioSection.CONTENT, video, lang)
                 }
-                "settings" -> AppLink.Studio(first, StudioSection.PERMISSIONS.takeIf { s.getOrNull(2) == "permissions" }, lang = lang)
+                "settings" -> {
+                    val page = when (s.getOrNull(2)) {
+                        "permissions" -> StudioSection.PERMISSIONS
+                        "collaborations" -> StudioSection.COLLABORATION_SETTINGS
+                        else -> null
+                    }
+                    AppLink.Studio(first, page, lang = lang)
+                }
                 else -> AppLink.Studio(first, lang = lang)
             }
         }

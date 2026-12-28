@@ -45,7 +45,17 @@ object NotificationTexts {
         "channelMoveAccepted" to R.string.notification_channelMoveAccepted,
         "channelMoveDeclined" to R.string.notification_channelMoveDeclined,
         "channelMoveCancelled" to R.string.notification_channelMoveCancelled,
-        "channelMoveStopped" to R.string.notification_channelMoveStopped
+        "channelMoveStopped" to R.string.notification_channelMoveStopped,
+        "collaborationInvited" to R.string.notification_collaborationInvited,
+        "collaborationAccepted" to R.string.notification_collaborationAccepted,
+        "collaborationDeclined" to R.string.notification_collaborationDeclined,
+        "collaborationWithdrawn" to R.string.notification_collaborationWithdrawn,
+        "collaborationRemoved" to R.string.notification_collaborationRemoved,
+        "collaborationRemovedByTeam" to R.string.notification_collaborationRemovedByTeam,
+        "collaborationCancelledByTeam" to R.string.notification_collaborationCancelledByTeam,
+        "collaborationFileReplaced" to R.string.notification_collaborationFileReplaced,
+        "collaborationAudienceChanged" to R.string.notification_collaborationAudienceChanged,
+        "collaborationTakenDown" to R.string.notification_collaborationTakenDown
     )
 
     val keys: Set<String> get() = BY_KEY.keys

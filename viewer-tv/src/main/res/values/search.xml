@@ -4,4 +4,5 @@
     <string name="tv_voice_unavailable">Voice search is unavailable</string>
     <string name="tv_no_browser">No browser is available</string>
     <string name="tv_retry_video">Retry playback</string>
+    <string name="tv_press_back">Press Back to close</string>
 </resources>

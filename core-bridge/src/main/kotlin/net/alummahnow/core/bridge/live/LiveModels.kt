@@ -2,6 +2,9 @@ package net.alummahnow.core.bridge.live
 
 import java.time.Instant
 import kotlinx.serialization.Serializable
+import net.alummahnow.core.bridge.model.CreditedChannel
+import net.alummahnow.core.bridge.model.VideoCollaborator
+import net.alummahnow.core.bridge.model.VideoCredit
 
 /**
  * Live streams and premieres for viewers (wiki E17): what is on, what is coming, and the chat beside it. Reading only:
@@ -31,8 +34,20 @@ data class LiveStream(
     val startedAt: Instant? = null,
     val endedAt: Instant? = null,
     /** Over, and its recording can be watched. */
-    val hasRecording: Boolean = false
-)
+    val hasRecording: Boolean = false,
+    /** A recording's other credited channels, in the owner's order. */
+    val collaborators: List<VideoCollaborator> = emptyList(),
+    val channelAvatarUrl: String? = null,
+    val madeForKids: Boolean = false
+) {
+    /** The channels named on the recording, or null for one channel. */
+    fun credit(language: String): VideoCredit? = VideoCredit.of(
+        CreditedChannel(channelId, channelName.orEmpty(), null, channelAvatarUrl),
+        collaborators,
+        language,
+        madeForKids
+    )
+}
 
 /** One page of a channel's streams of one status. [next] is null on the last page. */
 data class LiveStreamPage(val streams: List<LiveStream>, val next: String? = null)

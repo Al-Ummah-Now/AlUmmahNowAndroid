@@ -37,10 +37,12 @@ import net.alummahnow.core.bridge.notifications.HttpNotificationsRepository
 import net.alummahnow.core.bridge.studio.AccountStanding
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.AnalyticsWindow
+import net.alummahnow.core.bridge.studio.CollaborationsView
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioError
 import net.alummahnow.core.bridge.studio.core.CoreChannelTeamRepository
+import net.alummahnow.core.bridge.studio.core.CoreCollaborationsRepository
 import net.alummahnow.core.bridge.studio.core.CoreStudioRepository
 import net.alummahnow.core.bridge.studio.core.CoreWidgetSource
 import net.alummahnow.core.bridge.studio.widgets.WidgetStream
@@ -121,7 +123,8 @@ class QaReadCheckTest {
         read("CoreStudioRepository.creatorAccess") { studio.creatorAccess() }
         val standing = read("CoreStudioRepository.accountStanding") { studio.accountStanding() }
         if (standing != null && standing != AccountStanding.GOOD) mistakes += "CoreStudioRepository.accountStanding: not good on QA"
-        read("CoreStudioRepository.features") { studio.features(channel) }
+        val features = read("CoreStudioRepository.features") { studio.features(channel) }
+        collaborationReads(CoreCollaborationsRepository(studio), channel, video, isOn = features?.collaborations == true)
         for (status in ContentStatus.entries) {
             val name = "CoreStudioRepository.content"
             list(name, seeded = status == ContentStatus.ALL) { studio.content(ContentQuery(channel, status)).items }
@@ -135,6 +138,33 @@ class QaReadCheckTest {
         val trash = read("CoreStudioRepository.softDeleteSupported") { studio.softDeleteSupported(channel) }
         if (trash == false) mistakes += "CoreStudioRepository.softDeleteSupported: the trash is not there"
         if (video != null) read("CoreStudioRepository.video") { studio.video(video) }
+    }
+
+    /** The app asks these only where collaborations are on; channel search is always there. */
+    private suspend fun collaborationReads(repository: CoreCollaborationsRepository, channel: String, video: String?, isOn: Boolean) {
+        list("CoreCollaborationsRepository.search", seeded = true) { repository.search(PROBE) }
+        if (!isOn) {
+            listOf("collaborators", "list", "settings", "collaboration", "preview", "captions").forEach {
+                leaveOut("CoreCollaborationsRepository.$it")
+            }
+            return
+        }
+        if (video != null) read("CoreCollaborationsRepository.collaborators") { repository.collaborators(video, channel) }
+        read("CoreCollaborationsRepository.settings") { repository.settings(channel) }
+        list("CoreCollaborationsRepository.list") { repository.list(channel, CollaborationsView.JOINED).items }
+        val waiting = list("CoreCollaborationsRepository.list") { repository.list(channel, CollaborationsView.INVITATIONS).items }
+        val invitation = waiting?.firstOrNull { it.item != null }
+        if (invitation == null) {
+            listOf("collaboration", "preview", "captions").forEach { leaveOut("CoreCollaborationsRepository.$it") }
+            return
+        }
+        read("CoreCollaborationsRepository.collaboration") { repository.collaboration(invitation.id) }
+        val track = read("CoreCollaborationsRepository.preview") { repository.preview(invitation.id) }?.captions?.firstOrNull()
+        if (track == null) {
+            leaveOut("CoreCollaborationsRepository.captions")
+        } else {
+            read("CoreCollaborationsRepository.captions") { repository.captions(invitation.id, track.language) }
+        }
     }
 
     private suspend fun studioTeamAndWidgetReads(studio: CoreStudioRepository, channel: String) {
@@ -236,6 +266,7 @@ class QaReadCheckTest {
     private suspend fun notificationReads() {
         val inbox = HttpNotificationsRepository(videosApi, { viewer }, http)
         read("NotificationsApi.badge") { inbox.badge() }
+        read("NotificationsApi.settings") { inbox.settings() }
         list("NotificationsApi.list") { inbox.list().items }
         // The creator hears about comments and subscribers, the viewer about new videos: other kinds of rows.
         list("NotificationsApi.list") { HttpNotificationsRepository(videosApi, { creator }, http).list(limit = 50).items }

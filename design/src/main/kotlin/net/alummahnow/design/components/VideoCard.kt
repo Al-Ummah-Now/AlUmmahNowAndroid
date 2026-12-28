@@ -58,7 +58,9 @@ data class VideoCardData(
     /** Null when unknown; 0 and unknown show no count. */
     val views: Long?,
     /** When it was published (ISO 8601), shown as "3 days ago"; null when unknown. */
-    val publishedAt: String?
+    val publishedAt: String?,
+    /** The channels named on it, the owner first; empty for a video of one channel. */
+    val credit: List<CreditChannel> = emptyList()
 )
 
 /** Test tag on every clickable video card (instrumented tests find cards without depending on locale). */
@@ -84,6 +86,7 @@ fun VideoCard(
             title = data.title,
             channel = data.channelName,
             meta = videoCardMeta(data.views, data.publishedAt),
+            credit = data.credit,
             modifier = Modifier.padding(top = FanousTokens.Spacing.sm, start = FanousTokens.Spacing.xs, end = FanousTokens.Spacing.xs)
         )
     }
@@ -98,7 +101,13 @@ fun VideoCard(
  * whose videos never carry one.
  */
 @Composable
-fun VideoCardText(title: String, channel: String?, meta: String?, modifier: Modifier = Modifier) {
+fun VideoCardText(
+    title: String,
+    channel: String?,
+    meta: String?,
+    modifier: Modifier = Modifier,
+    credit: List<CreditChannel> = emptyList()
+) {
     Column(modifier) {
         val style = MaterialTheme.typography.titleSmall.ownDirection()
         Text(
@@ -109,7 +118,12 @@ fun VideoCardText(title: String, channel: String?, meta: String?, modifier: Modi
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.heightIn(min = roomFor(style, TITLE_LINES))
         )
-        CardLine(channel.orEmpty())
+        if (credit.size > 1) {
+            val line = MaterialTheme.typography.bodySmall
+            CardCredit(credit, line, MaterialTheme.colorScheme.onSurfaceVariant, minHeight = roomFor(line, lines = 1))
+        } else {
+            CardLine(channel.orEmpty())
+        }
         meta?.let { CardLine(it) }
     }
 }

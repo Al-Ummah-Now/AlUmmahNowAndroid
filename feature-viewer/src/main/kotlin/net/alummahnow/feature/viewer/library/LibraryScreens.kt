@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.viewer.LibraryVideo
 import net.alummahnow.core.bridge.viewer.PlaylistVisibility
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
+import net.alummahnow.design.components.CardCredit
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
@@ -61,6 +62,7 @@ import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.discovery.forCard
 
 val LibraryList.title: Int get() = when (this) {
     LibraryList.HISTORY -> R.string.viewer_history
@@ -248,7 +250,11 @@ private fun VideoRow(video: LibraryVideo, list: LibraryList, onClick: () -> Unit
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            video.channelName?.takeIf { it.isNotBlank() }?.let {
+            val credit = video.credit(currentLocale().language).forCard()
+            if (credit.isNotEmpty()) {
+                CardCredit(credit, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            video.channelName?.takeIf { it.isNotBlank() && credit.isEmpty() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             LibraryVideoMeta(video)

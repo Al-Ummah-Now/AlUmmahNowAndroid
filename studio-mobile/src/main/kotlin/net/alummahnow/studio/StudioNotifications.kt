@@ -120,8 +120,9 @@ internal fun hasNativeStudioDestination(path: String): Boolean {
     return when (first) {
         "go" -> rest in STUDIO_WEB_SECTIONS
         "video" -> rest.size == 2 && rest.last() == "edit"
+        "collaborations" -> rest.size <= 1
         else -> rest.isEmpty() ||
-            rest == PERMISSIONS ||
+            rest in CHANNEL_SETTINGS ||
             rest in STUDIO_WEB_SECTIONS ||
             (rest.size == 3 && rest.take(2) == listOf("content", "live")) ||
             (rest.size == 4 && rest.take(2) == listOf("content", "videos") && rest.last() == "edit")
@@ -132,10 +133,11 @@ private val STUDIO_WEB_SECTIONS = setOf(
     listOf("dashboard"),
     listOf("analytics"),
     listOf("content"),
-    listOf("content", "videos")
+    listOf("content", "videos"),
+    listOf("content", "collaborations")
 )
 
-private val PERMISSIONS = listOf("settings", "permissions")
+private val CHANNEL_SETTINGS = setOf(listOf("settings", "permissions"), listOf("settings", "collaborations"))
 
 /**
  * The notifications of an upload point at the watch page and at the site's editor; here they open the video's own editor.

@@ -7,10 +7,13 @@ import java.io.File
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import net.alummahnow.core.AunException
 import net.alummahnow.core.UploadEngineInterface
 import net.alummahnow.core.UploadInfo
 import net.alummahnow.core.UploadRequest
 import net.alummahnow.core.UploadState
+import net.alummahnow.core.bridge.studio.CollaborationsRepository
+import net.alummahnow.core.bridge.studio.CollaboratorChoice
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.deletion.SecureDeletionRecords
@@ -41,7 +44,8 @@ class CoreUploadQueueTest {
     private fun queue(
         isBlocked: (String) -> Boolean = { blocked && it == "a" },
         onWorkNeeded: () -> Unit = {},
-        repositoryFor: (String) -> net.alummahnow.core.bridge.studio.StudioRepository = { error("no repository") }
+        repositoryFor: (String) -> net.alummahnow.core.bridge.studio.StudioRepository = { error("no repository") },
+        collaborationsFor: (String) -> CollaborationsRepository? = { null }
     ) = CoreUploadQueue(
         context = context,
         activeUserId = { active },
@@ -58,7 +62,8 @@ class CoreUploadQueueTest {
         holdTimeoutMs = 1_500,
         blocked = isBlocked,
         // Room for everything: CoreUploadQueueSpaceTest fills the disk.
-        freeBytes = { Long.MAX_VALUE / 2 }
+        freeBytes = { Long.MAX_VALUE / 2 },
+        collaborationsFor = collaborationsFor
     )
 
     private fun draft() = UploadDraft(source.path, "talk.mp4", 5, "video/mp4", "Talk", channelId = "c1")
@@ -619,6 +624,35 @@ class CoreUploadQueueTest {
             if (++rounds == 1) engine.finishAll(videoId = "vid-1")
         }
         assertEquals(0, repoRequested)
+    }
+
+    @Test
+    fun `the chosen channels are invited once the video exists, by the account that uploaded it`() = runTest {
+        val calls = mutableListOf<String>()
+        var failures = 1
+        val queue = queue(
+            collaborationsFor = { userId ->
+                CoreCollaborationsRepository(
+                    CoreStudioRepository(client = { error("no client") }, executePath = { call ->
+                        calls += "$userId ${call.method} ${call.pathParams["id"]} ${call.bodyJson.orEmpty()}".trim()
+                        if (failures-- > 0) throw AunException.Http(503u, "service_unavailable", "Try again")
+                        """{"success":true,"data":{"revision":"r1","limit":10,"collaborators":[],"refused":[]}}"""
+                    })
+                )
+            }
+        )
+        queue.enqueue(listOf(draft().copy(collaborators = listOf(CollaboratorChoice("c2", analytics = true), CollaboratorChoice("c3")))))
+        engines.getOrPut("a") { FakeEngine() }.next = UploadState.UPLOADING to null
+        active = "b"
+        var rounds = 0
+        queue.process { if (++rounds == 1) engines.getValue("a").finishAll(videoId = "vid-1") }
+        assertEquals("the server is busy", listOf("a GET vid-1"), calls)
+        assertTrue("the worker comes back to it", queue.hasWork())
+        queue.process {}
+        val saved = """{"revision":"r1","collaborators":[{"channelId":"c2","analytics":true},{"channelId":"c3","analytics":false}]}"""
+        assertEquals(listOf("a GET vid-1", "a GET vid-1", "a PUT vid-1 $saved"), calls)
+        queue.process {}
+        assertEquals("once", 3, calls.size)
     }
 
     /** aun-upload's engine as the queue uses it; its uploads end as [next] says. */

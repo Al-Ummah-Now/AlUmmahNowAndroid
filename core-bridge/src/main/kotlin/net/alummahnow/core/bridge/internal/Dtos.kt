@@ -2,6 +2,7 @@ package net.alummahnow.core.bridge.internal
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import net.alummahnow.core.bridge.model.VideoCollaborator
 
 @Serializable
 internal data class ListEnvelope(
@@ -47,7 +48,9 @@ internal data class VideoDto(
     val seriesNext: Boolean? = null,
     @Serializable(ServerRowsSerializer::class) val audioTracks: List<AudioTrackDto> = emptyList(),
     val allowDownloads: Boolean? = null,
-    val contentUrl: String? = null
+    val contentUrl: String? = null,
+    @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList(),
+    val madeForKids: Boolean? = null
 )
 
 @Serializable

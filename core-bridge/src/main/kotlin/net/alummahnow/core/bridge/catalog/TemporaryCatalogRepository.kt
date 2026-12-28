@@ -117,7 +117,7 @@ class TemporaryCatalogRepository(
                     // What is live is the page's own read (LiveRepository.channelStreams): it hides the tab while there is none
                     "home", "videos", "about", "live" -> true
                     "channels" -> populated.any { it.populatedContent?.channels.orEmpty().isNotEmpty() }
-                    "shorts", "playlists", "community" -> (tabs.counts[tab.id] ?: 0) > 0
+                    "shorts", "playlists", "community" -> tabs.holds(tab.id)
                     else -> false
                 }
         }.sortedBy { it.position }
@@ -178,7 +178,9 @@ class TemporaryCatalogRepository(
                     channelName = it.channelName,
                     publishedAt = null,
                     category = null,
-                    localizedChannelName = it.channelName?.let { name -> LocalizedText(name, it.channelNameLocalized) }
+                    localizedChannelName = it.channelName?.let { name -> LocalizedText(name, it.channelNameLocalized) },
+                    channelAvatarUrl = it.channelAvatarUrl?.takeIf { url -> url.isNotBlank() },
+                    collaborators = it.collaborators
                 )
             },
             body.next

@@ -13,6 +13,8 @@ import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.live.LiveStream
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.model.anyBlocked
+import net.alummahnow.core.bridge.model.isBlockedBy
 
 /**
  * Web URLs for reporting videos, channels, live streams, and live chat messages from guest viewers
@@ -114,7 +116,7 @@ class ViewerBlockStore(private val prefs: SharedPreferences? = null) {
     }
 
     fun filterVideos(videos: List<VideoSummary>): List<VideoSummary> =
-        videos.filterNot { isChannelBlocked(it.channelId, it.channelName) }
+        videos.filterNot { it.isBlockedBy(::isChannelBlocked) }
 
     fun filterRails(rails: List<Rail>): List<Rail> =
         rails.mapNotNull { rail ->
@@ -123,7 +125,7 @@ class ViewerBlockStore(private val prefs: SharedPreferences? = null) {
         }
 
     fun filterLiveStreams(streams: List<LiveStream>): List<LiveStream> =
-        streams.filterNot { isChannelBlocked(it.channelId, it.channelName) }
+        streams.filterNot { anyBlocked(it.channelId, it.channelName, it.collaborators, ::isChannelBlocked) }
 
     fun filterMessages(messages: List<LiveChatMessage>): List<LiveChatMessage> =
         messages.filterNot { isChatUserBlocked(it.userId, it.authorName) }

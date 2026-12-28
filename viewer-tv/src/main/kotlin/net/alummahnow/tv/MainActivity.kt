@@ -434,7 +434,9 @@ internal fun TvApp(
                                     page.items.map {
                                         VideoSummary(
                                             it.id, LocalizedText.of(it.title), it.thumbnailUrl, it.durationSeconds,
-                                            it.views ?: 0, null, it.channelName, it.publishedAt, null
+                                            it.views ?: 0, it.channelId, it.channelName, it.publishedAt, null,
+                                            channelAvatarUrl = it.channelAvatarUrl,
+                                            collaborators = it.collaborators
                                         )
                                     },
                                     page.nextCursor
@@ -479,7 +481,10 @@ internal fun TvApp(
                         )
                     }
                     TvScreen.Video -> if (catalog != null) {
-                        videoId?.let { id -> TvSearchPlayback(catalog, id, live.takeIf { liveVideo }) }
+                        videoId?.let { id ->
+                            val viewer = TvCreditViewer(accountContent?.viewer, currentUser, access?.channelIds.orEmpty(), discoverySignIn)
+                            TvSearchPlayback(catalog, id, live.takeIf { liveVideo }, viewer)
+                        }
                     }
                 }
             }

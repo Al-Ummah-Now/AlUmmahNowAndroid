@@ -15,6 +15,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.BulkChanges
+import net.alummahnow.core.bridge.studio.CollaboratorChoice
 import net.alummahnow.core.bridge.studio.CommentModeration
 import net.alummahnow.core.bridge.studio.CommentReportReason
 import net.alummahnow.core.bridge.studio.ContentQuery
@@ -29,6 +30,7 @@ import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.Visibility
+import net.alummahnow.fixtures.CollabFixture
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -79,6 +81,20 @@ class UploadTest {
         vm.updateForm { it.copy(tags = it.tags.typed("prayer")) }
         vm.start()
         assertEquals(listOf("fiqh", "prayer"), queue.drafts.single().single().tags)
+    }
+
+    @Test
+    fun `chosen channels go with every video of the batch, and the next batch starts without them`() = runTest {
+        val queue = FakeQueue()
+        val vm = UploadViewModel(queue, FakeRepo(), "c1", "C", { today }, { now }, { zone })
+        vm.addFiles(listOf(file("a.mp4"), file("b.mp4")))
+        vm.updateForm {
+            it.copy(collaborators = it.collaborators.add(CollabFixture.nur).add(CollabFixture.seerah).analytics("seerah", true))
+        }
+        vm.start()
+        val chosen = listOf(CollaboratorChoice("nur"), CollaboratorChoice("seerah", analytics = true))
+        assertEquals(listOf(chosen, chosen), queue.drafts.single().map { it.collaborators })
+        assertTrue(vm.state.value.form.collaborators.rows.isEmpty())
     }
 
     @Test

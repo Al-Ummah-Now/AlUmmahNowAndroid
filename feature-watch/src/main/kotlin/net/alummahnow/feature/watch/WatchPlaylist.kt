@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.random.Random
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.model.credit
+import net.alummahnow.design.components.CardCredit
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.joinWatchMeta
@@ -301,7 +303,9 @@ private fun PaneList(load: PlaylistLoad.Ready, position: Int?, locale: Locale, p
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    v.channelLabel(locale.language)?.let {
+                    val credit = v.credit(locale.language)
+                    if (credit != null) CardCredit(credit.forCard(), MaterialTheme.typography.bodySmall, f.colors.textSecondary.color)
+                    v.channelLabel(locale.language)?.takeIf { credit == null }?.let {
                         Text(
                             it,
                             style = MaterialTheme.typography.bodySmall,

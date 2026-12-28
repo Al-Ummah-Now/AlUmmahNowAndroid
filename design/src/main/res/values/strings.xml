@@ -185,4 +185,35 @@
     <string name="aun_theme_dark">Night (dark)</string>
     <string name="aun_theme_light">Parchment (light)</string>
     <string name="aun_language">Language</string>
+    <string name="notification_collaborationInvited">Invitation to collaborate</string>
+    <string name="notification_collaborationAccepted">Collaboration accepted</string>
+    <string name="notification_collaborationDeclined">Collaboration declined</string>
+    <string name="notification_collaborationWithdrawn">A channel left a collaboration</string>
+    <string name="notification_collaborationRemoved">Collaboration ended</string>
+    <string name="notification_collaborationRemovedByTeam">Collaboration removed</string>
+    <string name="notification_collaborationCancelledByTeam">Invitation cancelled</string>
+    <string name="notification_collaborationFileReplaced">A video was replaced</string>
+    <string name="notification_collaborationAudienceChanged">A video’s audience changed</string>
+    <string name="notification_collaborationTakenDown">A video was taken down</string>
+    <string name="aun_notif_collaboration_invited_msg">%1$s invited %2$s to collaborate on “%3$s”. Open it to accept or decline.</string>
+    <string name="aun_notif_collaboration_accepted_msg">%1$s is now a collaborator on “%2$s”.</string>
+    <string name="aun_notif_collaboration_declined_msg">%1$s declined to collaborate on “%2$s”.</string>
+    <string name="aun_notif_collaboration_withdrawn_msg">%1$s is no longer a collaborator on “%2$s”.</string>
+    <string name="aun_notif_collaboration_removed_msg">%1$s removed %2$s from the collaborators on “%3$s”.</string>
+    <string name="aun_notif_collaboration_removed_by_team_msg">The %4$s team removed %1$s from the collaborators on “%2$s”. Reason: %3$s</string>
+    <string name="aun_notif_collaboration_cancelled_by_team_msg">The %3$s team cancelled the invitation for %1$s to collaborate on “%2$s”.</string>
+    <string name="aun_notif_collaboration_file_replaced_msg">%1$s replaced the video file of “%3$s”, which %2$s collaborates on. You can leave the collaboration.</string>
+    <string name="aun_notif_collaboration_audience_changed_msg">%1$s changed whether “%3$s” is made for kids. %2$s collaborates on it and can leave.</string>
+    <string name="aun_notif_collaboration_taken_down_msg">“%2$s”, which %1$s collaborates on, was taken down. This does not count against your channel.</string>
+    <string name="aun_notif_setting_collaborations">Collaborations</string>
+    <string name="aun_notif_setting_collaborations_help">Invitations to collaborate on videos, their answers, and changes to videos your channel collaborates on</string>
+    <string name="aun_notif_settings">Notification settings</string>
+    <string name="aun_notif_setting_failed">Couldn\'t save this setting. Try again.</string>
+    <string name="aun_credit_and">and %1$s</string>
+    <string name="aun_credit_and_spaced">and %1$s</string>
+    <plurals name="aun_credit_more">
+        <item quantity="one">and %1$s more</item>
+        <item quantity="other">and %1$s more</item>
+    </plurals>
+    <string name="aun_credit_open">Show the channels in this video</string>
 </resources>

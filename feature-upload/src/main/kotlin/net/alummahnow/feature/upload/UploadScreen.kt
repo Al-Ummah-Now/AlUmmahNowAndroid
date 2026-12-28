@@ -78,6 +78,7 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.CollaborationChannel
 import net.alummahnow.core.bridge.studio.TagContext
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -104,6 +105,7 @@ import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.format.percentLabel
 import net.alummahnow.design.format.titleTooLongText
 import net.alummahnow.design.theme.FanousTokens
+import net.alummahnow.feature.collaborations.CollaboratorsField
 import net.alummahnow.feature.tags.TagField
 
 /** Callbacks of [UploadScreen]; [onPick] opens the system picker. */
@@ -119,8 +121,13 @@ class UploadActions(
     val onRetry: (String) -> Unit,
     val onCancel: (String) -> Unit,
     val onRemove: (String) -> Unit,
-    val defaultSchedule: () -> ZonedDateTime
+    val defaultSchedule: () -> ZonedDateTime,
+    /** The Collaborators field; null leaves it out. */
+    val collaborators: CollaboratorSearch? = null
 )
+
+/** Finds channels to invite. [channelId] is the uploading channel, which can't be added. */
+class CollaboratorSearch(val channelId: String, val find: suspend (String) -> List<CollaborationChannel>)
 
 /** Wires [UploadViewModel] to the system picker and the notification permission. */
 @Composable
@@ -128,7 +135,9 @@ fun UploadRoute(
     viewModel: UploadViewModel,
     modifier: Modifier = Modifier,
     termsRefused: Set<String> = emptySet(),
-    snackbarHostState: SnackbarHostState? = null
+    snackbarHostState: SnackbarHostState? = null,
+    /** Null where channels can't collaborate. */
+    searchChannels: (suspend (String) -> List<CollaborationChannel>)? = null
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -172,7 +181,8 @@ fun UploadRoute(
         onRetry = viewModel::retry,
         onCancel = viewModel::cancel,
         onRemove = viewModel::remove,
-        defaultSchedule = viewModel::defaultScheduleTime
+        defaultSchedule = viewModel::defaultScheduleTime,
+        collaborators = searchChannels?.let { CollaboratorSearch(viewModel.channelId, it) }
     )
     if (snackbarHostState == null) {
         Box(modifier.fillMaxSize()) {
@@ -340,6 +350,15 @@ private fun SetForAllSection(state: UploadUiState, titles: List<String>, actions
             name = "upload-tags",
             about = remember(titles, state.form.description) { TagContext.of(titles, state.form.description) }
         )
+        actions.collaborators?.let { search ->
+            CollaboratorsField(
+                state.form.collaborators,
+                onChange = { change -> actions.onForm { it.copy(collaborators = change(it.collaborators)) } },
+                channelId = search.channelId,
+                search = search.find,
+                enabled = !state.submitting
+            )
+        }
         ScheduleRow(state.form.scheduleAt, actions)
 
         state.error?.let {

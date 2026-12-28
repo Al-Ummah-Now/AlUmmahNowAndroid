@@ -59,6 +59,7 @@ import net.alummahnow.core.bridge.catalog.DiscoveryCategory
 import net.alummahnow.core.bridge.catalog.DiscoveryHit
 import net.alummahnow.core.bridge.catalog.DiscoveryQuery
 import net.alummahnow.core.bridge.catalog.DiscoverySuggestion
+import net.alummahnow.core.bridge.model.anyBlocked
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.joinMeta
@@ -502,7 +503,7 @@ private fun SearchResults(
         val entity = hit.entity
         val channelId = if (hit.type == "channel") hit.id else entity?.channelId ?: hit.channel?.id
         val channelName = if (hit.type == "channel") entity?.name else entity?.channelName ?: hit.channel?.name
-        entity != null && !isBlocked(channelId, channelName)
+        entity != null && !anyBlocked(channelId, channelName, entity.collaborators, isBlocked)
     }
     val finished = !loading && !failed && cursor == null
     if (finished && visible.isEmpty()) {

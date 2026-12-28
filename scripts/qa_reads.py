@@ -26,9 +26,10 @@ NOT_CHECKED = {
         "HttpAdminWork": "ask close retry",
         "HttpAppPushRegistrar": "*", "HttpAvatarUploader": "*", "HttpAttestationApi": "*", "PlayIntegrityProofProvider": "*",
         "HttpLiveRepository": "beat",
-        "NotificationsApi": "markAllRead markSeen updateQuietHours",
+        "NotificationsApi": "markAllRead markSeen setCategory updateQuietHours",
         "HttpReviewService":
             "answer claim decide recordCapture register removeMissed reveal saveMissed setClean unregister",
+        "CoreCollaborationsRepository": "accept decline leave save saveSettings", "top": "inviteAfterUpload",
         "CoreChannelTeamRepository": "accept cancelInvite changeRole decline invite removeMember",
         "CoreStudioRepository":
             "acceptCreatorTerms addToPlaylists appealReview bulkUpdate createChannel createLiveStream delete deleteLiveStream "

@@ -47,7 +47,9 @@ import java.util.Locale
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.model.credit
 import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.CreditChannel
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.NotificationCountBadge
@@ -317,7 +319,8 @@ fun VideoSummary.toCard(locale: Locale) = VideoCardData(
     durationSeconds = durationSeconds,
     channelName = localizedChannelName?.resolve(locale) ?: channelName,
     views = views,
-    publishedAt = publishedAt
+    publishedAt = publishedAt,
+    credit = credit(locale.language)?.channels.orEmpty().map { CreditChannel(it.name, it.avatarUrl) }
 )
 
 @Composable

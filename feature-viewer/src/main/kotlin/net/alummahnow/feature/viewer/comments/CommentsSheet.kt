@@ -445,10 +445,23 @@ private fun CommentRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                val role = comment.authorRole
+                if (role != null) {
+                    // A long name gives way before the badge does.
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    CommentRoleBadge(role)
+                }
                 Text(
                     // How long ago, as on the website ("3 days ago" / «قبل ٣ أيام»).
                     joinMeta(
-                        name,
+                        name.takeIf { role == null },
                         relativeTimeLabel(comment.createdAtMs),
                         if (comment.isEdited) stringResource(R.string.viewer_comment_edited) else null
                     ),

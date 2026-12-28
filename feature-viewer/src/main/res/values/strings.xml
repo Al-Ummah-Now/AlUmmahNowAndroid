@@ -295,4 +295,11 @@
     <string name="viewer_hub_empty_watch_later">Save videos to watch later and they will appear here</string>
     <string name="viewer_hub_empty_liked">Videos you like will appear here</string>
     <string name="viewer_hub_empty_playlists">Playlists you create will appear here</string>
+    <string name="collection_collaborations">Collaborations</string>
+    <string name="comment_role_creator">Creator</string>
+    <string name="comment_role_collaborator">Collaborator</string>
+    <string name="credit_sheet_title">Channels in this video</string>
+    <string name="credit_your_channel">Your channel</string>
+    <string name="credit_subscribe_to">Subscribe to %1$s</string>
+    <string name="credit_subscribed_to">Subscribed to %1$s</string>
 </resources>

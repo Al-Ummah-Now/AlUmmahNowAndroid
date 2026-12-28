@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -74,10 +75,14 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.links.ShortLinks
 import net.alummahnow.core.bridge.model.Chapter
+import net.alummahnow.core.bridge.model.VideoCredit
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.model.credit
 import net.alummahnow.design.components.ActionRowFit
+import net.alummahnow.design.components.CardCredit
 import net.alummahnow.design.components.ChannelAvatar
+import net.alummahnow.design.components.ChannelCreditBlock
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
@@ -96,6 +101,7 @@ import net.alummahnow.design.components.WatchActionPill
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.creditText
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.exactDateTimeLabel
@@ -181,7 +187,9 @@ class WatchEngagementSlots(
     val subscriberCount: @Composable (VideoDetail) -> Long?,
     val subscribe: @Composable (VideoDetail) -> Unit,
     val actions: @Composable (video: VideoDetail, afterLike: @Composable () -> Unit) -> Unit,
-    val below: @Composable (VideoDetail, WatchComments) -> Unit = { _, _ -> }
+    val below: @Composable (VideoDetail, WatchComments) -> Unit = { _, _ -> },
+    /** The channel row of a video of two channels or more; it replaces the row with [subscribe] in it. */
+    val credit: @Composable (VideoDetail, VideoCredit) -> Unit = { _, credit -> ChannelCreditBlock(credit.forCard(), null, null) }
 )
 
 /**
@@ -200,6 +208,8 @@ fun WatchScreen(
     modifier: Modifier = Modifier,
     safety: WatchSafetyActions? = null,
     isChannelBlocked: Boolean = false,
+    /** The blocked channel's name, when it is not the video's own but one credited on it. */
+    blockedChannelName: String? = null,
     onUnblockChannel: (() -> Unit)? = null,
     /** Where a fresh load starts (a link's `?t=`), in ms. Ignored when the player already has this video. */
     startPositionMs: Long = 0L,
@@ -232,7 +242,7 @@ fun WatchScreen(
                 }
                 if (isChannelBlocked) {
                     BlockedChannelView(
-                        channelName = state.video.summary.channelLabel(currentLocale().language),
+                        channelName = blockedChannelName ?: state.video.summary.channelLabel(currentLocale().language),
                         onUnblock = onUnblockChannel
                     )
                 } else {
@@ -336,8 +346,12 @@ private fun playerExtras(
 ): PlayerExtras {
     val locale = currentLocale()
     val language = locale.language
+    val resources = LocalResources.current
+    val channels = { v: VideoSummary ->
+        v.credit(language)?.let { c -> resources.creditText(c.channels.map { it.name }) } ?: v.channelLabel(language)
+    }
     val card = { v: VideoSummary ->
-        EndCard(v.id, v.title.resolve(locale), v.channelLabel(language), v.thumbnailUrl) { onVideoClick(v.id) }
+        EndCard(v.id, v.title.resolve(locale), channels(v), v.thumbnailUrl) { onVideoClick(v.id) }
     }
     val next = listNext?.first ?: upNext.next
     val playNext: (() -> Unit)? = listNext?.second ?: next?.let { { onVideoClick(it.id) } }
@@ -358,7 +372,7 @@ private fun playerExtras(
             } else {
                 EndScreenModel(
                     upNext = next?.let { v ->
-                        EndCard(v.id, v.title.resolve(locale), v.channelLabel(language), v.thumbnailUrl) { playNext?.invoke() }
+                        EndCard(v.id, v.title.resolve(locale), channels(v), v.thumbnailUrl) { playNext?.invoke() }
                     },
                     // A playlist shows no suggestions on its end screen, as on the website.
                     suggestions = if (listNext != null) emptyList() else upNext.ordered.filter { it.id != next?.id }.take(2).map(card),
@@ -610,7 +624,14 @@ private fun WatchDetailsHeader(page: WatchPage) {
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag("watch-title")
         )
-        WatchChannelRow(video, page.locale, hooks.engagement, hooks.onChannelClick, Modifier.padding(top = 10.dp))
+        val credit = video.summary.credit(page.locale.language)
+        if (credit != null) {
+            Box(Modifier.padding(top = 10.dp)) {
+                hooks.engagement?.credit?.invoke(video, credit) ?: ChannelCreditBlock(credit.forCard(), null, null)
+            }
+        } else {
+            WatchChannelRow(video, page.locale, hooks.engagement, hooks.onChannelClick, Modifier.padding(top = 10.dp))
+        }
         WatchActionRow(page, onDownloadFailed = { downloadError = it }, modifier = Modifier.padding(top = FanousTokens.Spacing.md))
         if (downloadError) {
             Text(
@@ -1043,7 +1064,9 @@ internal fun RelatedVideoCard(
             )
             val channel = video.channelLabel(locale.language)
             val channelId = video.channelId?.takeIf { it.isNotBlank() }
-            if (channel != null) {
+            val credit = video.credit(locale.language)
+            if (credit != null) CardCredit(credit.forCard(), RELATED_SUB, LocalFanous.current.colors.textSecondary.color)
+            if (channel != null && credit == null) {
                 val open = if (channelId != null && onChannelClick != null) ({ onChannelClick(channelId) }) else null
                 Text(
                     channel,

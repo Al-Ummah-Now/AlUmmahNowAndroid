@@ -144,6 +144,25 @@ data class CalendarEvent(
         if (language == "ar" && !channelNameAr.isNullOrBlank()) channelNameAr else channelName
 }
 
+/**
+ * Which kinds of notifications the person gets (`GET /api/notifications/settings`). [categories] are the ones this
+ * server lets them choose: one whose feature is off is not listed, and is not shown.
+ */
+@Serializable
+data class NotificationSettings(
+    val settings: Map<String, Boolean> = emptyMap(),
+    val categories: List<String> = emptyList()
+) {
+    fun offers(category: String): Boolean = category in categories
+
+    /** On unless it was turned off, as on the server. */
+    fun isOn(category: String): Boolean = settings[category] != false
+
+    companion object {
+        const val COLLABORATIONS = "collaborations"
+    }
+}
+
 interface NotificationsRepository {
     suspend fun badge(): NotificationBadge
     suspend fun list(limit: Int = 20, cursor: String? = null): NotificationsPage
@@ -151,6 +170,10 @@ interface NotificationsRepository {
     suspend fun markAllRead(): NotificationBadge
     suspend fun quietHours(): NotificationQuietHours
     suspend fun updateQuietHours(patch: QuietHoursPatch): NotificationQuietHours
+    suspend fun settings(): NotificationSettings = NotificationSettings()
+
+    /** Turns one category on or off; the others stay as they are. */
+    suspend fun setCategory(category: String, on: Boolean): NotificationSettings = NotificationSettings()
 }
 
 /**
@@ -281,6 +304,17 @@ private class NotificationsApi(private val execute: suspend (PathCall) -> String
     override suspend fun updateQuietHours(patch: QuietHoursPatch): NotificationQuietHours {
         val payload = patchJson.encodeToString(QuietHoursPatch.serializer(), patch)
         return send<Envelope<NotificationQuietHours>>("PUT", "/api/notifications/quiet-hours", body = payload).result
+    }
+
+    override suspend fun settings(): NotificationSettings =
+        send<Envelope<NotificationSettings>>("GET", "/api/notifications/settings").result
+
+    @Serializable
+    private data class SettingsBody(val settings: Map<String, Boolean>)
+
+    override suspend fun setCategory(category: String, on: Boolean): NotificationSettings {
+        val payload = json.encodeToString(SettingsBody.serializer(), SettingsBody(mapOf(category to on)))
+        return send<Envelope<NotificationSettings>>("PUT", "/api/notifications/settings", body = payload).result
     }
 
     /** Leaves out unchanged (null) fields; every set field, `false` included, is written. */

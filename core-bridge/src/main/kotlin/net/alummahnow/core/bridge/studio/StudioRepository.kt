@@ -106,6 +106,9 @@ sealed class StudioError(message: String) : Exception(message) {
     /** The server did not change the channel's team, or answer the invitation, and said why. */
     class TeamRefused(val reason: TeamRefusal) : StudioError("team refused: ${reason.code}")
 
+    /** The server did not save the collaborators, or take the answer to an invitation, and said why. */
+    class CollaborationRefused(val reason: CollaborationRefusal) : StudioError("collaboration refused: ${reason.code}")
+
     /** The writer changed the comment since it was read: nothing was decided. [current] is the text that waits now. */
     class CommentChanged(val current: HeldComment) : StudioError("text changed")
 

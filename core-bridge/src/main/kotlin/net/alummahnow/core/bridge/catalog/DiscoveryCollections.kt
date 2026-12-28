@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import net.alummahnow.core.bridge.internal.ServerRowsSerializer
 import net.alummahnow.core.bridge.internal.toSummary
 import net.alummahnow.core.bridge.live.LiveStream
+import net.alummahnow.core.bridge.model.VideoCollaborator
 import net.alummahnow.core.bridge.model.VideoSummary
 
 data class PublicPlaylist(val playlist: DiscoveryEntity, val videos: List<VideoSummary>)
@@ -54,8 +55,12 @@ data class PublicChannelPage(val items: List<DiscoveryEntity>, val cursor: Strin
 internal data class ChannelTabEnvelope(
     @Serializable(ServerRowsSerializer::class) val tabs: List<PublicChannelTab> = emptyList(),
     val counts: Map<String, Int> = emptyMap(),
+    /** Which tabs also hold videos of other channels that credit this one: such a tab shows although its count is 0. */
+    val hasCollaborations: Map<String, Boolean> = emptyMap(),
     val defaultTab: String = "home"
-)
+) {
+    fun holds(tab: String): Boolean = (counts[tab] ?: 0) > 0 || hasCollaborations[tab] == true
+}
 
 @Serializable
 internal data class ChannelSectionEnvelope(val result: ChannelSectionResult)
@@ -104,5 +109,7 @@ internal data class ShortsItem(
     val channelName: String? = null,
     val channelNameLocalized: Map<String, String> = emptyMap(),
     val durationSeconds: Double? = null,
-    val poster: String? = null
+    val poster: String? = null,
+    val channelAvatarUrl: String? = null,
+    @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList()
 )

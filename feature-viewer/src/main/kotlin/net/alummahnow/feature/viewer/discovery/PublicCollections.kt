@@ -60,16 +60,20 @@ import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.PublicChannel
 import net.alummahnow.core.bridge.catalog.PublicChannelSection
+import net.alummahnow.core.bridge.catalog.PublicChannelSectionContent
 import net.alummahnow.core.bridge.catalog.PublicChannelTab
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.live.LiveStream
+import net.alummahnow.core.bridge.model.anyBlocked
+import net.alummahnow.core.bridge.model.isBlockedBy
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.design.components.VideoRail
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
@@ -79,6 +83,7 @@ import net.alummahnow.feature.live.ChannelLiveError
 import net.alummahnow.feature.live.ChannelLiveState
 import net.alummahnow.feature.live.LiveCard
 import net.alummahnow.feature.live.channelLiveItems
+import net.alummahnow.feature.live.creditChannels
 import net.alummahnow.feature.viewer.R
 import net.alummahnow.feature.viewer.noticeFor
 
@@ -372,7 +377,7 @@ private fun ChannelTabContent(
         "community" -> "post"
         else -> "video"
     }
-    val visible = entries.filterNot { isBlocked(it.channelId, it.channelName) }
+    val visible = entries.filterNot { it.isBlockedBy(isBlocked) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(240.dp),
         contentPadding = PaddingValues(16.dp),
@@ -400,14 +405,18 @@ private fun LazyListScope.sectionItems(
     isBlocked: (String?, String?) -> Boolean
 ) {
     val content = section.populatedContent ?: return
+    if (section.type == COLLABORATIONS_SECTION) {
+        collaborationItems(section, content, onOpen, isBlocked)
+        return
+    }
     val spotlight = content.spotlight?.let { listOfNotNull(it.trailer ?: it.returning) }.orEmpty()
-    val videos = (spotlight + content.videos).distinctBy { it.id }.filterNot { isBlocked(it.channelId, it.channelName) }
+    val videos = (spotlight + content.videos).distinctBy { it.id }.filterNot { it.isBlockedBy(isBlocked) }
     val channels = content.channels.filterNot { isBlocked(it.id, it.name) }
     val other = listOf(
         "playlist" to (listOfNotNull(content.playlist) + content.playlists),
         "channel" to channels,
         "post" to content.posts
-    ).map { (type, items) -> type to items.filterNot { isBlocked(it.channelId, it.channelName) } }
+    ).map { (type, items) -> type to items.filterNot { it.isBlockedBy(isBlocked) } }
     if (videos.isEmpty() && content.streams.isEmpty() && other.all { it.second.isEmpty() }) return
     item(key = section.id) {
         val language = currentLocale().language
@@ -455,6 +464,40 @@ private fun LazyListScope.sectionItems(
     }
 }
 
+/** Other channels' videos and recordings this channel is credited on, in one row, newest first. */
+private fun LazyListScope.collaborationItems(
+    section: PublicChannelSection,
+    content: PublicChannelSectionContent,
+    onOpen: (String, String) -> Unit,
+    isBlocked: (String?, String?) -> Boolean
+) {
+    val videos = content.videos.distinctBy { it.id }.filterNot { it.isBlockedBy(isBlocked) }
+    val streams = content.streams.distinctBy { it.id }
+        .filterNot { anyBlocked(it.channelId, it.channelName, it.collaborators, isBlocked) }
+    if (videos.isEmpty() && streams.isEmpty()) return
+    item(key = section.id) {
+        val language = currentLocale().language
+        val types = videos.associate { it.id to if (it.isShort == true) "short" else "video" } + streams.associate { it.id to "live" }
+        val cards = (videos.map { it.card(language) } + streams.map { it.card(language) })
+            .sortedByDescending { AunFormat.parseInstant(it.publishedAt) ?: Instant.EPOCH }
+        val title = section.title?.trim()?.takeUnless { it.isEmpty() || GENERIC_SECTION.matches(it) }
+            ?: stringResource(sectionTitle(section))
+        VideoRail(title, cards, onItemClick = { card -> onOpen(types[card.id] ?: "video", card.id) }, cardWidth = 256.dp)
+    }
+}
+
+/** A recording among videos: the same card, with the day it was on. */
+private fun LiveStream.card(language: String) = VideoCardData(
+    id,
+    title,
+    thumbnailUrl,
+    durationSeconds = null,
+    channelName = channelName,
+    views = null,
+    publishedAt = (endedAt ?: startedAt)?.toString(),
+    credit = creditChannels(language)
+)
+
 /** The live streams of a channel's section, each with its picture and a badge or start time. */
 @Composable
 private fun SectionStreams(streams: List<LiveStream>, onOpen: (String, String) -> Unit) {
@@ -496,7 +539,7 @@ fun PublicPlaylistScreen(
                 if (result == null) CircularProgressIndicator(Modifier.padding(16.dp)) else CollectionRetry { attempt++ }
             }
         } else {
-            val videos = data.videos.filterNot { isBlocked(it.channelId, it.channelName) }
+            val videos = data.videos.filterNot { it.isBlockedBy(isBlocked) }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -535,7 +578,9 @@ private fun net.alummahnow.core.bridge.model.VideoSummary.toEntity() = Discovery
     dateCreated = publishedAt,
     channelId = channelId,
     channelName = channelName,
-    channelNameLocalized = localizedChannelName?.translations.orEmpty()
+    channelNameLocalized = localizedChannelName?.translations.orEmpty(),
+    channelAvatarUrl = channelAvatarUrl,
+    collaborators = collaborators
 )
 
 private fun LazyListScope.entityRows(items: List<DiscoveryEntity>, type: String, onOpen: (String, String) -> Unit) {
@@ -559,7 +604,7 @@ private suspend fun <T> readPublic(load: suspend () -> T): Result<T> = try {
 
 private fun PublicChannelTab.label(language: String) = nameLocalized[language] ?: name
 
-private fun net.alummahnow.core.bridge.catalog.PublicChannelSectionContent.hasItems() =
+private fun PublicChannelSectionContent.hasItems() =
     videos.isNotEmpty() ||
         playlist != null ||
         playlists.isNotEmpty() ||
@@ -575,7 +620,8 @@ private fun DiscoveryEntity.card(language: String) = VideoCardData(
     duration?.toLong(),
     channelNameLocalized[language] ?: channelName,
     views,
-    shownDate
+    shownDate,
+    credit(language).forCard()
 )
 
 private fun sectionTitle(section: PublicChannelSection): Int = when (section.type) {
@@ -586,9 +632,11 @@ private fun sectionTitle(section: PublicChannelSection): Int = when (section.typ
     "live_streams" -> if (section.liveFilter == "past") R.string.collection_past_live else R.string.collection_live
     "liked_videos" -> R.string.collection_liked
     "single_playlist", "multiple_playlists", "created_playlists" -> R.string.discovery_playlists
+    "collaborations" -> R.string.collection_collaborations
     "featured_channels", "subscribed_channels" -> R.string.discovery_channels
     "community_posts" -> R.string.discovery_posts
     else -> R.string.discovery_videos
 }
 
+private const val COLLABORATIONS_SECTION = "collaborations"
 private val GENERIC_SECTION = Regex("[a-z_]+ section")
