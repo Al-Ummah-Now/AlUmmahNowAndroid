@@ -52,6 +52,9 @@ data class SubscriptionsState(
 
     /** The account has no subscription, for certain. */
     val none: Boolean get() = !loading && !failed && !narrowed && channels?.isEmpty() == true
+
+    /** The next page may be asked for by itself: a failed one waits for "Try again" */
+    val canLoadMore: Boolean get() = hasMore && !loading && next == NextPage.Idle
 }
 
 /** All subscriptions: the account's channels, searched, filtered and sorted by the server, with a way out of each. */

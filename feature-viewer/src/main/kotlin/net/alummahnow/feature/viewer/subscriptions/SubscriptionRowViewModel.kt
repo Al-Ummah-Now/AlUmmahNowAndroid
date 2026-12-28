@@ -34,6 +34,9 @@ data class SubscriptionRowState(
 ) {
     /** The account has no subscription, for certain. */
     val none: Boolean get() = total == 0
+
+    /** The next page may be asked for by itself: a failed one waits for "Try again" */
+    val canLoadMore: Boolean get() = hasMore && !loading && next == NextPage.Idle
 }
 
 /** The answer, or null when it failed (logged without content). */

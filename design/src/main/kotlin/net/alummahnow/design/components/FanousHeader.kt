@@ -28,7 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -177,17 +180,26 @@ private val ERFC_COEFFICIENTS = listOf(
     0.27886807, -1.13520398, 1.48851587, -0.82215223, 0.17087277
 )
 
-/** A screen title on the header, in `navText`. */
+/** A screen title on the header, in `navText`. One that does not fit in a line has two smaller ones. */
 @Composable
 fun FanousHeaderTitle(text: String, modifier: Modifier = Modifier, large: Boolean = false) {
+    var tight by remember(text, large) { mutableStateOf(false) }
     Text(
         text,
         modifier.semantics { heading() },
         color = headerInk().text,
-        fontSize = if (large) 22.sp else 18.sp,
+        fontSize = if (tight) {
+            15.sp
+        } else if (large) {
+            22.sp
+        } else {
+            18.sp
+        },
+        lineHeight = if (tight) 20.sp else TextUnit.Unspecified,
         fontWeight = if (large) FontWeight.Bold else FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+        maxLines = if (tight) 2 else 1,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (it.hasVisualOverflow) tight = true }
     )
 }
 

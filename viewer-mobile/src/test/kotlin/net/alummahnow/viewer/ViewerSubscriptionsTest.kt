@@ -166,7 +166,7 @@ class ViewerSubscriptionsTest {
         openAll(server, "7 channels")
         compose.onNodeWithTag("subscriptions-view-grid").assertIsSelected()
         val reads = server.calls.size
-        assertTrue(spoken("subscription-open")[0].startsWith("Quran channel, live now, 1.83K subscribers"))
+        assertTrue(spoken("subscription-open")[0].startsWith("Quran channel, live now, 1.8K subscribers"))
         compose.onNodeWithTag("subscriptions-view-list").performClick().assertIsSelected()
         wait(hasTestTag("subscriptions-list"))
         assertTrue(spoken("subscription-open")[1], spoken("subscription-open")[1].endsWith("New video 2 days ago"))

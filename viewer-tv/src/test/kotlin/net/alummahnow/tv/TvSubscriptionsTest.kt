@@ -14,9 +14,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.alummahnow.core.bridge.catalog.CatalogRepository
@@ -31,6 +33,7 @@ import net.alummahnow.viewer.SubscriptionServer
 import net.alummahnow.viewer.WithFixtureImages
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -41,7 +44,14 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
 class TvSubscriptionsTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    /** A TV is never in touch mode, where a button cannot have the focus */
+    @get:Rule(order = 0)
+    val remote = object : ExternalResource() {
+        override fun before() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun `the remote opens a channel of the row and Back returns to it`() {
@@ -64,6 +74,7 @@ class TvSubscriptionsTest {
         open()
         openAll()
         val card = hasTestTag("subscription-open") and hasContentDescription("Friday reminders", substring = true)
+        compose.onNodeWithTag("subscriptions-grid").performScrollToNode(card)
         compose.onNode(card).requestFocus()
         press(Key.DirectionCenter)
         wait(hasText("Recitations and reflections from the Quran."))

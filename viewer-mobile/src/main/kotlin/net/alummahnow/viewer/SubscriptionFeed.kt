@@ -1,6 +1,5 @@
 package net.alummahnow.viewer
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,20 +48,22 @@ internal fun SubscriptionFeed(
     val row = rememberSubscriptionRow(repository, userId)
     val channels by row.state.collectAsStateWithLifecycle()
     val videos = filter(feed.videos)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        header()
-        BoxWithConstraints {
-            val columns = (maxWidth / 300.dp).toInt().coerceAtLeast(1)
-            LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("subscriptions")) {
-                item("channels") {
-                    SubscriptionRow(
-                        channels,
-                        SubscriptionRowActions({ onChannel(it.id) }, onAllSubscriptions, row::refresh, row::loadMore),
-                        isBlocked = channelBlocked
-                    )
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column {
+            header()
+            BoxWithConstraints {
+                val columns = (maxWidth / 300.dp).toInt().coerceAtLeast(1)
+                LazyColumn(Modifier.fillMaxSize().testTag("subscriptions")) {
+                    item("channels") {
+                        SubscriptionRow(
+                            channels,
+                            SubscriptionRowActions({ onChannel(it.id) }, onAllSubscriptions, row::refresh, row::loadMore),
+                            isBlocked = channelBlocked
+                        )
+                    }
+                    if (channels.none && feed.isEmpty) item("none") { NoSubscriptions(onFindChannels) }
+                    videoFeed(feed, videos, title = null, onVideo, noVideosText(channels), columns)
                 }
-                if (channels.none && feed.isEmpty) item("none") { NoSubscriptions(onFindChannels) }
-                videoFeed(feed, videos, title = null, onVideo, noVideosText(channels), columns)
             }
         }
     }
