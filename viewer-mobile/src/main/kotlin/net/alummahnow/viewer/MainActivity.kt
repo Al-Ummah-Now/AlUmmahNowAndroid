@@ -420,7 +420,8 @@ internal fun ViewerNavHost(
     val community = remember(container, personal, authState) {
         val photo = (personal as? AuthState.SignedIn)?.let { user -> user.avatarUrl?.let { user.accountId to it } }
         val identity = (authState as? AuthState.SignedIn)?.let { ComposerIdentity(it.displayName, it.avatarUrl) }
-        CommunityHooks(container.viewerTerms ?: ViewerTermsStore(), container.blockStore, photo, identity) { url -> openPageRef.value(url) }
+        val terms = container.viewerTerms ?: ViewerTermsStore()
+        CommunityHooks(terms, container.blockStore, photo, identity, container.commentReviews) { url -> openPageRef.value(url) }
     }
     val account = rememberViewerAccount(container, redirects, openSignIn)
     LaunchedEffect(userId, personalRepo) {

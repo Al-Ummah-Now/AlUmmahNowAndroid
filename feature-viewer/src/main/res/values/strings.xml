@@ -101,6 +101,10 @@
     <string name="viewer_comment_hearted">Liked by the creator</string>
     <string name="viewer_comment_held_label">Waiting for the creator to review</string>
     <string name="viewer_comment_held">Your comment is waiting for the creator to review it.</string>
+    <string name="viewer_comment_edit_held_label">Edit held for review</string>
+    <string name="viewer_comment_edit_held">Only you see your new text until the channel approves it. Everyone else sees the earlier one.</string>
+    <string name="viewer_comment_text_changed">Nothing was published: the writer changed the comment. The new text is shown.</string>
+    <string name="viewer_comment_text_changed_row">The writer changed this comment while you were deciding, so nothing was published. This is the new text: decide again.</string>
     <string name="viewer_comments_off">Comments are turned off.</string>
     <string name="viewer_comments_held_mode">The creator reviews comments before they appear.</string>
     <string name="viewer_comments_empty">No comments yet. Start the conversation.</string>

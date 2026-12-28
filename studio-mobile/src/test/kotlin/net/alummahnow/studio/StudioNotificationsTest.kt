@@ -114,6 +114,9 @@ class StudioNotificationsTest {
             Triple("reviewApproved", "/studio/video/v1/edit", AppLink.Studio(videoId = "v1")),
             Triple("reviewApproved", "/studio/ca/content/live/s1", AppLink.Studio("ca", StudioSection.LIVE, streamId = "s1")),
             Triple("reviewRejected", "/studio", AppLink.Studio()),
+            Triple("postCommentHeld", "/studio/ca/comments?tab=held", AppLink.Studio("ca", StudioSection.DASHBOARD)),
+            Triple("videoCommentHeld", "/studio/ca/comments?tab=held", AppLink.Studio("ca", StudioSection.DASHBOARD)),
+            Triple("commentEditHeld", "/studio/ca/comments?tab=held", AppLink.Studio("ca", StudioSection.DASHBOARD)),
             Triple("channelRoleChanged", "/studio/ca", AppLink.Studio("ca", StudioSection.DASHBOARD))
         )
         for (language in listOf("en", "ar")) {

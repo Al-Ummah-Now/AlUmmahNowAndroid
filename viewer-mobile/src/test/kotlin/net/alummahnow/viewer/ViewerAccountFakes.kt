@@ -200,7 +200,13 @@ internal class SignInContainer(
 
     override suspend fun accessibleChannels() = channels
     private val bridge = SessionAuthBridge(session, CoroutineScope(Dispatchers.Unconfined))
-    override val catalog: CatalogRepository = BrandCatalog(arabic)
+    private val brand = BrandCatalog(arabic)
+
+    /** The account that owns every video; null keeps the fixture's. */
+    var ownerUserId: String? = null
+    override val catalog: CatalogRepository = object : CatalogRepository by brand {
+        override suspend fun video(id: String) = brand.video(id).let { it.copy(ownerUserId = ownerUserId ?: it.ownerUserId) }
+    }
     override val displayPrefs = DisplayPrefsStore(context)
     override val blockStore = ViewerBlockStore()
     override val viewerTerms = ViewerTermsStore()

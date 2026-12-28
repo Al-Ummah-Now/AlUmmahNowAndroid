@@ -37,6 +37,9 @@ sealed interface DashboardSection<out T> {
 sealed interface HeldCommentAction {
     data object Approve : HeldCommentAction
     data object Remove : HeldCommentAction
+
+    /** Refuses the new text of a public comment, which stays up with the one everyone sees. */
+    data object KeepText : HeldCommentAction
     data object HideAuthor : HeldCommentAction
     data class Report(val reason: CommentReportReason, val details: String?) : HeldCommentAction
 }
@@ -56,6 +59,8 @@ sealed interface DashboardUiState {
         val drafts: DashboardSection<List<StudioVideo>> = DashboardSection.Hidden,
         val scheduled: DashboardSection<List<StudioVideo>> = DashboardSection.Hidden,
         val pendingComments: Set<String> = emptySet(),
+        /** Changed by their writer while the creator was deciding: the new text is shown, to decide on again. */
+        val changedComments: Set<String> = emptySet(),
         val loadingMoreComments: Boolean = false,
         @param:StringRes val commentMessage: Int? = null,
         val commentError: Boolean = false
@@ -120,6 +125,16 @@ class DashboardViewModel(
             mutableState.value = current.copy(comments = DashboardSection.Hidden, commentMessage = null, commentError = false)
             return
         }
+        if (failure is StudioError.CommentChanged) {
+            val now = failure.current
+            mutableState.value = current.copy(
+                comments = DashboardSection.Ready(summary.copy(items = summary.items.map { if (it.id == now.id) now else it })),
+                changedComments = current.changedComments + now.id,
+                commentMessage = R.string.studio_held_text_changed,
+                commentError = true
+            )
+            return
+        }
         val updated = if (failure == null && action !is HeldCommentAction.Report) {
             if (action == HeldCommentAction.HideAuthor) hiddenCommentIds += ids
             val remaining = summary.items.filterNot { it.id in ids }
@@ -139,7 +154,8 @@ class DashboardViewModel(
 
     private fun affectedCommentIds(summary: CommentsSummary, comment: HeldComment, action: HeldCommentAction): Set<String> =
         when (action) {
-            HeldCommentAction.Approve, HeldCommentAction.Remove -> if (comment.canModerate) setOf(comment.id) else emptySet()
+            HeldCommentAction.Approve, HeldCommentAction.Remove, HeldCommentAction.KeepText ->
+                if (comment.canModerate) setOf(comment.id) else emptySet()
             HeldCommentAction.HideAuthor -> if (comment.authorId == null) {
                 emptySet()
             } else {
@@ -157,6 +173,10 @@ class DashboardViewModel(
             HeldCommentAction.Remove -> {
                 repository.moderateComment(channelId, comment, CommentModeration.REMOVE)
                 R.string.studio_held_removed
+            }
+            HeldCommentAction.KeepText -> {
+                repository.moderateComment(channelId, comment, CommentModeration.KEEP_TEXT)
+                R.string.studio_held_text_kept
             }
             HeldCommentAction.HideAuthor -> {
                 val authorId = requireNotNull(comment.authorId)

@@ -16,10 +16,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.alummahnow.core.bridge.studio.CommentsSummary
 import net.alummahnow.core.bridge.studio.CreatorAccess
+import net.alummahnow.core.bridge.studio.HeldComment
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.UserFeatures
+import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
+import net.alummahnow.feature.studio.R as StudioR
 import net.alummahnow.feature.studio.content.ContentActions
 import net.alummahnow.feature.studio.content.ContentScreen
 import net.alummahnow.feature.studio.content.ContentUiState
@@ -60,6 +63,26 @@ class FeatureStateShots {
         drafts = DashboardSection.Ready(drafts),
         scheduled = DashboardSection.Ready(scheduled)
     )
+
+    private fun changedComments(arabic: Boolean): DashboardUiState.Content {
+        fun text(en: String, ar: String) = if (arabic) ar else en
+        val again = HeldComment(
+            "h1", text("May Allah reward you. When is the next lesson?", "جزاكم الله خيرًا. متى الدرس القادم؟"), text("Yusuf", "يوسف"),
+            "u-yusuf", "video", "v1", false, "2", text("May Allah reward you.", "جزاكم الله خيرًا.")
+        )
+        val waiting = HeldComment(
+            "h2", text("I shared it with my family and friends.", "شاركتها مع عائلتي وأصدقائي."), text("Maryam", "مريم"),
+            "u-maryam", "post", "p1", false, "1", text("I shared it with my family.", "شاركتها مع عائلتي.")
+        )
+        return DashboardUiState.Content(
+            CreatorAccess(false, false, null),
+            counts = null,
+            comments = DashboardSection.Ready(CommentsSummary(held = 2, inbox = 5, items = listOf(again, waiting))),
+            changedComments = setOf(again.id),
+            commentMessage = StudioR.string.studio_held_text_changed,
+            commentError = true
+        )
+    }
 
     private val contentActions = ContentActions(
         onStatus = {}, onQuery = {}, onPickSuggestion = {}, onToggle = {}, onSelectAll = {}, onClearSelection = {}, onEdit = {},
@@ -111,6 +134,11 @@ class FeatureStateShots {
                 onRetry = {}
             )
         },
+        // A changed comment that waits, and one its writer changed again while the creator was deciding.
+        "comments-changed" to frame(studioTabs(noUpload, analyticsVisible = true), StudioTab.DASHBOARD) {
+            val arabic = currentLocale().language == "ar"
+            DashboardScreen(changedComments(arabic), onRetry = {})
+        },
         // Nothing left on the Dashboard (no uploads, every section off): Studio opens Content first, and with
         // Recently deleted off there is no such filter.
         "content-only" to frame(studioTabs(noUpload, analyticsVisible = false, dashboardVisible = false), StudioTab.CONTENT) {
@@ -138,7 +166,7 @@ class FeatureStateShots {
 
     // On a phone, comments-off and section-failed differ from all-on only below the fold, so their phone frames
     // would be identical to all-on; the tablet frames show those two states.
-    private val phoneStates = setOf("all-on", "upload-off", "analytics-off", "content-only")
+    private val phoneStates = setOf("all-on", "upload-off", "analytics-off", "comments-changed", "content-only")
 
     @Test fun phoneEn() = set(StoreLocale.EN, StoreDevice.PHONE, ThemeMode.DARK, phoneStates)
 

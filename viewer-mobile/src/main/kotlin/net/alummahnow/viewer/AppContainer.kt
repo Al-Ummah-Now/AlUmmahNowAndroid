@@ -51,9 +51,11 @@ import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
 import net.alummahnow.core.bridge.telemetry.NullTelemetryService
 import net.alummahnow.core.bridge.telemetry.TelemetryService
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
+import net.alummahnow.core.bridge.viewer.CommentReviewWatching
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
 import net.alummahnow.core.bridge.viewer.GuestTokens
 import net.alummahnow.core.bridge.viewer.HttpAvatarUploader
+import net.alummahnow.core.bridge.viewer.RealtimeCommentReviews
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.DisplayPrefsStore
@@ -88,6 +90,9 @@ interface ViewerContainer {
     /** What a signed-in viewer does on the site: like, subscribe, save, history, comments, chat, posts, profile. */
     val viewer: ViewerRepository? get() = null
     fun viewerFor(userId: String?, channelId: String?): ViewerRepository? = viewer
+
+    /** The channel's decisions on the viewer's own waiting comments, as they are made. Null for a guest and in tests. */
+    val commentReviews: CommentReviewWatching? get() = null
 
     /** Terms accepted before the first comment, chat message or post, per account. Null in builds without [viewer]. */
     val viewerTerms: ViewerTermsStore? get() = null
@@ -210,6 +215,9 @@ class AppContainer(context: Context) : ViewerContainer {
             proofs = proofs
         )
     )
+
+    override val commentReviews: CommentReviewWatching =
+        RealtimeCommentReviews("wss://${BuildConfig.REALTIME_HOST}/ws", accessToken = auth::accessToken)
 
     override val deletionRecords: DeletionRecords =
         SecureDeletionRecords(KeystoreSecureStorage(context, "aun_deletion", discardUnreadableValues = false))

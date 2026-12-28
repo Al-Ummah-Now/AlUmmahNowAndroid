@@ -25,6 +25,9 @@ class ViewerRejected(val code: String, val status: Int, val retryAfterMs: Long? 
         const val CHAT_CANNOT_BLOCK = "live_chat_cannot_block"
         const val FORBIDDEN = "forbidden"
         const val INVALID = "invalid"
+
+        /** The writer changed the comment since it was read: nothing was approved. */
+        const val TEXT_CHANGED = "text_changed"
     }
 }
 
@@ -131,8 +134,15 @@ data class ViewerComment(
     val isPinned: Boolean,
     val isHeld: Boolean,
     val isHearted: Boolean = false,
-    val parentId: String? = null
+    val parentId: String? = null,
+    /** The writer changed a public comment and the new [text] waits for the channel; everyone else sees the earlier one. */
+    val isEditHeld: Boolean = false,
+    /** Names the waiting [text], for who may approve it: an approval counts only for the text it was given for. */
+    val textVersion: String? = null
 ) {
+    /** A text of it waits for the channel. */
+    val isWaiting: Boolean get() = isHeld || isEditHeld
+
     /** True when the signed-in account (or its acting channel) wrote it: edit and delete are offered. */
     fun isMine(userId: String?, channelId: String? = null): Boolean =
         userId != null &&
@@ -142,6 +152,9 @@ data class ViewerComment(
     /** The viewer's own, as on the website: no Report or Block. Also a comment a channel the viewer manages wrote. */
     fun isOwn(owner: ViewerOwnership): Boolean = owner.wrote(author.userId, author.channelId)
 }
+
+/** What an edit left, as the server saved it. */
+data class SavedCommentEdit(val text: String, val isEditHeld: Boolean = false)
 
 /**
  * Who "own" content belongs to for the signed-in viewer: the account itself and every channel it manages, whichever

@@ -26,6 +26,7 @@ import net.alummahnow.core.bridge.viewer.ProfileEdit
 import net.alummahnow.core.bridge.viewer.ProfileImage
 import net.alummahnow.core.bridge.viewer.ReportReason
 import net.alummahnow.core.bridge.viewer.ReportTarget
+import net.alummahnow.core.bridge.viewer.SavedCommentEdit
 import net.alummahnow.core.bridge.viewer.SentChatMessage
 import net.alummahnow.core.bridge.viewer.SubscribedChannel
 import net.alummahnow.core.bridge.viewer.SubscriptionState
@@ -34,6 +35,7 @@ import net.alummahnow.core.bridge.viewer.ViewerComment
 import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
 import net.alummahnow.core.bridge.viewer.ViewerProfile
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 
 /**
@@ -250,14 +252,22 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
         commentsList += comment
         return comment
     }
-    override suspend fun editComment(videoId: String, commentId: String, text: String) {
+    override suspend fun editComment(videoId: String, commentId: String, text: String): SavedCommentEdit {
         write("comment_edit:$commentId:$text")
-        commentsList.replaceAll { if (it.id == commentId) it.copy(text = text, isEdited = true) else it }
+        // Where comments wait, so does a new text for one that is already public.
+        commentsList.replaceAll {
+            val waits = commentSettings == CommentSettings.HELD && !it.isHeld
+            if (it.id == commentId) it.copy(text = text, isEdited = true, isEditHeld = waits) else it
+        }
+        return SavedCommentEdit(text, commentsList.firstOrNull { it.id == commentId }?.isEditHeld == true)
     }
-    override suspend fun approveComment(videoId: String, commentId: String) {
-        write("comment_approve:$commentId")
+    override suspend fun approveComment(videoId: String, commentId: String, textVersion: String?) {
+        write("comment_approve:$commentId:$textVersion")
         val i = commentsList.indexOfFirst { it.id == commentId }
-        if (i >= 0) commentsList[i] = commentsList[i].copy(isHeld = false)
+        if (i < 0) return
+        // The server approves only the text the owner read.
+        if (commentsList[i].textVersion != textVersion) throw ViewerRejected(ViewerRejected.TEXT_CHANGED, 409)
+        commentsList[i] = commentsList[i].copy(isHeld = false, textVersion = null)
     }
 
     /** What [videoDownload] answers; null fails as the server's `downloads_disabled`. */

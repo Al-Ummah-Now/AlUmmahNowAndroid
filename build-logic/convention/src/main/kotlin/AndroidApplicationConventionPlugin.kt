@@ -52,6 +52,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                         buildConfigField(this, "WEB_BASE_URL", at.url("web"))
                         // admin-api: the site theme (`GET /public/site-theme`) every app shows, and the Admin app's API
                         buildConfigField(this, "ADMIN_API_BASE_URL", at.url("adminApi"))
+                        // The site's live connection (`/ws`): the viewer hears the channel's decision on a waiting comment
+                        buildConfigField(this, "REALTIME_HOST", at.host("realtime"))
                         buildConfigField(this, "ENV_NAME", flavor)
                         buildConfigField(this, "WEB_HOST", at.host("web"))
                         buildConfigField(this, "SHORT_LINK_HOST", at.host("shortLinks"))

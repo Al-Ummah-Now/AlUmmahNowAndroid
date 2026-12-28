@@ -55,12 +55,16 @@ interface ViewerRepository {
     suspend fun comments(videoId: String, sort: CommentSort, cursor: String?): CommentsPage
     suspend fun replies(videoId: String, commentId: String, cursor: String?): CommentsPage
     suspend fun postComment(videoId: String, text: String, parentId: String?): ViewerComment
-    suspend fun editComment(videoId: String, commentId: String, text: String)
+    suspend fun editComment(videoId: String, commentId: String, text: String): SavedCommentEdit
     suspend fun deleteComment(videoId: String, commentId: String)
     suspend fun setCommentLiked(videoId: String, commentId: String, liked: Boolean): Long
 
-    /** The video's owner lets a held comment show (`POST /api/videos/{id}/comments/{cid}/approve`). */
-    suspend fun approveComment(videoId: String, commentId: String): Unit = throw UnsupportedOperationException("approveComment")
+    /**
+     * The video's owner lets a held comment show (`POST /api/videos/{id}/comments/{cid}/approve`). [textVersion] names
+     * the text they read; when the writer changed it since, the server approves nothing ([ViewerRejected.TEXT_CHANGED]).
+     */
+    suspend fun approveComment(videoId: String, commentId: String, textVersion: String?): Unit =
+        throw UnsupportedOperationException("approveComment")
 
     /**
      * A plain-file download of [videoId] (`POST /api/v1/videos/{id}/downloads` with `disposition: attachment`, as the
@@ -85,7 +89,7 @@ interface ViewerRepository {
     suspend fun postComments(channelId: String, postId: String, sort: CommentSort, cursor: String?): CommentsPage
     suspend fun postReplies(channelId: String, postId: String, commentId: String, cursor: String?): CommentsPage
     suspend fun postPostComment(channelId: String, postId: String, text: String, parentId: String?): ViewerComment
-    suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String)
+    suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String): SavedCommentEdit
     suspend fun deletePostComment(channelId: String, postId: String, commentId: String)
     suspend fun setPostCommentLiked(channelId: String, postId: String, commentId: String, liked: Boolean): Long
 

@@ -4,11 +4,13 @@ import app.cash.turbine.test
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.viewer.CommentReviewEvent
 import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.ReportReason
@@ -184,14 +186,67 @@ class CommentsViewModelTest {
     }
 
     @Test
+    fun `an approval of a text the writer changed publishes nothing and shows the new one`() = runTest {
+        val repo = FakeViewerRepository()
+        repo.commentsList[1] = repo.commentsList[1].copy(isHeld = true, textVersion = "1")
+        val owner = CommentsViewModel(repo, CommentThread.Video(BrandChannel.kahf.id, ownerUserId = me), me, accepted())
+        val read = owner.state.value.comments.first { it.isHeld }
+        repo.commentsList[1] = repo.commentsList[1].copy(text = "Changed", textVersion = "2")
+        owner.notices.test {
+            owner.approve(read)
+            assertEquals(ViewerNotice.Plain(R.string.viewer_comment_text_changed), awaitItem())
+            val shown = owner.state.value.comments.first { it.id == read.id }
+            assertEquals(listOf("Changed", "2", true), listOf(shown.text, shown.textVersion, shown.isHeld))
+            assertEquals(setOf(read.id), owner.state.value.changedComments)
+
+            owner.approve(shown)
+            assertEquals(ViewerNotice.Plain(R.string.viewer_comment_approved), awaitItem())
+        }
+        assertFalse(owner.state.value.comments.first { it.id == read.id }.isHeld)
+        assertEquals(emptySet<String>(), owner.state.value.changedComments)
+    }
+
+    @Test
+    fun `an edit that waits says so until the channel decides`() = runTest {
+        val repo = FakeViewerRepository().apply { commentSettings = CommentSettings.HELD }
+        val vm = CommentsViewModel(repo, thread, me, accepted())
+        vm.notices.test {
+            vm.edit(vm.state.value.comments.first { it.id == "c3" }, "Where is the text?")
+            assertEquals(ViewerNotice.Plain(R.string.viewer_comment_edit_held), awaitItem())
+        }
+        assertEquals(listOf("c3"), vm.state.value.waiting(me).map { it.id })
+
+        vm.followReviews { flowOf(CommentReviewEvent.Reviewed("c3", "Where is the text?", isEdited = true)) }
+        assertEquals(emptyList<String>(), vm.state.value.waiting(me).map { it.id })
+        assertEquals("Where is the text?", vm.state.value.comments.first { it.id == "c3" }.text)
+    }
+
+    @Test
+    fun `a decision made before the connection opened is read, in replies too`() = runTest {
+        val repo = FakeViewerRepository()
+        val top = repo.commentsList.indexOfFirst { it.id == "c3" }
+        val reply = repo.commentsList.indexOfFirst { it.id == "r1" }
+        repo.commentsList[top] = repo.commentsList[top].copy(isEditHeld = true)
+        repo.commentsList[reply] = repo.commentsList[reply].copy(isHeld = true)
+        val vm = CommentsViewModel(repo, thread, me, accepted())
+        vm.toggleReplies(vm.state.value.comments.first { it.id == "c1" })
+        assertEquals(listOf("c3", "r1"), vm.state.value.waiting(me).map { it.id })
+
+        repo.commentsList[top] = repo.commentsList[top].copy(isEditHeld = false)
+        repo.commentsList[reply] = repo.commentsList[reply].copy(isHeld = false)
+        vm.followReviews { flowOf(CommentReviewEvent.Connected) }
+        assertEquals(emptyList<String>(), vm.state.value.waiting(me).map { it.id })
+    }
+
+    @Test
     fun `the video's owner deletes anyone's comment and approves a held one`() = runTest {
         val repo = FakeViewerRepository()
-        repo.commentsList[0] = repo.commentsList[0].copy(isHeld = true)
+        repo.commentsList[0] = repo.commentsList[0].copy(isHeld = true, textVersion = "1")
         val owner = CommentsViewModel(repo, CommentThread.Video(BrandChannel.kahf.id, ownerUserId = me), me, accepted())
         assertTrue(owner.state.value.isVideoOwner)
         val held = owner.state.value.comments.first { it.isHeld }
         owner.approve(held)
-        assertTrue("comment_approve:${held.id}" in repo.calls)
+        assertTrue("comment_approve:${held.id}:1" in repo.calls)
         assertFalse(owner.state.value.comments.first { it.id == held.id }.isHeld)
         val other = owner.state.value.comments.first { !it.isMine(me) }
         owner.delete(other)

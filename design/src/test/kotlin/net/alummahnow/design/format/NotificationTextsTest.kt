@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class NotificationTextsTest {
-    /** `NOTIFICATION_KEYS` in AlUmmahNow `packages/shared-types/src/notifications.ts`, 2026-12-07. */
+    /** `NOTIFICATION_KEYS` in AlUmmahNow `packages/shared-types/src/notifications.ts`, 2026-12-28. */
     private val serverKeys = listOf(
         "newVideo",
         "liveStarted",
@@ -15,6 +15,9 @@ class NotificationTextsTest {
         "newPost",
         "commentReply",
         "newComment",
+        "postCommentHeld",
+        "videoCommentHeld",
+        "commentEditHeld",
         "newSubscriber",
         "uploadReady",
         "uploadFailed",
@@ -45,7 +48,7 @@ class NotificationTextsTest {
     )
 
     @Test fun `every server key has its own text, for background pushes and the inbox`() {
-        assertEquals(34, serverKeys.size)
+        assertEquals(37, serverKeys.size)
         for (key in serverKeys) assertNotEquals(key, R.string.aun_notif_default, NotificationTexts.resFor(key))
         assertEquals(serverKeys.size, serverKeys.map(NotificationTexts::resFor).toSet().size)
     }

@@ -26,16 +26,30 @@ class BrandsTest {
     }
 
     @Test fun `Al Ummah Now keeps its hosts and sign-in clients`() {
-        val hosts = listOf("web", "api", "adminApi", "auth", "shortLinks")
+        val hosts = listOf("web", "api", "adminApi", "auth", "shortLinks", "realtime")
         val production = ours.environment("production")
         assertEquals(
-            listOf("videos.alummahnow.net", "videos.api.alummahnow.net", "admin.api.alummahnow.net", "auth.alummahnow.net", "alummahnow.link"),
+            listOf(
+                "videos.alummahnow.net",
+                "videos.api.alummahnow.net",
+                "admin.api.alummahnow.net",
+                "auth.alummahnow.net",
+                "alummahnow.link",
+                "realtime.alummahnow.net"
+            ),
             hosts.map(production::host)
         )
         assertEquals("alummahnow.net", production.passkeyDomain)
         val qa = ours.environment("qa")
         assertEquals(
-            listOf("videos.qa.alummahnow.net", "videos.api.qa.alummahnow.net", "admin.api.qa.alummahnow.net", "auth.qa.alummahnow.net", "qa.alummahnow.link"),
+            listOf(
+                "videos.qa.alummahnow.net",
+                "videos.api.qa.alummahnow.net",
+                "admin.api.qa.alummahnow.net",
+                "auth.qa.alummahnow.net",
+                "qa.alummahnow.link",
+                "realtime.qa.alummahnow.net"
+            ),
             hosts.map(qa::host)
         )
         assertEquals("567a2cbc-dab8-4d5c-9437-a9e61c7120f5", production.oauthClient("viewer"))

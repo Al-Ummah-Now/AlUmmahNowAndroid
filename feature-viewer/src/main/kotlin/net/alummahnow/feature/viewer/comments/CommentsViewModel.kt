@@ -10,12 +10,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import net.alummahnow.core.bridge.viewer.CommentReviewEvent
+import net.alummahnow.core.bridge.viewer.CommentReviewWatching
 import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.CommentsPage
 import net.alummahnow.core.bridge.viewer.ReportReason
 import net.alummahnow.core.bridge.viewer.ReportTarget
 import net.alummahnow.core.bridge.viewer.ViewerComment
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.feature.viewer.R
 import net.alummahnow.feature.viewer.ViewerNotice
@@ -51,9 +54,15 @@ data class CommentsState(
     val pendingTerms: PendingPost? = null,
     val actingChannelId: String? = null,
     /** The viewer owns the video: they delete any comment and approve held ones, as on the website. */
-    val isVideoOwner: Boolean = false
+    val isVideoOwner: Boolean = false,
+    /** Changed by their writer while the owner was approving: the new text is shown, to decide on again. */
+    val changedComments: Set<String> = emptySet()
 ) {
     val canWrite: Boolean get() = settings != CommentSettings.OFF
+
+    /** What [userId] wrote and the channel has not decided on yet. */
+    fun waiting(userId: String?): List<ViewerComment> =
+        (comments + replies.values.flatMap { it.items }).filter { it.isWaiting && it.isMine(userId) }
 }
 
 /**
@@ -78,6 +87,9 @@ class CommentsViewModel(
     val state: StateFlow<CommentsState> = mutableState.asStateFlow()
     private val noticeChannel = Channel<ViewerNotice>(Channel.BUFFERED)
     val notices: Flow<ViewerNotice> = noticeChannel.receiveAsFlow()
+
+    /** Approvals on their way: a second tap sends nothing. */
+    private val approving = mutableSetOf<String>()
 
     init {
         load()
@@ -126,6 +138,11 @@ class CommentsViewModel(
         is CommentThread.Post -> repo.postComments(thread.channelId, thread.postId, sort, cursor)
     }
 
+    private suspend fun repliesPage(repo: ViewerRepository, commentId: String, cursor: String?): CommentsPage = when (thread) {
+        is CommentThread.Video -> repo.replies(thread.videoId, commentId, cursor)
+        is CommentThread.Post -> repo.postReplies(thread.channelId, thread.postId, commentId, cursor)
+    }
+
     fun toggleReplies(comment: ViewerComment) {
         val repo = reader ?: return
         if (comment.id in mutableState.value.replies) {
@@ -145,10 +162,7 @@ class CommentsViewModel(
         mutableState.update { it.copy(replies = it.replies + (commentId to (it.replies[commentId] ?: Replies()).copy(loading = true))) }
         viewModelScope.launch {
             val page = runCatching {
-                when (thread) {
-                    is CommentThread.Video -> repo.replies(thread.videoId, commentId, cursor)
-                    is CommentThread.Post -> repo.postReplies(thread.channelId, thread.postId, commentId, cursor)
-                }
+                repliesPage(repo, commentId, cursor)
             }.onFailure { e -> noticeChannel.send(noticeFor(e, "replies")) }.getOrNull()
             mutableState.update { s ->
                 val before = s.replies[commentId] ?: Replies()
@@ -221,6 +235,9 @@ class CommentsViewModel(
                     is CommentThread.Video -> repo.editComment(thread.videoId, comment.id, clean)
                     is CommentThread.Post -> repo.editPostComment(thread.channelId, thread.postId, comment.id, clean)
                 }
+            }.onSuccess { saved ->
+                replace(comment.id) { it.copy(text = saved.text, isEditHeld = saved.isEditHeld) }
+                if (saved.isEditHeld) noticeChannel.send(ViewerNotice.Plain(R.string.viewer_comment_edit_held))
             }.onFailure { e ->
                 replace(comment.id) { comment }
                 noticeChannel.send(noticeFor(e, "comment_edit"))
@@ -254,19 +271,79 @@ class CommentsViewModel(
         }
     }
 
-    /** The video's owner lets a held comment show to everyone. */
+    /**
+     * The video's owner lets a held comment show to everyone: the text they read, and only that one. When the writer
+     * changed it since, nothing is approved; the new text is read and shown, still held, and the owner decides again.
+     */
     fun approve(comment: ViewerComment) = signedIn { repo, _ ->
         val video = thread as? CommentThread.Video ?: return@signedIn
-        if (!mutableState.value.isVideoOwner || !comment.isHeld) return@signedIn
-        replace(comment.id) { it.copy(isHeld = false) }
+        if (!mutableState.value.isVideoOwner || !comment.isHeld || !approving.add(comment.id)) return@signedIn
         viewModelScope.launch {
-            runCatching { repo.approveComment(video.videoId, comment.id) }
-                .onSuccess { noticeChannel.send(ViewerNotice.Plain(R.string.viewer_comment_approved)) }
-                .onFailure { e ->
-                    replace(comment.id) { comment }
-                    noticeChannel.send(noticeFor(e, "comment_approve"))
+            runCatching { repo.approveComment(video.videoId, comment.id, comment.textVersion) }
+                .onSuccess {
+                    replace(comment.id) { it.copy(isHeld = false, textVersion = null) }
+                    mutableState.update { it.copy(changedComments = it.changedComments - comment.id) }
+                    noticeChannel.send(ViewerNotice.Plain(R.string.viewer_comment_approved))
                 }
+                .onFailure { e ->
+                    if ((e as? ViewerRejected)?.code == ViewerRejected.TEXT_CHANGED) {
+                        showChanged(repo, comment)
+                    } else {
+                        noticeChannel.send(noticeFor(e, "comment_approve"))
+                    }
+                }
+            approving -= comment.id
         }
+    }
+
+    private suspend fun showChanged(repo: ViewerRepository, comment: ViewerComment) {
+        runCatching { readAgain(repo, listOf(comment)) }
+            .onSuccess { found ->
+                if (found.none { it.isHeld }) return load()
+                mutableState.update { it.copy(changedComments = it.changedComments + comment.id) }
+                noticeChannel.send(ViewerNotice.Plain(R.string.viewer_comment_text_changed))
+            }
+            .onFailure { e -> noticeChannel.send(noticeFor(e, "comment_approve")) }
+    }
+
+    /** Shows the channel's decisions on the viewer's own waiting comments while it is collected. */
+    suspend fun followReviews(reviews: CommentReviewWatching) = reviews.events().collect { event ->
+        when (event) {
+            is CommentReviewEvent.Reviewed -> replace(event.commentId) {
+                it.copy(text = event.text, isEdited = event.isEdited, isHeld = false, isEditHeld = false)
+            }
+            CommentReviewEvent.Connected -> {
+                val repo = reader ?: return@collect
+                runCatching { readAgain(repo, mutableState.value.waiting(userId)) }.onFailure { e -> noticeFor(e, "comments_waiting") }
+            }
+        }
+    }
+
+    /** Reads [wanted] from the server and shows them as they are now; returns those it found. */
+    private suspend fun readAgain(repo: ViewerRepository, wanted: List<ViewerComment>): List<ViewerComment> {
+        val shown = mutableState.value
+        val found = wanted.groupBy { it.parentId }.flatMap { (parent, comments) ->
+            val ids = comments.map { it.id }.toSet()
+            val listed = if (parent == null) shown.comments.size else shown.replies[parent]?.items?.size ?: 0
+            find(ids, listed) { cursor -> if (parent == null) page(repo, shown.sort, cursor) else repliesPage(repo, parent, cursor) }
+        }
+        found.forEach { now -> replace(now.id) { now } }
+        return found
+    }
+
+    /** The comments with [ids], from as many pages as the [listed] ones came from and one more for what is new since. */
+    private suspend fun find(ids: Set<String>, listed: Int, read: suspend (String?) -> CommentsPage): List<ViewerComment> {
+        val found = mutableListOf<ViewerComment>()
+        var seen = 0
+        var cursor: String? = null
+        do {
+            val before = seen
+            val page = read(cursor)
+            found += page.comments.filter { it.id in ids }
+            seen += page.comments.size
+            cursor = page.nextCursor
+        } while (found.size < ids.size && cursor != null && before <= listed)
+        return found
     }
 
     fun toggleLike(comment: ViewerComment) = signedIn { repo, _ ->

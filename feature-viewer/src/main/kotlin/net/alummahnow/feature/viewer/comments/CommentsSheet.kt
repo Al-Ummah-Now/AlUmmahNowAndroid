@@ -303,9 +303,16 @@ private fun CommentList(
         }
         visible.forEach { comment ->
             item(key = comment.id) {
-                CommentRow(comment, commentMenu(comment, owner, state.actingChannelId, state.isVideoOwner), actions, onReply = {
-                    onReply(comment)
-                }, onReport = { onReport(comment) }, canReply = state.canWrite, videoOwner = state.isVideoOwner)
+                CommentRow(
+                    comment,
+                    commentMenu(comment, owner, state.actingChannelId, state.isVideoOwner),
+                    actions,
+                    onReply = { onReply(comment) },
+                    onReport = { onReport(comment) },
+                    canReply = state.canWrite,
+                    videoOwner = state.isVideoOwner,
+                    changed = comment.id in state.changedComments
+                )
             }
             if (comment.repliesCount > 0 || comment.id in state.replies) {
                 item(key = comment.id + "-toggle") {
@@ -328,9 +335,17 @@ private fun CommentList(
             }
             state.replies[comment.id]?.let { replies ->
                 items(replies.items.filterNot { isBlocked(it.author) }, key = { "r-" + it.id }) { reply ->
-                    CommentRow(reply, commentMenu(reply, owner, state.actingChannelId, state.isVideoOwner), actions, onReply = {
-                        onReply(comment)
-                    }, onReport = { onReport(reply) }, canReply = state.canWrite, indent = true, videoOwner = state.isVideoOwner)
+                    CommentRow(
+                        reply,
+                        commentMenu(reply, owner, state.actingChannelId, state.isVideoOwner),
+                        actions,
+                        onReply = { onReply(comment) },
+                        onReport = { onReport(reply) },
+                        canReply = state.canWrite,
+                        indent = true,
+                        videoOwner = state.isVideoOwner,
+                        changed = reply.id in state.changedComments
+                    )
                 }
                 if (replies.loading) {
                     item(key = comment.id + "-loading") {
@@ -382,7 +397,8 @@ private fun CommentRow(
     onReport: () -> Unit,
     canReply: Boolean,
     indent: Boolean = false,
-    videoOwner: Boolean = false
+    videoOwner: Boolean = false,
+    changed: Boolean = false
 ) {
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -446,6 +462,28 @@ private fun CommentRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary
                 )
+            }
+            if (changed && comment.isHeld) {
+                Text(
+                    stringResource(R.string.viewer_comment_text_changed_row),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("comment-text-changed-" + comment.id)
+                )
+            }
+            if (comment.isEditHeld) {
+                Column(Modifier.testTag("comment-edit-held-" + comment.id)) {
+                    Text(
+                        stringResource(R.string.viewer_comment_edit_held_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Text(
+                        stringResource(R.string.viewer_comment_edit_held),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (editing) {
                 InlineEdit(comment.text, onSave = { actions.onEdit(comment, it) }, onDone = { editing = false })

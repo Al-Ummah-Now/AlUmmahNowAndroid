@@ -428,14 +428,21 @@ data class HeldComment(
     val authorId: String?,
     val kind: String?,
     val targetId: String?,
-    val platformHold: Boolean
+    val platformHold: Boolean,
+    /** Names [text]: a decision counts only for the text it was made on. */
+    val textVersion: String? = null,
+    /** The comment is up and only its new [text] waits: what everyone sees now. */
+    val publicText: String? = null
 ) {
     val canModerate: Boolean get() = !platformHold && (kind == "video" || kind == "post") && targetId != null
 }
 
 enum class CommentModeration(val apiValue: String) {
     APPROVE("approve"),
-    REMOVE("remove")
+    REMOVE("remove"),
+
+    /** Refuses the waiting new text; the comment stays up with [HeldComment.publicText]. */
+    KEEP_TEXT("discard_edit")
 }
 
 enum class CommentReportReason(val apiValue: String) {

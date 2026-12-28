@@ -399,8 +399,8 @@ class CoreViewerRepository(
         return r["comment"]?.let(::videoComment) ?: throw CoreError.Decode(IOException("no comment"))
     }
 
-    override suspend fun editComment(videoId: String, commentId: String, text: String) {
-        call(
+    override suspend fun editComment(videoId: String, commentId: String, text: String): SavedCommentEdit {
+        val answer = call(
             "PUT",
             "/api/videos/{id}/comments/{cid}",
             mapOf("id" to videoId, "cid" to commentId),
@@ -408,7 +408,12 @@ class CoreViewerRepository(
                 put("text", text)
             }
         )
+        return savedEdit(answer.result()["comment"]?.let(::videoComment), text)
     }
+
+    /** The edit is saved, whatever the answer looks like. */
+    private fun savedEdit(comment: ViewerComment?, text: String) =
+        comment?.let { SavedCommentEdit(it.text.ifEmpty { text }, it.isEditHeld) } ?: SavedCommentEdit(text)
 
     override suspend fun deleteComment(videoId: String, commentId: String) {
         call("DELETE", "/api/videos/{id}/comments/{cid}", mapOf("id" to videoId, "cid" to commentId))
@@ -418,8 +423,13 @@ class CoreViewerRepository(
         call(if (liked) "POST" else "DELETE", "/api/videos/{id}/comments/{cid}/likes", mapOf("id" to videoId, "cid" to commentId))
             .result().long("likesCount") ?: 0
 
-    override suspend fun approveComment(videoId: String, commentId: String) {
-        call("POST", "/api/videos/{id}/comments/{cid}/approve", mapOf("id" to videoId, "cid" to commentId))
+    override suspend fun approveComment(videoId: String, commentId: String, textVersion: String?) {
+        call(
+            "POST",
+            "/api/videos/{id}/comments/{cid}/approve",
+            mapOf("id" to videoId, "cid" to commentId),
+            mapOf("textVersion" to textVersion)
+        )
     }
 
     override suspend fun videoDownload(videoId: String): VideoDownloadLink {
@@ -455,7 +465,9 @@ class CoreViewerRepository(
             isEdited = o.bool("isEdited") ?: false,
             isPinned = o.bool("isPinned") ?: false,
             isHeld = o.bool("isHeld") ?: false,
-            parentId = o.str("parentCommentId")
+            parentId = o.str("parentCommentId"),
+            isEditHeld = o.bool("isEditHeld") ?: false,
+            textVersion = o.str("textVersion")
         )
     }
 
@@ -624,13 +636,14 @@ class CoreViewerRepository(
         return answer["comment"]?.let(::postComment) ?: throw CoreError.Decode(IOException("no comment"))
     }
 
-    override suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String) {
-        call(
+    override suspend fun editPostComment(channelId: String, postId: String, commentId: String, text: String): SavedCommentEdit {
+        val answer = call(
             "PUT",
             "/api/community/channels/{cid}/posts/{pid}/comments/{id}",
             mapOf("cid" to channelId, "pid" to postId, "id" to commentId),
             body = buildJsonObject { put("content", text) }
         )
+        return savedEdit(answer["comment"]?.let(::postComment), text)
     }
 
     override suspend fun deletePostComment(channelId: String, postId: String, commentId: String) {
@@ -669,9 +682,10 @@ class CoreViewerRepository(
             isLiked = o.bool("isLikedByViewer") ?: false,
             isEdited = o.bool("isEdited") ?: false,
             isPinned = o.bool("isPinned") ?: false,
-            isHeld = false,
+            isHeld = o.bool("isHeld") ?: false,
             isHearted = o.bool("isHeartedByCreator") ?: false,
-            parentId = o.str("parentCommentId")
+            parentId = o.str("parentCommentId"),
+            isEditHeld = o.bool("isEditHeld") ?: false
         )
     }
 

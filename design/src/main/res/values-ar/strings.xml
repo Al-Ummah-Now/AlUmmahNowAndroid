@@ -108,6 +108,9 @@
     <string name="aun_notif_live_started_msg">%1$s تبث مباشرة: %2$s</string>
     <string name="aun_notif_comment_reply_msg">ردّ %1$s على تعليقك</string>
     <string name="aun_notif_new_comment_msg">تعليق جديد على «%1$s»</string>
+    <string name="aun_notif_post_comment_held_msg">تعليق على منشور من %1$s بانتظار موافقتك</string>
+    <string name="aun_notif_video_comment_held_msg">تعليق على مرئيك «%1$s» بانتظار موافقتك</string>
+    <string name="aun_notif_comment_edit_held_msg">عُدّل تعليق في قناة %1$s، والنص الجديد بانتظار موافقتك</string>
     <string name="aun_notif_new_subscriber_msg">لدى %1$s مشترك جديد</string>
     <string name="aun_notif_upload_ready_msg">اكتملت معالجة مرئيك «%1$s»</string>
     <string name="aun_notif_upload_failed_msg">تعذرت معالجة مرئيك «%1$s»</string>
@@ -149,6 +152,9 @@
     <string name="notification_newPost">نشرت قناة تتابعها منشورًا جديدًا</string>
     <string name="notification_commentReply">ردّ أحدهم على تعليقك</string>
     <string name="notification_newComment">تعليق جديد على مرئيك</string>
+    <string name="notification_postCommentHeld">تعليق على منشورك بانتظار موافقتك</string>
+    <string name="notification_videoCommentHeld">تعليق على مرئيك بانتظار موافقتك</string>
+    <string name="notification_commentEditHeld">عُدّل تعليق، والنص الجديد بانتظار موافقتك</string>
     <string name="notification_newSubscriber">لدى قناتك مشترك جديد</string>
     <string name="notification_uploadReady">اكتملت معالجة مرئيك</string>
     <string name="notification_uploadFailed">تعذّرت معالجة مرئيك</string>

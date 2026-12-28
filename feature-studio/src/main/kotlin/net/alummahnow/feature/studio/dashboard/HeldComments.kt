@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -34,6 +35,7 @@ import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.numberLabel
+import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.feature.studio.R
 
 private enum class CommentDialog { REMOVE, REPORT, HIDE }
@@ -42,6 +44,7 @@ private enum class CommentDialog { REMOVE, REPORT, HIDE }
 internal fun HeldCommentRows(
     comments: List<HeldComment>,
     pending: Set<String>,
+    changed: Set<String>,
     loadingMore: Boolean,
     onAction: (String, HeldCommentAction) -> Unit
 ) {
@@ -55,14 +58,19 @@ internal fun HeldCommentRows(
             },
             style = MaterialTheme.typography.titleSmall
         )
-        Text(comment.text)
+        HeldCommentText(comment, changed = comment.id in changed)
         if (comment.platformHold) Text(stringResource(R.string.studio_held_platform_hold))
         if (comment.id in pending) Text(stringResource(R.string.studio_held_pending))
         FlowRow {
             if (comment.canModerate) {
                 FanousButton(stringResource(R.string.studio_held_approve), {
                     onAction(comment.id, HeldCommentAction.Approve)
-                }, kind = FanousButtonKind.Ghost, enabled = enabled)
+                }, Modifier.testTag("held-approve-${comment.id}"), kind = FanousButtonKind.Ghost, enabled = enabled)
+                if (comment.publicText != null) {
+                    FanousButton(stringResource(R.string.studio_held_keep_text), {
+                        onAction(comment.id, HeldCommentAction.KeepText)
+                    }, Modifier.testTag("held-keep-text-${comment.id}"), kind = FanousButtonKind.Ghost, enabled = enabled)
+                }
                 FanousButton(stringResource(R.string.studio_held_remove), {
                     dialog = comment.id to CommentDialog.REMOVE
                 }, kind = FanousButtonKind.Ghost, enabled = enabled)
@@ -110,6 +118,29 @@ internal fun HeldCommentRows(
                 )
             }
         }
+    }
+}
+
+/** The waiting text; for a changed comment also the one everyone sees now, and whether it changed under the creator. */
+@Composable
+private fun HeldCommentText(comment: HeldComment, changed: Boolean) {
+    val colors = LocalFanous.current.colors
+    val note = MaterialTheme.typography.bodySmall
+    if (changed) {
+        Text(
+            stringResource(R.string.studio_held_text_changed_row),
+            Modifier.testTag("held-text-changed-${comment.id}"),
+            style = note,
+            color = colors.errorText.color
+        )
+    }
+    if (comment.publicText != null) {
+        Text(stringResource(R.string.studio_held_edit), style = note, color = colors.textSecondary.color)
+    }
+    Text(comment.text)
+    comment.publicText?.let { public ->
+        Text(stringResource(R.string.studio_held_public_text), style = note, color = colors.textSecondary.color)
+        Text(public, Modifier.testTag("held-public-text-${comment.id}"), color = colors.textSecondary.color)
     }
 }
 
