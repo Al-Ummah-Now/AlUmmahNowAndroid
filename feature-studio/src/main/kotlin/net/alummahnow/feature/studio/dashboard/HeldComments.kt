@@ -19,14 +19,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.studio.CommentReportReason
 import net.alummahnow.core.bridge.studio.HeldComment
@@ -138,10 +141,35 @@ private fun HeldCommentText(comment: HeldComment, changed: Boolean) {
     if (comment.publicText != null) {
         Text(stringResource(R.string.studio_held_edit), style = note, color = colors.textSecondary.color)
     }
-    Text(comment.text)
+    // Approving a change means having read it, so a changed text is whole from the start.
+    CommentText(comment.text, "held-text-${comment.id}", whole = changed || comment.publicText != null)
     comment.publicText?.let { public ->
         Text(stringResource(R.string.studio_held_public_text), style = note, color = colors.textSecondary.color)
-        Text(public, Modifier.testTag("held-public-text-${comment.id}"), color = colors.textSecondary.color)
+        CommentText(public, "held-public-text-${comment.id}", color = colors.textSecondary.color)
+    }
+}
+
+/** A comment's first lines, with the rest one press away when there is more. [whole] shows all of it from the start. */
+@Composable
+private fun CommentText(text: String, tag: String, whole: Boolean = false, color: Color = Color.Unspecified) {
+    var open by rememberSaveable(tag) { mutableStateOf(false) }
+    var hasMore by remember(text) { mutableStateOf(false) }
+    val short = !whole && !open
+    Text(
+        text,
+        Modifier.testTag(tag),
+        color = color,
+        maxLines = if (short) COMMENT_LINES else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (short) hasMore = it.hasVisualOverflow }
+    )
+    if (!whole && hasMore) {
+        FanousButton(
+            stringResource(if (open) R.string.studio_held_text_less else R.string.studio_held_text_more),
+            { open = !open },
+            Modifier.testTag("$tag-more"),
+            kind = FanousButtonKind.Ghost
+        )
     }
 }
 
@@ -203,6 +231,7 @@ private fun CancelCommentDialog(onDismiss: () -> Unit) {
 }
 
 private const val REPORT_DETAILS_LIMIT = 5_000
+private const val COMMENT_LINES = 4
 
 private val CommentReportReason.label: Int
     get() = when (this) {

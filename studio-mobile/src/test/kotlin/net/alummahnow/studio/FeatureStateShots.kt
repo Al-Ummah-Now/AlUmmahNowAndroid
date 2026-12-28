@@ -84,6 +84,39 @@ class FeatureStateShots {
         )
     }
 
+    /** A long new comment, and a long one its writer changed: the first is short with the rest a press away, the second whole. */
+    private fun longComments(arabic: Boolean, changed: Boolean): DashboardUiState.Content {
+        val first = if (arabic) LONG_AR else LONG_EN
+        val more = first + if (arabic) MORE_AR else MORE_EN
+        val comment = HeldComment(
+            id = "h1",
+            text = if (changed) more else first,
+            authorName = if (arabic) "يوسف" else "Yusuf",
+            authorId = "u-yusuf",
+            kind = "video",
+            targetId = "v1",
+            platformHold = false,
+            textVersion = "2",
+            publicText = first.takeIf { changed }
+        )
+        val short = HeldComment(
+            id = "h2",
+            text = if (arabic) "شاركتها مع عائلتي." else "I shared it with my family.",
+            authorName = if (arabic) "مريم" else "Maryam",
+            authorId = "u-maryam",
+            kind = "post",
+            targetId = "p1",
+            platformHold = false,
+            textVersion = "1"
+        )
+        return DashboardUiState.Content(
+            CreatorAccess(false, false, null),
+            counts = null,
+            comments = DashboardSection.Ready(CommentsSummary(held = 2, inbox = 5, items = listOf(comment, short))),
+            changedComments = if (changed) setOf(comment.id) else emptySet()
+        )
+    }
+
     private val contentActions = ContentActions(
         onStatus = {}, onQuery = {}, onPickSuggestion = {}, onToggle = {}, onSelectAll = {}, onClearSelection = {}, onEdit = {},
         onBulkEdit = {}, onDelete = {}, onRestore = {}, onDeleteForever = {}, onRetry = {}, onLoadMore = {}
@@ -139,6 +172,12 @@ class FeatureStateShots {
             val arabic = currentLocale().language == "ar"
             DashboardScreen(changedComments(arabic), onRetry = {})
         },
+        "comments-long" to frame(studioTabs(noUpload, analyticsVisible = true), StudioTab.DASHBOARD) {
+            DashboardScreen(longComments(currentLocale().language == "ar", changed = false), onRetry = {})
+        },
+        "comments-long-changed" to frame(studioTabs(noUpload, analyticsVisible = true), StudioTab.DASHBOARD) {
+            DashboardScreen(longComments(currentLocale().language == "ar", changed = true), onRetry = {})
+        },
         // Nothing left on the Dashboard (no uploads, every section off): Studio opens Content first, and with
         // Recently deleted off there is no such filter.
         "content-only" to frame(studioTabs(noUpload, analyticsVisible = false, dashboardVisible = false), StudioTab.CONTENT) {
@@ -166,7 +205,8 @@ class FeatureStateShots {
 
     // On a phone, comments-off and section-failed differ from all-on only below the fold, so their phone frames
     // would be identical to all-on; the tablet frames show those two states.
-    private val phoneStates = setOf("all-on", "upload-off", "analytics-off", "comments-changed", "content-only")
+    private val phoneStates =
+        setOf("all-on", "upload-off", "analytics-off", "comments-changed", "comments-long", "comments-long-changed", "content-only")
 
     @Test fun phoneEn() = set(StoreLocale.EN, StoreDevice.PHONE, ThemeMode.DARK, phoneStates)
 
@@ -182,3 +222,32 @@ class FeatureStateShots {
 
     @Test fun tabletAr() = set(StoreLocale.AR, StoreDevice.TABLET_10, ThemeMode.DARK)
 }
+
+private const val LONG_EN =
+    "May Allah reward you for this lesson. I listened to it twice with my children, and we wrote down the main points. " +
+        "The part about patience in small things stayed with us all week, and we talked about it every evening after dinner. " +
+        "My daughter asked how to keep it up when nobody notices, and your answer about sincerity helped her a lot. " +
+        "We also tried the exercise you gave at the end. The first two days were easy, the third was hard, and by the " +
+        "end of the week the children were reminding each other before I could say anything. My mother listened with us " +
+        "on Friday and asked me to thank you, because she had been looking for a lesson that explains this in simple " +
+        "words. " +
+        "Could you make a short series on this, with one example from daily life in each part?"
+
+private const val MORE_EN =
+    " I also have a question about minute twelve: is the narration you mention in both books, or only in one of them?" +
+        " Please add the reference under the video, so we can read it together."
+
+private const val LONG_AR =
+    "جزاكم الله خيرًا على هذا الدرس. استمعت إليه مرتين مع أولادي، وكتبنا أهم النقاط. " +
+        "وبقي معنا طوال الأسبوع ما ذكرتموه عن الصبر في الأمور الصغيرة، وكنا نتحدث عنه كل مساء بعد العشاء. " +
+        "وسألتني ابنتي كيف يثبت الإنسان عليه حين لا يلاحظه أحد، فنفعها جوابكم عن الإخلاص كثيرًا. " +
+        "وجرّبنا أيضًا التمرين الذي ذكرتموه في آخر الدرس. كان اليومان الأولان سهلين، وكان الثالث صعبًا، وفي نهاية " +
+        "الأسبوع صار الأولاد يذكّر بعضهم بعضًا قبل أن أقول شيئًا. واستمعت أمي معنا يوم الجمعة، وطلبت مني أن أشكركم، فقد " +
+        "كانت تبحث عن درس يشرح هذا الأمر بكلمات سهلة، وتريد أن تشاركه مع جاراتها وقريباتها. " +
+        "وقد نقلنا ما كتبناه إلى ورقة علّقناها في المطبخ، فصار كل واحد منا يقرؤها في الصباح ويختار منها أمرًا واحدًا " +
+        "يعمل به في يومه، ثم نجتمع في المساء ويحكي كل واحد ما وجده سهلًا وما وجده صعبًا. " +
+        "فهل يمكن أن تعدّوا سلسلة قصيرة في هذا الموضوع، وفي كل جزء مثال من الحياة اليومية؟"
+
+private const val MORE_AR =
+    " ولدي سؤال عن الدقيقة الثانية عشرة: هل الرواية التي ذكرتموها في الكتابين معًا أم في أحدهما فقط؟" +
+        " وأرجو أن تضيفوا المرجع أسفل المرئي لنقرأه معًا."
