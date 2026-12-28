@@ -104,7 +104,8 @@ class CoreViewerRepositoryTest {
     fun `waiting comments and edits come with their state`() = runTest {
         val repo = repository { call ->
             when (call.method to call.pathTemplate) {
-                "GET" to "/api/videos/{id}/comments" -> """{"success":true,"result":{"total":2,"nextCursor":null,"comments":[
+                "GET" to "/api/videos/{id}/comments" ->
+                    """{"success":true,"result":{"total":2,"nextCursor":null,"comments":[
                     {"id":"held","text":"New","author":{"userId":"u2"},"isHeld":true,"textVersion":"3f2a"},
                     {"id":"edited","text":"Mine, changed","author":{"userId":"u1"},"isHeld":false,"isEditHeld":true}]}}"""
                 "PUT" to "/api/videos/{id}/comments/{cid}" ->
