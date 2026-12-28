@@ -46,6 +46,7 @@ import net.alummahnow.core.bridge.studio.core.CoreWidgetSource
 import net.alummahnow.core.bridge.theme.HttpSiteThemeService
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.CoreViewerRepository
+import net.alummahnow.core.bridge.viewer.SubscriptionQuery
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -206,7 +207,10 @@ class QaReadCheckTest {
         // The seed subscribes with the viewer's channel, and this asks for the person: only that it can be read.
         read("CoreViewerRepository.subscription") { person.subscription(channel) }
         read("CoreViewerRepository.bell") { person.bell(channel) }
-        list("CoreViewerRepository.subscriptions", seeded = true) { person.subscriptions(1) }
+        list("CoreViewerRepository.subscriptionRow", seeded = true) { person.subscriptionRow(1).channels }
+        list("CoreViewerRepository.subscribedChannels", seeded = true) {
+            person.subscribedChannels(SubscriptionQuery(), "en", 1).channels
+        }
         list("CoreViewerRepository.subscriptionFeed", seeded = true) { person.subscriptionFeed(null).videos }
         list("CoreViewerRepository.history") { person.history(null).items }
         read("CoreViewerRepository.historyPaused") { person.historyPaused() }

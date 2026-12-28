@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -48,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.viewer.LibraryVideo
 import net.alummahnow.core.bridge.viewer.PlaylistVisibility
-import net.alummahnow.core.bridge.viewer.SubscribedChannel
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
 import net.alummahnow.design.components.ConfirmDialog
 import net.alummahnow.design.components.ErrorState
@@ -58,7 +56,6 @@ import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
-import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.percentLabel
@@ -70,14 +67,12 @@ val LibraryList.title: Int get() = when (this) {
     LibraryList.WATCH_LATER -> R.string.viewer_watch_later
     LibraryList.LIKED -> R.string.viewer_liked
     LibraryList.PLAYLISTS -> R.string.viewer_manage_playlists
-    LibraryList.SUBSCRIPTIONS -> R.string.viewer_subscriptions
 }
 
-/** What a list row opens: a video in the app, a playlist or a channel on the site. */
+/** What a list row opens: a video in the app, a playlist on the site. */
 data class LibraryNavigation(
     val onVideo: (String) -> Unit,
-    val onPlaylist: (ViewerPlaylist) -> Unit,
-    val onChannel: (SubscribedChannel) -> Unit
+    val onPlaylist: (ViewerPlaylist) -> Unit
 )
 
 @Composable
@@ -158,9 +153,6 @@ fun LibraryListScreen(
                         id = playlist.id
                     )
                 }
-                items(state.channels, key = { "c-" + it.id }) { channel ->
-                    ChannelRow(channel) { navigation.onChannel(channel) }
-                }
                 if (state.hasMore) {
                     item(key = "more") {
                         Box(Modifier.fillMaxWidth().padding(FanousTokens.Spacing.md), contentAlignment = Alignment.Center) {
@@ -184,7 +176,6 @@ private val LibraryList.emptyText: Int get() = when (this) {
     LibraryList.WATCH_LATER -> R.string.viewer_empty_watch_later
     LibraryList.LIKED -> R.string.viewer_empty_liked
     LibraryList.PLAYLISTS -> R.string.viewer_no_playlists
-    LibraryList.SUBSCRIPTIONS -> R.string.viewer_empty_subscriptions
 }
 
 @Composable
@@ -397,37 +388,6 @@ private fun PlaylistDetails(count: Int?, visibility: PlaylistVisibility?) {
 }
 
 @Composable
-private fun ChannelRow(channel: SubscribedChannel, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md)
-            .testTag("library-channel"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-    ) {
-        Box(
-            Modifier.size(AVATAR.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                avatarInitial(channel.name),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        }
-        Text(
-            channel.name,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
 fun LibraryScaffold(
     title: String,
     onBack: () -> Unit,
@@ -467,7 +427,6 @@ fun LibraryScaffold(
 }
 
 private const val THUMB_WIDTH = 160
-private const val AVATAR = 40
 private const val DONE = 0.95f
 private const val PROGRESS_HEIGHT = 4
 private const val MAX_WIDTH = 720

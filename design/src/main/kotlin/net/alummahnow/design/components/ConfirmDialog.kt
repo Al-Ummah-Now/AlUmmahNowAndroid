@@ -2,6 +2,7 @@ package net.alummahnow.design.components
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ fun ConfirmDialog(
     destructive: Boolean = true
 ) {
     val cancelFocus = remember { FocusRequester() }
+    val tv = isTelevision()
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -50,13 +52,13 @@ fun ConfirmDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.focusRequester(cancelFocus).testTag("confirm-cancel")
+                modifier = Modifier.focusRequester(cancelFocus).then(if (tv) Modifier.focusRing(CircleShape) else Modifier).testTag("confirm-cancel")
             ) { Text(stringResource(R.string.aun_cancel)) }
         },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
-                modifier = Modifier.testTag("confirm-ok"),
+                modifier = Modifier.then(if (tv) Modifier.focusRing(CircleShape) else Modifier).testTag("confirm-ok"),
                 colors = if (destructive) {
                     ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 } else {

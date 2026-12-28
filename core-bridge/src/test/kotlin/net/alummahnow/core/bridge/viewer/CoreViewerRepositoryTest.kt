@@ -74,6 +74,84 @@ class CoreViewerRepositoryTest {
     }
 
     @Test
+    fun `the row of subscribed channels is the paged menu, read as the person`() = runTest {
+        val repo = repository("acting") {
+            """{"success":true,"data":[
+                {"id":"ch1","name":"Quran Daily","nameLocalized":{"ar":"القرآن يوميًا"},"avatarUrl":"https://cdn.example/a.jpg","handle":"quran","isLive":true,"hasNew":false},
+                {"id":"ch2","name":"","handle":"history","isLive":false,"hasNew":true}],
+                "total":42,"page":1,"pageSize":30,"hasMore":true}"""
+        }
+        val page = repo.subscriptionRow(1)
+        assertEquals(42, page.total)
+        assertTrue(page.hasMore)
+        assertEquals("القرآن يوميًا", page.channels[0].label("ar"))
+        assertTrue(page.channels[0].isLive)
+        assertEquals("@history", page.channels[1].label("en"))
+        assertTrue(page.channels[1].hasNew)
+        assertEquals("/api/profile/subscriptions/menu", calls.single().pathTemplate)
+        assertEquals(mapOf("page" to "1", "pageSize" to "30"), calls.single().query)
+        assertFalse("channelId" in calls.single().headers)
+    }
+
+    @Test
+    fun `an answer from before the pages is a row of its eight channels`() = runTest {
+        val page = repository { """{"success":true,"data":[{"id":"ch1","name":"A"}],"total":9}""" }.subscriptionRow(1)
+        assertEquals(9, page.total)
+        assertFalse(page.hasMore)
+    }
+
+    @Test
+    fun `all subscriptions are asked with a sort, and paged by the total`() = runTest {
+        val repo = repository {
+            """{"success":true,"data":[{"id":"ch1","name":"Quran Daily","handle":"quran","subscribersCount":1200,
+                "isLive":false,"hasNew":true,"latestVideoAt":"2026-12-27T10:00:00.000Z"},
+                {"id":"ch2","name":"No video","latestVideoAt":null}],
+                "total":42,"page":1,"pageSize":24,"counts":{"all":50,"new":3,"live":1}}"""
+        }
+        val page = repo.subscribedChannels(SubscriptionQuery("qur", SubscriptionFilter.NEW, SubscriptionSort.NAME), "ar", 1)
+        assertEquals(SubscriptionCounts(50, 3, 1), page.counts)
+        assertEquals(42, page.total)
+        // Fewer than a page came, and there is more all the same
+        assertTrue(page.hasMore)
+        assertEquals("2026-12-27T10:00:00.000Z", page.channels[0].latestVideoAt)
+        assertEquals(1200, page.channels[0].subscriberCount)
+        assertNull(page.channels[1].latestVideoAt)
+        assertEquals(
+            mapOf("page" to "1", "pageSize" to "24", "sort" to "name", "filter" to "new", "q" to "qur", "lang" to "ar"),
+            calls.single().query
+        )
+        repo.subscribedChannels(SubscriptionQuery(), "en", 2)
+        assertFalse("q" in calls.last().query)
+        assertEquals("activity", calls.last().query["sort"])
+    }
+
+    @Test
+    fun `an unsubscribe goes for every identity, and Undo brings each and the bell back`() = runTest {
+        val repo = repository("acting") {
+            """{"success":true,"result":{"channelId":"ch1","isSubscribed":false,"subscriberCount":1199,"unsubscribed":["me","mine"],"bell":"none"}}"""
+        }
+        val removed = repo.unsubscribeEverywhere("ch1")
+        assertEquals(RemovedSubscription(listOf("me", "mine"), BellLevel.NONE), removed)
+        assertEquals(mapOf("scope" to "all"), calls.single().query)
+        assertFalse("channelId" in calls.single().headers)
+        calls.clear()
+        repo.resubscribe("ch1", removed)
+        assertEquals(listOf("POST", "POST", "PUT"), calls.map { it.method })
+        assertEquals(listOf(null, "mine", null), calls.map { it.headers["channelId"] })
+        assertEquals("""{"bell":"none"}""", calls.last().bodyJson)
+        calls.clear()
+        // Highlights is what a new subscription has
+        repo.resubscribe("ch1", removed.copy(identities = listOf("me"), bell = BellLevel.HIGHLIGHTS))
+        assertEquals(listOf("POST"), calls.map { it.method })
+    }
+
+    @Test
+    fun `an unsubscribe on a server that does not say who is undone for the person`() = runTest {
+        val repo = repository { """{"success":true,"result":{"channelId":"ch1","isSubscribed":false}}""" }
+        assertEquals(RemovedSubscription(), repo.unsubscribeEverywhere("ch1"))
+    }
+
+    @Test
     fun `approves a held comment and asks for a video's download as the website does`() = runTest {
         val repo = repository { call ->
             when (call.pathTemplate) {

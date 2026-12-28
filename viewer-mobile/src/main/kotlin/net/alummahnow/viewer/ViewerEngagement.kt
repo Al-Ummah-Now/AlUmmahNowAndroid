@@ -409,7 +409,7 @@ internal fun rememberNotices(notices: Flow<ViewerNotice>, onSignIn: () -> Unit):
     }
 }
 
-/** One library list. Videos open in the app; playlists and channels open on the site (no native screen yet). */
+/** One library list. Videos open in the app; playlists open on the site (no native screen yet). */
 @Composable
 internal fun LibraryRoute(
     repository: ViewerRepository,
@@ -421,7 +421,6 @@ internal fun LibraryRoute(
     onSignIn: () -> Unit,
     onSearch: (() -> Unit)? = null,
     onWatchLater: (() -> Unit)? = null,
-    onChannel: ((String) -> Unit)? = null,
     duplicates: net.alummahnow.core.bridge.duplicates.DuplicatesRepository? = null,
     onDuplicatesOff: () -> Unit = {}
 ) {
@@ -436,8 +435,7 @@ internal fun LibraryRoute(
         onBack = onBack,
         navigation = LibraryNavigation(
             onVideo = onVideo,
-            onPlaylist = { openPage("${BuildConfig.WEB_BASE_URL}/$language/playlist/${Uri.encode(it.id)}") },
-            onChannel = { channel -> onChannel?.invoke(channel.id) }
+            onPlaylist = { openPage("${BuildConfig.WEB_BASE_URL}/$language/playlist/${Uri.encode(it.id)}") }
         ),
         onRetry = vm::load,
         onLoadMore = vm::loadMore,

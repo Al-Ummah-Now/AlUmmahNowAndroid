@@ -39,9 +39,9 @@ NOT_CHECKED = {
         "CoreViewerRepository":
             "approveComment clearHistory createPlaylist createProfile createTextPost deleteComment deletePost "
             "deletePostComment editComment editPostComment eraseData moderateChat postComment postPostComment recordProgress "
-            "removeFromHistory removeImage report sendChat setAutoplayNext setBell setCommentLiked setHistoryPaused "
-            "setInPlaylist setLiked setPostCommentLiked setPostLiked setSubscribed setWatchLater updatePostContent "
-            "updateProfile uploadImage videoDownload vote",
+            "removeFromHistory removeImage report resubscribe sendChat setAutoplayNext setBell setCommentLiked setHistoryPaused "
+            "setInPlaylist setLiked setPostCommentLiked setPostLiked setSubscribed setWatchLater unsubscribeEverywhere "
+            "updatePostContent updateProfile uploadImage videoDownload visitChannel vote",
     },
     "help for the tag box, which works the same without an answer or on a server without the route": {
         "CoreStudioRepository": "itemTagSuggestions tagCounterparts tagSuggestions",

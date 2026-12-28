@@ -64,6 +64,7 @@ import net.alummahnow.core.bridge.catalog.PublicChannelTab
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveStatus
 import net.alummahnow.core.bridge.live.LiveStream
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
@@ -79,6 +80,7 @@ import net.alummahnow.feature.live.ChannelLiveState
 import net.alummahnow.feature.live.LiveCard
 import net.alummahnow.feature.live.channelLiveItems
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.noticeFor
 
 @Composable
 fun PublicChannelScreen(
@@ -103,8 +105,12 @@ fun PublicChannelScreen(
         if (answer.isSuccess || state?.isSuccess != true) state = answer
     }
     LaunchedEffect(repository, id, byHandle, attempt) { read() }
+    val channel = state?.getOrNull()
+    if (channel != null && viewer != null) {
+        // The person sees the channel's videos: they are not "new" in the list of subscriptions any more
+        LaunchedEffect(viewer, channel.channel.id) { viewer.visited(channel.channel.id) }
+    }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val channel = state?.getOrNull()
         when {
             state == null -> CircularProgressIndicator(Modifier.padding(16.dp))
             channel == null -> CollectionRetry {
@@ -117,6 +123,16 @@ fun PublicChannelScreen(
             )
             else -> ChannelBody(channel, repository, onOpen, isBlocked, viewer, onSignIn, isOwnChannel, live) { read() }
         }
+    }
+}
+
+private suspend fun ViewerRepository.visited(channelId: String) {
+    try {
+        visitChannel(channelId)
+    } catch (e: CoreError) {
+        noticeFor(e, "channel_visit")
+    } catch (e: ViewerRejected) {
+        noticeFor(e, "channel_visit")
     }
 }
 

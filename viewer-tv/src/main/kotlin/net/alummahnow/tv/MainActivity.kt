@@ -250,6 +250,7 @@ internal fun TvApp(
                 TvScreen.Search -> searchParent
                 TvScreen.SignIn -> signInOrigin
                 TvScreen.ManagePlaylistVideos -> TvScreen.ManagePlaylists
+                TvScreen.AllSubscriptions -> TvScreen.Subscriptions
                 else -> TvScreen.Home
             }
         }
@@ -448,12 +449,26 @@ internal fun TvApp(
                         }
                     }
                     TvScreen.Subscriptions -> if (accountContent != null) {
-                        val feed = rememberVideoFeed(accountContent, accountContent.viewer::subscriptionFeed)
-                        TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.Home }
-                        Text(stringResource(R.string.tv_subscriptions), style = MaterialTheme.typography.headlineLarge)
-                        LazyColumn(Modifier.weight(1f)) {
-                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
-                        }
+                        TvSubscriptions(
+                            accountContent.viewer,
+                            currentUser.orEmpty(),
+                            onBack = { screen = TvScreen.Home },
+                            onAll = { screen = TvScreen.AllSubscriptions },
+                            onFindChannels = { screen = TvScreen.Explore },
+                            onChannel = { openCollection("channel", it) },
+                            onVideo = { playVideo(it) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    TvScreen.AllSubscriptions -> if (accountContent != null) {
+                        TvAllSubscriptions(
+                            accountContent.viewer,
+                            currentUser.orEmpty(),
+                            onBack = { screen = TvScreen.Subscriptions },
+                            onFindChannels = { screen = TvScreen.Explore },
+                            onChannel = { openCollection("channel", it) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     TvScreen.YourChannels -> {
                         TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.Home }
@@ -484,8 +499,15 @@ private enum class TvScreen {
     ManagePlaylists,
     ManagePlaylistVideos,
     Subscriptions,
+    AllSubscriptions,
     YourChannels,
     Video
 }
 
-private val ACCOUNT_SCREENS = setOf(TvScreen.ManagePlaylists, TvScreen.ManagePlaylistVideos, TvScreen.Subscriptions, TvScreen.YourChannels)
+private val ACCOUNT_SCREENS = setOf(
+    TvScreen.ManagePlaylists,
+    TvScreen.ManagePlaylistVideos,
+    TvScreen.Subscriptions,
+    TvScreen.AllSubscriptions,
+    TvScreen.YourChannels
+)

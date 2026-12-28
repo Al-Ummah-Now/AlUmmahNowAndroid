@@ -94,7 +94,6 @@ class LibraryHubViewModel(private val repository: ViewerRepository) : ViewModel(
                         .getOrElse { failed(list, it) }
                     mutableState.update { it.copy(playlists = section) }
                 }
-                LibraryList.SUBSCRIPTIONS -> Unit
                 else -> {
                     update(list, HubSection())
                     val section = runCatching { page(list) }

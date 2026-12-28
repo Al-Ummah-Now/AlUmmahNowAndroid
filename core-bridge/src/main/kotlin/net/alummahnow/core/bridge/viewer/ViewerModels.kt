@@ -46,8 +46,6 @@ enum class BellLevel(val apiValue: String) {
     }
 }
 
-data class SubscribedChannel(val id: String, val name: String, val avatarUrl: String?, val subscriberCount: Long)
-
 // --- Video reactions and saving ---
 
 /** A saved watch position, in seconds; [completed] once the server counts the video as watched. */
