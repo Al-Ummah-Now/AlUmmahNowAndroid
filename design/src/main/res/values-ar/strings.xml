@@ -110,7 +110,7 @@
     <string name="aun_notif_new_comment_msg">تعليق جديد على «%1$s»</string>
     <string name="aun_notif_post_comment_held_msg">تعليق على منشور من %1$s بانتظار موافقتك</string>
     <string name="aun_notif_video_comment_held_msg">تعليق على مرئيك «%1$s» بانتظار موافقتك</string>
-    <string name="aun_notif_comment_edit_held_msg">عُدّل تعليق في قناة %1$s، والنص الجديد بانتظار موافقتك</string>
+    <string name="aun_notif_comment_edit_held_msg">عُدّل تعليق لدى %1$s، والنص الجديد بانتظار موافقتك</string>
     <string name="aun_notif_new_subscriber_msg">لدى %1$s مشترك جديد</string>
     <string name="aun_notif_upload_ready_msg">اكتملت معالجة مرئيك «%1$s»</string>
     <string name="aun_notif_upload_failed_msg">تعذرت معالجة مرئيك «%1$s»</string>
