@@ -94,7 +94,7 @@ class TagAssistTest {
         assertTrue(assist.own().isEmpty())
         server.failure = null
         assist.readOwn("")
-        assertEquals(5, assist.own().size)
+        assertEquals(3, assist.own().size)
     }
 
     @Test fun `without a title, a description or a video nothing is asked`() = runTest {
@@ -110,9 +110,9 @@ class TagAssistTest {
         assist.readItem(about, emptyList())
         assist.readOwn("")
         assertEquals(listOf("FIQH", "Tafsir"), assist.fromItem())
-        assertEquals("fiqh is in the group above", listOf("رمضان", "Friday sermon", "Prayer", "زكاة"), assist.own())
-        assist.dismiss("Prayer")
-        assertEquals(listOf("Friday sermon", "زكاة"), assist.own(TagInput(listOf("رَمضان"))))
+        assertEquals("fiqh is in the group above", listOf("رمضان", "Friday sermon"), assist.own())
+        assist.dismiss("Friday sermon")
+        assertEquals(emptyList<String>(), assist.own(TagInput(listOf("رَمضان"))))
         assertTrue(assist.fromItem(TagInput(listOf("fiqh", "tafsir"))).isEmpty())
         assertEquals("at the limit nothing can be added", TagGroups(), assist.groups(TagInput((1..30).map { "t$it" }), channelOnly = false))
     }
@@ -125,10 +125,14 @@ class TagAssistTest {
         assertEquals(listOf("Tafsir"), assist.fromItem(TagInput(text = "TAF")))
     }
 
-    @Test fun `tags to remove come from the channel only`() = runTest {
+    @Test fun `the glossary is offered while typing, and never for tags to remove`() = runTest {
         val assist = assist()
         assist.readOwn("")
-        assertEquals(listOf("fiqh", "رمضان", "Friday sermon"), assist.own(channelOnly = true))
+        assertEquals("the channel's own, before anything is typed", listOf("fiqh", "رمضان", "Friday sermon"), assist.own())
+        assist.readOwn("r")
+        val typing = TagInput(text = "r")
+        assertEquals(listOf("Friday sermon", "Prayer"), assist.own(typing))
+        assertEquals(listOf("Friday sermon"), assist.own(typing, channelOnly = true))
     }
 
     @Test fun `only tags added here are offered in the other language`() = runTest {

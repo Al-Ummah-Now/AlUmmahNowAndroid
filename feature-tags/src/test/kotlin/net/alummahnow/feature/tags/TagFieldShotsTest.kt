@@ -90,6 +90,11 @@ class TagFieldShotsTest(private val frame: String) {
         compose.onNodeWithTag("tags").performTextReplacement("fi")
     }
 
+    /** A word in the page's other language: it starts beside the last chip all the same. */
+    @Test fun typingTheOtherLanguage() = shoot("typing_other_language", TagInput(listOf("fiqh", "صلاة"))) {
+        compose.onNodeWithTag("tags").performTextReplacement(if (isArabic) "Ramadan" else "رمض")
+    }
+
     @Test fun wholeTag() = shoot("long_press", TagInput(mixed)) {
         compose.onNodeWithText(mixed[4]).performTouchInput { longClick() }
     }

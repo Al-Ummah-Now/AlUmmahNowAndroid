@@ -9,7 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -28,10 +30,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.alummahnow.core.AunException
@@ -88,6 +92,27 @@ class TagFieldTest {
         node("tags").performImeAction()
         node("tags").performTextInput("salah,")
         compose.runOnIdle { assertEquals(TagInput(listOf("fiqh", "Friday sermon", "salah")), input) }
+    }
+
+    /** The first letter's place in the text's own line. */
+    private fun firstLetter(): Rect {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node("tags").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single().getBoundingBox(0)
+    }
+
+    @Test fun `typed text starts beside the last chip, whatever language is typed`() {
+        show(TagInput(listOf("fiqh")))
+        val lone = node("tags").fetchSemanticsNode().size.height
+        node("tags").performTextInput("ab")
+        assertEquals(0f, firstLetter().left, 1f)
+        assertEquals("on the chip's own line", lone, node("tags").fetchSemanticsNode().size.height)
+        node("tags").performTextReplacement("صلا")
+        val word = firstLetter()
+        assertTrue("an Arabic word is beside the chip too: ${word.right}", word.right < with(compose.density) { 60.dp.toPx() })
+        node("tags").performTextReplacement("a tag that is longer than what is left of the line")
+        compose.waitForIdle()
+        assertTrue("on a line of its own", node("tags").fetchSemanticsNode().size.height > lone)
     }
 
     @Test fun `leaving the box adds what is typed`() {
@@ -158,7 +183,7 @@ class TagFieldTest {
     @Test fun `while more is looked for the box goes on working`() {
         server.found = listOf(TagServer.PENDING, TagServer.DONE)
         show(about = TagContext("v1"), isStream = true)
-        compose.onNodeWithText("From this stream").assertIsDisplayed()
+        compose.onNodeWithText("From the title and description").assertIsDisplayed()
         node("tags-looking").assertIsDisplayed()
         node("tag-add-Quran").performClick()
         compose.runOnIdle { assertEquals(listOf("Quran"), input.tags) }
@@ -170,12 +195,13 @@ class TagFieldTest {
 
     @Test fun `a suggestion completes the word, and a dismissed one stays away`() {
         show()
-        node("tag-dismiss-Prayer").performClick()
-        gone("tag-add-Prayer")
+        node("tag-dismiss-fiqh").performClick()
+        gone("tag-add-fiqh")
         node("tags").performTextInput("fri")
         node("tag-add-Friday sermon").performClick()
         compose.runOnIdle { assertEquals(TagInput(listOf("Friday sermon")), input) }
-        gone("tag-add-Prayer")
+        gone("tag-add-fiqh")
+        node("tag-add-رمضان").assertIsDisplayed()
     }
 
     @Test fun `the other language is offered and never added by itself`() {

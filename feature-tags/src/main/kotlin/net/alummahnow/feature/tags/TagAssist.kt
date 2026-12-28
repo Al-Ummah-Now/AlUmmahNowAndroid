@@ -139,7 +139,9 @@ internal class TagAssist(
         val (query, answer) = own
         // The server also finds words that mean the same; until it has answered, the last answer is narrowed here
         val fresh = if (query == input.query) answer else answer.filter(::matches)
-        val rest = fresh.filter { (!channelOnly || it.source == TagSource.CHANNEL) && shown.add(TagRules.key(it.tag)) }
+        // Before anything is typed: the channel's most used tags, nothing else
+        val isChannelsOnly = channelOnly || input.query.isEmpty()
+        val rest = fresh.filter { (!isChannelsOnly || it.source == TagSource.CHANNEL) && shown.add(TagRules.key(it.tag)) }
         return TagGroups(offers, item, rest.take(OWN_SHOWN))
     }
 
