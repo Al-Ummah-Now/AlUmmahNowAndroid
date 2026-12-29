@@ -653,9 +653,6 @@ class CoreUploadQueueTest {
         active = "b"
         var rounds = 0
         queue.process { if (++rounds == 1) engines.getValue("a").finishAll(videoId = "vid-1") }
-        assertEquals("the server is busy", listOf("a GET vid-1"), calls)
-        assertTrue("the worker comes back to it", queue.hasWork())
-        queue.process {}
         val saved = """{"revision":"r1","collaborators":[{"channelId":"c2","analytics":true},{"channelId":"c3","analytics":false}]}"""
         assertEquals(listOf("a GET vid-1", "a GET vid-1", "a PUT vid-1 $saved"), calls)
         queue.process {}

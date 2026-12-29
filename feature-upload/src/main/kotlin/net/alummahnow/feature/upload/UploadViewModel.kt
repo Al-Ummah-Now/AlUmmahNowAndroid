@@ -56,6 +56,8 @@ data class UploadUiState(
     val queue: List<UploadItem> = emptyList(),
     /** Uploads whose file was gone, and another one was chosen for them. */
     val otherFile: Set<String> = emptySet(),
+    /** Finished uploads for which a publish time was chosen that can't be taken, and why. */
+    val timeProblem: Map<String, Int> = emptyMap(),
     val submitting: Boolean = false,
     @param:StringRes val error: Int? = null,
     /** Shown once after a batch was queued. */
@@ -221,10 +223,24 @@ class UploadViewModel(
             titles(s).any { it.isBlank() } -> R.string.upload_error_title
             titles(s).any(VideoTitle::tooLong) -> TITLE_TOO_LONG
             s.form.tags.text.isNotEmpty() -> net.alummahnow.feature.tags.R.string.tags_left
-            schedule != null && Duration.between(now(), schedule) < MIN_SCHEDULE_AHEAD -> R.string.upload_error_schedule_soon
-            schedule != null && Duration.between(now(), schedule) > MAX_SCHEDULE_AHEAD -> R.string.upload_error_schedule_far
+            else -> schedule?.let(::timeProblem)
+        }
+    }
+
+    private fun timeProblem(at: Instant): Int? {
+        val ahead = Duration.between(now(), at)
+        return when {
+            ahead < MIN_SCHEDULE_AHEAD -> R.string.upload_error_schedule_soon
+            ahead > MAX_SCHEDULE_AHEAD -> R.string.upload_error_schedule_far
             else -> null
         }
+    }
+
+    /** Another publish time for an upload that finished after its own. */
+    fun choosePublishTime(id: String, at: ZonedDateTime) {
+        val problem = timeProblem(at.toInstant())
+        mutableState.update { it.copy(timeProblem = if (problem == null) it.timeProblem - id else it.timeProblem + (id to problem)) }
+        if (problem == null) viewModelScope.launch { queue.choosePublishTime(id, at.toInstant().toString(), at.zone.id) }
     }
 
     fun defaultScheduleTime(): ZonedDateTime = ZonedDateTime.ofInstant(

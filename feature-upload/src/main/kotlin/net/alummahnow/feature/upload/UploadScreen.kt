@@ -132,7 +132,9 @@ class UploadActions(
     val onSignIn: () -> Unit = {},
     val onTerms: (String) -> Unit = {},
     /** Opens the system picker for the file of one upload. */
-    val onChoose: (String) -> Unit = {}
+    val onChoose: (String) -> Unit = {},
+    /** Another publish time for a finished upload whose own passed. */
+    val onPublishTime: (String, ZonedDateTime) -> Unit = { _, _ -> }
 )
 
 /** Finds channels to invite. [channelId] is the uploading channel, which can't be added. */
@@ -206,7 +208,8 @@ fun UploadRoute(
         onChoose = { id ->
             choosingFor = id
             onePicker.launch(arrayOf("video/*"))
-        }
+        },
+        onPublishTime = viewModel::choosePublishTime
     )
     if (snackbarHostState == null) {
         Box(modifier.fillMaxSize()) {
@@ -414,11 +417,9 @@ private fun SetForAllSection(state: UploadUiState, titles: List<String>, actions
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScheduleRow(scheduleAt: ZonedDateTime?, actions: UploadActions) {
     var pickDate by remember { mutableStateOf(false) }
-    var pickTime by remember { mutableStateOf<ZonedDateTime?>(null) }
     val locale = currentLocale()
     val scheduleLabel = stringResource(R.string.upload_schedule)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -441,37 +442,49 @@ private fun ScheduleRow(scheduleAt: ZonedDateTime?, actions: UploadActions) {
         )
     }
     if (pickDate) {
-        val base = scheduleAt ?: actions.defaultSchedule()
+        TimeDialogs(
+            base = scheduleAt ?: actions.defaultSchedule(),
+            onPicked = { at -> actions.onForm { it.copy(scheduleAt = at) } },
+            onDismiss = { pickDate = false }
+        )
+    }
+}
+
+/** Asks for a day and then a time, starting from [base]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialogs(base: ZonedDateTime, onPicked: (ZonedDateTime) -> Unit, onDismiss: () -> Unit) {
+    var pickTime by remember { mutableStateOf<ZonedDateTime?>(null) }
+    val day = pickTime
+    if (day == null) {
         val dateState =
             rememberDatePickerState(initialSelectedDateMillis = base.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         DatePickerDialog(
-            onDismissRequest = { pickDate = false },
+            onDismissRequest = onDismiss,
             confirmButton = {
                 TextButton(onClick = {
-                    pickDate = false
-                    val day =
+                    val chosen =
                         dateState.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
                             ?: base.toLocalDate()
-                    pickTime = base.with(day)
+                    pickTime = base.with(chosen)
                 }) { Text(stringResource(R.string.upload_next)) }
             },
             dismissButton = {
-                TextButton(onClick = { pickDate = false }) { Text(stringResource(net.alummahnow.design.R.string.aun_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(net.alummahnow.design.R.string.aun_cancel)) }
             }
         ) { DatePicker(dateState) }
-    }
-    pickTime?.let { day ->
+    } else {
         val timeState = rememberTimePickerState(initialHour = day.hour, initialMinute = day.minute)
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { pickTime = null },
+            onDismissRequest = onDismiss,
             confirmButton = {
                 TextButton(onClick = {
-                    pickTime = null
-                    actions.onForm { it.copy(scheduleAt = day.withHour(timeState.hour).withMinute(timeState.minute)) }
+                    onDismiss()
+                    onPicked(day.withHour(timeState.hour).withMinute(timeState.minute))
                 }) { Text(stringResource(R.string.upload_done)) }
             },
             dismissButton = {
-                TextButton(onClick = { pickTime = null }) { Text(stringResource(net.alummahnow.design.R.string.aun_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(net.alummahnow.design.R.string.aun_cancel)) }
             },
             text = { TimePicker(timeState) }
         )
@@ -522,7 +535,8 @@ private fun QueueList(state: UploadUiState, actions: UploadActions, termsRefused
                 nowMs = nowMs,
                 termsRefused = item.id in termsRefused,
                 slowLine = slowLine,
-                otherFile = item.id in state.otherFile
+                otherFile = item.id in state.otherFile,
+                timeProblem = state.timeProblem[item.id]?.let { uploadText(it) }
             )
             QueueRow(item, LocalResources.current.uploadRow(item, context), actions, onCancel = { confirmCancel = item })
         }
@@ -543,6 +557,10 @@ private fun QueueList(state: UploadUiState, actions: UploadActions, termsRefused
 
 @Composable
 private fun QueueRow(item: UploadItem, row: UploadRow, actions: UploadActions, onCancel: () -> Unit) {
+    var pickTime by remember(item.id) { mutableStateOf(false) }
+    if (pickTime) {
+        TimeDialogs(actions.defaultSchedule(), onPicked = { actions.onPublishTime(item.id, it) }, onDismiss = { pickTime = false })
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -579,7 +597,7 @@ private fun QueueRow(item: UploadItem, row: UploadRow, actions: UploadActions, o
                         .semantics { stateDescription = percentText }
                 )
             }
-            row.button?.let { RowAction(item, it, actions, Modifier.align(Alignment.End)) }
+            row.button?.let { RowAction(item, it, actions, onTime = { pickTime = true }, Modifier.align(Alignment.End)) }
         }
     }
 }
@@ -651,13 +669,14 @@ private fun RowIcons(item: UploadItem, actions: UploadActions, onCancel: () -> U
 }
 
 @Composable
-private fun RowAction(item: UploadItem, button: RowButton, actions: UploadActions, modifier: Modifier) {
+private fun RowAction(item: UploadItem, button: RowButton, actions: UploadActions, onTime: () -> Unit, modifier: Modifier) {
     val retry = aunString(R.string.upload_retry_cd, isolate(item.title))
     val (text, tag, onClick) = when (button) {
         RowButton.SIGN_IN -> Triple(R.string.upload_button_sign_in, "sign-in", actions.onSignIn)
         RowButton.CHOOSE -> Triple(R.string.upload_button_choose, "choose", { actions.onChoose(item.id) })
         RowButton.AGAIN -> Triple(R.string.upload_button_again, "retry", { actions.onRetry(item.id) })
         RowButton.TERMS -> Triple(R.string.upload_button_terms, "terms", { actions.onTerms(item.id) })
+        RowButton.TIME -> Triple(R.string.upload_button_time, "time", onTime)
     }
     FanousButton(
         stringResource(text),

@@ -109,6 +109,9 @@
     <string name="upload_large_do">اختر ملفًا أصغر.</string>
     <string name="upload_account">لا يمكن الرفع من هذا الحساب الآن.</string>
     <string name="upload_stopped">توقف الرفع.</string>
+    <string name="upload_publish_passed">مضى وقت النشر. اختر وقتًا جديدًا.</string>
+    <string name="upload_settings_left">اكتمل الرفع، لكن لم تُحفظ لغة المرئي أو قوائم تشغيله أو موعد نشره. اضبطها من صفحة المحتوى.</string>
+    <string name="upload_button_time">اختر وقتًا</string>
     <string name="upload_button_sign_in">تسجيل الدخول</string>
     <string name="upload_button_choose">اختيار المرئي</string>
     <string name="upload_button_again">إعادة المحاولة</string>

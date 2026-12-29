@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadNotice
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadStop
 import net.alummahnow.core.bridge.studio.UploadWaiting
@@ -150,6 +151,26 @@ class UploadRowTest {
             "لم يعد ملف المرئي موجودًا على هذا الجهاز." to "اختر ملف المرئي نفسه للمتابعة.",
             context.copy(otherFile = true)
         )
+    }
+
+    @Test fun finishedWithSomethingToSay() {
+        val done = item(UploadPhase.DONE, 100)
+        val passed = done.copy(notice = UploadNotice.PUBLISH_TIME_PASSED)
+        says(
+            passed,
+            "The publish time has passed. Choose a new one." to "Uploaded. We’re getting the video ready.",
+            "مضى وقت النشر. اختر وقتًا جديدًا." to "اكتمل الرفع. نجهّز المرئي الآن."
+        )
+        assertEquals(RowButton.TIME, resources(false).uploadRow(passed, context).button)
+        val soon = "Pick a time at least 5 minutes from now."
+        assertEquals(soon, resources(false).uploadRow(passed, context.copy(timeProblem = soon)).second)
+        val other = done.copy(notice = UploadNotice.SETTINGS_NOT_SAVED)
+        says(
+            other,
+            "Uploaded, but its language, playlists or schedule was not saved. Set it in Content." to null,
+            "اكتمل الرفع، لكن لم تُحفظ لغة المرئي أو قوائم تشغيله أو موعد نشره. اضبطها من صفحة المحتوى." to null
+        )
+        assertNull(resources(false).uploadRow(other, context).button)
     }
 
     @Test fun timeLeft() {

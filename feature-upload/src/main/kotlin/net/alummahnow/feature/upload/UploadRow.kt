@@ -16,6 +16,7 @@ import java.time.Instant
 import java.time.ZoneId
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadNotice
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadStop
 import net.alummahnow.core.bridge.studio.UploadWaiting
@@ -28,7 +29,7 @@ import net.alummahnow.design.format.titleTooLongText
 
 internal enum class RowTone { PLAIN, NEEDS_YOU, STOPPED, DONE }
 
-internal enum class RowButton { SIGN_IN, CHOOSE, AGAIN, TERMS }
+internal enum class RowButton { SIGN_IN, CHOOSE, AGAIN, TERMS, TIME }
 
 /** What an upload's row says: its [main] sentence, a quieter [second] one, and the button that gets it going again. */
 internal data class UploadRow(
@@ -48,7 +49,9 @@ internal data class RowContext(
     /** Another upload is on a slow line: this one starts after it. */
     val slowLine: Boolean = false,
     /** The file chosen for it was another one. */
-    val otherFile: Boolean = false
+    val otherFile: Boolean = false,
+    /** Why the publish time chosen for it can't be taken. */
+    val timeProblem: String? = null
 )
 
 /** The share the server has saved, never rounded up to one it hasn't. */
@@ -61,7 +64,7 @@ internal fun Resources.uploadRow(item: UploadItem, context: RowContext): UploadR
     UploadPhase.PREPARING -> UploadRow(getString(R.string.upload_phase_preparing))
     UploadPhase.FINISHING -> UploadRow(getString(R.string.upload_phase_finishing))
     UploadPhase.CANCELLED -> UploadRow(getString(R.string.upload_phase_cancelled))
-    UploadPhase.DONE -> UploadRow(getString(R.string.upload_phase_done), tone = RowTone.DONE, icon = Icons.Outlined.CheckCircle)
+    UploadPhase.DONE -> doneRow(item, context)
     UploadPhase.QUEUED -> UploadRow(
         getString(R.string.upload_turn),
         when {
@@ -78,6 +81,19 @@ internal fun Resources.uploadRow(item: UploadItem, context: RowContext): UploadR
     }
     UploadPhase.WAITING -> waitingRow(item, context)
     UploadPhase.FAILED -> stoppedRow(item, context)
+}
+
+private fun Resources.doneRow(item: UploadItem, context: RowContext): UploadRow = when (item.notice) {
+    UploadNotice.PUBLISH_TIME_PASSED -> UploadRow(
+        getString(R.string.upload_publish_passed),
+        context.timeProblem ?: getString(R.string.upload_phase_done),
+        RowTone.NEEDS_YOU,
+        Icons.Outlined.Schedule,
+        RowButton.TIME
+    )
+    UploadNotice.SETTINGS_NOT_SAVED ->
+        UploadRow(getString(R.string.upload_settings_left), tone = RowTone.NEEDS_YOU, icon = Icons.Outlined.Info)
+    null -> UploadRow(getString(R.string.upload_phase_done), tone = RowTone.DONE, icon = Icons.Outlined.CheckCircle)
 }
 
 /** "42% uploaded, about 3 hours left", without the time while it can't be told. */

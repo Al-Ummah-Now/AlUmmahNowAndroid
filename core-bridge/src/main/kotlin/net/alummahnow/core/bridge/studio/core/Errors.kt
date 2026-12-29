@@ -19,8 +19,8 @@ internal fun mapCoreError(e: Throwable): Throwable = when (e) {
     is AunException.Unauthorized -> CoreError.NotSignedIn()
     is AunException.Forbidden -> StudioError.Forbidden(e.code)
     is AunException.NotFound -> if (isFeatureOff(e)) StudioError.FeatureOff() else CoreError.NotFound(e.detail)
-    is AunException.InvalidInput -> if (isTitleTooLong(e)) StudioError.TitleTooLong() else StudioError.Invalid(e.detail)
-    is AunException.Conflict -> CoreError.Http(HTTP_CONFLICT)
+    is AunException.InvalidInput -> if (isTitleTooLong(e)) StudioError.TitleTooLong() else StudioError.Invalid(e.detail, e.code)
+    is AunException.Conflict -> CoreError.Http(HTTP_CONFLICT).also { it.serverFailure = ServerFailure(HTTP_CONFLICT, e.code, null) }
     is AunException.RateLimited -> CoreError.Http(HTTP_TOO_MANY)
     is AunException.Api -> when (e.body.code) {
         FEATURE_OFF -> StudioError.FeatureOff()
@@ -66,8 +66,8 @@ internal const val VIDEOS_PENDING_DELETION = "videos_account_pending_deletion"
 private fun mapHttp(e: AunException.Http): Throwable = when (e.status.toInt()) {
     HTTP_PAYMENT_REQUIRED -> StudioError.UpgradeRequired(e.code)
     HTTP_GONE -> StudioError.RestoreExpired()
-    HTTP_UNPROCESSABLE, HTTP_BAD_REQUEST -> if (isTitleTooLong(e)) StudioError.TitleTooLong() else StudioError.Invalid(e.detail)
-    else -> CoreError.Http(e.status.toInt())
+    HTTP_UNPROCESSABLE, HTTP_BAD_REQUEST -> if (isTitleTooLong(e)) StudioError.TitleTooLong() else StudioError.Invalid(e.detail, e.code)
+    else -> CoreError.Http(e.status.toInt()).also { it.serverFailure = ServerFailure(e.status.toInt(), e.code, null) }
 }
 
 /**
