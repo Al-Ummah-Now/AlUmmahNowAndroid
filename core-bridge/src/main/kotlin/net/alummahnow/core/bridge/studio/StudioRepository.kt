@@ -113,5 +113,5 @@ sealed class StudioError(message: String) : Exception(message) {
     class CommentChanged(val current: HeldComment) : StudioError("text changed")
 
     /** Validation error with the server's message. */
-    class Invalid(val detail: String) : StudioError(detail)
+    class Invalid(val detail: String, val code: String? = null) : StudioError(detail)
 }

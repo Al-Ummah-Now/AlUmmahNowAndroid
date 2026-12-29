@@ -12,6 +12,7 @@ import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadNotice
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadStop
 import net.alummahnow.core.bridge.studio.UploadWaiting
@@ -266,6 +267,11 @@ class UploadScreenshotTest {
                 item("q2", tafsir, UploadPhase.PAUSED, 68),
                 item("q3", ramadan, UploadPhase.DONE, 100)
             )
+            "told" -> listOf(
+                item("q1", patience, UploadPhase.DONE, 100).copy(notice = UploadNotice.PUBLISH_TIME_PASSED),
+                item("q2", tafsir, UploadPhase.DONE, 100).copy(notice = UploadNotice.SETTINGS_NOT_SAVED),
+                item("q3", ramadan, UploadPhase.DONE, 100)
+            )
             else -> listOf(
                 item("q1", tafsir, UploadPhase.WAITING, 68).copy(waiting = UploadWaiting.SIGN_IN),
                 item("q2", patience, UploadPhase.PAUSED, 42).copy(finishBy = LocalDate.of(2026, 12, 30)),
@@ -283,7 +289,7 @@ class UploadScreenshotTest {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(fontScale)
         Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        for (name in listOf("good", "slow", "offline", "needs_you", "ends")) {
+        for (name in listOf("good", "slow", "offline", "needs_you", "ends", "told")) {
             val language = if (ar) "ar" else "en"
             captureRoboImage("src/test/screenshots/upload_state_${name}_${language}_${mode.name.lowercase()}_$device.png") {
                 AunTheme(mode = mode) {

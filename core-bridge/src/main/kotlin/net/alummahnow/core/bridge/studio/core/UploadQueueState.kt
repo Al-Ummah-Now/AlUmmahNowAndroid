@@ -3,15 +3,11 @@ package net.alummahnow.core.bridge.studio.core
 import kotlinx.serialization.Serializable
 import net.alummahnow.core.UploadRequest
 import net.alummahnow.core.Visibility as CoreVisibility
-import net.alummahnow.core.bridge.AunLog
-import net.alummahnow.core.bridge.studio.CollaborationsRepository
 import net.alummahnow.core.bridge.studio.CollaboratorChoice
 import net.alummahnow.core.bridge.studio.SpaceShortfall
-import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadStop
-import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.Visibility
 
 /** A picked video the engine does not have yet. */
@@ -96,29 +92,9 @@ internal data class PendingUpload(
     }
 }
 
-/** What to do after an engine upload finishes (keyed by engine upload id). */
-@Serializable
-internal data class UploadFollowUp(val uploadId: String, val stagedPath: String, val draft: PendingUpload, val applied: Boolean = false)
-
 @Serializable
 internal data class UploadQueueState(
     val pending: List<PendingUpload> = emptyList(),
     val followUps: List<UploadFollowUp> = emptyList(),
     val purgedUsers: Set<String> = emptySet()
 )
-
-/** What `upload/initiate` does not take. Repositories are only opened for what the person chose. */
-internal suspend fun applyAfterUpload(
-    videoId: String,
-    d: PendingUpload,
-    repositoryFor: (userId: String) -> StudioRepository,
-    collaborationsFor: (userId: String) -> CollaborationsRepository?
-) {
-    val collaborations = if (d.collaborators.isEmpty()) null else collaborationsFor(d.userId)
-    val repo by lazy { repositoryFor(d.userId) }
-    if (d.language != null) repo.update(videoId, d.channelId, VideoEdit(language = d.language))
-    if (d.playlistIds.isNotEmpty()) repo.addToPlaylists(videoId, d.channelId, d.playlistIds, "${d.batchId}-${d.index}")
-    if (d.scheduleAtIso != null) repo.schedule(videoId, d.channelId, d.scheduleAtIso, d.timezone ?: "UTC")
-    collaborations?.inviteAfterUpload(videoId, d.channelId, d.collaborators)
-    AunLog.i("upload", "post-upload settings applied")
-}

@@ -58,6 +58,15 @@ enum class UploadWaiting {
 /** Why a failed upload stopped, when it is one of the reasons the person is told. */
 enum class UploadStop { TERMS, DELETED, PLAN, TOO_LARGE, ACCOUNT, FILE_GONE }
 
+/** What a finished upload still has to say: the video is there, but not everything chosen for it was saved. */
+enum class UploadNotice {
+    /** Its publish time passed while it uploaded. The video stays private until the person chooses another time. */
+    PUBLISH_TIME_PASSED,
+
+    /** The server refused another of its settings. */
+    SETTINGS_NOT_SAVED
+}
+
 data class UploadItem(
     val id: String,
     val title: String,
@@ -83,7 +92,9 @@ data class UploadItem(
     /** The last day to finish it, a calendar day in no time zone: after it the server removes it. Null when it names no day. */
     val finishBy: LocalDate? = null,
     /** It goes on after a break and nothing new was saved yet. */
-    val resumed: Boolean = false
+    val resumed: Boolean = false,
+    /** Only with [UploadPhase.DONE]. */
+    val notice: UploadNotice? = null
 ) {
     val fraction: Float get() = if (totalBytes <= 0) 0f else (sentBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
     val isActive: Boolean get() = phase in
@@ -116,6 +127,9 @@ interface UploadQueue {
      * on from the saved place; false when it is another file.
      */
     suspend fun chooseFile(id: String, source: String, fileName: String, sizeBytes: Long): Boolean
+
+    /** Another publish time ([atIso], UTC) for a finished upload whose own passed ([UploadNotice.PUBLISH_TIME_PASSED]). */
+    suspend fun choosePublishTime(id: String, atIso: String, timezone: String)
 
     /** The person signed in or came back to the app: what waits tries again now. */
     suspend fun goOn()

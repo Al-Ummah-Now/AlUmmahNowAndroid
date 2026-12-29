@@ -35,6 +35,7 @@ import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.TagRules
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadNotice
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.UploadStop
@@ -56,7 +57,8 @@ import net.alummahnow.core.uploadConfigDefault
  *
  * After the engine finishes, the values `upload/initiate` does not take are applied: language
  * (`PUT /api/videos/{id}`), playlists (`/api/playlists/upload-adds`) and the schedule
- * (`POST /api/videos/{id}/schedule`), as the web uploader does.
+ * (`POST /api/videos/{id}/schedule`), as the web uploader does. One that is refused ends without the others
+ * ([applyAfterUpload]); the video is never published because its time passed meanwhile.
  *
  * The OS-level part (a job or foreground worker that keeps the process alive and shows the
  * progress notification) lives in `:feature-upload` and calls [process].
@@ -265,7 +267,10 @@ class CoreUploadQueue(
                     if (!rests || ++quiet > REST_ROUNDS) {
                         // A transfer can finish after the first settling pass and before the last activity check.
                         applyFollowUps()
-                        if (settleAt == 0L) break
+                        if (settleAt == 0L) {
+                            if (refresh() != items) onUpdate(this.items.value)
+                            break
+                        }
                     }
                 }
                 delay(POLL_MS)
@@ -400,7 +405,7 @@ class CoreUploadQueue(
 
     private suspend fun applyFollowUps() {
         settleAt = 0
-        var offline = false
+        var waits = false
         val todo = mutex.withLock { load().followUps }.filterNot { it.applied }
         for (f in todo) {
             val settled = settling.withLock {
@@ -411,19 +416,22 @@ class CoreUploadQueue(
                         settle(f)
                     } catch (e: CoreError.Network) {
                         AunLog.i("upload", "post-upload settings wait for the internet", "type" to e.javaClass.simpleName)
-                        offline = true
+                        waits = true
                         false
+                    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                        if (!e.isBusy()) throw e
+                        AunLog.i("upload", "post-upload settings wait for the server", "tries" to f.tries)
+                        // A server that never gets to it does not keep the phone working for ever
+                        val given = f.tries + 1 >= MAX_SETTLE_TRIES
+                        change(f.uploadId) { if (given) it.copy(notice = it.notice ?: UploadNotice.SETTINGS_NOT_SAVED) else it.copy(tries = it.tries + 1) }
+                        waits = waits || !given
+                        given
                     }
                 }
             }
-            if (settled) {
-                mutex.withLock {
-                    val s = load()
-                    save(s.copy(followUps = s.followUps.map { if (it.uploadId == f.uploadId) it.copy(applied = true) else it }))
-                }
-            }
+            if (settled) change(f.uploadId) { it.copy(applied = true) }
         }
-        if (offline) {
+        if (waits) {
             settleAt = now() + settleWait
             settleWait = (settleWait * 2).coerceAtMost(SETTLE_WAIT_MAX_MS)
         } else {
@@ -431,9 +439,21 @@ class CoreUploadQueue(
         }
     }
 
+    private suspend fun change(uploadId: String, change: (UploadFollowUp) -> UploadFollowUp) = mutex.withLock {
+        val s = load()
+        save(s.copy(followUps = s.followUps.map { if (it.uploadId == uploadId) change(it) else it }))
+    }
+
+    override suspend fun choosePublishTime(id: String, atIso: String, timezone: String) {
+        // Not while its settings are being sent: what comes of those is saved too
+        settling.withLock { change(id) { it.publishingAt(atIso, timezone) } }
+        refresh()
+        onWorkNeeded()
+    }
+
     /**
-     * True once [f] needs nothing more: its upload ended (settings applied when it succeeded). Throws
-     * [CoreError.Network] when the settings could not be sent for want of internet.
+     * True once [f] needs nothing more: its upload ended, and every setting was sent or refused when it succeeded. Throws
+     * [CoreError.Network] when settings could not be sent for want of internet, and what the server said when it is busy.
      */
     private suspend fun settle(f: UploadFollowUp): Boolean {
         if (isPurged(f.draft.userId)) {
@@ -448,12 +468,15 @@ class CoreUploadQueue(
         File(f.stagedPath).delete()
         val videoId = info?.videoId
         if (state != UploadState.DONE || videoId == null) return true
-        return runCatching { applyAfterUpload(videoId, f.draft, repositoryFor, collaborationsFor) }
-            .onFailure {
-                if (it is CancellationException || it is CoreError.Network) throw it
-                AunLog.e("upload", "post-upload settings failed", it)
+        return try {
+            applyAfterUpload(videoId, f, repositoryFor, collaborationsFor, now) { step, notice ->
+                change(f.uploadId) { it.ended(step, notice) }
             }
-            .isSuccess
+            true
+        } catch (e: CoreError.NotSignedIn) {
+            AunLog.w("upload", "post-upload settings wait for the sign-in", "type" to e.javaClass.simpleName)
+            false
+        }
     }
 
     /** Re-reads the active account's queue (also after an account switch, so no other account's rows stay). */
@@ -467,7 +490,10 @@ class CoreUploadQueue(
             val online = device.current().online
             val items = runCatching { engine(userId).list() }.getOrDefault(emptyList()).map { info ->
                 val item = info.toItem(now(), runs = transfersAllowed() || !online)
-                item.copy(resumed = resumed.hasResumed(userId, item))
+                item.copy(
+                    resumed = resumed.hasResumed(userId, item),
+                    notice = s.followUps.firstOrNull { it.uploadId == item.id }?.notice.takeIf { item.phase == UploadPhase.DONE }
+                )
             }
             if (online) items else items.waitingForInternet()
         }
@@ -746,6 +772,9 @@ class CoreUploadQueue(
         const val REST_ROUNDS = 10
         const val SETTLE_WAIT_MS = 2_000L
         const val SETTLE_WAIT_MAX_MS = 300_000L
+
+        /** Times a busy server is asked to save one upload's settings: more than an hour with the waits in between. */
+        const val MAX_SETTLE_TRIES = 20
 
         /** Longer than a request may take, shorter than anyone waits for a button. */
         const val HOLD_TIMEOUT_MS = 60_000L

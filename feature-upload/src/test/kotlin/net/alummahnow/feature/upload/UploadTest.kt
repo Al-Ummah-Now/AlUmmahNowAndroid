@@ -278,6 +278,18 @@ class UploadTest {
         assertEquals(2, queue.chosen.size)
     }
 
+    @Test
+    fun `another publish time is sent in UTC with its zone, and one that is too soon is said`() = runTest {
+        val queue = FakeQueue()
+        val vm = UploadViewModel(queue, FakeRepo(), "c1", "Channel", { today }, { now }, { zone })
+        vm.choosePublishTime("up-1", ZonedDateTime.ofInstant(now.plusSeconds(60), zone))
+        assertEquals(mapOf("up-1" to R.string.upload_error_schedule_soon), vm.state.value.timeProblem)
+        assertTrue(queue.times.isEmpty())
+        vm.choosePublishTime("up-1", ZonedDateTime.ofInstant(now.plusSeconds(3600), zone))
+        assertTrue(vm.state.value.timeProblem.isEmpty())
+        assertEquals(listOf("up-1 2026-11-10T13:00:00Z Asia/Riyadh"), queue.times)
+    }
+
     private fun file(name: String) = PickedFile("content://media/$name", name, 1_000_000, "video/mp4")
 }
 
@@ -298,6 +310,10 @@ private class FakeQueue : UploadQueue {
     override suspend fun chooseFile(id: String, source: String, fileName: String, sizeBytes: Long): Boolean {
         chosen += "$id $source $fileName $sizeBytes"
         return sameFile
+    }
+    val times = mutableListOf<String>()
+    override suspend fun choosePublishTime(id: String, atIso: String, timezone: String) {
+        times += "$id $atIso $timezone"
     }
     override suspend fun goOn() = Unit
     override suspend fun cancel(id: String) = Unit

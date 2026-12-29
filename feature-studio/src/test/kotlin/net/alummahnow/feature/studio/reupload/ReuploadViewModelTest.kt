@@ -52,6 +52,7 @@ class ReuploadViewModelTest {
             retried += id
         }
         override suspend fun chooseFile(id: String, source: String, fileName: String, sizeBytes: Long) = true
+        override suspend fun choosePublishTime(id: String, atIso: String, timezone: String) = Unit
         override suspend fun goOn() = Unit
         override suspend fun cancel(id: String) = Unit
         override fun remove(id: String) = Unit

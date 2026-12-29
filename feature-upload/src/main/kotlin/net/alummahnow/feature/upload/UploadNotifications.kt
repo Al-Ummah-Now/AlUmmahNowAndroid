@@ -28,6 +28,7 @@ object UploadNotifications {
     internal const val SIGN_IN_NOTIFICATION_ID = 4103
     internal const val STOPPED_NOTIFICATION_ID = 4104
     internal const val WAITING_NOTIFICATION_ID = 4105
+    internal const val TOLD_NOTIFICATION_ID = 4106
     internal const val NOTIFY_EVERY_MS = 1_000L
     private const val PERCENT = 100
 
@@ -35,7 +36,7 @@ object UploadNotifications {
     internal fun notifyEnded(context: Context, run: UploadRun) {
         cancel(context, WAITING_NOTIFICATION_ID)
         val res = AppLanguage.wrap(context).resources
-        val done = run.ended.filter { it.phase == UploadPhase.DONE }
+        val (told, done) = run.ended.filter { it.phase == UploadPhase.DONE }.partition { it.notice != null }
         val stopped = run.ended.filter { it.phase == UploadPhase.FAILED }
         val signIn = run.items.firstOrNull { it.waiting == UploadWaiting.SIGN_IN }
         when (done.size) {
@@ -52,6 +53,15 @@ object UploadNotifications {
                 DONE_NOTIFICATION_ID,
                 res.aunPlural(R.plurals.upload_notify_done, done.size, done.size),
                 res.getString(R.string.upload_notify_done_body),
+                android.R.drawable.stat_sys_upload_done
+            )
+        }
+        told.lastOrNull()?.let {
+            post(
+                context,
+                TOLD_NOTIFICATION_ID,
+                res.aunString(R.string.upload_notify_done_one, isolate(it.title)),
+                res.uploadRow(it, RowContext(System.currentTimeMillis())).main,
                 android.R.drawable.stat_sys_upload_done
             )
         }

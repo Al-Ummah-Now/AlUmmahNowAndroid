@@ -89,6 +89,9 @@
     <string name="upload_large_do">Choose a smaller file.</string>
     <string name="upload_account">This account can’t upload right now.</string>
     <string name="upload_stopped">The upload stopped.</string>
+    <string name="upload_publish_passed">The publish time has passed. Choose a new one.</string>
+    <string name="upload_settings_left">Uploaded, but its language, playlists or schedule was not saved. Set it in Content.</string>
+    <string name="upload_button_time">Choose a time</string>
     <string name="upload_button_sign_in">Sign in</string>
     <string name="upload_button_choose">Choose the video</string>
     <string name="upload_button_again">Try again</string>
