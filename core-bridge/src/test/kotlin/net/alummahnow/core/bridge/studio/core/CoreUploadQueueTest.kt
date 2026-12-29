@@ -1,6 +1,8 @@
 package net.alummahnow.core.bridge.studio.core
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -23,7 +25,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = android.app.Application::class)
@@ -37,6 +41,7 @@ class CoreUploadQueueTest {
 
     @Before fun setUp() {
         source.writeText("video")
+        context.setOnline(true)
     }
 
     private var blocked = false
@@ -659,6 +664,13 @@ class CoreUploadQueueTest {
 }
 
 /** An upload engine in memory: each upload ends as [next] once the queue polls it. */
+internal fun Context.setOnline(on: Boolean) {
+    val cm = getSystemService(ConnectivityManager::class.java)
+    val caps = ShadowNetworkCapabilities.newInstance()
+    if (on) shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+}
+
 internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = linkedMapOf()) :
     UploadEngineInterface by unusedEngine() {
     var next: Pair<UploadState, String?> = UploadState.QUEUED to null
@@ -737,7 +749,6 @@ internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = 
         uploads.remove(id)
     }
     override fun poke() {
-        actions += "poke"
         onPoke()
     }
     override fun networkChanged() {

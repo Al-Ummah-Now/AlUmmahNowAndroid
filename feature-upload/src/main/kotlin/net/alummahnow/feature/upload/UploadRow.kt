@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.ui.graphics.vector.ImageVector
 import java.time.Instant
 import java.time.ZoneId
-import kotlin.math.floor
 import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -53,7 +52,8 @@ internal data class RowContext(
 )
 
 /** The share the server has saved, never rounded up to one it hasn't. */
-internal fun savedPercent(item: UploadItem): Double = floor(item.fraction.toDouble() * PERCENT) / PERCENT
+internal fun savedPercent(item: UploadItem): Double = 
+    if (item.totalBytes <= 0) 0.0 else (item.sentBytes * PERCENT / item.totalBytes).coerceIn(0, PERCENT) / PERCENT.toDouble()
 
 internal fun Resources.savedPercentText(item: UploadItem): String = AunFormat.percent(savedPercent(item), displayLocale())
 
@@ -195,7 +195,7 @@ private fun Resources.inUnits(seconds: Long, minutes: Int, hours: Int, days: Int
     return aunPlural(unit, count.toInt(), count.toInt())
 }
 
-private const val PERCENT = 100
+private const val PERCENT = 100L
 private const val MS = 1_000L
 private const val MINUTE = 60L
 private const val HOURS = 24L

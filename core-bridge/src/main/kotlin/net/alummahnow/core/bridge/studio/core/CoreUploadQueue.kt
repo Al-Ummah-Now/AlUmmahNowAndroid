@@ -359,8 +359,9 @@ class CoreUploadQueue(
         val s = load()
 
         fun waitsForUser(f: FollowUp): Boolean {
-            val state = runCatching { engine(f.draft.userId).get(f.uploadId)?.state }.getOrNull()
-            return state == UploadState.PAUSED || state == UploadState.FAILED
+            val info = runCatching { engine(f.draft.userId).get(f.uploadId) }.getOrNull() ?: return false
+            return info.state == UploadState.PAUSED || info.state == UploadState.FAILED ||
+                (info.state == UploadState.WAITING && !info.needsWork(now()))
         }
         return waitsToStage(s) ||
             s.followUps.any { !it.applied && !isHeld(it.draft.userId) && !waitsForUser(it) } ||

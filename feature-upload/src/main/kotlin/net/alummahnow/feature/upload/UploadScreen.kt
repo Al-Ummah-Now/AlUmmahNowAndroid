@@ -568,6 +568,9 @@ private fun QueueRow(item: UploadItem, row: UploadRow, actions: UploadActions, o
                     color = if (moving) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     // The theme's divider colour: the default track (surfaceRaised) is white on the light card.
                     trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    // One plain line: no gap and no dot at its end
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                     modifier = Modifier.fillMaxWidth().semantics { stateDescription = percentText }
                 )
             }
@@ -597,7 +600,7 @@ private fun RowText(id: String, row: UploadRow) {
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
     ) {
         row.icon?.let {
-            Icon(it, contentDescription = null, tint = color, modifier = Modifier.padding(top = 1.dp).size(ROW_ICON))
+            Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(ROW_ICON))
         }
         Column {
             Text(

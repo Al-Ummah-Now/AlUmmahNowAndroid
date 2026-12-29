@@ -19,7 +19,7 @@ NOT_CHECKED = {
     "carries other calls and reads no answer of its own": {
         "AdminHttp": "*", "top": "withNativeProof", "SessionAuthBridge": "*", "CoreAccountSession": "*",
         "WidgetReader": "read", "AdminWidgetReader": "read", "DuplicateJobPoller": "*", "PushRegistration": "*",
-        "CoreStudioRepository": "call",
+        "CoreStudioRepository": "call", "DefaultNetworkWatch": "*",
     },
     "changes something, and the check leaves nothing behind": {
         "HttpAdminAlerts": "set", "HttpAdminChecks": "set", "HttpAdminDecisions": "decide", "HttpAdminPeople": "change",

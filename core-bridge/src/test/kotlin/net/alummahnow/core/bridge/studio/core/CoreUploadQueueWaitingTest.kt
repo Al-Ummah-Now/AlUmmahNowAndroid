@@ -1,7 +1,6 @@
 package net.alummahnow.core.bridge.studio.core
 
 import android.content.Context
-import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
@@ -45,14 +44,7 @@ class CoreUploadQueueWaitingTest {
 
     @Before fun setUp() {
         source.writeText("video")
-        online(true)
-    }
-
-    private fun online(on: Boolean) {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val caps = ShadowNetworkCapabilities.newInstance()
-        if (on) shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        context.setOnline(true)
     }
 
     private fun queue(runs: Boolean = true, repository: StudioRepository? = null) = CoreUploadQueue(
@@ -165,7 +157,7 @@ class CoreUploadQueueWaitingTest {
         var rounds = 0
         queue.process {
             when (++rounds) {
-                1 -> online(false)
+                1 -> context.setOnline(false)
                 2 -> assertEquals(listOf(UploadPhase.WAITING, UploadPhase.QUEUED), it.map { i -> i.phase })
                 3 -> engine.finishAll()
             }
@@ -242,11 +234,10 @@ class CoreUploadQueueWaitingTest {
         } as StudioRepository
         val queue = queue(repository = repository)
         queue.enqueue(listOf(draft(listOf("p1"))))
-        engine.next = UploadState.DONE to null
+        engine.next = UploadState.UPLOADING to null
         var rounds = 0
         queue.process {
-            if (++rounds == 1) engine.change("up-1") { copy(videoId = "v1", state = UploadState.UPLOADING) }
-            if (rounds == 2) engine.finishAll("v1")
+            if (++rounds == 2) engine.finishAll("v1")
             clock += 1_000
         }
         assertEquals(4, tries)
