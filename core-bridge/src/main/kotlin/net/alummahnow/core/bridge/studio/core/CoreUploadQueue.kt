@@ -35,7 +35,6 @@ import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.TagRules
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
-import net.alummahnow.core.bridge.studio.UploadNotice
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.UploadStop
@@ -244,19 +243,19 @@ class CoreUploadQueue(
         val watch = DefaultNetworkWatch(
             onMoved = { eachEngine { networkChanged() } },
             onBack = {
-                settleAt = 0
+                settleWait.end()
                 eachEngine { poke() }
             }
         )
         watch.during(app) {
-            settleAt = 0
+            settleWait.end()
             // What waited for this run to start need not wait longer.
             eachEngine { poke() }
             var quiet = 0
             while (true) {
                 // Every round: a batch queued while another uploads is staged too.
                 stagePending()
-                if (now() >= settleAt) applyFollowUps()
+                if (settleWait.isOver) applyFollowUps()
                 val items = refresh()
                 onUpdate(items)
                 if (goesOn(items)) {
@@ -267,7 +266,7 @@ class CoreUploadQueue(
                     if (!rests || ++quiet > REST_ROUNDS) {
                         // A transfer can finish after the first settling pass and before the last activity check.
                         applyFollowUps()
-                        if (settleAt == 0L) {
+                        if (!settleWait.isSet) {
                             if (refresh() != items) onUpdate(this.items.value)
                             break
                         }
@@ -286,7 +285,7 @@ class CoreUploadQueue(
             userId != selected && !isHeld(userId) && runCatching { engine.list().any { it.needsWork(now()) } }.getOrDefault(false)
         }
         return otherTransfers ||
-            settleAt > 0 ||
+            settleWait.isSet ||
             items.any { it.isActive && !it.rests && it.phase != UploadPhase.PREPARING } ||
             waitsToStage(load())
     }
@@ -398,13 +397,10 @@ class CoreUploadQueue(
         return id?.let { UploadFollowUp(it, target.absolutePath, p) }
     }
 
-    /** When settings that failed for the internet are tried again; 0 when none wait. */
-    @Volatile
-    private var settleAt = 0L
-    private var settleWait = SETTLE_WAIT_MS
+    private val settleWait = SettleWait(now)
 
     private suspend fun applyFollowUps() {
-        settleAt = 0
+        settleWait.end()
         var waits = false
         val todo = mutex.withLock { load().followUps }.filterNot { it.applied }
         for (f in todo) {
@@ -421,22 +417,16 @@ class CoreUploadQueue(
                     } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                         if (!e.isBusy()) throw e
                         AunLog.i("upload", "post-upload settings wait for the server", "tries" to f.tries)
-                        // A server that never gets to it does not keep the phone working for ever
-                        val given = f.tries + 1 >= MAX_SETTLE_TRIES
-                        change(f.uploadId) { if (given) it.copy(notice = it.notice ?: UploadNotice.SETTINGS_NOT_SAVED) else it.copy(tries = it.tries + 1) }
-                        waits = waits || !given
-                        given
+                        change(f.uploadId) { it.sentAway() }
+                        val givenUp = f.sentAway().isGivenUp
+                        waits = waits || !givenUp
+                        givenUp
                     }
                 }
             }
             if (settled) change(f.uploadId) { it.copy(applied = true) }
         }
-        if (waits) {
-            settleAt = now() + settleWait
-            settleWait = (settleWait * 2).coerceAtMost(SETTLE_WAIT_MAX_MS)
-        } else {
-            settleWait = SETTLE_WAIT_MS
-        }
+        settleWait.tried(waits)
     }
 
     private suspend fun change(uploadId: String, change: (UploadFollowUp) -> UploadFollowUp) = mutex.withLock {
@@ -500,13 +490,6 @@ class CoreUploadQueue(
         val all = preparing + fromEngine
         mutableItems.value = all
         return all
-    }
-
-    /** Without internet the first in line waits for that, not for its turn. */
-    private fun List<UploadItem>.waitingForInternet(): List<UploadItem> {
-        val next = firstOrNull { it.isActive && !it.rests } ?: return this
-        if (next.phase != UploadPhase.QUEUED) return this
-        return map { if (it.id == next.id) it.copy(phase = UploadPhase.WAITING, waiting = UploadWaiting.INTERNET) else it }
     }
 
     private fun withEngine(block: UploadEngineInterface.() -> Unit) {
@@ -740,11 +723,7 @@ class CoreUploadQueue(
             followUps.forEach { File(it.stagedPath).delete() }
             val others = gone.pending + gone.followUps.map { it.draft }
             val shared = others.filter { it.userId != userId }.map { it.source }.toSet()
-            sources.distinct().filterNot { it in shared }.map(Uri::parse).filter { it.scheme == "content" }.forEach { uri ->
-                runCatching {
-                    app.contentResolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            }
+            app.releaseDocuments(sources.distinct() - shared)
         }
         synchronized(held) {
             leftHeld -= userId
@@ -772,9 +751,6 @@ class CoreUploadQueue(
         const val REST_ROUNDS = 10
         const val SETTLE_WAIT_MS = 2_000L
         const val SETTLE_WAIT_MAX_MS = 300_000L
-
-        /** Times a busy server is asked to save one upload's settings: more than an hour with the waits in between. */
-        const val MAX_SETTLE_TRIES = 20
 
         /** Longer than a request may take, shorter than anyone waits for a button. */
         const val HOLD_TIMEOUT_MS = 60_000L
@@ -857,6 +833,12 @@ internal fun uploadStop(kind: String?, code: String?, hasVideo: Boolean): Upload
     kind == "forbidden" || kind == "unauthorized" -> UploadStop.ACCOUNT
     else -> null
 }
+
+/** The app may no longer read these picked documents. */
+private fun Context.releaseDocuments(sources: List<String>) =
+    sources.map(Uri::parse).filter { it.scheme == "content" }.forEach { uri ->
+        runCatching { contentResolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    }
 
 /** Display name and size of a picked document. */
 fun Context.describeDocument(uri: Uri): Pair<String, Long> {

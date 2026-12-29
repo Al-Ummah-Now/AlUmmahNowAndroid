@@ -8,6 +8,7 @@ import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadStop
+import net.alummahnow.core.bridge.studio.UploadWaiting
 import net.alummahnow.core.bridge.studio.Visibility
 
 /** A picked video the engine does not have yet. */
@@ -98,3 +99,10 @@ internal data class UploadQueueState(
     val followUps: List<UploadFollowUp> = emptyList(),
     val purgedUsers: Set<String> = emptySet()
 )
+
+/** Without internet the first in line waits for that, not for its turn. */
+internal fun List<UploadItem>.waitingForInternet(): List<UploadItem> {
+    val next = firstOrNull { it.isActive && !it.rests } ?: return this
+    if (next.phase != UploadPhase.QUEUED) return this
+    return map { if (it.id == next.id) it.copy(phase = UploadPhase.WAITING, waiting = UploadWaiting.INTERNET) else it }
+}

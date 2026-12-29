@@ -27,7 +27,10 @@ import org.robolectric.annotation.Config
 class UploadSettingsTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val source = File(context.cacheDir, "talk.mp4")
-    private val engine = FakeEngine().apply { next = UploadState.DONE to null }
+    private val engine = FakeEngine().apply {
+        next = UploadState.DONE to null
+        video = "v-1"
+    }
     private val clockStart = Instant.parse("2026-12-29T12:00:00Z").toEpochMilli()
     private var clock = clockStart
 
@@ -168,7 +171,7 @@ class UploadSettingsTest {
         refuse("schedule", *Array(100) { refused(503, "service_unavailable") })
         val queue = queue()
         queue.upload("2026-12-31T09:00:00Z")
-        assertEquals(CoreUploadQueue.MAX_SETTLE_TRIES, sent.size)
+        assertEquals(MAX_SETTLE_TRIES, sent.size)
         assertEquals(UploadNotice.SETTINGS_NOT_SAVED, queue.items.value.single().notice)
         assertFalse(queue.hasWork())
     }
