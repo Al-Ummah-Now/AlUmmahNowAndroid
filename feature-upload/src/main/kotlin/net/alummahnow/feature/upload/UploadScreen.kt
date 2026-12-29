@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.ZoneOffset
@@ -565,13 +567,16 @@ private fun QueueRow(item: UploadItem, row: UploadRow, actions: UploadActions, o
                 val moving = item.phase == UploadPhase.UPLOADING || item.phase == UploadPhase.FINISHING
                 LinearProgressIndicator(
                     progress = { item.fraction },
-                    color = if (moving) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = with(MaterialTheme.colorScheme) { if (moving) primary else onSurfaceVariant.copy(alpha = RESTING_BAR) },
                     // The theme's divider colour: the default track (surfaceRaised) is white on the light card.
                     trackColor = MaterialTheme.colorScheme.outlineVariant,
                     // One plain line: no gap and no dot at its end
                     gapSize = 0.dp,
                     drawStopIndicator = {},
-                    modifier = Modifier.fillMaxWidth().semantics { stateDescription = percentText }
+                    modifier = Modifier
+                        .padding(top = FanousTokens.Spacing.sm)
+                        .fillMaxWidth()
+                        .semantics { stateDescription = percentText }
                 )
             }
             row.button?.let { RowAction(item, it, actions, Modifier.align(Alignment.End)) }
@@ -600,7 +605,7 @@ private fun RowText(id: String, row: UploadRow) {
         horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
     ) {
         row.icon?.let {
-            Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(ROW_ICON))
+            Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(with(LocalDensity.current) { ROW_ICON.toDp() }))
         }
         Column {
             Text(
@@ -714,7 +719,12 @@ private fun Heading(text: String) {
 }
 
 private val TWO_PANE_WIDTH = 840.dp
-private val ROW_ICON = 16.dp
+
+/** Grows with the text beside it. */
+private val ROW_ICON = 16.sp
+
+/** The bar of an upload that waits is quieter than one that moves. */
+private const val RESTING_BAR = 0.6f
 
 /** Lines a title field grows to before it scrolls inside itself. */
 private const val TITLE_FIELD_LINES = 4

@@ -1,12 +1,11 @@
 // A small stand-in for the videos API's upload routes, for the slow-line test (scripts/ci-slow-upload.sh).
-// It keeps the bytes of a piece whose connection broke, as the real server does, and checks each byte that arrives
-// against the pattern SlowUploadTest writes. Node 20 or newer, no packages.
+// It keeps nothing of a piece whose connection broke: the real server never sees one, the edge in front of it hands a
+// request over only when it is whole. Each byte is checked against the pattern SlowUploadTest writes. Node 20 or newer, no packages.
 //   node slow-upload-server.mjs PORT      GET /state tells what arrived
 import http from 'node:http';
 
 const port = Number(process.argv[2]);
 const state = { initiates: 0, creates: 0, completes: 0, size: 0, stored: 0, wrong: 0, breaks: 0 };
-let asked = 0; // a HEAD ends a piece begun before it
 
 const expected = (i) => (i * 31 + (i >> 8) * 7) & 0xff;
 
@@ -37,18 +36,15 @@ function patch(req, res) {
     send(res, 409, {}, { 'upload-offset': String(state.stored) });
     return;
   }
-  const begun = asked;
-  req.on('data', (part) => {
-    if (asked !== begun) {
-      req.destroy();
-      return;
-    }
-    for (const byte of part) {
+  const from = state.stored;
+  const parts = [];
+  req.on('data', (part) => parts.push(part));
+  req.on('end', () => {
+    if (state.stored !== from) return send(res, 409, {}, { 'upload-offset': String(state.stored) });
+    for (const byte of Buffer.concat(parts)) {
       if (byte !== expected(state.stored)) state.wrong += 1;
       state.stored += 1;
     }
-  });
-  req.on('end', () => {
     res.writeHead(204, { 'upload-offset': String(state.stored) });
     res.end();
   });
@@ -85,7 +81,6 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
   if (req.method === 'HEAD') {
-    asked += 1;
     res.writeHead(200, { 'upload-offset': String(state.stored), 'upload-length': String(state.size) });
     return res.end();
   }
