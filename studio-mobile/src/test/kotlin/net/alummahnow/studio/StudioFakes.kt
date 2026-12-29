@@ -162,6 +162,7 @@ class FakeStudioRepository(var channel: StudioChannel) : StudioRepository by unu
             termsVersion = termsVersion
         )
     }
+
     /** Changes made on the edit page, as they came in. */
     val edits: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
     override suspend fun publishNow(id: String, channelId: String) {

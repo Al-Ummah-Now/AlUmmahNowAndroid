@@ -866,7 +866,12 @@ fun StudioApp(
                                 channelScope.content.retry(video)
                             },
                             collaborators = collaborations?.let {
-                                CollaboratorsActions(edit::updateCollaborators, channelScope.channel.id, it::search, edit::loadCollaborators)
+                                CollaboratorsActions(
+                                    edit::updateCollaborators,
+                                    channelScope.channel.id,
+                                    it::search,
+                                    edit::loadCollaborators
+                                )
                             },
                             publishTime = edit.publishTime?.let {
                                 PublishTimeActions.of(it) {

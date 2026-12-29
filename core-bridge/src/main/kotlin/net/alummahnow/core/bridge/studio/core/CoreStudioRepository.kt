@@ -517,36 +517,18 @@ class CoreStudioRepository(
         return list.mapNotNull { it.obj()?.let(StudioMappers::playlist) }
     }
 
-    override suspend fun addToPlaylist(playlistId: String, channelId: String, videoId: String) {
-        val body = buildJsonObject { put("videoIds", JsonArray(listOf(JsonPrimitive(videoId)))) }
-        val answer = call("POST", "/api/playlists/{id}/videos/bulk", mapOf("id" to playlistId), body = body, channelId = channelId)
-        if (J.parse(answer).unwrap().obj().addFailed()) throw CoreError.Unavailable("add to playlist")
-    }
+    override suspend fun addToPlaylist(playlistId: String, channelId: String, videoId: String) =
+        PublishingCalls.added(call(PublishingCalls.add(playlistId, videoId), channelId))
 
     override suspend fun removeFromPlaylist(playlistId: String, channelId: String, videoId: String) {
-        val params = mapOf("id" to playlistId, "videoId" to videoId)
-        call("DELETE", "/api/playlists/{id}/videos/{videoId}", params, channelId = channelId)
+        call(PublishingCalls.remove(playlistId, videoId), channelId)
     }
 
-    override suspend fun createPlaylist(channelId: String, title: String, videoId: String): StudioPlaylist {
-        val body = buildJsonObject {
-            put("title", title)
-            put("isPublic", false)
-            put("videos", JsonArray(listOf(JsonPrimitive(videoId))))
-        }
-        val answer = J.parse(call("POST", "/api/playlists", body = body, channelId = channelId, idempotent = true)).unwrap().obj()
-        val created = answer?.o("playlist")?.let(StudioMappers::playlist)
-            ?: throw CoreError.Decode(IllegalStateException("The new playlist has no id"))
-        // A video still being processed is not in the answer's list, though it is in the playlist
-        return created.copy(videoIds = if (answer.o("add").addFailed()) emptyList() else listOf(videoId))
-    }
+    override suspend fun createPlaylist(channelId: String, title: String, videoId: String): StudioPlaylist =
+        PublishingCalls.created(call(PublishingCalls.create(title, videoId), channelId), videoId)
 
-    private fun JsonObject?.addFailed(): Boolean = this?.s("status") == "failed"
-
-    override suspend fun videoSchedule(videoId: String, channelId: String): VideoSchedule? {
-        val body = call("GET", "/api/videos/{id}/schedule", mapOf("id" to videoId), channelId = channelId)
-        return J.parse(body).unwrap().obj()?.let(StudioMappers::schedule)
-    }
+    override suspend fun videoSchedule(videoId: String, channelId: String): VideoSchedule? =
+        J.parse(call(PublishingCalls.time("GET", videoId), channelId)).unwrap().obj()?.let(StudioMappers::schedule)
 
     override suspend fun schedule(
         videoId: String,
@@ -556,26 +538,19 @@ class CoreStudioRepository(
         notifyOnPublish: Boolean,
         isChange: Boolean
     ) {
-        val body = buildJsonObject {
-            put("scheduledPublishDate", publishAtIso)
-            put("timezone", timezone)
-            put("notifyOnPublish", notifyOnPublish)
-        }
-        val method = if (isChange) "PATCH" else "POST"
-        call(method, "/api/videos/{id}/schedule", mapOf("id" to videoId), body = body, channelId = channelId, idempotent = !isChange)
+        call(PublishingCalls.setTime(videoId, publishAtIso, timezone, notifyOnPublish, isChange), channelId)
     }
 
     override suspend fun cancelSchedule(videoId: String, channelId: String) {
-        call("DELETE", "/api/videos/{id}/schedule", mapOf("id" to videoId), channelId = channelId)
+        call(PublishingCalls.time("DELETE", videoId), channelId)
     }
 
     override suspend fun addToPlaylists(videoId: String, channelId: String, playlistIds: List<String>, orderKey: String) {
-        if (playlistIds.isEmpty()) return
-        val body = buildJsonObject {
-            put("videoId", videoId)
-            put("playlistIds", JsonArray(playlistIds.take(MAX_UPLOAD_PLAYLISTS).map(::JsonPrimitive)))
-            put("orderKey", orderKey)
-        }
+        if (playlistIds.isNotEmpty()) call(PublishingCalls.addUpload(videoId, playlistIds, orderKey), channelId)
+    }
+
+    private suspend fun call(call: PublishingCall, channelId: String): String =
+        call(call.method, call.path, call.params, body = call.body, channelId = channelId, idempotent = call.isOnce)
         call("POST", "/api/playlists/upload-adds", body = body, channelId = channelId, idempotent = true)
     }
 
@@ -780,7 +755,6 @@ class CoreStudioRepository(
 
         /** The summary count of videos with an open duplicate group (the Has duplicates filter). */
         const val DUPLICATES_COUNT = "duplicates"
-        const val MAX_UPLOAD_PLAYLISTS = 20
         const val MAX_TOP_TITLE_LOOKUPS = 10
     }
 }
