@@ -551,8 +551,6 @@ class CoreStudioRepository(
 
     private suspend fun call(call: PublishingCall, channelId: String): String =
         call(call.method, call.path, call.params, body = call.body, channelId = channelId, idempotent = call.isOnce)
-        call("POST", "/api/playlists/upload-adds", body = body, channelId = channelId, idempotent = true)
-    }
 
     internal fun window(range: AnalyticsRange): AnalyticsWindow = AnalyticsWindow.last(range.days, today(), zone())
 
