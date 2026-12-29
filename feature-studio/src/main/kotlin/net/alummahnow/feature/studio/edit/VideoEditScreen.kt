@@ -135,9 +135,21 @@ fun VideoEditScreen(
                                 onRetryFailed(video)
                             }
                         }
-                        Fields(state, onChange, onSave, canEdit, collaborators)
-                        if (state.publishTime != null && publishTime != null) PublishTimeSection(state, state.publishTime, publishTime)
-                        if (state.playlists != null && playlists != null) PlaylistsSection(state.playlists, playlists)
+                        Fields(
+                            state,
+                            onChange,
+                            onSave,
+                            canEdit,
+                            collaborators,
+                            publishTime = {
+                                if (state.publishTime != null && publishTime != null) {
+                                    PublishTimeSection(state, state.publishTime, publishTime)
+                                }
+                            },
+                            playlists = {
+                                if (state.playlists != null && playlists != null) PlaylistsSection(state.playlists, playlists)
+                            }
+                        )
                     }
                 }
             }
@@ -195,13 +207,17 @@ class CollaboratorsActions(
     val onRetry: () -> Unit
 )
 
+/** The page's one Save ends it: whatever is added to the page goes above it. */
 @Composable
 private fun Fields(
     state: VideoEditUiState,
     onChange: ((EditForm) -> EditForm) -> Unit,
     onSave: () -> Unit,
     canEdit: Boolean,
-    collaborators: CollaboratorsActions?
+    collaborators: CollaboratorsActions?,
+    /** Both are cards with their own buttons, which act at once. */
+    publishTime: @Composable () -> Unit,
+    playlists: @Composable () -> Unit
 ) {
     val f = state.form
     val tooLong = VideoTitle.tooLong(f.title)
@@ -244,6 +260,8 @@ private fun Fields(
             ) { Text(stringResource(label)) }
         }
     }
+    // Its text says "using the visibility setting above".
+    publishTime()
     Choice(stringResource(R.string.studio_category), f.category, VideoCategories.all, {
         StudioLabels.category(it)
     }, "edit-category") { v -> onChange { it.copy(category = v) } }
@@ -257,6 +275,7 @@ private fun Fields(
         name = "edit-tags",
         about = remember(state.video, f.title, f.description) { state.video?.let { TagContext.of(it, f.title, f.description) } }
     )
+    playlists()
     if (state.collaborators != null && collaborators != null) {
         CollaboratorsField(
             state.collaborators,
