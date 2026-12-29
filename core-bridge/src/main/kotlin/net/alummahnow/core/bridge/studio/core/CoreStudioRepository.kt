@@ -535,8 +535,10 @@ class CoreStudioRepository(
         call("POST", "/api/playlists/upload-adds", body = body, channelId = channelId, idempotent = true)
     }
 
+    internal fun window(range: AnalyticsRange): AnalyticsWindow = AnalyticsWindow.last(range.days, today(), zone())
+
     override suspend fun analytics(channelId: String, range: AnalyticsRange): ChannelAnalytics {
-        val window = AnalyticsWindow.last(range.days, today(), zone())
+        val window = window(range)
         val body = callNew("analytics") {
             call("GET", "/api/analytics/channels/{channelId}", mapOf("channelId" to channelId), window.params())
         }

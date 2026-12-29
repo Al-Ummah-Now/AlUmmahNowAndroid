@@ -71,6 +71,36 @@ class VideoCreditTest {
         assertTrue(repo.video("v1").summary.credit("en")!!.madeForKids)
     }
 
+    @Test fun `a Short made for kids says so in the Shorts list too`() = runTest {
+        fun short(id: String, more: String = "") =
+            """{"id":"$id","format":"short","title":"$id","channelId":"a","channelName":"Name a","collaborators":$names$more}"""
+        answer("""{"items":[${short("s1", ""","madeForKids":true""")},${short("s2")}],"next":null}""")
+        assertEquals(listOf(true, false), repo.publicShorts(null).videos.map { it.credit("en")!!.madeForKids })
+    }
+
+    @Test fun `the Home section of credited videos is read with its recordings and the server's words for it`() = runTest {
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) = MockResponse(
+                body = when {
+                    request.url.encodedPath.endsWith("/tabs") -> tabs()
+                    request.url.encodedPath.endsWith("/populated") ->
+                        """{"success":true,"result":{"sections":[
+                        {"id":"s1","channelId":"b","type":"collaborations","title":"Collaborations","titleLocalized":
+                        {"en":"Collaborations","ar":"التعاونات"},"populatedContent":{"videos":[$credited],"streams":[
+                        {"id":"l1","title":"Stream","status":"ended","channelId":"a","channelName":"Name a","collaborators":$names,
+                        "actualStartTime":"2026-12-20T10:00:00.000Z","actualEndTime":"2026-12-20T11:00:00.000Z"}]}}]}}"""
+                    else -> """{"id":"b","name":"Name b"}"""
+                }
+            )
+        }
+        val section = repo.publicChannel("b").sections.single()
+        assertEquals("collaborations" to "التعاونات", section.type to section.titleLocalized["ar"])
+        assertEquals(listOf("v1"), section.populatedContent!!.videos.map { it.id })
+        val recording = section.populatedContent!!.streams.single()
+        assertEquals(LiveStatus.ENDED to "2026-12-20T11:00:00Z", recording.status to recording.endedAt.toString())
+        assertEquals(listOf("Name a", "Name c", "Name b"), recording.credit("en").names())
+    }
+
     @Test fun `without the field, a video has one channel and nothing else changes`() = runTest {
         answer(video("v1"))
         answer(video("v1", ""","collaborators":null"""))

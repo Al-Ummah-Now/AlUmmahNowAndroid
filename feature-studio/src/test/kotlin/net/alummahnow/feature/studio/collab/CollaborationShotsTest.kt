@@ -45,6 +45,8 @@ import net.alummahnow.feature.collaborations.R as CollaborationsR
 import net.alummahnow.feature.studio.FIXTURE_THUMBS
 import net.alummahnow.feature.studio.Lang
 import net.alummahnow.feature.studio.WithFixtureImages
+import net.alummahnow.feature.studio.analytics.SharedAnalyticsScreen
+import net.alummahnow.feature.studio.analytics.SharedAnalyticsUiState
 import net.alummahnow.feature.studio.edit.CollaboratorsActions
 import net.alummahnow.feature.studio.edit.EditForm
 import net.alummahnow.feature.studio.edit.VideoEditScreen
@@ -192,7 +194,7 @@ class CollaborationShotsTest(private val frame: String) {
         )
     )
 
-    private val actions = CollaborationsActions({}, {}, {}, {}, {}, {}, { _, _ -> }, {})
+    private val actions = CollaborationsActions({}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
 
     @Composable
     private fun List(state: CollaborationsUiState) = CollaborationsScreen(state, actions, player = { _, _ ->
@@ -243,6 +245,27 @@ class CollaborationShotsTest(private val frame: String) {
     @Test fun leave() = shoot("leave", act = {
         compose.onNodeWithTag("collab-leave-j1").performScrollTo().performClick()
     }) { List(joinedState) }
+
+    @Test fun joinedShared() = shoot("joined_shared", 1_250) {
+        List(joinedState.copy(items = listOf(joined[0].copy(analytics = true), joined[1])))
+    }
+
+    // --- The numbers of a joined video ---
+
+    private fun numbers(name: String, state: SharedAnalyticsUiState, height: Int = 891) = shoot(name, height) {
+        SharedAnalyticsScreen(state, {}, {}, {})
+    }
+
+    @Test fun analytics() = numbers("analytics", SharedAnalyticsUiState(data = SharedNumbers.full), height = 2_700)
+
+    @Test fun analyticsNew() = numbers("analytics_new", SharedAnalyticsUiState(data = SharedNumbers.new), height = 1_700)
+
+    @Test fun analyticsEnded() = numbers("analytics_ended", SharedAnalyticsUiState(hasEnded = true))
+
+    @Test fun analyticsFailed() = numbers(
+        "analytics_failed",
+        SharedAnalyticsUiState(error = net.alummahnow.design.R.string.aun_error_network)
+    )
 
     // --- Settings ---
 

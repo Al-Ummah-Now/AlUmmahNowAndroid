@@ -118,6 +118,26 @@ class StudioCollaborationsTest {
     }
 
     @Test
+    fun aJoinedVideosNumbersOpenAndBackReturnsToTheJoinedVideos() {
+        server.collaborations = listOf(collaboration("j1", CollaborationState.ACCEPTED, analytics = true))
+        show()
+        tap("tab-content")
+        waitFor("content-section-collaborations")
+        tap("content-section-collaborations")
+        waitFor("collab-view-joined")
+        tap("collab-view-joined")
+        waitFor("collab-numbers-j1")
+        tap("collab-numbers-j1")
+        waitFor("shared-analytics-title")
+        assertTrue(server.log.toString(), "analytics j1 28" in server.log)
+        tap("range-7")
+        compose.waitUntil(WAIT_MS) { "analytics j1 7" in server.log }
+        tap("shared-analytics-back")
+        waitFor("collab-numbers-j1")
+        assertEquals(0, count("shared-analytics"))
+    }
+
+    @Test
     fun anInvitationsLinkOpensItOnTheChannelItIsFor() {
         show()
         follow("/studio/collaborations/i1")

@@ -176,7 +176,10 @@ private fun ChannelBody(
     var refreshing by remember(header.id) { mutableStateOf(false) }
     ChannelIdentity(header, viewer, onSignIn, showSubscribe = !isOwnChannel(header.id, header.userId))
     ChannelTabs(tabs, active, language, keep = "live".takeIf { live?.onAir?.isNotEmpty() == true }, choose = { selection = it })
-    val populated = channel.sections.filter { section -> section.populatedContent?.hasItems() == true }
+    val populated = channel.sections.filter { section ->
+        val content = section.populatedContent ?: return@filter false
+        if (section.type == COLLABORATIONS_SECTION) !content.credited(isBlocked).isEmpty() else content.hasItems()
+    }
     val showsSections = active == "home" && populated.isNotEmpty()
     // The streams on air that the creator's own sections show: the page shows each once
     val inSections = populated.flatMap {
@@ -464,6 +467,16 @@ private fun LazyListScope.sectionItems(
     }
 }
 
+/** What a channel is credited on, without what a blocked channel is on. */
+private data class Credited(val videos: List<DiscoveryEntity>, val streams: List<LiveStream>) {
+    fun isEmpty() = videos.isEmpty() && streams.isEmpty()
+}
+
+private fun PublicChannelSectionContent.credited(isBlocked: (String?, String?) -> Boolean) = Credited(
+    videos.distinctBy { it.id }.filterNot { it.isBlockedBy(isBlocked) },
+    streams.distinctBy { it.id }.filterNot { anyBlocked(it.channelId, it.channelName, it.collaborators, isBlocked) }
+)
+
 /** Other channels' videos and recordings this channel is credited on, in one row, newest first. */
 private fun LazyListScope.collaborationItems(
     section: PublicChannelSection,
@@ -471,16 +484,17 @@ private fun LazyListScope.collaborationItems(
     onOpen: (String, String) -> Unit,
     isBlocked: (String?, String?) -> Boolean
 ) {
-    val videos = content.videos.distinctBy { it.id }.filterNot { it.isBlockedBy(isBlocked) }
-    val streams = content.streams.distinctBy { it.id }
-        .filterNot { anyBlocked(it.channelId, it.channelName, it.collaborators, isBlocked) }
-    if (videos.isEmpty() && streams.isEmpty()) return
+    val credited = content.credited(isBlocked)
+    if (credited.isEmpty()) return
+    val (videos, streams) = credited
     item(key = section.id) {
         val language = currentLocale().language
         val types = videos.associate { it.id to if (it.isShort == true) "short" else "video" } + streams.associate { it.id to "live" }
         val cards = (videos.map { it.card(language) } + streams.map { it.card(language) })
             .sortedByDescending { AunFormat.parseInstant(it.publishedAt) ?: Instant.EPOCH }
-        val title = section.title?.trim()?.takeUnless { it.isEmpty() || GENERIC_SECTION.matches(it) }
+        // The server's own word for the type comes in the request's language, with every language beside it
+        val title = section.title?.trim()
+            ?.takeUnless { it.isEmpty() || GENERIC_SECTION.matches(it) || it in section.titleLocalized.values }
             ?: stringResource(sectionTitle(section))
         VideoRail(title, cards, onItemClick = { card -> onOpen(types[card.id] ?: "video", card.id) }, cardWidth = 256.dp)
     }

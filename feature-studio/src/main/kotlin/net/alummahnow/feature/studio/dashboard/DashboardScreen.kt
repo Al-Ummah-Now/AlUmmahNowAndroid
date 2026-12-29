@@ -408,7 +408,9 @@ fun StatTile(
     modifier: Modifier = Modifier,
     alert: Boolean = false,
     exact: Boolean = false,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    /** The value in its own words, such as a length of time. */
+    shown: String? = null
 ) {
     val f = LocalFanous.current
     val shape = RoundedCornerShape(FanousTokens.Radius.lg)
@@ -429,6 +431,7 @@ fun StatTile(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when {
+                    shown != null -> shown
                     exact && value is Double -> AunFormat.number(value, currentLocale(), minFraction = 1)
                     exact || value.toLong() < COMPACT_FROM -> numberLabel(value.toLong())
                     else -> compactCount(value.toLong())

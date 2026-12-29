@@ -22,6 +22,7 @@ import net.alummahnow.core.bridge.studio.UpgradeMode
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoReview
 import net.alummahnow.core.bridge.studio.VideoStat
+import net.alummahnow.core.bridge.studio.widgets.WidgetAudience
 
 /** JSON → model mapping, kept pure for unit tests. */
 object StudioMappers {
@@ -202,13 +203,23 @@ object StudioMappers {
         avgViewsPerVideo = o.d("avgViewsPerVideo") ?: 0.0,
         engagementRate = o.d("avgEngagementRate") ?: o.d("engagementRate") ?: 0.0,
         topVideos = o.a("topPerformingVideos").mapNotNull { it.obj()?.let(::videoStat) },
-        daily = o.a("recentMetrics").mapNotNull { e ->
-            e.obj()?.let { m ->
-                m.s("date")?.let {
-                    DailyMetric(it, m.l("views"), m.l("likes"), m.l("comments"), m.l("subscribers"), m.l("watchTime"))
-                }
+        daily = daily(o)
+    )
+
+    /** `recentMetrics`, oldest first; a video's days have no subscribers. */
+    fun daily(o: JsonObject): List<DailyMetric> = o.a("recentMetrics").mapNotNull { e ->
+        e.obj()?.let { m ->
+            m.s("date")?.let {
+                DailyMetric(it, m.l("views"), m.l("likes"), m.l("comments"), m.l("subscribers"), m.l("watchTime"))
             }
-        }.sortedBy { it.date }
+        }
+    }.sortedBy { it.date }
+
+    fun audience(traffic: JsonObject) = WidgetAudience(
+        traffic.l("totalViews"),
+        traffic.countMap("sources"),
+        traffic.countMap("countries"),
+        traffic.countMap("devices")
     )
 
     private const val SECONDS_PER_MINUTE = 60.0

@@ -86,11 +86,8 @@ class CoreWidgetSource(
 
     override suspend fun audience(channelId: String, window: AnalyticsWindow): WidgetAudience {
         val t = analytics(channelId, window, lifetime = false).o("traffic") ?: return WidgetAudience()
-        return WidgetAudience(t.l("totalViews"), counts(t, "sources"), counts(t, "countries"), counts(t, "devices"))
+        return StudioMappers.audience(t)
     }
-
-    private fun counts(o: JsonObject, key: String): Map<String, Long> =
-        o.o(key)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }?.let { k to it } }?.toMap().orEmpty()
 
     override suspend fun top(channelId: String, window: AnalyticsWindow, limit: Int): List<WidgetVideo> = get(
         "/api/channels/{id}/analytics/top-content",

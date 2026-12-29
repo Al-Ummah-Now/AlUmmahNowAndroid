@@ -33,6 +33,10 @@ import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.format.watchTimeInHours
 import net.alummahnow.design.format.watchTimeLabel
 import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.studio.analytics.countryName
+import net.alummahnow.feature.studio.analytics.deviceName
+import net.alummahnow.feature.studio.analytics.shareLabel
+import net.alummahnow.feature.studio.analytics.sourceName
 import net.alummahnow.widgets.R as WidgetR
 import net.alummahnow.widgets.WidgetFace
 import net.alummahnow.widgets.WidgetFace.Aside
@@ -289,13 +293,13 @@ class WidgetFaces(
 
         private fun audience(data: WidgetAudience, face: WidgetFace): WidgetFace {
             fun group(title: Int, rows: List<WidgetAudience.Row>, most: Int, name: (String) -> String): Group? =
-                rows.take(most).map { Row(name(it.key), share(it), it.share, count(it.views)) }.takeIf { it.isNotEmpty() }
+                rows.take(most).map { Row(name(it.key), res.shareLabel(it), it.share, count(it.views)) }.takeIf { it.isNotEmpty() }
                     ?.let { Group(res.getString(title), it) }
 
             val groups = listOfNotNull(
-                group(R.string.studio_widget_sources, data.sourceRows(), if (large) LARGE_SOURCES else MEDIUM_SOURCES, ::sourceName),
-                if (large) group(R.string.studio_widget_countries, data.countryRows(COUNTRIES), COUNTRIES + 1, ::countryName) else null,
-                if (large) group(R.string.studio_widget_devices, data.deviceRows(), DEVICES, ::deviceName) else null
+                group(R.string.studio_widget_sources, data.sourceRows(), if (large) LARGE_SOURCES else MEDIUM_SOURCES, res::sourceName),
+                if (large) group(R.string.studio_widget_countries, data.countryRows(COUNTRIES), COUNTRIES + 1, res::countryName) else null,
+                if (large) group(R.string.studio_widget_devices, data.deviceRows(), DEVICES, res::deviceName) else null
             )
             return if (groups.isEmpty()) {
                 face.copy(message = message(Sign.GLOBE, R.string.studio_widget_no_audience_title, R.string.studio_widget_no_audience_body))
@@ -455,22 +459,6 @@ class WidgetFaces(
     private fun percent(current: Double, previous: Double?): Int? =
         if (previous == null || previous <= 0) null else ((current - previous) / previous * PERCENT).roundToInt()
 
-    private fun share(row: WidgetAudience.Row): String = if (row.share < UNDER_ONE) {
-        res.aunString(R.string.studio_widget_less_than, AunFormat.percent(ONE_PERCENT, locale))
-    } else {
-        AunFormat.percent(row.share, locale)
-    }
-
-    private fun sourceName(key: String): String = SOURCES[key]?.let(res::getString) ?: key
-
-    private fun deviceName(key: String): String = DEVICE_NAMES[key]?.let(res::getString) ?: key
-
-    private fun countryName(code: String): String = if (code == WidgetAudience.OTHER) {
-        res.getString(R.string.studio_widget_other_countries)
-    } else {
-        Locale.Builder().runCatching { setRegion(code).build() }.getOrNull()?.getDisplayCountry(locale)?.ifEmpty { null } ?: code
-    }
-
     // What is the matter
 
     private fun message(sign: Sign, title: Int, body: Int, button: Int? = null) =
@@ -507,30 +495,5 @@ class WidgetFaces(
         private const val DEVICES = 3
         private const val HOURS_IN_DAY = 24
         private const val PERCENT = 100.0
-        private const val ONE_PERCENT = 0.01
-        private const val UNDER_ONE = 0.005
-
-        private val SOURCES = mapOf(
-            "home" to R.string.studio_widget_source_home,
-            "search" to R.string.studio_widget_source_search,
-            "subscriptions" to R.string.studio_widget_source_subscriptions,
-            "channel" to R.string.studio_widget_source_channel,
-            "playlist" to R.string.studio_widget_source_playlist,
-            "up_next" to R.string.studio_widget_source_up_next,
-            "explore" to R.string.studio_widget_source_explore,
-            "library" to R.string.studio_widget_source_library,
-            "notification" to R.string.studio_widget_source_notification,
-            "embed" to R.string.studio_widget_source_embed,
-            "external" to R.string.studio_widget_source_external,
-            "direct" to R.string.studio_widget_source_direct,
-            "unknown" to R.string.studio_widget_source_unknown
-        )
-        private val DEVICE_NAMES = mapOf(
-            "phone" to R.string.studio_widget_device_phone,
-            "tablet" to R.string.studio_widget_device_tablet,
-            "desktop" to R.string.studio_widget_device_desktop,
-            "tv" to R.string.studio_widget_device_tv,
-            "unknown" to R.string.studio_widget_device_unknown
-        )
     }
 }

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.Collaboration
 import net.alummahnow.core.bridge.studio.CollaborationAudience
 import net.alummahnow.core.bridge.studio.CollaborationChannel
@@ -22,7 +23,9 @@ import net.alummahnow.core.bridge.studio.CollaboratorChoice
 import net.alummahnow.core.bridge.studio.Collaborators
 import net.alummahnow.core.bridge.studio.InvitedChannel
 import net.alummahnow.core.bridge.studio.PreviewCaption
+import net.alummahnow.core.bridge.studio.RetentionPoint
 import net.alummahnow.core.bridge.studio.SavedCollaborators
+import net.alummahnow.core.bridge.studio.SharedAnalytics
 
 /** [CollaborationsRepository] over api-videos, acting as the account [api] is bound to. */
 class CoreCollaborationsRepository(private val api: CoreStudioRepository) : CollaborationsRepository {
@@ -128,6 +131,31 @@ class CoreCollaborationsRepository(private val api: CoreStudioRepository) : Coll
     override suspend fun captions(id: String, language: String): String =
         call("GET", "/api/collaborations/{id}/preview/captions/{language}", mapOf("id" to id, "language" to language))
 
+    override suspend fun analytics(id: String, range: AnalyticsRange): SharedAnalytics {
+        val o = data(call("GET", "/api/collaborations/{id}/analytics", mapOf("id" to id), api.window(range).params()))
+        val traffic = o.o("traffic") ?: throw CoreError.Decode(IllegalStateException("The analytics have no traffic"))
+        return SharedAnalytics(
+            title = o.s("title").orEmpty(),
+            titleLocalized = o.strMap("titleLocalized"),
+            durationSeconds = o.d("duration"),
+            views = o.l("rangeViews"),
+            likes = o.l("rangeLikes"),
+            comments = o.l("rangeComments"),
+            watchSeconds = o.l("watchTime"),
+            averageViewSeconds = o.d("avgViewDuration") ?: 0.0,
+            lifetimeViews = o.l("views"),
+            daily = StudioMappers.daily(o),
+            audience = StudioMappers.audience(traffic),
+            surfaces = traffic.countMap("surfaces"),
+            languages = traffic.countMap("languages"),
+            retention = o.o("retention")?.a("points")?.mapNotNull { row ->
+                val point = row.obj() ?: return@mapNotNull null
+                RetentionPoint(point.l("bucket").toInt(), point.d("share") ?: return@mapNotNull null)
+            }?.takeIf { it.isNotEmpty() },
+            countedAt = o.text("totalsUpdatedAt")
+        )
+    }
+
     override suspend fun settings(channelId: String, refusedCursor: String?): CollaborationSettings =
         settingsOf(data(call("GET", SETTINGS, mapOf("id" to channelId), mapOf("refusedCursor" to refusedCursor.orEmpty()))))
 
@@ -163,7 +191,8 @@ class CoreCollaborationsRepository(private val api: CoreStudioRepository) : Coll
             ownerChannel = channelOf(o.o("ownerChannel")) ?: return null,
             item = o.o("item")?.let(::itemOf),
             canAnswer = o.b("canAnswer") == true,
-            expiresAt = o.text("expiresAt")
+            expiresAt = o.text("expiresAt"),
+            analytics = o.b("analytics") == true
         )
     }
 

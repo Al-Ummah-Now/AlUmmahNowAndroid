@@ -85,8 +85,14 @@ data class Collaboration(
     /** This person may accept, decline and leave: the channel's owner and admins. */
     val canAnswer: Boolean = false,
     /** ISO 8601. */
-    val expiresAt: String? = null
-)
+    val expiresAt: String? = null,
+    /** The video's channel shares this video's analytics with [channel]. */
+    val analytics: Boolean = false
+) {
+    /** The server gives the numbers to the credited channel's owner and admins, of a video only. */
+    val showsAnalytics: Boolean
+        get() = state == CollaborationState.ACCEPTED && analytics && canAnswer && item?.isRecording == false
+}
 
 /** One page of a channel's invitations or joined videos; [waiting] counts the invitations nobody answered yet. */
 data class CollaborationsPage(val items: List<Collaboration>, val cursor: String? = null, val waiting: Int = 0)
@@ -188,6 +194,9 @@ interface CollaborationsRepository {
 
     /** A caption track's WebVTT. */
     suspend fun captions(id: String, language: String): String
+
+    /** The numbers of a joined video whose channel shares them ([Collaboration.showsAnalytics]). */
+    suspend fun analytics(id: String, range: AnalyticsRange): SharedAnalytics
     suspend fun settings(channelId: String, refusedCursor: String? = null): CollaborationSettings
     suspend fun saveSettings(channelId: String, edit: CollaborationSettingsEdit): CollaborationSettings
 }
