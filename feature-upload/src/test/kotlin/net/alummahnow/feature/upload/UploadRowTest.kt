@@ -57,10 +57,10 @@ class UploadRowTest {
         says(up, "42% uploaded" to null, "رُفع ٤٢٪" to null)
         says(
             up.copy(secondsLeft = 3 * 3600, slow = true),
-            "42% uploaded, about 3 hours left" to "Your internet is slow. The upload is still going.",
+            "42% uploaded, about 3 hours left" to "Your internet is slow. Your video is still uploading.",
             "رُفع ٤٢٪، بقي نحو ٣ ساعات" to "الإنترنت بطيء لديك، والرفع مستمر."
         )
-        says(up.copy(resumed = true, secondsLeft = 60), "Going on from 42%" to null, "يُكمل الرفع من ٤٢٪" to null)
+        says(up.copy(resumed = true, secondsLeft = 60), "Continuing from 42%" to null, "يُكمل الرفع من ٤٢٪" to null)
         says(
             item(UploadPhase.DONE, 100),
             "Uploaded. We’re getting the video ready." to null,
@@ -71,7 +71,7 @@ class UploadRowTest {
     @Test fun waiting() {
         says(
             item(UploadPhase.WAITING).copy(waiting = UploadWaiting.INTERNET),
-            "Waiting for internet. Your upload goes on by itself." to "42% is saved.",
+            "Waiting for internet. Your upload will continue on its own." to "42% is saved.",
             "بانتظار الإنترنت. سيُكمل الرفع تلقائيًا." to "حُفظ ٤٢٪."
         )
         says(item(UploadPhase.QUEUED), "Waiting its turn" to "42% is saved.", "بانتظار دوره" to "حُفظ ٤٢٪.")
@@ -146,7 +146,7 @@ class UploadRowTest {
         because(null, "The upload stopped." to null, "توقف الرفع." to null, RowButton.AGAIN)
         says(
             failed.copy(stop = UploadStop.FILE_GONE),
-            "The video file is no longer on this device." to "Choose the same video file to go on.",
+            "The video file is no longer on this device." to "Choose the same video file to continue.",
             "لم يعد ملف المرئي موجودًا على هذا الجهاز." to "اختر ملف المرئي نفسه للمتابعة.",
             context.copy(otherFile = true)
         )
@@ -186,10 +186,10 @@ class UploadRowTest {
         fun shown(vararg items: UploadItem) = UploadNotifications.progressNotification(app, items.toList()).let { it.title() to it.text() }
         val up = item(UploadPhase.UPLOADING).copy(secondsLeft = 10_800)
         assertEquals("Uploading “Friday khutbah”" to "42% uploaded, about 3 hours left", shown(up))
-        assertEquals("42% uploaded, about 3 hours left\nSlow internet, still going.", shown(up.copy(slow = true)).second)
+        assertEquals("42% uploaded, about 3 hours left\nSlow internet. Still uploading.", shown(up.copy(slow = true)).second)
         assertEquals("Uploading 2 videos" to "21% uploaded, about 8 hours left", shown(up, item(UploadPhase.QUEUED, 0).copy(id = "q2")))
         val offline = item(UploadPhase.WAITING).copy(waiting = UploadWaiting.INTERNET)
-        assertEquals("Waiting for internet" to "Your upload goes on by itself. 42% is saved.", shown(offline))
+        assertEquals("Waiting for internet" to "Your upload will continue on its own. 42% is saved.", shown(offline))
         assertEquals(
             "Waiting for internet",
             shown(offline, item(UploadPhase.QUEUED, 0).copy(id = "q2")).first
@@ -234,9 +234,9 @@ class UploadRowTest {
         val items = listOf(item(UploadPhase.UPLOADING))
         val id = UploadNotifications.WAITING_NOTIFICATION_ID
         UploadNotifications.notifyInterrupted(app, items, byPerson = false)
-        assertEquals("Waiting for internet" to "Your upload goes on by itself. 42% is saved.", posted(id).let { it.title() to it.text() })
+        assertEquals("Waiting for internet" to "Your upload will continue on its own. 42% is saved.", posted(id).let { it.title() to it.text() })
         UploadNotifications.notifyInterrupted(app, items, byPerson = true)
-        assertEquals("Upload paused" to "42% is saved. Open Studio to go on.", posted(id).let { it.title() to it.text() })
+        assertEquals("Upload paused" to "42% is saved. Open Studio to continue.", posted(id).let { it.title() to it.text() })
         UploadNotifications.started(app)
         assertNull(posted(id))
         UploadNotifications.notifyInterrupted(app, listOf(item(UploadPhase.PAUSED)), byPerson = false)
