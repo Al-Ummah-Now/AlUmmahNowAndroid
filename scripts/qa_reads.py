@@ -32,9 +32,10 @@ NOT_CHECKED = {
         "CoreCollaborationsRepository": "accept decline leave save saveSettings", "top": "applyAfterUpload inviteAfterUpload",
         "CoreChannelTeamRepository": "accept cancelInvite changeRole decline invite removeMember",
         "CoreStudioRepository":
-            "acceptCreatorTerms addToPlaylists appealReview bulkUpdate createChannel createLiveStream delete deleteLiveStream "
-            "deletePermanently endLiveStream hideCommentAuthor moderateComment publishNow reportComment reprocess restore "
-            "resubmitReview schedule sendLiveChat startLiveStream update updateLiveStream",
+            "acceptCreatorTerms addToPlaylist addToPlaylists appealReview bulkUpdate cancelSchedule createChannel "
+            "createLiveStream createPlaylist delete deleteLiveStream "
+            "deletePermanently endLiveStream hideCommentAuthor moderateComment publishNow removeFromPlaylist reportComment "
+            "reprocess restore resubmitReview schedule sendLiveChat startLiveStream update updateLiveStream",
         "CoreUploadQueue": "*", "UploadFollowUp": "step",
         "CoreTelemetryService": "*",
         "CoreViewerRepository":

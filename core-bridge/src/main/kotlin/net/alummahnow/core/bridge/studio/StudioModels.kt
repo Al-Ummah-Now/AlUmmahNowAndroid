@@ -237,7 +237,11 @@ data class StudioVideo(
     val failureReason: String? = null,
     val channelId: String? = null,
     /** Its collaborators are shown to viewers as names only. */
-    val madeForKids: Boolean = false
+    val madeForKids: Boolean = false,
+    /** The time it publishes itself, while one is set. */
+    val schedule: VideoSchedule? = null,
+    /** It opens with its premiere (wiki E17): it has no publish time of its own. */
+    val isHeldForPremiere: Boolean = false
 ) {
     /** What a failed video can be asked to do again without its file. */
     val failureRetry: FailureRetry?
@@ -347,13 +351,22 @@ data class BulkResult(val items: List<BulkItemResult>) {
     val failedIds: List<String> get() = items.filterNot { it.success }.map { it.videoId }
 }
 
+/** The time a private video publishes itself. */
+data class VideoSchedule(
+    /** ISO 8601. */
+    val at: String,
+    /** The server is publishing it now. */
+    val isPublishing: Boolean = false
+)
+
 data class StudioPlaylist(
     val id: String,
     val title: String,
     val isPublic: Boolean,
     val titleLocalized: Map<String, String> = emptyMap(),
     val descriptionLocalized: Map<String, String> = emptyMap(),
-    val description: String = ""
+    val description: String = "",
+    val videoIds: List<String> = emptyList()
 ) {
     fun localizedTitle(language: String): String = localizedText(title, titleLocalized, language)
 

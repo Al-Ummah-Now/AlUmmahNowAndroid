@@ -66,6 +66,7 @@ import net.alummahnow.core.bridge.studio.TagSource
 import net.alummahnow.core.bridge.studio.TagSuggestion
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoEdit
+import net.alummahnow.core.bridge.studio.VideoSchedule
 import net.alummahnow.core.bridge.studio.VideoStat
 
 /**
@@ -516,13 +517,56 @@ class CoreStudioRepository(
         return list.mapNotNull { it.obj()?.let(StudioMappers::playlist) }
     }
 
-    override suspend fun schedule(videoId: String, channelId: String, publishAtIso: String, timezone: String) {
+    override suspend fun addToPlaylist(playlistId: String, channelId: String, videoId: String) {
+        val body = buildJsonObject { put("videoIds", JsonArray(listOf(JsonPrimitive(videoId)))) }
+        val answer = call("POST", "/api/playlists/{id}/videos/bulk", mapOf("id" to playlistId), body = body, channelId = channelId)
+        if (J.parse(answer).unwrap().obj().addFailed()) throw CoreError.Unavailable("add to playlist")
+    }
+
+    override suspend fun removeFromPlaylist(playlistId: String, channelId: String, videoId: String) {
+        val params = mapOf("id" to playlistId, "videoId" to videoId)
+        call("DELETE", "/api/playlists/{id}/videos/{videoId}", params, channelId = channelId)
+    }
+
+    override suspend fun createPlaylist(channelId: String, title: String, videoId: String): StudioPlaylist {
+        val body = buildJsonObject {
+            put("title", title)
+            put("isPublic", false)
+            put("videos", JsonArray(listOf(JsonPrimitive(videoId))))
+        }
+        val answer = J.parse(call("POST", "/api/playlists", body = body, channelId = channelId, idempotent = true)).unwrap().obj()
+        val created = answer?.o("playlist")?.let(StudioMappers::playlist)
+            ?: throw CoreError.Decode(IllegalStateException("The new playlist has no id"))
+        // A video still being processed is not in the answer's list, though it is in the playlist
+        return created.copy(videoIds = if (answer.o("add").addFailed()) emptyList() else listOf(videoId))
+    }
+
+    private fun JsonObject?.addFailed(): Boolean = this?.s("status") == "failed"
+
+    override suspend fun videoSchedule(videoId: String, channelId: String): VideoSchedule? {
+        val body = call("GET", "/api/videos/{id}/schedule", mapOf("id" to videoId), channelId = channelId)
+        return J.parse(body).unwrap().obj()?.let(StudioMappers::schedule)
+    }
+
+    override suspend fun schedule(
+        videoId: String,
+        channelId: String,
+        publishAtIso: String,
+        timezone: String,
+        notifyOnPublish: Boolean,
+        isChange: Boolean
+    ) {
         val body = buildJsonObject {
             put("scheduledPublishDate", publishAtIso)
             put("timezone", timezone)
-            put("notifyOnPublish", true)
+            put("notifyOnPublish", notifyOnPublish)
         }
-        call("POST", "/api/videos/{id}/schedule", mapOf("id" to videoId), body = body, channelId = channelId, idempotent = true)
+        val method = if (isChange) "PATCH" else "POST"
+        call(method, "/api/videos/{id}/schedule", mapOf("id" to videoId), body = body, channelId = channelId, idempotent = !isChange)
+    }
+
+    override suspend fun cancelSchedule(videoId: String, channelId: String) {
+        call("DELETE", "/api/videos/{id}/schedule", mapOf("id" to videoId), channelId = channelId)
     }
 
     override suspend fun addToPlaylists(videoId: String, channelId: String, playlistIds: List<String>, orderKey: String) {

@@ -232,4 +232,8 @@
         <item quantity="other">و%1$s قناة أخرى</item>
     </plurals>
     <string name="aun_credit_open">عرض القنوات المشاركة في هذا المرئي</string>
+    <string name="aun_next">التالي</string>
+    <string name="aun_done">تم</string>
+    <string name="aun_publish_time_soon">اختر وقتًا بعد %1$d دقائق على الأقل من الآن.</string>
+    <string name="aun_publish_time_far">اختر وقتًا خلال سنة.</string>
 </resources>

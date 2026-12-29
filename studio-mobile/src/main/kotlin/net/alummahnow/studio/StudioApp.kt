@@ -155,6 +155,9 @@ import net.alummahnow.feature.studio.dashboard.DashboardScreen
 import net.alummahnow.feature.studio.dashboard.DashboardUiState
 import net.alummahnow.feature.studio.dashboard.DashboardViewModel
 import net.alummahnow.feature.studio.edit.CollaboratorsActions
+import net.alummahnow.feature.studio.edit.EditRights
+import net.alummahnow.feature.studio.edit.PlaylistsActions
+import net.alummahnow.feature.studio.edit.PublishTimeActions
 import net.alummahnow.feature.studio.edit.VideoEditScreen
 import net.alummahnow.feature.studio.edit.VideoEditViewModel
 import net.alummahnow.feature.studio.features.StudioFeaturesViewModel
@@ -814,37 +817,66 @@ fun StudioApp(
                 )
                 val edit: VideoEditViewModel =
                     viewModel(viewModelStoreOwner = editStoreOwner, key = "edit-$editKey-$openVideo") {
-                        VideoEditViewModel(pinnedRepo, channelScope.channel.id, openVideo, canEdit = channelScope.canEdit, collaborations)
+                        VideoEditViewModel(
+                            pinnedRepo,
+                            channelScope.channel.id,
+                            openVideo,
+                            canEdit = channelScope.canEdit,
+                            collaborations,
+                            EditRights(
+                                schedule = channelScope.channel.can(StudioChannel.VIDEO_SCHEDULE),
+                                playlists = channelScope.canManagePlaylists
+                            )
+                        )
                     }
                 val canCollaborate = collaborations != null && channelScope.features.collaborations
                 LaunchedEffect(edit, canCollaborate) { edit.showCollaborators(canCollaborate) }
                 val editState by edit.state.collectAsStateWithLifecycle()
-                val contentState = channelScope.content.state.collectAsStateWithLifecycle()
-                WithTagHelp(pinnedRepo, channelScope.channel.id) {
-                    VideoEditScreen(
-                        editState,
-                        edit::update,
-                        edit::save,
-                        edit::load,
-                        onClose = {
-                            editing = null
-                            channelScope.content.load()
-                        },
-                        modifier = body,
-                        canEdit = channelScope.canEdit,
-                        onUploadAgain = onUploadAgain,
-                        reupload = editState.video?.id?.let(reuploadOf),
-                        retryOf = contentState.value::retryOffered,
-                        onRetryFailed = { video ->
-                            // The list says what came of it.
-                            editing = null
-                            tab = StudioTab.CONTENT
-                            channelScope.content.retry(video)
-                        },
-                        collaborators = collaborations?.let {
-                            CollaboratorsActions(edit::updateCollaborators, channelScope.channel.id, it::search, edit::loadCollaborators)
+                var agreeing by rememberSaveable(editKey, openVideo) { mutableStateOf(false) }
+                if (agreeing) {
+                    // The server refused to schedule or publish before the Terms are accepted; then it is asked again.
+                    LaunchedEffect(termsState) {
+                        if (termsState == CreatorTermsUiState.Accepted) {
+                            agreeing = false
+                            edit.publishTime?.termsAccepted()
                         }
-                    )
+                    }
+                    EditTermsPage(onBack = { agreeing = false }, modifier = body, gate = liveTerms.gate)
+                } else {
+                    val contentState = channelScope.content.state.collectAsStateWithLifecycle()
+                    WithTagHelp(pinnedRepo, channelScope.channel.id) {
+                        VideoEditScreen(
+                            editState,
+                            edit::update,
+                            edit::save,
+                            edit::load,
+                            onClose = {
+                                editing = null
+                                channelScope.content.load()
+                            },
+                            modifier = body,
+                            canEdit = channelScope.canEdit,
+                            onUploadAgain = onUploadAgain,
+                            reupload = editState.video?.id?.let(reuploadOf),
+                            retryOf = contentState.value::retryOffered,
+                            onRetryFailed = { video ->
+                                // The list says what came of it.
+                                editing = null
+                                tab = StudioTab.CONTENT
+                                channelScope.content.retry(video)
+                            },
+                            collaborators = collaborations?.let {
+                                CollaboratorsActions(edit::updateCollaborators, channelScope.channel.id, it::search, edit::loadCollaborators)
+                            },
+                            publishTime = edit.publishTime?.let {
+                                PublishTimeActions.of(it) {
+                                    termsModel.recheck()
+                                    agreeing = true
+                                }
+                            },
+                            playlists = edit.playlists?.let(PlaylistsActions::of)
+                        )
+                    }
                 }
             } else {
                 val activeChannel = channelScope.channel

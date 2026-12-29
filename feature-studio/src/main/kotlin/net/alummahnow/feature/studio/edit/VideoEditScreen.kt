@@ -93,10 +93,13 @@ fun VideoEditScreen(
     retryOf: (StudioVideo) -> FailureRetry? = { null },
     onRetryFailed: (StudioVideo) -> Unit = {},
     /** What the Collaborators field needs; null leaves it out. */
-    collaborators: CollaboratorsActions? = null
+    collaborators: CollaboratorsActions? = null,
+    /** What the publish time and the playlists need; null leaves them out. */
+    publishTime: PublishTimeActions? = null,
+    playlists: PlaylistsActions? = null
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
-    val back = { if (state.dirty) confirmDiscard = true else onClose() }
+    val back = { if (state.hasUnsent) confirmDiscard = true else onClose() }
     BackHandler(onBack = back)
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
@@ -133,6 +136,8 @@ fun VideoEditScreen(
                             }
                         }
                         Fields(state, onChange, onSave, canEdit, collaborators)
+                        if (state.publishTime != null && publishTime != null) PublishTimeSection(state, state.publishTime, publishTime)
+                        if (state.playlists != null && playlists != null) PlaylistsSection(state.playlists, playlists)
                     }
                 }
             }
@@ -284,7 +289,7 @@ private fun Fields(
             }
         )
     }
-    Button(onClick = onSave, enabled = canEdit && state.dirty && !state.saving, modifier = Modifier.fillMaxWidth().testTag("edit-save")) {
+    Button(onClick = onSave, enabled = canEdit && state.dirty && !state.isWorking, modifier = Modifier.fillMaxWidth().testTag("edit-save")) {
         Text(stringResource(R.string.studio_save))
     }
 }

@@ -28,8 +28,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Card
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -48,9 +46,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,8 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.time.Instant
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -90,6 +83,7 @@ import net.alummahnow.core.bridge.studio.VideoLanguages
 import net.alummahnow.core.bridge.studio.Visibility
 import net.alummahnow.core.bridge.studio.core.describeDocument
 import net.alummahnow.design.components.ConfirmDialog
+import net.alummahnow.design.components.DateTimeDialogs
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousChip
@@ -442,51 +436,10 @@ private fun ScheduleRow(scheduleAt: ZonedDateTime?, actions: UploadActions) {
         )
     }
     if (pickDate) {
-        TimeDialogs(
+        DateTimeDialogs(
             base = scheduleAt ?: actions.defaultSchedule(),
             onPicked = { at -> actions.onForm { it.copy(scheduleAt = at) } },
             onDismiss = { pickDate = false }
-        )
-    }
-}
-
-/** Asks for a day and then a time, starting from [base]. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TimeDialogs(base: ZonedDateTime, onPicked: (ZonedDateTime) -> Unit, onDismiss: () -> Unit) {
-    var pickTime by remember { mutableStateOf<ZonedDateTime?>(null) }
-    val day = pickTime
-    if (day == null) {
-        val dateState =
-            rememberDatePickerState(initialSelectedDateMillis = base.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = onDismiss,
-            confirmButton = {
-                TextButton(onClick = {
-                    val chosen =
-                        dateState.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                            ?: base.toLocalDate()
-                    pickTime = base.with(chosen)
-                }) { Text(stringResource(R.string.upload_next)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(net.alummahnow.design.R.string.aun_cancel)) }
-            }
-        ) { DatePicker(dateState) }
-    } else {
-        val timeState = rememberTimePickerState(initialHour = day.hour, initialMinute = day.minute)
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = onDismiss,
-            confirmButton = {
-                TextButton(onClick = {
-                    onDismiss()
-                    onPicked(day.withHour(timeState.hour).withMinute(timeState.minute))
-                }) { Text(stringResource(R.string.upload_done)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(net.alummahnow.design.R.string.aun_cancel)) }
-            },
-            text = { TimePicker(timeState) }
         )
     }
 }
@@ -559,7 +512,7 @@ private fun QueueList(state: UploadUiState, actions: UploadActions, termsRefused
 private fun QueueRow(item: UploadItem, row: UploadRow, actions: UploadActions, onCancel: () -> Unit) {
     var pickTime by remember(item.id) { mutableStateOf(false) }
     if (pickTime) {
-        TimeDialogs(actions.defaultSchedule(), onPicked = { actions.onPublishTime(item.id, it) }, onDismiss = { pickTime = false })
+        DateTimeDialogs(actions.defaultSchedule(), onPicked = { actions.onPublishTime(item.id, it) }, onDismiss = { pickTime = false })
     }
     Column(
         Modifier

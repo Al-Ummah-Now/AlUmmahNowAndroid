@@ -1,5 +1,7 @@
 package net.alummahnow.core.bridge.studio
 
+import net.alummahnow.core.bridge.studio.core.forbiddenCode
+
 /**
  * Creator Studio data for the active account (api-videos through aun-core). Every call throws
  * [net.alummahnow.core.bridge.CoreError] (or [StudioError]) on failure.
@@ -56,7 +58,29 @@ interface StudioRepository : TagRepository {
     /** Publishes a video whose scheduled publish failed (needs `video.schedule`). */
     suspend fun publishNow(id: String, channelId: String)
     suspend fun playlists(channelId: String): List<StudioPlaylist>
-    suspend fun schedule(videoId: String, channelId: String, publishAtIso: String, timezone: String)
+
+    /** Puts the video into one playlist, after its other videos. One that is in it already stays as it is. */
+    suspend fun addToPlaylist(playlistId: String, channelId: String, videoId: String)
+    suspend fun removeFromPlaylist(playlistId: String, channelId: String, videoId: String)
+
+    /** Creates a private playlist with the video in it (needs `playlist.manage`). */
+    suspend fun createPlaylist(channelId: String, title: String, videoId: String): StudioPlaylist
+
+    /** When the video publishes itself; null when no time is set (needs `video.view_private`). */
+    suspend fun videoSchedule(videoId: String, channelId: String): VideoSchedule?
+
+    /** Sets the time a private video publishes itself, or with [isChange] another one (needs `video.schedule`). */
+    suspend fun schedule(
+        videoId: String,
+        channelId: String,
+        publishAtIso: String,
+        timezone: String,
+        notifyOnPublish: Boolean = true,
+        isChange: Boolean = false
+    )
+    suspend fun cancelSchedule(videoId: String, channelId: String)
+
+    /** The playlists chosen for a new upload, added once it is ready. */
     suspend fun addToPlaylists(videoId: String, channelId: String, playlistIds: List<String>, orderKey: String)
     suspend fun analytics(channelId: String, range: AnalyticsRange): ChannelAnalytics
 
@@ -73,6 +97,9 @@ interface StudioRepository : TagRepository {
  */
 fun Throwable.hidesFeature(): Boolean =
     this is StudioError.FeatureOff || this is StudioError.NotSupported || this is StudioError.UpgradeRequired
+
+/** The server refused to publish or schedule because the Creator Terms are not accepted (HTTP 403 `terms_required`). */
+val Throwable.needsTerms: Boolean get() = forbiddenCode(this) == "terms_required"
 
 /** Studio-specific failures the UI explains (beyond the generic [net.alummahnow.core.bridge.CoreError]). */
 sealed class StudioError(message: String) : Exception(message) {
