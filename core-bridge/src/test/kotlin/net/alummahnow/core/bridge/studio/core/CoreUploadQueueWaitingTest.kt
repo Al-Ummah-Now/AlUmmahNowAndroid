@@ -205,6 +205,7 @@ class CoreUploadQueueWaitingTest {
     fun `the engine is told the picked and the kept name, and gets a copy with another`() = runTest {
         val queue = queue()
         queue.enqueue(listOf(draft().copy(reuploadVideoId = "v9", reuploadFileName = "khutbah.mp4")))
+        engine.next = UploadState.PAUSED to null
         queue.process { }
         val request = engine.requests.single()
         assertEquals("talk.mp4", request.fileName)
