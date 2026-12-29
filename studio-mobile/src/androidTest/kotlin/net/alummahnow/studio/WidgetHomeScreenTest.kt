@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Shader
 import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
@@ -77,6 +78,9 @@ class WidgetHomeScreenTest {
         fetch = ::picture
     )
 
+    /** The button in the launcher's dialog, not one of the app's own with the same words. */
+    private val launcherAdd = By.text(ADD).pkg(Pattern.compile("(?!${Pattern.quote(app.packageName)}$).*"))
+
     @After
     fun tearDown() {
         scope.cancel()
@@ -123,10 +127,8 @@ class WidgetHomeScreenTest {
             device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), WAIT_MS)
             assertTrue("the launcher takes widgets from apps", app.container.widgets.canAdd)
             assertTrue(app.container.widgets.add(kind, choice))
-            val yes = device.wait(Until.findObject(By.text(ADD)), WAIT_MS)
-            if (placed == 1) shot("add-dialog")
-            assertNotNull("the launcher asks", yes)
-            yes.click()
+            assertNotNull("the launcher asks", device.wait(Until.findObject(launcherAdd), WAIT_MS))
+            assertTrue("the launcher takes the press", accept(picture = "add-dialog".takeIf { placed == 1 }))
             val until = System.currentTimeMillis() + WAIT_MS
             fun there() = app.container.widgets.widgets().let { all ->
                 all.size == placed &&
@@ -135,6 +137,35 @@ class WidgetHomeScreenTest {
             while (!there() && System.currentTimeMillis() < until) Thread.sleep(POLL_MS)
             assertTrue("$kind is on the home screen with its choice", there())
         }
+    }
+
+    /**
+     * Presses the launcher's button the way a person does: once it can be seen. The launcher names its dialog to accessibility
+     * before the dialog is on the screen, and Android drops a press made in between, so a press counts once the dialog has gone.
+     */
+    private fun accept(picture: String?): Boolean {
+        val until = System.currentTimeMillis() + WAIT_MS
+        var toTake = picture
+        while (System.currentTimeMillis() < until) {
+            val button = device.findObject(launcherAdd)?.visibleBounds
+            if (button != null && drawn(button)) {
+                toTake?.let(::shot)
+                toTake = null
+                device.click(button.centerX(), button.centerY())
+                if (device.wait(Until.gone(launcherAdd), PRESS_MS) == true) return true
+            }
+            Thread.sleep(POLL_MS)
+        }
+        return false
+    }
+
+    /** The screen shows something in [place], not one flat colour. */
+    private fun drawn(place: Rect): Boolean {
+        val screen = instrumentation.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return false
+        if (place.isEmpty || !Rect(0, 0, screen.width, screen.height).contains(place)) return false
+        val pixels = IntArray(place.width() * place.height())
+        screen.getPixels(pixels, 0, place.width(), place.left, place.top, place.width(), place.height())
+        return pixels.any { it != pixels.first() }
     }
 
     /** Every page of the home screen that has widgets. */
@@ -257,6 +288,7 @@ class WidgetHomeScreenTest {
         const val WAIT_MS = 15_000L
         const val SETTLE_MS = 2_000L
         const val POLL_MS = 250L
+        const val PRESS_MS = 5_000L
         const val SWIPE_STEPS = 20
         const val PAGES = 3
         const val LONG_PRESS_STEPS = 150

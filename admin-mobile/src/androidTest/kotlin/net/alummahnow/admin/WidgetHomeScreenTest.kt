@@ -1,5 +1,7 @@
 package net.alummahnow.admin
 
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -55,6 +57,9 @@ class WidgetHomeScreenTest {
     private val demo =
         AdminWidgets(app, MutableStateFlow(Demo()), "demo", MainActivity::class.java, scope, folder = File(app.cacheDir, "demo"))
 
+    /** The button in the launcher's dialog, not one of the app's own with the same words. */
+    private val launcherAdd = By.text(ADD).pkg(Pattern.compile("(?!${Pattern.quote(app.packageName)}$).*"))
+
     @After
     fun tearDown() {
         scope.cancel()
@@ -91,10 +96,8 @@ class WidgetHomeScreenTest {
             device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), WAIT_MS)
             assertTrue("the launcher takes widgets from apps", placed.canAdd)
             assertTrue(placed.add(kind, choice))
-            val yes = addButton()
-            if (count == 1) shot("add-dialog")
-            assertNotNull("the launcher asks", yes)
-            yes!!.click()
+            assertNotNull("the launcher asks", addButton())
+            assertTrue("the launcher takes the press", accept(picture = "add-dialog".takeIf { count == 1 }))
             val until = System.currentTimeMillis() + WAIT_MS
             fun there() = placed.widgets().let { all -> all.size == count && all.any { it.kind == kind && it.choice == choice } }
             while (!there() && System.currentTimeMillis() < until) Thread.sleep(POLL_MS)
@@ -107,10 +110,39 @@ class WidgetHomeScreenTest {
         val until = System.currentTimeMillis() + LAUNCHER_WAIT_MS
         while (System.currentTimeMillis() < until) {
             val patience = device.findObject(By.res("android", "aerr_wait"))
-            if (patience != null) patience.click() else device.findObject(By.text(ADD))?.let { return it }
+            if (patience != null) patience.click() else device.findObject(launcherAdd)?.let { return it }
             Thread.sleep(POLL_MS)
         }
         return null
+    }
+
+    /**
+     * Presses the launcher's button the way a person does: once it can be seen. The launcher names its dialog to accessibility
+     * before the dialog is on the screen, and Android drops a press made in between, so a press counts once the dialog has gone.
+     */
+    private fun accept(picture: String?): Boolean {
+        val until = System.currentTimeMillis() + WAIT_MS
+        var toTake = picture
+        while (System.currentTimeMillis() < until) {
+            val button = device.findObject(launcherAdd)?.visibleBounds
+            if (button != null && drawn(button)) {
+                toTake?.let(::shot)
+                toTake = null
+                device.click(button.centerX(), button.centerY())
+                if (device.wait(Until.gone(launcherAdd), PRESS_MS) == true) return true
+            }
+            Thread.sleep(POLL_MS)
+        }
+        return false
+    }
+
+    /** The screen shows something in [place], not one flat colour. */
+    private fun drawn(place: Rect): Boolean {
+        val screen = instrumentation.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return false
+        if (place.isEmpty || !Rect(0, 0, screen.width, screen.height).contains(place)) return false
+        val pixels = IntArray(place.width() * place.height())
+        screen.getPixels(pixels, 0, place.width(), place.left, place.top, place.width(), place.height())
+        return pixels.any { it != pixels.first() }
     }
 
     /** Every page of the home screen that has widgets, one of which says [words]. */
@@ -173,6 +205,7 @@ class WidgetHomeScreenTest {
         const val LAUNCHER_WAIT_MS = 60_000L
         const val SETTLE_MS = 2_000L
         const val POLL_MS = 250L
+        const val PRESS_MS = 5_000L
         const val SWIPE_STEPS = 20
         const val PAGES = 3
         val ADD: Pattern = Pattern.compile("add (automatically|to home screen)", Pattern.CASE_INSENSITIVE)
