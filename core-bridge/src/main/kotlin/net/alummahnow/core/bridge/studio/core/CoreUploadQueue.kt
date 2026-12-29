@@ -617,17 +617,22 @@ class CoreUploadQueue(
         checkNotNull(quiet) { "uploads still under way" }
     }
 
-    /** Replaces [userId]'s engine. Its store can only be opened again when the last request of the old one has ended. */
+    /**
+     * Replaces [userId]'s engine once the last request of the old one has ended. One that never answers is not waited
+     * for longer than a request may take: what it was for is paused, and a late answer does not start it again.
+     */
     private suspend fun reopen(userId: String, old: UploadEngineInterface): UploadEngineInterface {
         synchronized(engines) {
             engines.remove(userId)
             old.shutdown()
         }
+        withTimeoutOrNull(holdTimeoutMs * 3 / 4) { old.stopped() }
+            ?: AunLog.i("upload", "a request stays out, going on without its answer")
         while (true) {
             val opened = runCatching { engine(userId) }
             opened.getOrNull()?.let { return it }
             if (isPurged(userId)) throw CoreError.NotSignedIn()
-            AunLog.i("upload", "waiting for a request to end", "type" to opened.exceptionOrNull()?.javaClass?.simpleName)
+            AunLog.i("upload", "waiting for the upload store", "type" to opened.exceptionOrNull()?.javaClass?.simpleName)
             delay(HOLD_POLL_MS)
         }
     }

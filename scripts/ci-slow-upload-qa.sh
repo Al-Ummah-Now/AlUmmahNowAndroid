@@ -31,11 +31,11 @@ run() { # class#method, then arguments
   if grep -q "^OK (1 test)" "$log"; then say "$1 ok"; else say "$1 FAILED"; return 1; fi
 }
 
-# What the person sees while the app is closed
+# What the person sees while the app is closed; nothing when adb does not answer for a moment, which must not end the run
 told() {
   adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r' |
     awk -v p="$PKG" '/NotificationRecord\(/ {ours = index($0, "pkg=" p " ") > 0} ours && /android\.(title|text)=/ {sub(/^ +/, ""); print}' |
-    sort -u | paste -sd' ' -
+    sort -u | paste -sd' ' - || true
 }
 picture() {
   adb shell cmd statusbar expand-notifications || true
@@ -78,9 +78,9 @@ if [ $rc = 0 ]; then
   # The end of a test run closes the app. The person opens it once more and puts the phone away.
   adb shell am start -W -n "$PKG/net.alummahnow.studio.MainActivity" > /dev/null
   sleep 15
-  adb shell input keyevent KEYCODE_HOME
+  adb shell input keyevent KEYCODE_HOME || true
   picture going
-  adb shell input keyevent KEYCODE_SLEEP
+  adb shell input keyevent KEYCODE_SLEEP || true
   say "screen off; $(told)"
   sleep 120
 
@@ -105,11 +105,11 @@ if [ $rc = 0 ]; then
   adb shell cmd connectivity airplane-mode enable
   say "no internet"
   sleep 20
-  adb shell input keyevent KEYCODE_WAKEUP
-  adb shell wm dismiss-keyguard
+  adb shell input keyevent KEYCODE_WAKEUP || true
+  adb shell wm dismiss-keyguard || true
   picture offline
   say "$(told)"
-  adb shell input keyevent KEYCODE_SLEEP
+  adb shell input keyevent KEYCODE_SLEEP || true
   sleep 100
   adb shell cmd connectivity airplane-mode disable
   say "internet is back"
@@ -118,14 +118,14 @@ if [ $rc = 0 ]; then
   while [ $((SECONDS - began)) -lt $((LIMIT_MIN * 60)) ]; do
     sleep 60
     now=$(told)
-    say "$(curl -s "$CONTROL/stats"); $now"
+    say "$(curl -s "$CONTROL/stats"); ${now:-adb did not answer}"
     case "$now" in *"is uploaded"*) ended=1; break ;; *"An upload stopped"*) break ;; esac
   done
   took=$((SECONDS - began))
   stats=$(curl -s "$CONTROL/stats")
   say "after $took s: $stats"
-  adb shell input keyevent KEYCODE_WAKEUP
-  adb shell wm dismiss-keyguard
+  adb shell input keyevent KEYCODE_WAKEUP || true
+  adb shell wm dismiss-keyguard || true
   picture uploaded
   [ -n "$ended" ] || { say "FAILED: not uploaded in time"; rc=1; }
   jq -e --argjson n "$bytes" '.up >= $n and .up <= $n * 1.15' <<< "$stats" > /dev/null ||

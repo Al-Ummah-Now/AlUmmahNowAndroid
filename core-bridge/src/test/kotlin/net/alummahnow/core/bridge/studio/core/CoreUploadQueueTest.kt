@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.lang.reflect.Proxy
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import net.alummahnow.core.AunException
@@ -473,7 +475,7 @@ class CoreUploadQueueTest {
     fun `holding waits for a request that is out, and pauses what its answer started again`() = runTest {
         val queue = queue()
         val engine = uploading(queue, UploadState.INITIATING)
-        // Two tries find the store in use; then the answer is in and the upload would go on.
+        // One request ends, then another, whose answer would let the upload go on.
         engine.requestsOut += {}
         engine.requestsOut += { engine.set("up-1", UploadState.UPLOADING) }
         assertTrue(held(queue).isSuccess)
@@ -493,16 +495,16 @@ class CoreUploadQueueTest {
     }
 
     @Test
-    fun `holding fails when a request stays out`() = runTest {
+    fun `a request that never answers does not keep uploads from being held`() = runTest {
         val queue = queue()
         val engine = uploading(queue)
-        repeat(100) { engine.requestsOut += {} }
-        val failure = held(queue).exceptionOrNull()
-        assertTrue("$failure", failure is IllegalStateException && failure !is kotlinx.coroutines.CancellationException)
-        // Its staged file is kept: what can't be read has not ended.
-        runCatching { queue.process { error("one round") } }
-        assertEquals(1, staged.size)
-        queue.releaseUploads("a")
+        engine.neverAnswers = true
+        val began = System.nanoTime()
+        assertTrue(held(queue).isSuccess)
+        assertTrue("it was waited for", System.nanoTime() - began >= 1_000_000_000)
+        assertEquals(UploadState.PAUSED, engine.get("up-1")?.state)
+        assertEquals(listOf("pause up-1"), engine.actions)
+        // Its staged file is kept: a paused upload has not ended.
         runCatching { queue.process { error("one round") } }
         assertEquals(1, staged.size)
     }
@@ -683,8 +685,9 @@ internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = 
         uploads[it] = uploads.getValue(it).copy(state = UploadState.DONE, videoId = videoId ?: uploads.getValue(it).videoId)
     }
 
-    /** What ends, in this order, while the store is tried again after a shutdown: nothing opens before. */
+    /** The requests that are out: they end, in this order, while [stopped] is waited for. */
     val requestsOut = ArrayDeque<() -> Unit>()
+    var neverAnswers = false
     var pauseFails = false
     var afterShutdown: () -> Unit = {}
 
@@ -706,13 +709,17 @@ internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = 
         afterShutdown()
     }
 
-    /** As the core opens its store: not while a request of the old engine is out, and what ran is queued. */
+    override suspend fun stopped() {
+        if (neverAnswers) awaitCancellation()
+        while (requestsOut.isNotEmpty()) {
+            delay(20)
+            requestsOut.removeFirst()()
+        }
+    }
+
+    /** As the core opens its store: also while a request of the old engine is out, and what ran is queued. */
     fun open() {
         if (stopped) {
-            requestsOut.removeFirstOrNull()?.let {
-                it()
-                error("in use")
-            }
             uploads.values.filter { it.state in LOADED_QUEUED }.forEach { set(it.id, UploadState.QUEUED) }
         }
         stopped = false
