@@ -19,7 +19,7 @@ NOT_CHECKED = {
     "carries other calls and reads no answer of its own": {
         "AdminHttp": "*", "top": "withNativeProof", "SessionAuthBridge": "*", "CoreAccountSession": "*",
         "WidgetReader": "read", "AdminWidgetReader": "read", "DuplicateJobPoller": "*", "PushRegistration": "*",
-        "CoreStudioRepository": "call", "DefaultNetworkWatch": "*",
+        "CoreStudioRepository": "call", "DefaultNetworkWatch": "*", "PickedFileCopy": "*",
     },
     "changes something, and the check leaves nothing behind": {
         "HttpAdminAlerts": "set", "HttpAdminChecks": "set", "HttpAdminDecisions": "decide", "HttpAdminPeople": "change",
@@ -29,7 +29,7 @@ NOT_CHECKED = {
         "NotificationsApi": "markAllRead markSeen setCategory updateQuietHours",
         "HttpReviewService":
             "answer claim decide recordCapture register removeMissed reveal saveMissed setClean unregister",
-        "CoreCollaborationsRepository": "accept decline leave save saveSettings", "top": "inviteAfterUpload",
+        "CoreCollaborationsRepository": "accept decline leave save saveSettings", "top": "applyAfterUpload inviteAfterUpload",
         "CoreChannelTeamRepository": "accept cancelInvite changeRole decline invite removeMember",
         "CoreStudioRepository":
             "acceptCreatorTerms addToPlaylists appealReview bulkUpdate createChannel createLiveStream delete deleteLiveStream "

@@ -52,7 +52,7 @@ internal data class RowContext(
 )
 
 /** The share the server has saved, never rounded up to one it hasn't. */
-internal fun savedPercent(item: UploadItem): Double = 
+internal fun savedPercent(item: UploadItem): Double =
     if (item.totalBytes <= 0) 0.0 else (item.sentBytes * PERCENT / item.totalBytes).coerceIn(0, PERCENT) / PERCENT.toDouble()
 
 internal fun Resources.savedPercentText(item: UploadItem): String = AunFormat.percent(savedPercent(item), displayLocale())

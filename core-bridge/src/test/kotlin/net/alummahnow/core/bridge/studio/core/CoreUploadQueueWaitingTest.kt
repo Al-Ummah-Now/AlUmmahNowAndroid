@@ -224,14 +224,16 @@ class CoreUploadQueueWaitingTest {
     @Test
     fun `settings after the upload wait for the internet and are sent once it is back`() = runTest {
         var tries = 0
-        val repository = Proxy.newProxyInstance(
+        val unused = Proxy.newProxyInstance(
             StudioRepository::class.java.classLoader,
             arrayOf(StudioRepository::class.java)
-        ) { _, method, _ ->
-            check(method.name == "addToPlaylists") { method.name }
-            if (++tries < 4) throw CoreError.Network(IOException("offline"))
-            Unit
-        } as StudioRepository
+        ) { _, method, _ -> error("unused: ${method.name}") } as StudioRepository
+        // Not thrown by the proxy: Java would wrap it.
+        val repository = object : StudioRepository by unused {
+            override suspend fun addToPlaylists(videoId: String, channelId: String, playlistIds: List<String>, orderKey: String) {
+                if (++tries < 4) throw CoreError.Network(IOException("offline"))
+            }
+        }
         val queue = queue(repository = repository)
         queue.enqueue(listOf(draft(listOf("p1"))))
         engine.next = UploadState.UPLOADING to null

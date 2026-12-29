@@ -234,7 +234,8 @@ class UploadRowTest {
         val items = listOf(item(UploadPhase.UPLOADING))
         val id = UploadNotifications.WAITING_NOTIFICATION_ID
         UploadNotifications.notifyInterrupted(app, items, byPerson = false)
-        assertEquals("Waiting for internet" to "Your upload will continue on its own. 42% is saved.", posted(id).let { it.title() to it.text() })
+        val waiting = "Waiting for internet" to "Your upload will continue on its own. 42% is saved."
+        assertEquals(waiting, posted(id).let { it.title() to it.text() })
         UploadNotifications.notifyInterrupted(app, items, byPerson = true)
         assertEquals("Upload paused" to "42% is saved. Open Studio to continue.", posted(id).let { it.title() to it.text() })
         UploadNotifications.started(app)

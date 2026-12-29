@@ -293,19 +293,19 @@ class UploadScreenshotTest {
         }
     }
 
-    @Test fun statesEnDark() = shootStates("en-ldltr-w411dp-h1700dp-port-xxhdpi", ThemeMode.DARK, "phone")
+    @Test fun statesEnDark() = shootStates("en-ldltr-w411dp-h2000dp-port-xxhdpi", ThemeMode.DARK, "phone")
 
-    @Test fun statesEnLight() = shootStates("en-ldltr-w411dp-h1700dp-port-xxhdpi", ThemeMode.LIGHT, "phone")
+    @Test fun statesEnLight() = shootStates("en-ldltr-w411dp-h2000dp-port-xxhdpi", ThemeMode.LIGHT, "phone")
 
-    @Test fun statesArDark() = shootStates("ar-ldrtl-w411dp-h1700dp-port-xxhdpi", ThemeMode.DARK, "phone")
+    @Test fun statesArDark() = shootStates("ar-ldrtl-w411dp-h2000dp-port-xxhdpi", ThemeMode.DARK, "phone")
 
-    @Test fun statesArLight() = shootStates("ar-ldrtl-w411dp-h1700dp-port-xxhdpi", ThemeMode.LIGHT, "phone")
+    @Test fun statesArLight() = shootStates("ar-ldrtl-w411dp-h2000dp-port-xxhdpi", ThemeMode.LIGHT, "phone")
 
     @Test fun statesTabletEn() = shootStates("en-ldltr-w1280dp-h900dp-land-xhdpi", ThemeMode.DARK, "tablet")
 
     @Test fun statesTabletAr() = shootStates("ar-ldrtl-w1280dp-h900dp-land-xhdpi", ThemeMode.DARK, "tablet")
 
-    @Test fun statesFont200Ar() = shootStates("ar-ldrtl-w411dp-h2800dp-port-xxhdpi", ThemeMode.LIGHT, "font200", fontScale = 2f)
+    @Test fun statesFont200Ar() = shootStates("ar-ldrtl-w411dp-h3400dp-port-xxhdpi", ThemeMode.LIGHT, "font200", fontScale = 2f)
 
     private companion object {
         const val DAY = 86_400_000L
