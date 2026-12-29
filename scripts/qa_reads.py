@@ -35,7 +35,7 @@ NOT_CHECKED = {
             "acceptCreatorTerms addToPlaylists appealReview bulkUpdate createChannel createLiveStream delete deleteLiveStream "
             "deletePermanently endLiveStream hideCommentAuthor moderateComment publishNow reportComment reprocess restore "
             "resubmitReview schedule sendLiveChat startLiveStream update updateLiveStream",
-        "CoreUploadQueue": "*",
+        "CoreUploadQueue": "*", "UploadFollowUp": "step",
         "CoreTelemetryService": "*",
         "CoreViewerRepository":
             "approveComment clearHistory createPlaylist createProfile createTextPost deleteComment deletePost "
