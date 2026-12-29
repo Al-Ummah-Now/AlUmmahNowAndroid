@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Tests release-notes.py and play-promote.py without GitHub or Play (CI static checks)."""
+import contextlib
 import importlib.util
+import io
+import json
 import pathlib
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -55,6 +59,57 @@ class Notes(unittest.TestCase):
         self.assertEqual(len(many["en"].splitlines()), 2)
         self.assertEqual(len(many["ar"].splitlines()), 2)
         self.assertLessEqual(max(map(len, many.values())), notes.PLAY_MAX)
+
+
+class Unaccounted(unittest.TestCase):
+    """main has c1 (old release), then c2 to c4 from #7, rebased, and c5 with its subject."""
+
+    def told(self, c5=(), pages=1, broken=False):
+        def link(state="MERGED", base="main", commit="c4"):
+            return {"state": state, "baseRefName": base, "mergeCommit": commit and {"oid": commit}}
+
+        links = {"c5": [link(**p) for p in c5], "c4": [link()], "c3": [link()], "c2": [link("CLOSED", commit=None), link()], "c1": []}
+        self.asked = 0
+
+        def run(*args):
+            if args[:3] == ("gh", "pr", "list"):
+                return json.dumps([{**pull(), "number": 7, "mergeCommit": {"oid": "c4"}}])
+            if args[0] == "gh":
+                if broken:
+                    raise RuntimeError("no answer")
+                at = next((int(a[6:]) for a in args if a.startswith("after=")), 0)
+                size = -(-len(links) // pages)
+                self.asked += 1
+                nodes = [{"oid": c, "associatedPullRequests": {"nodes": p}} for c, p in links.items()][at:at + size]
+                page = {"hasNextPage": at + size < len(links), "endCursor": str(at + size)}
+                history = {"pageInfo": page, "nodes": nodes}
+                return json.dumps({"data": {"repository": {"object": {"history": history}}}})
+            if args[1] == "rev-list":
+                return "c5\nc4\nc3\nc2\n"
+            if args[1] == "log" and "--format=%H %s" in args:
+                return "c5 100% faster\nc4 Three\nc3 Two\nc2 One\n"
+            return "2026-12-29\n"
+
+        out = io.StringIO()
+        with mock.patch.object(notes, "run", run), contextlib.redirect_stdout(out):
+            self.assertEqual(notes.notes("viewer", "v1", "v2")["en"], "Playback is faster.")
+        return out.getvalue()
+
+    def test_every_commit_of_a_rebased_pull_request_is_accounted_for(self):
+        self.assertEqual(self.told(c5=[{"commit": "c5"}]), "")
+
+    def test_names_the_commits_without_a_merged_pull_request(self):
+        for c5 in ([], [{"state": "OPEN", "commit": None}], [{"base": "other"}], [{"commit": None}]):
+            told = self.told(c5)
+            self.assertTrue(told.startswith("::warning title=Release notes v1..v2::"), told)
+            self.assertTrue(told.endswith(": c5 100%25 faster\n"), told)
+
+    def test_reads_as_many_pages_as_the_range_needs(self):
+        self.assertIn("c5", self.told(pages=5))
+        self.assertEqual(self.asked, 4)
+
+    def test_a_failed_check_does_not_stop_the_release(self):
+        self.assertIn("::warning", self.told(broken=True))
 
 
 def release(name, number, status="completed"):

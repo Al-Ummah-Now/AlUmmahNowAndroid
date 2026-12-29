@@ -13,6 +13,8 @@ that line, else to the app in the title's scope (`fix(studio): …`), else to ev
         writes release-notes/{en-US,ar}/internal.txt, newest first, whole notes only, at most 500 characters each
     release-notes.py check        checks one pull request description (PR_BODY in the environment; CI)
 
+Commits that no merged pull request accounts for have no note: they are named in a warning, which never stops a release.
+
 `write` reads pull requests with the gh CLI (GH_TOKEN) and commits from the local clone (needs full history).
 """
 import argparse
@@ -27,6 +29,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODULES = {"viewer": "viewer-mobile", "studio": "studio-mobile", "tv": "viewer-tv"}
 PLAY_MAX = 500
 FALLBACK = {"en": "Fixes and improvements.", "ar": "إصلاحات وتحسينات."}
+# GitHub's own link from a commit on main to its pull request holds for every commit of a rebased one, not only the last
+COMMITS = """query($owner: String!, $repo: String!, $until: String!, $after: String) {
+  repository(owner: $owner, name: $repo) { object(expression: $until) { ... on Commit {
+    history(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes {
+      oid associatedPullRequests(first: 10) { nodes { state baseRefName mergeCommit { oid } } } } } } } }
+}"""
 LINE = re.compile(r"^\s*Release note(?P<kind> \(ar\)| apps)?:\s*(?P<text>.*?)\s*$", re.IGNORECASE)
 
 
@@ -122,6 +130,38 @@ def merged(since: str, until: str) -> list[dict]:
     return sorted(pulls, key=lambda p: order[p["mergeCommit"]["oid"]])
 
 
+def unaccounted(since: str, until: str) -> list[str]:
+    """The commits after `since`, up to `until`, that came with no merged pull request, newest first."""
+    lines = run("git", "log", "--format=%H %s", f"{since}..{until}").splitlines()
+    subjects = dict(line.partition(" ")[::2] for line in lines)
+    known, seen, after = set(), set(), []
+    while not subjects.keys() <= seen:
+        answer = json.loads(run("gh", "api", "graphql", "-f", f"query={COMMITS}", "-F", "owner={owner}", "-F", "repo={repo}",
+                                "-f", f"until={run('git', 'rev-parse', until + '^{commit}').strip()}", *after))
+        history = answer["data"]["repository"]["object"]["history"]
+        for commit in history["nodes"]:
+            seen.add(commit["oid"])
+            if any(p["state"] == "MERGED" and p["baseRefName"] == "main" and p["mergeCommit"]
+                   for p in commit["associatedPullRequests"]["nodes"]):
+                known.add(commit["oid"])
+        if not history["pageInfo"]["hasNextPage"]:
+            break
+        after = ["-f", f"after={history['pageInfo']['endCursor']}"]
+    return [f"{sha[:8]} {subject}" for sha, subject in subjects.items() if sha not in known]
+
+
+def warn_unaccounted(since: str, until: str) -> None:
+    """Says so on the run's page. Whatever goes wrong here, the release goes on."""
+    try:
+        missing = unaccounted(since, until)
+        text = f"No merged pull request accounts for these commits, so What's new leaves them out: {'; '.join(missing)}"
+    except Exception as error:  # noqa: BLE001
+        missing = [error]
+        text = f"Could not check that every commit has a merged pull request: {type(error).__name__}"
+    if missing:
+        print(f"::warning title=Release notes {since}..{until}::" + text.replace("%", "%25").replace("\r", "").replace("\n", " "))
+
+
 def previous(until: str) -> str:
     """The release tag before `until` on the same history."""
     return run("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", f"{until}^").strip()
@@ -133,6 +173,7 @@ def notes(app: str, since: str, until: str) -> dict[str, str]:
     silent = [f"#{p['number']}" for p in pulls if problems(p["body"])]
     print(f"{app} {since}..{until}: {len(pulls)} pull requests"
           + (f", without a usable note: {', '.join(silent)}" if silent else ""), file=sys.stderr)
+    warn_unaccounted(since, until)
     return result
 
 
