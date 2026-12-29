@@ -80,10 +80,11 @@ fun CollaboratorsField(
     // Refused channels come back marked after Save, at the other end of a long page.
     LaunchedEffect(input.hasRefused) { if (input.hasRefused) requester.bringIntoView() }
     Column(
-        modifier.fillMaxWidth().bringIntoViewRequester(requester).testTag("collaborators-field"),
+        // The form's own spacing alone would leave the heading in the tag suggestions above it
+        modifier.fillMaxWidth().bringIntoViewRequester(requester).testTag("collaborators-field").padding(top = FanousTokens.Spacing.md),
         verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
     ) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.collab_field),

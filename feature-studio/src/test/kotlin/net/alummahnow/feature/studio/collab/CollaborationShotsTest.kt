@@ -112,7 +112,7 @@ class CollaborationShotsTest(private val frame: String) {
         input: CollaboratorsInput,
         madeForKids: Boolean = false,
         error: Int? = null,
-        height: Int = 1_700,
+        height: Int = 1_850,
         act: () -> Unit = {}
     ) = shoot(name, height, act) {
         val title = if (isArabic) "مقدمة في التفسير" else "Introduction to Tafsir"

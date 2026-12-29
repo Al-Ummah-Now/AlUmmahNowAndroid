@@ -18,6 +18,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -36,6 +37,7 @@ import net.alummahnow.core.bridge.studio.CollaborationState
 import net.alummahnow.core.bridge.studio.CollaborationsView
 import net.alummahnow.core.bridge.studio.Collaborators
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.fixtures.CollabFixture
 import net.alummahnow.fixtures.CollabFixture.collaboration
 import net.alummahnow.fixtures.CollabFixture.invited
@@ -96,6 +98,17 @@ class CollaborationsUiTest {
         type("nur")
         tag("collab-found-nur").assertIsNotEnabled()
         tag("collab-found-kitchen").assertIsEnabled()
+    }
+
+    /** The heading begins a part of the form: apart from what is above it, and not tight on its own text. */
+    @Test
+    fun theHeadingHasRoomAboveAndBelow() {
+        field()
+        val heading = compose.onNodeWithText("Collaborators").getUnclippedBoundsInRoot()
+        val help = compose.onNodeWithText("Each channel gets an invitation", substring = true).getUnclippedBoundsInRoot()
+        val above = heading.top - tag("collaborators-field").getUnclippedBoundsInRoot().top
+        assertTrue("$above above", above >= FanousTokens.Spacing.md)
+        assertTrue("${help.top - heading.bottom} below", help.top - heading.bottom >= FanousTokens.Spacing.xs)
     }
 
     @Test
