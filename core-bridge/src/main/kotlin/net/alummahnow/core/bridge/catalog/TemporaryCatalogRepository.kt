@@ -180,7 +180,8 @@ class TemporaryCatalogRepository(
                     category = null,
                     localizedChannelName = it.channelName?.let { name -> LocalizedText(name, it.channelNameLocalized) },
                     channelAvatarUrl = it.channelAvatarUrl?.takeIf { url -> url.isNotBlank() },
-                    collaborators = it.collaborators
+                    collaborators = it.collaborators,
+                    madeForKids = it.madeForKids == true
                 )
             },
             body.next

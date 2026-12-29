@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -89,11 +90,13 @@ class CollaborationsActions(
     val onClose: () -> Unit,
     val onAccept: (Collaboration) -> Unit,
     val onDecline: (Collaboration, Boolean) -> Unit,
-    val onLeave: (Collaboration) -> Unit
+    val onLeave: (Collaboration) -> Unit,
+    /** Opens the numbers of a joined video whose channel shares them. */
+    val onAnalytics: (Collaboration) -> Unit
 )
 
 @Composable
-fun CollaborationsRoute(viewModel: CollaborationsViewModel, modifier: Modifier = Modifier) {
+fun CollaborationsRoute(viewModel: CollaborationsViewModel, onAnalytics: (Collaboration) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     CollaborationsScreen(
         state,
@@ -105,7 +108,8 @@ fun CollaborationsRoute(viewModel: CollaborationsViewModel, modifier: Modifier =
             onClose = viewModel::close,
             onAccept = viewModel::accept,
             onDecline = viewModel::decline,
-            onLeave = viewModel::leave
+            onLeave = viewModel::leave,
+            onAnalytics = onAnalytics
         ),
         modifier
     )
@@ -122,7 +126,13 @@ fun CollaborationsScreen(
     val language = currentLocale().language
     var declining by remember { mutableStateOf<Collaboration?>(null) }
     var leaving by remember { mutableStateOf<Collaboration?>(null) }
-    val card = CardActions(actions.onOpen, actions.onAccept, onDecline = { declining = it }, onLeave = { leaving = it })
+    val card = CardActions(
+        actions.onOpen,
+        actions.onAccept,
+        onDecline = { declining = it },
+        onLeave = { leaving = it },
+        onAnalytics = actions.onAnalytics
+    )
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 900.dp).fillMaxSize().testTag("collaborations"),
@@ -238,7 +248,8 @@ private class CardActions(
     val onOpen: (Collaboration) -> Unit,
     val onAccept: (Collaboration) -> Unit,
     val onDecline: (Collaboration) -> Unit,
-    val onLeave: (Collaboration) -> Unit
+    val onLeave: (Collaboration) -> Unit,
+    val onAnalytics: (Collaboration) -> Unit
 )
 
 @Composable
@@ -370,13 +381,23 @@ private fun Buttons(item: Collaboration, view: CollaborationsView, isBusy: Boole
         view == CollaborationsView.INVITATIONS && item.canAnswer ->
             AnswerButtons(item, isBusy, onAccept = { actions.onAccept(item) }, onDecline = { actions.onDecline(item) }, width)
         view == CollaborationsView.INVITATIONS -> Help(stringResource(R.string.collab_owner_decides))
-        item.canAnswer -> FanousButton(
-            stringResource(R.string.collab_leave),
-            { actions.onLeave(item) },
-            width.heightIn(min = 48.dp).testTag("collab-leave-" + item.id),
-            icon = Icons.AutoMirrored.Outlined.Logout,
-            enabled = !isBusy
-        )
+        item.canAnswer -> {
+            if (item.showsAnalytics) {
+                FanousButton(
+                    stringResource(R.string.collab_analytics),
+                    { actions.onAnalytics(item) },
+                    width.heightIn(min = 48.dp).testTag("collab-numbers-" + item.id),
+                    icon = Icons.Outlined.Insights
+                )
+            }
+            FanousButton(
+                stringResource(R.string.collab_leave),
+                { actions.onLeave(item) },
+                width.heightIn(min = 48.dp).testTag("collab-leave-" + item.id),
+                icon = Icons.AutoMirrored.Outlined.Logout,
+                enabled = !isBusy
+            )
+        }
     }
 }
 

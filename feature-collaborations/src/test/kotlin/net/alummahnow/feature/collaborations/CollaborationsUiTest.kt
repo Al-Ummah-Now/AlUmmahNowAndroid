@@ -33,6 +33,7 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.Collaboration
 import net.alummahnow.core.bridge.studio.CollaborationState
+import net.alummahnow.core.bridge.studio.CollaborationsView
 import net.alummahnow.core.bridge.studio.Collaborators
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.fixtures.CollabFixture
@@ -186,6 +187,8 @@ class CollaborationsUiTest {
         tag("collab-kids").assertExists()
     }
 
+    private val numbersOf = mutableListOf<String>()
+
     private fun list(vararg items: Collaboration): CollaborationsViewModel {
         repo.collaborations = items.toList()
         val model = CollaborationsViewModel(repo, "nur")
@@ -203,7 +206,8 @@ class CollaborationsUiTest {
                         model::close,
                         model::accept,
                         model::decline,
-                        model::leave
+                        model::leave,
+                        onAnalytics = { numbersOf += it.id }
                     ),
                     player = { _, _ -> }
                 )
@@ -229,6 +233,22 @@ class CollaborationsUiTest {
         compose.waitForIdle()
         assertTrue("decline i2 refuse" in repo.log)
         tag("collab-empty").assertExists()
+    }
+
+    @Test
+    fun aJoinedVideoOpensItsNumbersOnlyWhereTheyAreShared() {
+        val stream = CollabFixture.item("s1", "Evening lesson", "درس المساء").copy(isRecording = true)
+        val model = list(
+            collaboration("yes", CollaborationState.ACCEPTED, analytics = true),
+            collaboration("no", CollaborationState.ACCEPTED),
+            collaboration("recording", CollaborationState.ACCEPTED, item = stream, analytics = true),
+            collaboration("editor", CollaborationState.ACCEPTED, canAnswer = false, analytics = true)
+        )
+        model.show(CollaborationsView.JOINED)
+        compose.waitForIdle()
+        for (id in listOf("no", "recording", "editor")) assertTrue(id, !isThere("collab-numbers-$id"))
+        tag("collab-numbers-yes").performScrollTo().performClick()
+        assertEquals(listOf("yes"), numbersOf)
     }
 
     @Test

@@ -30,6 +30,8 @@ data class PublicChannelSection(
     val id: String,
     val type: String,
     val title: String? = null,
+    /** The words the server gives a type that older apps have none for. */
+    val titleLocalized: Map<String, String> = emptyMap(),
     val sort: String? = null,
     val liveFilter: String? = null,
     val populatedContent: PublicChannelSectionContent? = null
@@ -111,5 +113,6 @@ internal data class ShortsItem(
     val durationSeconds: Double? = null,
     val poster: String? = null,
     val channelAvatarUrl: String? = null,
-    @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList()
+    @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList(),
+    val madeForKids: Boolean? = null
 )

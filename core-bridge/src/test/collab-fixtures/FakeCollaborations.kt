@@ -1,5 +1,6 @@
 package net.alummahnow.fixtures
 
+import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.Collaboration
 import net.alummahnow.core.bridge.studio.CollaborationAudience
 import net.alummahnow.core.bridge.studio.CollaborationChannel
@@ -16,6 +17,7 @@ import net.alummahnow.core.bridge.studio.CollaboratorChoice
 import net.alummahnow.core.bridge.studio.Collaborators
 import net.alummahnow.core.bridge.studio.InvitedChannel
 import net.alummahnow.core.bridge.studio.SavedCollaborators
+import net.alummahnow.core.bridge.studio.SharedAnalytics
 import net.alummahnow.core.bridge.studio.StudioError
 
 /** Made-up channels and one video, for the tests of every module that shows collaborations. */
@@ -46,8 +48,9 @@ object CollabFixture {
         from: CollaborationChannel = owner,
         item: CollaborationItem? = item("v-$id", "Introduction to Tafsir", "مقدمة في التفسير"),
         canAnswer: Boolean = true,
-        expiresAt: String? = "2027-01-06T12:00:00Z"
-    ) = Collaboration(id, state, nur, from, item, canAnswer, expiresAt.takeIf { state == CollaborationState.WAITING })
+        expiresAt: String? = "2027-01-06T12:00:00Z",
+        analytics: Boolean = false
+    ) = Collaboration(id, state, nur, from, item, canAnswer, expiresAt.takeIf { state == CollaborationState.WAITING }, analytics)
 }
 
 /** The collaboration routes over lists, as the server keeps them. [refusal] answers every call while set; [log] has the calls. */
@@ -62,6 +65,7 @@ class FakeCollaborations(
 
     /** Channels the server does not invite. */
     var cannotInvite: Set<String> = emptySet()
+    var analyticsResult = SharedAnalytics("Fiqh of Prayer")
     var previewResult = CollaborationPreview("https://media.example.org/v.m3u8", durationSeconds = 61.0)
 
     private fun <T> call(what: String, answer: () -> T): T {
@@ -124,6 +128,7 @@ class FakeCollaborations(
     override suspend fun leave(id: String) = answer("leave $id", id, CollaborationState.ACCEPTED, CollaborationState.WITHDRAWN)
     override suspend fun preview(id: String) = call("preview $id") { previewResult }
     override suspend fun captions(id: String, language: String) = call("captions $id $language") { "WEBVTT\n" }
+    override suspend fun analytics(id: String, range: AnalyticsRange) = call("analytics $id ${range.days}") { analyticsResult }
     override suspend fun settings(channelId: String, refusedCursor: String?) = call("settings") { channelSettings }
     override suspend fun saveSettings(channelId: String, edit: CollaborationSettingsEdit) = call("save settings") {
         channelSettings = channelSettings.copy(

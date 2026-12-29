@@ -1,8 +1,6 @@
 package net.alummahnow.feature.studio.analytics
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,15 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -49,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import net.alummahnow.core.bridge.studio.AnalyticsRange
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
+import net.alummahnow.core.bridge.studio.DailyMetric
 import net.alummahnow.design.components.ErrorState
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousCard
@@ -100,16 +95,7 @@ fun AnalyticsScreen(
                     .testTag("analytics"),
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)
             ) {
-                FanousChipRow(sidePadding = 0.dp, maxItemsInEachRow = if (wide) ranges.size else 2) {
-                    ranges.forEach { (r, label) ->
-                        FanousChip(
-                            aunString(label, r.days),
-                            selected = state.range == r,
-                            onClick = { onRange(r) },
-                            modifier = Modifier.testTag("range-${r.days}")
-                        )
-                    }
-                }
+                RangeChips(state.range, wide, onRange)
                 val data = state.data
                 when {
                     data == null && state.loading -> Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
@@ -123,6 +109,19 @@ fun AnalyticsScreen(
         }
     }
 }
+
+@Composable
+internal fun RangeChips(range: AnalyticsRange, wide: Boolean, onRange: (AnalyticsRange) -> Unit) =
+    FanousChipRow(sidePadding = 0.dp, maxItemsInEachRow = if (wide) ranges.size else 2) {
+        ranges.forEach { (r, label) ->
+            FanousChip(
+                aunString(label, r.days),
+                selected = range == r,
+                onClick = { onRange(r) },
+                modifier = Modifier.testTag("range-${r.days}")
+            )
+        }
+    }
 
 @Composable
 private fun WidgetsCard(onWidgets: () -> Unit) {
@@ -168,17 +167,17 @@ private fun Content(data: ChannelAnalytics, wide: Boolean, columns: Int, onVideo
     if (wide && data.topVideos.isNotEmpty()) {
         // Both cards as tall as the taller one.
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)) {
-            ChartCard(data, Modifier.weight(1.6f).fillMaxHeight())
+            ViewsCard(data.daily, Modifier.weight(1.6f).fillMaxHeight())
             TopVideos(data, Modifier.weight(1f).fillMaxHeight())
         }
     } else {
-        ChartCard(data, Modifier.fillMaxWidth())
+        ViewsCard(data.daily, Modifier.fillMaxWidth())
         if (data.topVideos.isNotEmpty()) TopVideos(data, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun ChartCard(data: ChannelAnalytics, modifier: Modifier) {
+internal fun ViewsCard(days: List<DailyMetric>, modifier: Modifier) {
     val f = LocalFanous.current
     FanousCard(modifier) {
         Text(
@@ -187,10 +186,10 @@ private fun ChartCard(data: ChannelAnalytics, modifier: Modifier) {
             color = f.colors.textPrimary.color,
             modifier = Modifier.semantics { heading() }.padding(bottom = FanousTokens.Spacing.sm)
         )
-        if (data.daily.isEmpty()) {
+        if (days.isEmpty()) {
             Text(stringResource(R.string.studio_analytics_empty), color = f.colors.textSecondary.color)
         } else {
-            ViewsChart(data, Modifier.fillMaxWidth())
+            ViewsChart(days, Modifier.fillMaxWidth())
         }
     }
 }
@@ -236,7 +235,7 @@ private fun TopVideos(data: ChannelAnalytics, modifier: Modifier) {
  * start edge, so in Arabic the axis is on the right and the days run right to left.
  */
 @Composable
-private fun ViewsChart(data: ChannelAnalytics, modifier: Modifier) {
+private fun ViewsChart(days: List<DailyMetric>, modifier: Modifier) {
     val f = LocalFanous.current
     // Lantern gold in both modes (Material's primary is the link colour in Light).
     val bar = f.colors.primary.color
@@ -245,7 +244,6 @@ private fun ViewsChart(data: ChannelAnalytics, modifier: Modifier) {
     val baseline = f.colors.outline.color
     val axisText = f.colors.textSecondary.color
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val days = data.daily
     val ticks = countTicks(days.maxOf { it.views })
     val top = ticks.last().coerceAtLeast(1)
     val empty = days.all { it.views == 0L }
@@ -263,80 +261,37 @@ private fun ViewsChart(data: ChannelAnalytics, modifier: Modifier) {
     val tickLabels = ticks.map { compactCount(it) }
     val dateLabels = dateLabelIndices(days.size).map { dayLabel(it) }
     val readout = selected?.let { i -> joinMeta(dayLabel(i), viewsLabel(days[i].views)) }
-    val pick: (Float, Float) -> Unit = { x, width ->
-        val slot = ((x / width).coerceIn(0f, PICK_MAX) * days.size).toInt()
-        selected = if (rtl) days.size - 1 - slot else slot
-    }
 
-    Column(modifier) {
-        Text(
-            readout.orEmpty(),
-            style = MaterialTheme.typography.labelLarge,
-            color = f.colors.textPrimary.color,
-            modifier = Modifier.fillMaxWidth().height(24.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("chart-readout")
-        )
-        Row(verticalAlignment = Alignment.Top) {
-            // The value axis on the start side; labels are centred on the gridlines (the plot is inset by half a label).
-            Column(
-                Modifier.height(CHART_HEIGHT).padding(end = FanousTokens.Spacing.sm).testTag("chart-y-axis"),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.End
-            ) {
-                tickLabels.asReversed().forEach { label ->
-                    Box(Modifier.height(TICK_LABEL_HEIGHT), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = axisText)
-                    }
-                }
+    ChartFrame(readout.orEmpty(), tickLabels, dateLabels, modifier) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .padding(vertical = PLOT_PADDING)
+                .semantics { contentDescription = description }
+                .testTag("views-chart")
+                .picksPoint(days, rtl) { selected = (it * days.size).toInt() }
+        ) {
+            gridLines(ticks.map { it.toFloat() / top }, grid, baseline)
+            val n = days.size
+            val slot = size.width / n
+            val gap = (slot * GAP_RATIO).coerceAtMost(GAP_MAX_PX)
+            days.forEachIndexed { i, d ->
+                val index = if (rtl) n - 1 - i else i
+                val h = size.height * d.views / top
+                drawRoundRect(
+                    if (selected == i) selectedBar else bar,
+                    Offset(index * slot + gap / 2, size.height - h),
+                    Size(slot - gap, h),
+                    CornerRadius(BAR_RADIUS, BAR_RADIUS)
+                )
             }
-            Column(Modifier.weight(1f)) {
-                Box(Modifier.fillMaxWidth().height(CHART_HEIGHT)) {
-                    Canvas(
-                        Modifier.fillMaxSize()
-                            .padding(vertical = TICK_LABEL_HEIGHT / 2)
-                            .semantics { contentDescription = description }
-                            .testTag("views-chart")
-                            .pointerInput(days) { detectTapGestures { pick(it.x, size.width.toFloat()) } }
-                            .pointerInput(days) {
-                                detectHorizontalDragGestures { change, _ -> pick(change.position.x, size.width.toFloat()) }
-                            }
-                    ) {
-                        ticks.forEach { tick ->
-                            val y = size.height * (1f - tick.toFloat() / top)
-                            drawLine(
-                                if (tick == 0L) baseline else grid,
-                                Offset(0f, y),
-                                Offset(size.width, y),
-                                strokeWidth = 1.dp.toPx(),
-                                pathEffect = if (tick == 0L) null else PathEffect.dashPathEffect(floatArrayOf(DASH, DASH))
-                            )
-                        }
-                        val n = days.size
-                        val slot = size.width / n
-                        val gap = (slot * GAP_RATIO).coerceAtMost(GAP_MAX_PX)
-                        days.forEachIndexed { i, d ->
-                            val index = if (rtl) n - 1 - i else i
-                            val h = size.height * d.views / top
-                            drawRoundRect(
-                                if (selected == i) selectedBar else bar,
-                                Offset(index * slot + gap / 2, size.height - h),
-                                Size(slot - gap, h),
-                                CornerRadius(BAR_RADIUS, BAR_RADIUS)
-                            )
-                        }
-                    }
-                    if (empty) {
-                        Text(
-                            stringResource(R.string.studio_chart_empty_views),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = axisText,
-                            modifier = Modifier.align(Alignment.Center).testTag("chart-empty")
-                        )
-                    }
-                }
-                Row(Modifier.fillMaxWidth().testTag("chart-x-axis"), horizontalArrangement = Arrangement.SpaceBetween) {
-                    dateLabels.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = axisText) }
-                }
-            }
+        }
+        if (empty) {
+            Text(
+                stringResource(R.string.studio_chart_empty_views),
+                style = MaterialTheme.typography.bodyMedium,
+                color = axisText,
+                modifier = Modifier.align(Alignment.Center).testTag("chart-empty")
+            )
         }
     }
 }
@@ -348,7 +303,3 @@ private const val DATE_CHARS = 10
 private const val GAP_RATIO = 0.25f
 private const val GAP_MAX_PX = 12f
 private const val BAR_RADIUS = 6f
-private val CHART_HEIGHT = 180.dp
-private val TICK_LABEL_HEIGHT = 16.dp
-private const val DASH = 6f
-private const val PICK_MAX = 0.999f

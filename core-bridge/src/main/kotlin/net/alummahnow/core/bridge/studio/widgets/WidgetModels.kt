@@ -125,12 +125,13 @@ data class WidgetAudience(
     /** Sources by views, "unknown" ("Not shared") always last. */
     fun sourceRows(): List<Row> = rows(sources.entries.sortedWith(compareBy({ it.key == UNKNOWN }, { -it.value }, { it.key })))
 
-    fun deviceRows(): List<Row> = folded(devices, Int.MAX_VALUE)
+    fun deviceRows(): List<Row> = folded(devices)
 
     /** The [limit] countries with the most views, the rest together as [OTHER]. */
     fun countryRows(limit: Int): List<Row> = folded(countries, limit)
 
-    private fun folded(counts: Map<String, Long>, limit: Int): List<Row> {
+    /** [counts] of the same views, most first; past [limit] together with the server's own [OTHER]. */
+    fun folded(counts: Map<String, Long>, limit: Int = Int.MAX_VALUE): List<Row> {
         val named = counts.entries.filter { it.key != OTHER && it.value > 0 }.sortedWith(compareBy({ -it.value }, { it.key }))
         val rest = named.drop(limit).sumOf { it.value } + (counts[OTHER] ?: 0).coerceAtLeast(0)
         return rows(named.take(limit)) + if (rest > 0) listOfNotNull(row(OTHER, rest)) else emptyList()

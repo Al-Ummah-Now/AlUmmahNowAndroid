@@ -1250,9 +1250,12 @@ private fun StudioContentTab(
         if ((duplicatesFeatureOn || suggestOn) && scopeState.canManagePlaylists) add(ContentSubSection.PLAYLISTS)
     }
     var section by rememberSaveable(channelKey) { mutableStateOf(ContentSubSection.VIDEOS) }
+    // The joined video whose shared numbers are open.
+    var analyticsOf by rememberSaveable(channelKey) { mutableStateOf<String?>(null) }
     LaunchedEffect(linkedCollaboration) {
         if (linkedCollaboration == null) return@LaunchedEffect
         section = ContentSubSection.COLLABORATIONS
+        analyticsOf = null
         if (linkedCollaboration.id == null) onLinkedOpened()
     }
     val activeSection = if (section in sections) section else ContentSubSection.VIDEOS
@@ -1275,14 +1278,19 @@ private fun StudioContentTab(
     // Each visit to Choose videos starts fresh (a new key), so a finished pick is never replayed.
     var pickVisit by rememberSaveable(channelKey) { mutableStateOf(0) }
 
-    if (sections.size <= 1) {
-        ContentRoute(
-            scopeState.content,
-            onEdit = onEditVideo,
-            onOpenDuplicates = onOpenDuplicates,
-            onUploadAgain = onUploadAgain,
-            reuploadOf = reuploadOf
-        )
+    val sharedAnalytics = analyticsOf.takeIf { activeSection == ContentSubSection.COLLABORATIONS }
+    if (sections.size <= 1 || sharedAnalytics != null) {
+        if (collaborations != null && sharedAnalytics != null) {
+            StudioSharedAnalyticsPage(collaborations, sharedAnalytics, channelKey, scopeState.storeOwner, onBack = { analyticsOf = null })
+        } else {
+            ContentRoute(
+                scopeState.content,
+                onEdit = onEditVideo,
+                onOpenDuplicates = onOpenDuplicates,
+                onUploadAgain = onUploadAgain,
+                reuploadOf = reuploadOf
+            )
+        }
         return
     }
 
@@ -1399,7 +1407,8 @@ private fun StudioContentTab(
                         channelKey,
                         scopeState.storeOwner,
                         linked = linkedCollaboration?.id,
-                        onLinkedOpened = onLinkedOpened
+                        onLinkedOpened = onLinkedOpened,
+                        onAnalytics = { analyticsOf = it }
                     )
                 }
                 ContentSubSection.DUPLICATES -> {

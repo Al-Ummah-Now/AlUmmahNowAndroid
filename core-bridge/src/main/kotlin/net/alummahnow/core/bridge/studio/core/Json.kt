@@ -34,6 +34,10 @@ internal fun JsonObject.b(key: String): Boolean? = (this[key] as? JsonPrimitive)
 internal fun JsonObject.strMap(key: String): Map<String, String> =
     o(key)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }?.toMap().orEmpty()
 
+/** Counts by name, without the zeros. */
+internal fun JsonObject.countMap(key: String): Map<String, Long> =
+    o(key)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }?.let { k to it } }?.toMap().orEmpty()
+
 internal fun JsonObject.strList(key: String): List<String> = when (val v = this[key]) {
     is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     is JsonPrimitive -> v.contentOrNull?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()

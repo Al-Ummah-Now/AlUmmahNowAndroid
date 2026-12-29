@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.studio
 
+import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import net.alummahnow.core.AunException
 import net.alummahnow.core.PathCall
@@ -149,6 +150,61 @@ class CollaborationsTest {
         assertEquals(track, repo { track }.captions("i1", "en"))
         assertEquals(mapOf("id" to "i1", "language" to "en"), calls.single().pathParams)
     }
+
+    private val numbers = """{"success":true,"data":{"videoId":"v1","title":"Video v1","titleLocalized":{"en":"Video v1","ar":"مرئي ١"},
+        "duration":600,"dateCreated":"2026-11-01T10:00:00.000Z","views":5000,"likes":90,"comments":12,"watchTime":5400,
+        "avgViewDuration":182.5,"rangeViews":320,"rangeLikes":9,"rangeComments":2,"recentMetrics":[
+        {"date":"2026-12-28","views":20,"likes":1,"comments":0,"watchTime":400},{"date":"2026-12-27","views":300,"likes":8,"comments":2,"watchTime":5000}],
+        "traffic":{"totalViews":320,"sources":{"search":200,"unknown":120},"surfaces":{"web":300,"other":20},
+        "devices":{"phone":310,"other":10},"countries":{"EG":200,"SA":120},"languages":{"ar":320}},
+        "retention":{"starts":60,"points":[{"bucket":0,"share":1},{"bucket":10,"share":0.45}]},"totalsUpdatedAt":"2026-12-28T10:00:00.000Z"}}"""
+
+    @Test
+    fun `shared analytics are the numbers of the period asked for, and the views since the beginning`() = runTest {
+        val found = repo { numbers }.analytics("i1", AnalyticsRange.LAST_7)
+        assertEquals(listOf("GET /api/collaborations/{id}/analytics"), sent)
+        assertEquals("i1", calls.single().pathParams["id"])
+        val query = calls.single().query
+        assertEquals(setOf("dateFrom", "dateTo", "tz"), query.keys)
+        assertEquals(LocalDate.parse(query["dateTo"]), LocalDate.parse(query["dateFrom"]).plusDays(6))
+        assertEquals("مرئي ١", found.localizedTitle("ar"))
+        assertEquals(listOf(320L, 9L, 2L, 5400L, 5000L), found.run { listOf(views, likes, comments, watchSeconds, lifetimeViews) })
+        assertEquals(182.5, found.averageViewSeconds, 0.0)
+        assertEquals("oldest day first", listOf(300L, 20L), found.daily.map { it.views })
+        assertEquals(listOf("search", "unknown"), found.audience.sourceRows().map { it.key })
+        assertEquals(listOf("web" to 300L, "other" to 20L), found.audience.folded(found.surfaces).map { it.key to it.views })
+        assertEquals(mapOf("ar" to 320L), found.languages)
+        assertEquals(listOf(RetentionPoint(0, 1.0), RetentionPoint(10, 0.45)), found.retention)
+        assertEquals("2026-12-28T10:00:00.000Z", found.countedAt)
+    }
+
+    @Test
+    fun `too few starts give no retention, and an unshared video is refused`() = runTest {
+        val few = numbers.replace(Regex(""""points":\[.*?]"""), """"points":null""").replace("\"2026-12-28T10:00:00.000Z\"", "null")
+        val found = repo { few }.analytics("i1", AnalyticsRange.LAST_28)
+        assertNull(found.retention)
+        assertNull(found.countedAt)
+        val refused = runCatching { repo { throw AunException.Forbidden("forbidden", "x") }.analytics("i1", AnalyticsRange.LAST_28) }
+        assertEquals(CollaborationRefusal.FORBIDDEN, (refused.exceptionOrNull() as StudioError.CollaborationRefused).reason)
+        val broken = runCatching { repo { """{"success":true,"data":{}}""" }.analytics("i1", AnalyticsRange.LAST_28) }
+        assertTrue(broken.exceptionOrNull() is CoreError.Decode)
+    }
+
+    @Test
+    fun `the numbers are offered for a joined video that shares them, to who may see them`() = runTest {
+        suspend fun offered(state: String, more: String) = repo { """{"success":true,"data":${one(state, more)}}""" }
+            .collaboration("i1").showsAnalytics
+        val video = ""","item":$item"""
+        assertTrue(offered("accepted", """$video,"analytics":true"""))
+        assertFalse(offered("accepted", """$video,"analytics":false"""))
+        assertFalse("a server without the field", offered("accepted", video))
+        assertFalse(offered("waiting", """$video,"analytics":true"""))
+        val recording = item.replace("\"kind\":\"video\"", "\"kind\":\"stream\"")
+        assertFalse(offered("accepted", ""","item":$recording,"analytics":true"""))
+        assertFalse(Collaboration("i", CollaborationState.ACCEPTED, someone, someone, analytics = true).showsAnalytics)
+    }
+
+    private val someone = CollaborationChannel("b", "Name b")
 
     @Test
     fun `settings are read whole and only what changed is saved`() = runTest {
