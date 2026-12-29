@@ -177,7 +177,8 @@ class AdminWidgetsTest {
         server.gate = CompletableDeferred()
         session.active.value = account("u2")
         eventually("empty until the new account's numbers are here") { number(id) == null }
-        assertFalse("nothing of theirs is kept", THEIRS in saved.readText())
+        // The file goes away before the new one is written.
+        eventually("nothing of theirs is kept") { THEIRS !in saved.readText() }
         assertFalse("no account is named", "u2" in saved.readText())
         server.gate!!.complete(Unit)
         eventually("the new account's own") { number(id) == "222" }
