@@ -2,6 +2,7 @@ package net.alummahnow.design.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -14,6 +15,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,13 +23,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import java.util.Locale
 import net.alummahnow.design.R
+import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.currentLocale
 
 /** The times a video can be set to publish itself at, as the server takes them. */
 object PublishTime {
@@ -82,19 +89,40 @@ fun DateTimeDialogs(base: ZonedDateTime, onPicked: (ZonedDateTime) -> Unit, onDi
         ) { DatePicker(dateState, Modifier.verticalScroll(rememberScrollState())) }
     } else {
         val timeState = rememberTimePickerState(initialHour = day.hour, initialMinute = day.minute)
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDismiss()
-                        onPicked(day.withHour(timeState.hour).withMinute(timeState.minute))
-                    },
-                    modifier = Modifier.testTag("time-done")
-                ) { Text(stringResource(R.string.aun_done)) }
-            },
-            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.aun_cancel)) } },
-            text = { TimePicker(timeState, Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) }
-        )
+        WithDefaultNumerals {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                // The platform's width takes the whole of a small phone, edge to edge
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+                modifier = Modifier.padding(horizontal = 24.dp),
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onPicked(day.withHour(timeState.hour).withMinute(timeState.minute))
+                        },
+                        modifier = Modifier.testTag("time-done")
+                    ) { Text(stringResource(R.string.aun_done)) }
+                },
+                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.aun_cancel)) } },
+                text = { TimePicker(timeState, Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) }
+            )
+        }
     }
+}
+
+/**
+ * Material's clock takes its digits from [Locale.getDefault], which has 0–9 for Arabic in some regions, and nothing else
+ * sets them. While [content] is there the default says which: ٠–٩ in Arabic, as everywhere in the app.
+ */
+@Composable
+private fun WithDefaultNumerals(content: @Composable () -> Unit) {
+    val locale = AunFormat.numberingLocale(currentLocale())
+    if (locale != currentLocale()) {
+        val before = remember(locale) { Locale.getDefault().also { Locale.setDefault(locale) } }
+        DisposableEffect(locale) {
+            onDispose { if (Locale.getDefault() == locale) Locale.setDefault(before) }
+        }
+    }
+    content()
 }

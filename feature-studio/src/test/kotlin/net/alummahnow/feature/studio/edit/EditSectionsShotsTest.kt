@@ -43,7 +43,9 @@ class EditSectionsShotsTest(private val frame: String) {
 
     private val isArabic = frame.startsWith("ar")
     private val zone = ZoneId.of("Africa/Cairo")
-    private val suggested = ZonedDateTime.of(2026, 12, 21, 9, 0, 0, 0, zone)
+
+    /** In a month that is over: the calendar rings today's date, which would change the picture every day. */
+    private val suggested = ZonedDateTime.of(2026, 11, 21, 9, 0, 0, 0, zone)
 
     private val playlists = listOf(
         StudioPlaylist("p1", "Tafsir series", true, mapOf("ar" to "سلسلة التفسير"), videoIds = listOf("v1")),
