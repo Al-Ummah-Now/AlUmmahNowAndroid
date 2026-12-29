@@ -1,6 +1,8 @@
 package net.alummahnow.viewer
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -84,6 +86,8 @@ class ViewerSubscriptionFramesTest(
             compose.onNodeWithTag("subscriptions-view-list").performClick()
         }
         reach()
+        // The videos below the row have an answer of their own
+        if (!frame.all) compose.waitUntil(10_000) { compose.onAllNodes(loading).fetchSemanticsNodes().isEmpty() }
         compose.waitForIdle()
         val name = if (frame == Frame.FEED) "" else "_${frame.name.lowercase()}"
         compose.onRoot().captureRoboImage("src/test/screenshots/viewer_subscriptions${name}_${look.file}_${device.name.lowercase()}.png")
@@ -114,6 +118,8 @@ class ViewerSubscriptionFramesTest(
             else -> Unit
         }
     }
+
+    private val loading = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
     private fun wait(vararg tags: String) = compose.waitUntil(10_000) {
         tags.any { compose.onAllNodes(hasTestTag(it)).fetchSemanticsNodes().isNotEmpty() }
