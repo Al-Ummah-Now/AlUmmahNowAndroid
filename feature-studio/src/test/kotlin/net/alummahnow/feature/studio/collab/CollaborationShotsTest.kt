@@ -132,28 +132,28 @@ class CollaborationShotsTest(private val frame: String) {
 
     @Test fun field() = edit("field", CollaboratorsInput.of(saved))
 
-    @Test fun fieldEmpty() = edit("field_empty", CollaboratorsInput(), height = 1_100)
+    @Test fun fieldEmpty() = edit("field_empty", CollaboratorsInput(), height = 1_300)
 
     @Test fun fieldRefused() = edit(
         "field_refused",
         CollaboratorsInput.of(saved.copy(channels = saved.channels.take(2))).add(CollabFixture.kitchen)
             .afterSave(saved.copy(channels = saved.channels.take(2)), setOf("kitchen")),
         error = CollaborationsR.string.collab_not_invited,
-        height = 1_400
+        height = 1_600
     )
 
     @Test fun fieldFullKids() = edit(
         "field_full_kids",
         CollaboratorsInput.of(saved.copy(limit = 3, channels = saved.channels.take(2))).add(CollabFixture.recitations),
         madeForKids = true,
-        height = 1_400
+        height = 1_600
     )
 
-    @Test fun fieldMenu() = edit("field_menu", CollaboratorsInput.of(saved.copy(channels = saved.channels.take(2))), height = 1_300) {
+    @Test fun fieldMenu() = edit("field_menu", CollaboratorsInput.of(saved.copy(channels = saved.channels.take(2))), height = 1_600) {
         compose.onNodeWithTag("collab-menu-seerah").performScrollTo().performClick()
     }
 
-    @Test fun fieldFailed() = edit("field_failed", CollaboratorsInput(status = CollaboratorsInput.Status.FAILED), height = 1_100)
+    @Test fun fieldFailed() = edit("field_failed", CollaboratorsInput(status = CollaboratorsInput.Status.FAILED), height = 1_300)
 
     // --- Invitations and joined videos ---
 
