@@ -293,40 +293,43 @@ internal fun TvApp(
                         }
                     }
                     TvScreen.Settings -> {
-                        Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)
-                        TvAction(stringResource(R.string.support_links), initialFocus = true) { screen = TvScreen.Support }
-                        TvLanguageRow()
-                        if (onToggleTelemetry != null) {
-                            val stateText = stringResource(
-                                if (telemetryEnabled) DesignR.string.aun_diagnostics_on else DesignR.string.aun_diagnostics_off
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TvAction("${stringResource(DesignR.string.aun_diagnostics_toggle)}: $stateText") {
-                                    onToggleTelemetry()
-                                }
-                                Text(
-                                    text = stringResource(DesignR.string.aun_diagnostics_description),
-                                    modifier = Modifier.widthIn(max = 640.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyLarge
+                        // With large text the last rows are below the edge: the focus brings them in.
+                        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(24.dp)) {
+                            Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)
+                            TvAction(stringResource(R.string.support_links), initialFocus = true) { screen = TvScreen.Support }
+                            TvLanguageRow()
+                            if (onToggleTelemetry != null) {
+                                val stateText = stringResource(
+                                    if (telemetryEnabled) DesignR.string.aun_diagnostics_on else DesignR.string.aun_diagnostics_off
                                 )
-                            }
-                        }
-                        if (account != null) {
-                            val active = activeAccount
-                            if (currentUser == null || active == null) {
-                                TvAction(stringResource(R.string.tv_sign_in)) {
-                                    signInOrigin = TvScreen.Settings
-                                    screen = TvScreen.SignIn
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    TvAction("${stringResource(DesignR.string.aun_diagnostics_toggle)}: $stateText") {
+                                        onToggleTelemetry()
+                                    }
+                                    Text(
+                                        text = stringResource(DesignR.string.aun_diagnostics_description),
+                                        modifier = Modifier.widthIn(max = 640.dp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
                                 }
-                            } else {
-                                Text(active.label, style = MaterialTheme.typography.titleLarge)
-                                TvAction(stringResource(R.string.tv_sign_out)) {
-                                    scope.launch {
-                                        try {
-                                            account.signOut(currentUser)
-                                        } catch (error: CoreError) {
-                                            AunLog.w("tv-account", "sign out failed", "error" to error.javaClass.simpleName)
+                            }
+                            if (account != null) {
+                                val active = activeAccount
+                                if (currentUser == null || active == null) {
+                                    TvAction(stringResource(R.string.tv_sign_in)) {
+                                        signInOrigin = TvScreen.Settings
+                                        screen = TvScreen.SignIn
+                                    }
+                                } else {
+                                    Text(active.label, style = MaterialTheme.typography.titleLarge)
+                                    TvAction(stringResource(R.string.tv_sign_out)) {
+                                        scope.launch {
+                                            try {
+                                                account.signOut(currentUser)
+                                            } catch (error: CoreError) {
+                                                AunLog.w("tv-account", "sign out failed", "error" to error.javaClass.simpleName)
+                                            }
                                         }
                                     }
                                 }
