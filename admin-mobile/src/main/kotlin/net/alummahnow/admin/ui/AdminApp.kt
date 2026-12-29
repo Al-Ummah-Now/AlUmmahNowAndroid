@@ -244,6 +244,7 @@ private fun AdminContent(
                 signIn,
                 deviceSecure = secure,
                 onSignIn = { open(session.beginSignIn()) },
+                onLanguage = onLanguage,
                 passkeySupported = authenticator.isSupported,
                 passkeyWorking = passkeyState == PasskeyUiState.Working(adding = false),
                 onPasskey = { passkeys.signIn(authenticator) { session.passkeySignedIn() } }
@@ -407,6 +408,7 @@ private fun StaffHome(
             signInAgain = { session.signInAgain(open) },
             openInBrowser = open,
             openSettings = { settingsOpen = true },
+            language = AdminLocale.choice(context, services.prefs),
             turnAlerts = { on -> session.push.value = alerts.turn(on, language) },
             onWide = { isWide = it },
             widgets = widgets

@@ -1,12 +1,15 @@
 package net.alummahnow.design.language
 
+import android.app.Activity
 import android.app.LocaleManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import java.util.Locale
 import net.alummahnow.design.R
@@ -24,8 +27,8 @@ object AppLanguage {
     const val ENGLISH = "en"
     const val ARABIC = "ar"
 
-    /** Android 13+ keeps a language per app: the in-app switch of the viewer, and the app's page in Android's settings. */
-    val isSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    /** Android 13+ keeps a language per app and is the one source: the app's page in its settings writes the same one. */
+    private val systemKeepsIt: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     /** The one rule: the device's main language decides. Arabic (any region) is Arabic, anything else is English. */
     fun resolve(deviceLocales: List<Locale>): String = if (deviceLocales.firstOrNull()?.language == ARABIC) ARABIC else ENGLISH
@@ -36,11 +39,16 @@ object AppLanguage {
     /** The language picked for this app, in the app or in Android's settings; null while it matches the device. */
     fun current(context: Context): String? = perAppLocale(context)?.let { resolve(listOf(it)) }
 
-    /** Picks a language for this app; null goes back to matching the device. */
+    /** Picks a language for this app; null goes back to matching the device. The open screen changes at once. */
     fun set(context: Context, languageTag: String?) {
-        if (!isSupported) return
-        context.getSystemService(LocaleManager::class.java).applicationLocales =
-            if (languageTag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(languageTag)
+        if (systemKeepsIt) {
+            context.getSystemService(LocaleManager::class.java).applicationLocales =
+                if (languageTag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(languageTag)
+            return
+        }
+        // Written before the screen is built again, and kept if the app is closed right after.
+        keep(context, languageTag)
+        context.activity()?.recreate()
     }
 
     /** The locale the app shows: the picked language, else the device's by [resolve]. A region (en-GB, ar-EG) is kept. */
@@ -61,17 +69,51 @@ object AppLanguage {
     }
 
     private fun perAppLocale(context: Context): Locale? {
-        if (!isSupported) return null
+        val kept = store(context).all[KEY] as? String
+        if (!systemKeepsIt) return kept?.let(Locale::forLanguageTag)
+        if (kept != null) {
+            // Picked before the device was updated to Android 13: from now on Android keeps it.
+            keep(context, null)
+            set(context, kept)
+            return Locale.forLanguageTag(kept)
+        }
         return context.getSystemService(LocaleManager::class.java)?.applicationLocales?.takeUnless { it.isEmpty }?.get(0)
     }
 
+    private fun store(context: Context) = context.getSharedPreferences("aun_language", Context.MODE_PRIVATE)
+
+    private fun keep(context: Context, languageTag: String?) {
+        store(context).edit().apply { if (languageTag == null) remove(KEY) else putString(KEY, languageTag) }.commit()
+    }
+
+    private tailrec fun Context.activity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.activity()
+        else -> null
+    }
+
+    private const val KEY = "language"
+
     /** The device's own list. An app's resources and `Locale.getDefault()` hold it already matched to the app's languages. */
     private fun deviceLocales(context: Context): List<Locale> {
-        val list = if (isSupported) context.getSystemService(LocaleManager::class.java)?.systemLocales else null
+        val list = if (systemKeepsIt) context.getSystemService(LocaleManager::class.java)?.systemLocales else null
         val locales = list?.takeUnless { it.isEmpty } ?: Resources.getSystem().configuration.locales
         return List(locales.size()) { locales[it] }
     }
 }
+
+/** The other language of the app's two, for a switch between them. */
+fun otherLanguage(shown: Locale): String = if (shown.language == AppLanguage.ARABIC) AppLanguage.ENGLISH else AppLanguage.ARABIC
+
+/** A language in its own script, so that either speaker can find theirs. */
+fun ownName(language: String): String = if (language == AppLanguage.ARABIC) "العربية" else "English"
+
+/** What is chosen now, as the choices say it: "Match device (English)", "English" or "العربية". */
+@Composable
+fun languageChoiceLabel(
+    choice: String? = AppLanguage.current(LocalContext.current),
+    deviceLanguage: String = AppLanguage.device(LocalContext.current)
+): String = choice?.let(::ownName) ?: matchDeviceLabel(deviceLanguage)
 
 /** "Match device (English)" / «مطابقة الجهاز (الإنجليزية)»: the choice, with the language it means now. */
 @Composable

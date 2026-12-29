@@ -32,7 +32,6 @@ fun DisplaySettingsSheet(
     theme: ThemeMode?,
     language: String?,
     deviceLanguage: String,
-    languageSwitchSupported: Boolean,
     onTheme: (ThemeMode) -> Unit,
     onLanguage: (String?) -> Unit,
     onDismiss: () -> Unit,
@@ -47,7 +46,6 @@ fun DisplaySettingsSheet(
             theme = theme,
             language = language,
             deviceLanguage = deviceLanguage,
-            languageSwitchSupported = languageSwitchSupported,
             onTheme = onTheme,
             onLanguage = onLanguage,
             onDismiss = onDismiss,
@@ -65,7 +63,6 @@ internal fun DisplaySettingsSheetContent(
     theme: ThemeMode?,
     language: String?,
     deviceLanguage: String,
-    languageSwitchSupported: Boolean,
     onTheme: (ThemeMode) -> Unit,
     onLanguage: (String?) -> Unit,
     onDismiss: () -> Unit,
@@ -77,7 +74,7 @@ internal fun DisplaySettingsSheetContent(
 ) {
     val langCode = language ?: currentLocale().language
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        ThemeAndLanguageChoices(theme, language, deviceLanguage, languageSwitchSupported, onTheme, onLanguage)
+        ThemeAndLanguageChoices(theme, language, deviceLanguage, onTheme, onLanguage)
         if (onTelemetryChanged != null) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Row(

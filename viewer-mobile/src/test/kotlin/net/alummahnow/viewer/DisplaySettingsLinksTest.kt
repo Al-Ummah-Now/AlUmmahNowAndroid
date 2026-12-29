@@ -48,7 +48,6 @@ class DisplaySettingsLinksTest {
                     theme = ThemeMode.DARK,
                     language = "ar",
                     deviceLanguage = "en",
-                    languageSwitchSupported = true,
                     onTheme = {},
                     onLanguage = {},
                     onDismiss = { dismissed++ },
@@ -84,7 +83,6 @@ class DisplaySettingsLinksTest {
                     theme = ThemeMode.DARK,
                     language = language,
                     deviceLanguage = "ar",
-                    languageSwitchSupported = true,
                     onTheme = {},
                     onLanguage = {
                         picked += it
@@ -121,7 +119,6 @@ class DisplaySettingsLinksTest {
                             theme = mode,
                             language = null,
                             deviceLanguage = lang,
-                            languageSwitchSupported = true,
                             onTheme = {},
                             onLanguage = {},
                             onDismiss = {},

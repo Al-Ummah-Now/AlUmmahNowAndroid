@@ -335,19 +335,23 @@ class AdminScreenshotTest {
     @Test fun reviewLargestFontAr() = shoot("review_risk", Lang.AR, ThemeMode.DARK, fontScale = 2f, content = review("fx-risk", Lang.AR))
 
     @Test fun signInNoLockEn() = shoot("signin_nolock", Lang.EN, ThemeMode.LIGHT) {
-        AdminSignInScreen(SignInState.Idle, deviceSecure = false, onSignIn = {})
+        AdminSignInScreen(SignInState.Idle, deviceSecure = false, onSignIn = {}, onLanguage = {})
     }
 
     @Test fun signInNoLockAr() = shoot("signin_nolock", Lang.AR, ThemeMode.DARK) {
-        AdminSignInScreen(SignInState.Idle, deviceSecure = false, onSignIn = {})
+        AdminSignInScreen(SignInState.Idle, deviceSecure = false, onSignIn = {}, onLanguage = {})
     }
 
     @Test fun signInEnDark() = shoot("signin", Lang.EN, ThemeMode.DARK) {
-        AdminSignInScreen(SignInState.Idle, deviceSecure = true, onSignIn = {})
+        AdminSignInScreen(SignInState.Idle, deviceSecure = true, onSignIn = {}, onLanguage = {})
+    }
+
+    @Test fun signInArDark() = shoot("signin", Lang.AR, ThemeMode.DARK) {
+        AdminSignInScreen(SignInState.Idle, deviceSecure = true, onSignIn = {}, onLanguage = {})
     }
 
     @Test fun signInArLight() = shoot("signin", Lang.AR, ThemeMode.LIGHT) {
-        AdminSignInScreen(SignInState.Idle, deviceSecure = true, onSignIn = {})
+        AdminSignInScreen(SignInState.Idle, deviceSecure = true, onSignIn = {}, onLanguage = {})
     }
 
     @Test fun notStaffEn() = shoot("not_staff", Lang.EN, ThemeMode.LIGHT) { NotStaffScreen(onSignOut = {}) }

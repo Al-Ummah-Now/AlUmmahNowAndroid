@@ -70,6 +70,7 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
+import net.alummahnow.design.language.languageChoiceLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.feature.account.R as AccountR
@@ -249,7 +250,7 @@ internal fun AccountSheetContent(
             SheetRow(
                 icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(40.dp).padding(8.dp)) },
                 title = stringResource(DesignR.string.aun_theme_and_language),
-                subtitle = null,
+                subtitle = languageChoiceLabel(),
                 modifier = Modifier.clickable(role = Role.Button, onClick = onThemeAndLanguage).testTag("theme-language")
             )
             HorizontalDivider()

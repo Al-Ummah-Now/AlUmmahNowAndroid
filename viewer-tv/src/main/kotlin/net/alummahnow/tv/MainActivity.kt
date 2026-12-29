@@ -295,6 +295,7 @@ internal fun TvApp(
                     TvScreen.Settings -> {
                         Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)
                         TvAction(stringResource(R.string.support_links), initialFocus = true) { screen = TvScreen.Support }
+                        TvLanguageRow()
                         if (onToggleTelemetry != null) {
                             val stateText = stringResource(
                                 if (telemetryEnabled) DesignR.string.aun_diagnostics_on else DesignR.string.aun_diagnostics_off

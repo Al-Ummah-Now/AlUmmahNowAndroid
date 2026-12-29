@@ -116,6 +116,8 @@ internal data class ViewerAccountDestination(
     val title: String,
     val icon: ImageVector,
     val tag: String,
+    /** A second line, such as what is chosen now. */
+    val detail: String? = null,
     val onOpen: () -> Unit
 )
 
@@ -213,7 +215,7 @@ internal fun ViewerAccountSheetContent(
         }
         onPrivacy?.let { SheetAction(Icons.Filled.PrivacyTip, stringResource(R.string.account_privacy), "account-privacy", onClick = it) }
         destinations.forEach { destination ->
-            SheetAction(destination.icon, destination.title, destination.tag, onClick = destination.onOpen)
+            SheetAction(destination.icon, destination.title, destination.tag, detail = destination.detail, onClick = destination.onOpen)
         }
         SheetAction(Icons.AutoMirrored.Filled.Logout, stringResource(R.string.account_sign_out), "account-sign-out", onClick = onSignOut)
         HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.xs))
@@ -281,7 +283,14 @@ private fun IdentityRow(name: String, photo: String?, tag: String, selected: Boo
 }
 
 @Composable
-private fun SheetAction(icon: ImageVector, title: String, tag: String, color: Color = Color.Unspecified, onClick: () -> Unit) {
+private fun SheetAction(
+    icon: ImageVector,
+    title: String,
+    tag: String,
+    color: Color = Color.Unspecified,
+    detail: String? = null,
+    onClick: () -> Unit
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -298,7 +307,12 @@ private fun SheetAction(icon: ImageVector, title: String, tag: String, color: Co
             tint = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color,
             modifier = Modifier.size(24.dp)
         )
-        Text(title, style = MaterialTheme.typography.titleSmall, color = color)
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = color)
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

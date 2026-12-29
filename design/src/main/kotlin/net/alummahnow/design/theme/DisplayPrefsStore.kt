@@ -16,7 +16,7 @@ private val Context.dataStore by preferencesDataStore(name = "display")
 
 /**
  * The Light or Dark choice of the viewer and Studio, and the viewer's opt-in telemetry. It belongs to the device, not to
- * an account: signing out or switching keeps it. Language uses the platform per-app locale (Android 13+).
+ * an account: signing out or switching keeps it. The language is [net.alummahnow.design.language.AppLanguage]'s.
  */
 class DisplayPrefsStore(private val store: DataStore<Preferences>) {
     constructor(context: Context) : this(context.dataStore)

@@ -89,6 +89,14 @@ class AdminFlowTest {
         assertTrue(services.stepUp.isFresh)
     }
 
+    @Test fun `the language changes on the sign-in screen, without signing in`() {
+        val services = FakeServices(context, session = FakeSession(signedIn = false))
+        launch(services)
+        compose.onNodeWithTag("language-switch").performClick()
+        assertEquals("ar", services.prefs.language)
+        assertEquals("a new start reads it again", "ar", AdminLocale.choice(context, services.prefs))
+    }
+
     @Test fun `no passkey offers sign in another way, which opens the browser`() {
         val browser = mutableListOf<String>()
         val passkeys = FakePasskeys().apply { onSignIn = { throw net.alummahnow.core.bridge.auth.passkey.PasskeyError.NoCredential() } }

@@ -43,13 +43,22 @@ import net.alummahnow.core.bridge.admin.AdminCheck
 import net.alummahnow.core.bridge.admin.AdminPushAlert
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.format.aunString
+import net.alummahnow.design.language.languageChoiceLabel
 import net.alummahnow.design.theme.FanousTokens
 
 /** The app's settings: the site's checks, the alerts, then the device's own (language, appearance, sign-out). */
 @Composable
-internal fun SettingsPage(state: BoardState, hasWidgets: Boolean, onDevice: () -> Unit) {
+internal fun SettingsPage(state: BoardState, hasWidgets: Boolean, language: String?, onDevice: () -> Unit) {
     LaunchedEffect(state) { state.decisions.loadChecks(ifOlderThan = LIST_FRESH_S) }
     CardGrid(Modifier.testTag("page-settings")) {
+        item {
+            BoardCard(
+                stringResource(R.string.board_settings_look),
+                Icons.Outlined.Palette,
+                Modifier.testTag("settings-device"),
+                onClick = onDevice
+            ) { Text(languageChoiceLabel(language), style = MaterialTheme.typography.bodyMedium, color = muted) }
+        }
         item {
             BoardCard(
                 stringResource(R.string.board_checks_title),
@@ -78,14 +87,6 @@ internal fun SettingsPage(state: BoardState, hasWidgets: Boolean, onDevice: () -
                     onClick = { state.show(BoardPage.Widgets) }
                 ) { Text(stringResource(R.string.admin_widgets_row), style = MaterialTheme.typography.bodyMedium, color = muted) }
             }
-        }
-        item {
-            BoardCard(
-                stringResource(R.string.board_settings_look),
-                Icons.Outlined.Palette,
-                Modifier.testTag("settings-device"),
-                onClick = onDevice
-            ) {}
         }
     }
 }

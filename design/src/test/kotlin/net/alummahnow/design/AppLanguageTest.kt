@@ -1,6 +1,7 @@
 package net.alummahnow.design
 
 import android.app.LocaleManager
+import android.content.Context
 import android.content.res.Configuration
 import android.os.LocaleList
 import android.view.View
@@ -122,6 +123,34 @@ class AppLanguageTest {
         assertEquals(Locale.ENGLISH, AppLanguage.wrap(context).resources.configuration.locales[0])
         RuntimeEnvironment.setQualifiers("ar-rEG")
         assertEquals("ar", AppLanguage.device(context))
+    }
+
+    /** Below Android 13 the app keeps the pick itself: an activity started later, or after a restart, reads the same file. */
+    @Test
+    @Config(sdk = [26, 30, 32])
+    fun `a pick is kept on Android 8 to 12, and Match device forgets it`() {
+        RuntimeEnvironment.setQualifiers("en-rUS")
+        AppLanguage.set(context, "ar")
+        assertEquals("ar", AppLanguage.current(context))
+        assertEquals("the label still tells the device's language", "en", AppLanguage.device(context))
+        val shown = AppLanguage.wrap(context).resources.configuration
+        assertEquals("ar", shown.locales[0].language)
+        assertEquals(View.LAYOUT_DIRECTION_RTL, shown.layoutDirection)
+        assertEquals("ar", Locale.getDefault().language)
+
+        AppLanguage.set(context, null)
+        assertNull(AppLanguage.current(context))
+        assertEquals("en", AppLanguage.wrap(context).resources.configuration.locales[0].language)
+    }
+
+    @Test fun `a pick from before an update to Android 13 moves to Android's own setting, once`() {
+        device("en-US")
+        context.getSharedPreferences("aun_language", Context.MODE_PRIVATE).edit().putString("language", "ar").commit()
+        assertEquals("ar", AppLanguage.locale(context).language)
+        assertEquals("ar", FakeLocaleManager.app.toLanguageTags())
+        // Cleared later on the app's page in Android's settings: the old pick does not come back.
+        FakeLocaleManager.app = LocaleList.getEmptyLocaleList()
+        assertNull(AppLanguage.current(context))
     }
 
     @Test fun `the choice names the language it means now`() {

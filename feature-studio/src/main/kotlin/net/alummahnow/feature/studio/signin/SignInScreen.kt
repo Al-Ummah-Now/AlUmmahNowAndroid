@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,6 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.components.LanguageSwitch
+import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.account.R as AccountR
 import net.alummahnow.feature.account.signin.SignInUiState
@@ -45,6 +48,7 @@ data class SignInNotice(val text: String, val onDismiss: (() -> Unit)? = null)
  * Sign-in. "Sign in with a passkey" ([onPasskey]) uses the OS passkey sheet with no browser; [onSignIn] is
  * "Sign in another way", the browser sign-in. [onAddAccount] adds "Add another account" (prompt=login) and [onBack]
  * a way back when other accounts are already signed in. Where passkeys can't work, only the browser button shows.
+ * Above it all, the other language by its own name.
  */
 @Composable
 fun SignInScreen(
@@ -60,7 +64,7 @@ fun SignInScreen(
     notices: List<SignInNotice> = emptyList()
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 48.dp), contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 480.dp)
@@ -147,6 +151,10 @@ fun SignInScreen(
                     }
                 }
             }
+        }
+        val context = LocalContext.current
+        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopEnd) {
+            LanguageSwitch({ AppLanguage.set(context, it) }, Modifier.padding(horizontal = FanousTokens.Spacing.sm))
         }
     }
 }

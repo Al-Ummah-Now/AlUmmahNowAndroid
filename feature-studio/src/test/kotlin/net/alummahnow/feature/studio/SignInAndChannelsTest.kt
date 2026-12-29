@@ -198,6 +198,10 @@ class SignInAndChannelsTest {
 
     @Test fun signInNoPasskeysEnLight() = shoot("signin_no_passkeys", Lang.EN, ThemeMode.LIGHT, content = signInNoPasskeys)
 
+    @Test fun signInTabletEnDark() = shoot("signin", Lang.EN, ThemeMode.DARK, Device.TABLET, signIn)
+
+    @Test fun signInTabletArDark() = shoot("signin", Lang.AR, ThemeMode.DARK, Device.TABLET, signIn)
+
     @Test fun signInTabletArLight() = shoot("signin", Lang.AR, ThemeMode.LIGHT, Device.TABLET, signIn)
 
     @Test

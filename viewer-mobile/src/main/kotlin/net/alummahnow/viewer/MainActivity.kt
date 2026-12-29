@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -83,9 +84,11 @@ import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
+import net.alummahnow.design.components.ThemeAndLanguageSheet
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.language.AppLanguage
+import net.alummahnow.design.language.languageChoiceLabel
 import net.alummahnow.design.theme.AppTheme
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.customTab
@@ -376,6 +379,7 @@ internal fun ViewerNavHost(
     val locale = currentLocale()
     val scope = rememberCoroutineScope()
     var settingsOpen by remember { mutableStateOf(false) }
+    var themeOpen by remember { mutableStateOf(false) }
     var blockedListOpen by remember { mutableStateOf(false) }
     val theme by container.displayPrefs.theme.collectAsState(initial = null)
     val telemetryEnabled by container.displayPrefs.telemetryEnabled.collectAsState(initial = false)
@@ -1089,6 +1093,7 @@ internal fun ViewerNavHost(
                 add(R.string.browse_events to { eventsOpen = true })
             }
             add(ViewerR.string.collection_shorts to { nav.navigate(Routes.shorts()) })
+            add(DesignR.string.aun_theme_and_language to { themeOpen = true })
             add(R.string.browse_settings to { settingsOpen = true })
             add(R.string.browse_about to { openPage("$siteRoot/about") })
             add(R.string.browse_guidelines to { openPage("$siteRoot/community-guidelines") })
@@ -1129,7 +1134,6 @@ internal fun ViewerNavHost(
             theme = theme,
             language = AppLanguage.current(context),
             deviceLanguage = AppLanguage.device(context),
-            languageSwitchSupported = AppLanguage.isSupported,
             onTheme = { scope.launch { container.displayPrefs.setTheme(it) } },
             onLanguage = { AppLanguage.set(context, it) },
             onDismiss = { settingsOpen = false },
@@ -1143,7 +1147,14 @@ internal fun ViewerNavHost(
             }
         )
     }
+    if (themeOpen) ThemeAndLanguageSheet(container.displayPrefs, onDismiss = { themeOpen = false })
     val accountDestinations = mutableListOf(
+        ViewerAccountDestination(
+            stringResource(DesignR.string.aun_theme_and_language),
+            Icons.Filled.Palette,
+            "account-theme-language",
+            languageChoiceLabel()
+        ) { themeOpen = true },
         ViewerAccountDestination(stringResource(R.string.browse_settings), Icons.Filled.Settings, "account-settings") {
             settingsOpen = true
         }

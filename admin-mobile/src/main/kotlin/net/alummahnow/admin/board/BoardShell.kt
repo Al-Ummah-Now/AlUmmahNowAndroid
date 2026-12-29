@@ -63,7 +63,9 @@ class BoardWays(
     val deviceSettings: () -> Unit,
     val turnAlerts: suspend (Boolean) -> Unit,
     /** The page of the home screen widgets; null in a build without them. */
-    val widgets: (@Composable () -> Unit)? = null
+    val widgets: (@Composable () -> Unit)? = null,
+    /** The language picked for the app; null while it matches the device. */
+    val language: String? = null
 )
 
 /** The whole Admin app: five sections in a bar on a phone and a rail on a wide window, pages over them, settings. */
@@ -149,7 +151,7 @@ private fun Page(state: BoardState, wide: Boolean, ways: BoardWays, push: PushSt
         is BoardPage.Job -> JobPage(state, page.id)
         BoardPage.Live -> LivePage(state)
         BoardPage.Site -> SitePage(state)
-        BoardPage.Settings -> SettingsPage(state, hasWidgets = ways.widgets != null, ways.deviceSettings)
+        BoardPage.Settings -> SettingsPage(state, hasWidgets = ways.widgets != null, ways.language, ways.deviceSettings)
         BoardPage.Checks -> ChecksPage(state)
         BoardPage.Alerts -> AlertsPage(state, push, ways.turnAlerts)
         BoardPage.Widgets -> ways.widgets?.invoke()

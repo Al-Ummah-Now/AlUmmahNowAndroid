@@ -137,6 +137,19 @@ class ViewerSignInTest {
     }
 
     @Test
+    fun theAccountSheetOpensThemeAndLanguage() {
+        RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h891dp-port")
+        show()
+        waitForTag("signin-button")
+        redirects.tryEmit(FakeAccountSession.REDIRECT)
+        waitForTag("account-button")
+        compose.onNodeWithTag("account-button").performClick()
+        waitForText("Match device (English)")
+        compose.onNodeWithTag("account-theme-language").performClick()
+        waitForTag("theme-language-sheet")
+    }
+
+    @Test
     fun signingInAsSomeoneElseReplacesThePreviousAccount() {
         RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h891dp-port")
         session.sign(FakeAccountSession.OMAR)

@@ -68,6 +68,8 @@ internal class BoardHost(
     val signInAgain: suspend () -> Boolean,
     val openInBrowser: (String) -> Unit,
     val openSettings: () -> Unit,
+    /** The language picked in the app or for it in Android's settings; null while it matches the device. */
+    val language: String?,
     val turnAlerts: suspend (Boolean) -> Unit,
     val onWide: (Boolean) -> Unit,
     val widgets: AdminWidgets?
@@ -98,6 +100,7 @@ internal fun BoardHome(
             reviews = { tab, modifier -> reviews(state, tab, modifier) },
             open = host.openInBrowser,
             deviceSettings = host.openSettings,
+            language = host.language,
             turnAlerts = host.turnAlerts,
             widgets = host.widgets?.let { { WidgetsRoute(it, host.snackbar) } }
         ),

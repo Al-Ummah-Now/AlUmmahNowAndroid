@@ -57,6 +57,7 @@ import net.alummahnow.admin.security.AppLock
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.components.LanguageSwitch
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.brandText
 import net.alummahnow.design.language.matchDeviceLabel
@@ -68,9 +69,10 @@ import net.alummahnow.feature.passkey.R as PasskeyR
 val MinTarget = 48.dp
 
 @Composable
-private fun CenteredPage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun CenteredPage(modifier: Modifier = Modifier, onLanguage: ((String) -> Unit)? = null, content: @Composable () -> Unit) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        val top = if (onLanguage == null) 0.dp else MinTarget
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = top), contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 480.dp)
@@ -80,6 +82,11 @@ private fun CenteredPage(modifier: Modifier = Modifier, content: @Composable () 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)
             ) { content() }
+        }
+        if (onLanguage != null) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopEnd) {
+                LanguageSwitch(onLanguage, Modifier.padding(horizontal = FanousTokens.Spacing.sm))
+            }
         }
     }
 }
@@ -115,19 +122,20 @@ private fun Logo() {
 
 /**
  * Sign-in for staff: "Sign in with a passkey" (the OS passkey sheet, no browser) or "Sign in another way" ([onSignIn],
- * the browser). A device without a secure lock screen cannot sign in.
+ * the browser). A device without a secure lock screen cannot sign in. [onLanguage] takes the other language.
  */
 @Composable
 fun AdminSignInScreen(
     state: SignInState,
     deviceSecure: Boolean,
     onSignIn: () -> Unit,
+    onLanguage: (String) -> Unit,
     modifier: Modifier = Modifier,
     passkeySupported: Boolean = false,
     passkeyWorking: Boolean = false,
     onPasskey: () -> Unit = {}
 ) {
-    CenteredPage(modifier) {
+    CenteredPage(modifier, onLanguage) {
         Logo()
         Heading(stringResource(R.string.signin_title))
         Text(aunString(R.string.signin_body, brandText().name), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)

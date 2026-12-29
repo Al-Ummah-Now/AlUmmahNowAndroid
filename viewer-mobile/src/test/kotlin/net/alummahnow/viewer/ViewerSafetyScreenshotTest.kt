@@ -166,7 +166,6 @@ class ViewerSafetyScreenshotTest {
                     theme = look.mode,
                     language = null,
                     deviceLanguage = if (look.ar) "ar" else "en",
-                    languageSwitchSupported = true,
                     onTheme = {},
                     onLanguage = {},
                     onDismiss = {},
