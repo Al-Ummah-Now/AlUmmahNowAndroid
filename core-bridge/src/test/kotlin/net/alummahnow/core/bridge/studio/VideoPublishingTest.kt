@@ -75,7 +75,8 @@ class VideoPublishingTest {
     }
 
     @Test fun `a new playlist is private and has the video`() = runTest {
-        fun answer(add: String) = """{"success":true,"result":{"playlist":{"id":"p9","title":"Talks","isPublic":false,"videos":[]},"add":$add}}"""
+        val playlist = """{"id":"p9","title":"Talks","isPublic":false,"videos":[]}"""
+        fun answer(add: String) = """{"success":true,"result":{"playlist":$playlist,"add":$add}}"""
         val created = repo(answer("""{"status":"done","added":1}""")).createPlaylist("c1", "Talks", "v1")
         assertEquals("""POST /api/playlists  {"title":"Talks","isPublic":false,"videos":["v1"]}""", said())
         assertNotNull(calls.last().idempotencyKey)

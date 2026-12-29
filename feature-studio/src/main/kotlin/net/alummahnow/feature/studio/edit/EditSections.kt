@@ -127,7 +127,7 @@ internal fun PublishTimeSection(state: VideoEditUiState, input: PublishTimeInput
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .toggleable(input.notifySubscribers, isEnabled, Role.Switch, actions.onNotify)
+                        .toggleable(input.notifySubscribers, isEnabled, Role.Switch, onValueChange = actions.onNotify)
                         .testTag("edit-schedule-notify"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)

@@ -289,7 +289,11 @@ private fun Fields(
             }
         )
     }
-    Button(onClick = onSave, enabled = canEdit && state.dirty && !state.isWorking, modifier = Modifier.fillMaxWidth().testTag("edit-save")) {
+    Button(
+        onClick = onSave,
+        enabled = canEdit && state.dirty && !state.isWorking,
+        modifier = Modifier.fillMaxWidth().testTag("edit-save")
+    ) {
         Text(stringResource(R.string.studio_save))
     }
 }

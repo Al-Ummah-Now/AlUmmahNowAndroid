@@ -133,6 +133,15 @@ class EditSectionsShotsTest(private val frame: String) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun frames() = listOf("en_light", "en_dark", "ar_light", "ar_dark", "en_dark_font200", "ar_dark_font200", "en_light_tablet", "ar_dark_tablet")
+        fun frames() = listOf(
+            "en_light",
+            "en_dark",
+            "ar_light",
+            "ar_dark",
+            "en_dark_font200",
+            "ar_dark_font200",
+            "en_light_tablet",
+            "ar_dark_tablet"
+        )
     }
 }
