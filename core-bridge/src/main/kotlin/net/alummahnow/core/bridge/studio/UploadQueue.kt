@@ -29,6 +29,8 @@ data class UploadDraft(
      * `/api/videos/upload/resume/{id}`, as Desktop and the web do, and the video keeps its details.
      */
     val reuploadVideoId: String? = null,
+    /** The original file name the server kept for that video. A file of this name and size goes on in its earlier upload. */
+    val reuploadFileName: String? = null,
     /** Channels to invite once the video is there, in the order viewers will see them. */
     val collaborators: List<CollaboratorChoice> = emptyList()
 )
@@ -113,7 +115,7 @@ interface UploadQueue {
      * The person chose the file of an upload again because its own was gone ([UploadStop.FILE_GONE]). The same video goes
      * on from the saved place; false when it is another file.
      */
-    suspend fun chooseFile(id: String, source: String, sizeBytes: Long): Boolean
+    suspend fun chooseFile(id: String, source: String, fileName: String, sizeBytes: Long): Boolean
 
     /** The person signed in or came back to the app: what waits tries again now. */
     suspend fun goOn()

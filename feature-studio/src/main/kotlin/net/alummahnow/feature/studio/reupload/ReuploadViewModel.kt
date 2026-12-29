@@ -116,7 +116,8 @@ class ReuploadViewModel(
             tags = TagRules.list(v.tags),
             titleLocalized = v.titleLocalized.filterValues { it.isNotBlank() },
             descriptionLocalized = v.descriptionLocalized.filterValues { it.isNotBlank() },
-            reuploadVideoId = v.id
+            reuploadVideoId = v.id,
+            reuploadFileName = v.originalFilename
         )
         mutableState.update { it.copy(queuing = true, error = null, noRoom = null) }
         viewModelScope.launch {

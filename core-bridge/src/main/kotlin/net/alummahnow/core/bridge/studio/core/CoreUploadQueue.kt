@@ -218,6 +218,7 @@ class CoreUploadQueue(
                         titleLocalized = d.titleLocalized,
                         descriptionLocalized = d.descriptionLocalized,
                         reuploadVideoId = d.reuploadVideoId?.trim()?.ifEmpty { null },
+                        reuploadFileName = d.reuploadFileName,
                         sizeBytes = d.sizeBytes.coerceAtLeast(0),
                         collaborators = d.collaborators
                     )
@@ -496,7 +497,7 @@ class CoreUploadQueue(
     override fun resume(id: String) = startAgain(id)
     override fun retry(id: String) = startAgain(id)
 
-    override suspend fun chooseFile(id: String, source: String, sizeBytes: Long): Boolean {
+    override suspend fun chooseFile(id: String, source: String, fileName: String, sizeBytes: Long): Boolean {
         val userId = activeUserId() ?: return false
         val uri = Uri.parse(source)
         if (uri.scheme == "content") {
@@ -509,14 +510,8 @@ class CoreUploadQueue(
             // Nothing of it was sent yet: whatever is chosen now is its file.
             s.pending.any { it.localId == id && it.fileGone }.also { found ->
                 if (found) {
-                    val size = sizeBytes.coerceAtLeast(0)
-                    save(
-                        s.copy(
-                            pending = s.pending.map {
-                                if (it.localId == id) it.copy(source = source, sizeBytes = size, fileGone = false) else it
-                            }
-                        )
-                    )
+                    val again = s.pending.map { if (it.localId == id) it.chosenAgain(source, fileName, sizeBytes) else it }
+                    save(s.copy(pending = again))
                 }
             }
         }

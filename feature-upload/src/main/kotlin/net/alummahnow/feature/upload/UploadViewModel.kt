@@ -240,7 +240,7 @@ class UploadViewModel(
     /** The file the person chose for an upload whose own is gone. */
     fun chooseFile(id: String, file: PickedFile) {
         viewModelScope.launch {
-            val same = runCatching { queue.chooseFile(id, file.uri, file.sizeBytes) }.getOrElse { e ->
+            val same = runCatching { queue.chooseFile(id, file.uri, file.name, file.sizeBytes) }.getOrElse { e ->
                 if (e is CancellationException) throw e
                 if (e is CoreError.NotEnoughSpace) {
                     mutableState.update { it.copy(noRoom = NoRoom(e.shortfall, e.videos)) }

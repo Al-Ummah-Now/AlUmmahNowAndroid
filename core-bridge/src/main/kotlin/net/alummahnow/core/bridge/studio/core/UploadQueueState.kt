@@ -38,6 +38,7 @@ internal data class PendingUpload(
     val titleLocalized: Map<String, String> = emptyMap(),
     val descriptionLocalized: Map<String, String> = emptyMap(),
     val reuploadVideoId: String? = null,
+    val reuploadFileName: String? = null,
     val sizeBytes: Long = 0,
     /** Set when there was no room for its copy: what it needs and what was free. It waits for Retry. */
     val noRoomNeeded: Long? = null,
@@ -50,6 +51,10 @@ internal data class PendingUpload(
 
     /** Staged when its turn comes: not waiting for the person after a full disk or a lost file. */
     val stages: Boolean get() = noRoomNeeded == null && !fileGone
+
+    /** With the file the person chose for a lost one. Its name goes with it: the engine compares files by it. */
+    fun chosenAgain(source: String, fileName: String, sizeBytes: Long) =
+        copy(source = source, fileName = fileName, sizeBytes = sizeBytes.coerceAtLeast(0), fileGone = false)
 
     fun toRequest(filePath: String) = UploadRequest(
         filePath = filePath,
@@ -68,7 +73,10 @@ internal data class PendingUpload(
             Visibility.PRIVATE -> CoreVisibility.PRIVATE
             null -> if (isPublic) CoreVisibility.PUBLIC else CoreVisibility.PRIVATE
         },
-        reuploadVideoId = reuploadVideoId
+        reuploadVideoId = reuploadVideoId,
+        // The engine gets a copy with a name of its own
+        fileName = fileName,
+        reuploadFileName = reuploadFileName
     )
 
     /** Its row until the engine has it. A file going back into its video says so from the start: Studio's row shows its progress. */
