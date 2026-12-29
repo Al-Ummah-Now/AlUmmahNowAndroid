@@ -375,6 +375,22 @@ class CoreViewerRepositoryTest {
     }
 
     @Test
+    fun `an answer that cannot be read is a failure, not an account without channels or videos`() = runTest {
+        for (answer in listOf("", "<html>Sign in to the network</html>", """{"success":true}""", """{"success":true,"data":null}""")) {
+            val repo = repository { answer }
+            val reads = listOf<suspend () -> Any>(
+                { repo.subscriptionFeed(null) },
+                { repo.subscriptionRow(1) },
+                { repo.subscribedChannels(SubscriptionQuery(), "en", 1) }
+            )
+            for (read in reads) assertTrue(answer, runCatching { read() }.exceptionOrNull() is CoreError.Decode)
+        }
+        val none = repository { """{"success":true,"data":[],"cursor":null}""" }
+        assertEquals(emptyList<String>(), none.subscriptionFeed(null).videos.map { it.id })
+        assertEquals(0, none.subscriptionRow(1).total)
+    }
+
+    @Test
     fun `reports with the moderation route`() = runTest {
         val repo = repository { """{"success":true}""" }
         repo.report(ReportTarget.LIVE_CHAT, "m1", ReportReason.SPAM, " ")

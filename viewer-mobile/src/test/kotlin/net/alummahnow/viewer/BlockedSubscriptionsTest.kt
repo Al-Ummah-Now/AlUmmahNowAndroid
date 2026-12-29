@@ -5,7 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.viewer.subscriptions.AllSubscriptions
 import net.alummahnow.feature.viewer.subscriptions.SubscriptionsViewModel

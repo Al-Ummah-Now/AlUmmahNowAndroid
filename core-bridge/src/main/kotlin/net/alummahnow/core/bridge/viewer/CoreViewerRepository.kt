@@ -158,7 +158,7 @@ class CoreViewerRepository(
     }
 
     override suspend fun subscriptionFeed(cursor: String?): VideoFeedPage {
-        val answer = call("GET", "/api/profile/subscriptions/feed", query = mapOf("limit" to "20", "cursor" to cursor))
+        val answer = call("GET", "/api/profile/subscriptions/feed", query = mapOf("limit" to "20", "cursor" to cursor)).withRows()
         val page = json.decodeFromJsonElement(ListEnvelope.serializer(), answer)
         return VideoFeedPage(page.data.map { it.toSummary() }, page.cursor)
     }
@@ -245,7 +245,11 @@ class CoreViewerRepository(
         )
     }
 
-    private fun JsonObject.subscribedChannels() = array("data").mapNotNull { (it as? JsonObject)?.let(::channelOf) }
+    /** An answer that cannot be read, or has no list in it, is a failure: it does not say that there is nothing. */
+    private fun JsonObject.withRows(): JsonObject =
+        if (this["data"] is JsonArray) this else throw CoreError.Decode(IllegalStateException("an answer without rows"))
+
+    private fun JsonObject.subscribedChannels() = withRows().array("data").mapNotNull { (it as? JsonObject)?.let(::channelOf) }
 
     private fun channelOf(o: JsonObject): SubscribedChannel? {
         val id = o.str("id") ?: return null

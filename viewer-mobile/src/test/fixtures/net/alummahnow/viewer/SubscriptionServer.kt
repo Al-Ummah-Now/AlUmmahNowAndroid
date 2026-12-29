@@ -13,6 +13,10 @@ import org.json.JSONObject
 /**
  * The videos API as far as subscriptions go, in its real answer format (apps/api-videos in the website's repository:
  * SubscriptionsMenu, SubscriptionsList, SubscriptionDelete). [repository] is the app's own client in front of it.
+ *
+ * It answers at once and from another thread. Use Compose's v2 test rule with it: that one goes on with an answer on the main
+ * thread, as the app does. The older rule goes on in the answering thread, even while the list is being laid out, and the
+ * list then stays as it was before the answer.
  */
 internal class SubscriptionServer(channels: List<Channel>, private val videos: Boolean = true) {
     data class Channel(
