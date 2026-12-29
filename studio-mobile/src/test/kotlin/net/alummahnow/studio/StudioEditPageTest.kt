@@ -58,7 +58,7 @@ class StudioEditPageTest {
 
     private fun openEditPage() {
         val container = FakeContainer(base, FakeSession("a"), mapOf("a" to repo))
-        compose.setContent { AunTheme { StudioApp(container, MutableSharedFlow(), openInBrowser = {}, links = links) } }
+        compose.setContent { AunTheme { StudioApp(container, MutableSharedFlow(), openInBrowser = { true }, links = links) } }
         waitFor("tab-create")
         compose.runOnIdle { links.tryEmit("https://${BuildConfig.WEB_HOST}/en/studio/ca/content/videos/vid/edit") }
         waitFor("edit-title")
