@@ -51,7 +51,7 @@ class ReuploadViewModelTest {
         override fun retry(id: String) {
             retried += id
         }
-        override suspend fun chooseFile(id: String, source: String, sizeBytes: Long) = true
+        override suspend fun chooseFile(id: String, source: String, fileName: String, sizeBytes: Long) = true
         override suspend fun goOn() = Unit
         override suspend fun cancel(id: String) = Unit
         override fun remove(id: String) = Unit
@@ -114,6 +114,7 @@ class ReuploadViewModelTest {
         vm.upload()
         val d = queue.queued.single()
         assertEquals("v9", d.reuploadVideoId)
+        assertEquals("khutbah-2024-12-06.mp4", d.reuploadFileName)
         assertEquals("content://p/1", d.source)
         assertEquals("Friday khutbah", d.title)
         assertEquals("Patience", d.description)

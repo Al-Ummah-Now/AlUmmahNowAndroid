@@ -20,6 +20,7 @@ import net.alummahnow.core.bridge.studio.UploadStop
 import net.alummahnow.core.bridge.studio.UploadWaiting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -193,11 +194,22 @@ class CoreUploadQueueWaitingTest {
 
         val again = File(context.cacheDir, "again.mp4").apply { writeText("video") }
         val asked = workAsked
-        assertTrue(queue.chooseFile(item.id, again.path, 5))
+        assertTrue(queue.chooseFile(item.id, again.path, again.name, 5))
         assertEquals(asked + 1, workAsked)
         engine.next = UploadState.DONE to null
         queue.process { }
-        assertEquals(1, engine.requests.size)
+        assertEquals("the engine compares the name of the file that was chosen", "again.mp4", engine.requests.single().fileName)
+    }
+
+    @Test
+    fun `the engine is told the picked and the kept name, and gets a copy with another`() = runTest {
+        val queue = queue()
+        queue.enqueue(listOf(draft().copy(reuploadVideoId = "v9", reuploadFileName = "khutbah.mp4")))
+        queue.process { }
+        val request = engine.requests.single()
+        assertEquals("talk.mp4", request.fileName)
+        assertEquals("khutbah.mp4", request.reuploadFileName)
+        assertNotEquals("talk.mp4", File(request.filePath).name)
     }
 
     @Test
@@ -211,9 +223,9 @@ class CoreUploadQueueWaitingTest {
         assertEquals(UploadStop.FILE_GONE, queue.refresh().single().stop)
 
         val other = File(context.cacheDir, "other.mp4").apply { writeText("other") }
-        assertFalse(queue.chooseFile("up-1", other.path, 5))
+        assertFalse(queue.chooseFile("up-1", other.path, other.name, 5))
         assertTrue(staged.isEmpty())
-        assertTrue(queue.chooseFile("up-1", source.path, 5))
+        assertTrue(queue.chooseFile("up-1", source.path, source.name, 5))
         assertEquals("video", staged.single().readText())
         assertTrue("choose up-1" in engine.actions)
         engine.finishAll()

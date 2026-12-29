@@ -295,8 +295,8 @@ private class FakeQueue : UploadQueue {
     override fun retry(id: String) = Unit
     val chosen = mutableListOf<String>()
     var sameFile = true
-    override suspend fun chooseFile(id: String, source: String, sizeBytes: Long): Boolean {
-        chosen += "$id $source $sizeBytes"
+    override suspend fun chooseFile(id: String, source: String, fileName: String, sizeBytes: Long): Boolean {
+        chosen += "$id $source $fileName $sizeBytes"
         return sameFile
     }
     override suspend fun goOn() = Unit
