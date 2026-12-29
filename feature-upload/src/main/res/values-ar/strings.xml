@@ -21,8 +21,6 @@
     <string name="upload_schedule">الجدولة</string>
     <string name="upload_schedule_off">النشر عند انتهاء المعالجة</string>
     <string name="upload_schedule_change">تغيير</string>
-    <string name="upload_next">التالي</string>
-    <string name="upload_done">تم</string>
     <string name="upload_start_none">اختر مرئيات لرفعها</string>
     <string name="upload_queue">الرفوعات</string>
     <string name="upload_queue_empty">لا يوجد رفع حاليًا.</string>
@@ -41,8 +39,6 @@
     <string name="upload_error_no_files">اختر مرئيًا واحدًا على الأقل.</string>
     <string name="upload_error_title">يحتاج كل مرئي إلى عنوان.</string>
     <string name="upload_error_too_many">يمكنك رفع %1$d مرئيًا كحد أقصى في كل مرة.</string>
-    <string name="upload_error_schedule_soon">اختر وقتًا بعد %1$d دقائق على الأقل من الآن.</string>
-    <string name="upload_error_schedule_far">اختر وقتًا خلال سنة.</string>
     <string name="upload_error_queue">تعذّرت إضافة المرئيات إلى قائمة الرفع. حاول مرة أخرى.</string>
     <string name="upload_channel_name">الرفوعات</string>
     <string name="upload_channel_description">تقدم المرئيات التي ترفعها</string>
@@ -110,7 +106,7 @@
     <string name="upload_account">لا يمكن الرفع من هذا الحساب الآن.</string>
     <string name="upload_stopped">توقف الرفع.</string>
     <string name="upload_publish_passed">مضى وقت النشر. اختر وقتًا جديدًا.</string>
-    <string name="upload_settings_left">اكتمل الرفع، لكن لم تُحفظ لغة المرئي أو قوائم تشغيله أو موعد نشره. اضبطها في الاستوديو على الموقع أو في تطبيق الحاسوب.</string>
+    <string name="upload_settings_left">اكتمل الرفع، لكن لم تُحفظ لغة المرئي أو قوائم تشغيله أو موعد نشره. اضبطها من صفحة المحتوى.</string>
     <string name="upload_button_time">اختر وقتًا</string>
     <string name="upload_button_sign_in">تسجيل الدخول</string>
     <string name="upload_button_choose">اختيار المرئي</string>

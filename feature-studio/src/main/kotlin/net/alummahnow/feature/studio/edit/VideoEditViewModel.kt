@@ -3,6 +3,8 @@ package net.alummahnow.feature.studio.edit
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +15,7 @@ import net.alummahnow.core.bridge.model.VideoTitle
 import net.alummahnow.core.bridge.studio.CollaborationRefusal
 import net.alummahnow.core.bridge.studio.CollaborationsRepository
 import net.alummahnow.core.bridge.studio.StudioError
+import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.TagInput
@@ -47,26 +50,66 @@ data class VideoEditUiState(
     /** The video as last read (its failure says whether it needs uploading again). */
     val video: StudioVideo? = null,
     /** Null where channels can't collaborate: the field isn't there. */
-    val collaborators: CollaboratorsInput? = null
+    val collaborators: CollaboratorsInput? = null,
+    /** Null where this role can't schedule, and while a premiere holds the video. */
+    val publishTime: PublishTimeInput? = null,
+    /** Null where this role can't manage playlists. */
+    val playlists: PlaylistsInput? = null
 ) {
     val dirty: Boolean get() = original != null && (original != form || collaborators?.isDirty == true)
+
+    /** Leaving drops something typed or chosen here. */
+    val hasUnsent: Boolean get() = dirty || publishTime?.picked != null || !playlists?.newName.isNullOrBlank()
+
+    /** The video is being changed on the server: one change at a time. */
+    val isWorking: Boolean get() = saving || publishTime?.busy == true
+
+    /** The server's visibility is now [isPublic]; the form follows unless it was changed there. */
+    internal fun withPublic(isPublic: Boolean): VideoEditUiState {
+        val before = original ?: return this
+        return copy(
+            original = before.copy(isPublic = isPublic),
+            form = if (form.isPublic == before.isPublic) form.copy(isPublic = isPublic) else form
+        )
+    }
 }
+
+/** A message about an action of its own on the page, with the playlist it names. */
+data class EditNote(
+    @param:StringRes val text: Int,
+    val isError: Boolean = false,
+    val playlist: StudioPlaylist? = null,
+    val needsTerms: Boolean = false
+)
+
+/** What this role may change besides the video's details. */
+data class EditRights(val schedule: Boolean = false, val playlists: Boolean = false)
 
 class VideoEditViewModel(
     private val repository: StudioRepository,
     private val channelId: String,
     private val videoId: String,
     private val canEdit: Boolean = true,
-    private val collaborations: CollaborationsRepository? = null
+    private val collaborations: CollaborationsRepository? = null,
+    rights: EditRights = EditRights(),
+    now: () -> Instant = Instant::now,
+    zone: () -> ZoneId = ZoneId::systemDefault
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(VideoEditUiState())
     val state: StateFlow<VideoEditUiState> = mutableState.asStateFlow()
+
+    /** Null where this role can't. */
+    val publishTime: EditPublishTime? =
+        if (rights.schedule) EditPublishTime(repository, channelId, videoId, viewModelScope, mutableState, now, zone) else null
+    val playlists: EditPlaylists? =
+        if (rights.playlists) EditPlaylists(repository, channelId, videoId, viewModelScope, mutableState) else null
     private var loadJob: Job? = null
     private var saveJob: Job? = null
     private var collaboratorsJob: Job? = null
 
     init {
         load()
+        playlists?.load()
     }
 
     fun load() {
@@ -76,6 +119,7 @@ class VideoEditViewModel(
             attempt("studio", "video") { repository.video(videoId) }.fold(
                 onSuccess = { v ->
                     mutableState.update { it.copy(loading = false, original = EditForm.of(v), form = EditForm.of(v), video = v) }
+                    publishTime?.start(v)
                 },
                 onFailure = { e -> mutableState.update { it.copy(loading = false, error = e.studioMessage()) } }
             )
@@ -121,7 +165,7 @@ class VideoEditViewModel(
     fun save() {
         if (!canEdit) return
         val s = mutableState.value
-        if (s.saving || s.loading || saveJob?.isActive == true) return
+        if (s.isWorking || s.loading || saveJob?.isActive == true) return
         val o = s.original ?: return
         val f = s.form.copy(tags = s.form.tags.committed())
         // A blank title, one over the cap, or text that can't be a tag is refused, never cut (the field already says so).

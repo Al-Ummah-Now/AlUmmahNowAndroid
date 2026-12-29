@@ -216,4 +216,8 @@
         <item quantity="other">and %1$s more</item>
     </plurals>
     <string name="aun_credit_open">Show the channels in this video</string>
+    <string name="aun_next">Next</string>
+    <string name="aun_done">Done</string>
+    <string name="aun_publish_time_soon">Pick a time at least %1$d minutes from now.</string>
+    <string name="aun_publish_time_far">Pick a time within a year.</string>
 </resources>

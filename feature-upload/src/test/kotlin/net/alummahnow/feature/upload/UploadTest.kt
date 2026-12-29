@@ -141,10 +141,10 @@ class UploadTest {
         vm.addFiles(listOf(file("a.mp4")))
         vm.updateForm { it.copy(scheduleAt = ZonedDateTime.ofInstant(now.plusSeconds(60), zone)) }
         vm.start()
-        assertEquals(R.string.upload_error_schedule_soon, vm.state.value.error)
+        assertEquals(net.alummahnow.design.R.string.aun_publish_time_soon, vm.state.value.error)
         vm.updateForm { it.copy(scheduleAt = ZonedDateTime.ofInstant(now, zone).plusYears(2)) }
         vm.start()
-        assertEquals(R.string.upload_error_schedule_far, vm.state.value.error)
+        assertEquals(net.alummahnow.design.R.string.aun_publish_time_far, vm.state.value.error)
         val at = vm.defaultScheduleTime()
         assertEquals(9, at.hour)
         vm.updateForm { it.copy(scheduleAt = at) }
@@ -283,7 +283,7 @@ class UploadTest {
         val queue = FakeQueue()
         val vm = UploadViewModel(queue, FakeRepo(), "c1", "Channel", { today }, { now }, { zone })
         vm.choosePublishTime("up-1", ZonedDateTime.ofInstant(now.plusSeconds(60), zone))
-        assertEquals(mapOf("up-1" to R.string.upload_error_schedule_soon), vm.state.value.timeProblem)
+        assertEquals(mapOf("up-1" to net.alummahnow.design.R.string.aun_publish_time_soon), vm.state.value.timeProblem)
         assertTrue(queue.times.isEmpty())
         vm.choosePublishTime("up-1", ZonedDateTime.ofInstant(now.plusSeconds(3600), zone))
         assertTrue(vm.state.value.timeProblem.isEmpty())
@@ -353,7 +353,19 @@ private class FakeRepo : StudioRepository {
     override suspend fun resubmitReview(id: String) = error("unused")
     override suspend fun reprocess(id: String, channelId: String) = error("unused")
     override suspend fun publishNow(id: String, channelId: String) = error("unused")
-    override suspend fun schedule(videoId: String, channelId: String, publishAtIso: String, timezone: String) = error("unused")
+    override suspend fun addToPlaylist(playlistId: String, channelId: String, videoId: String) = error("unused")
+    override suspend fun removeFromPlaylist(playlistId: String, channelId: String, videoId: String) = error("unused")
+    override suspend fun createPlaylist(channelId: String, title: String, videoId: String) = error("unused")
+    override suspend fun videoSchedule(videoId: String, channelId: String) = error("unused")
+    override suspend fun schedule(
+        videoId: String,
+        channelId: String,
+        publishAtIso: String,
+        timezone: String,
+        notifyOnPublish: Boolean,
+        isChange: Boolean
+    ) = error("unused")
+    override suspend fun cancelSchedule(videoId: String, channelId: String) = error("unused")
     override suspend fun addToPlaylists(videoId: String, channelId: String, playlistIds: List<String>, orderKey: String) = error("unused")
     override suspend fun analytics(channelId: String, range: AnalyticsRange) = error("unused")
 }

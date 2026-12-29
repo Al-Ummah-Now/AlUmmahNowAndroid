@@ -21,6 +21,7 @@ import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UpgradeMode
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoReview
+import net.alummahnow.core.bridge.studio.VideoSchedule
 import net.alummahnow.core.bridge.studio.VideoStat
 import net.alummahnow.core.bridge.studio.widgets.WidgetAudience
 
@@ -134,8 +135,22 @@ object StudioMappers {
             failureRecovery = v.o("processingFailure")?.s("recovery"),
             failureReason = v.o("processingFailure")?.s("reason"),
             channelId = v.s("channelId"),
-            madeForKids = v.b("madeForKids") == true
+            madeForKids = v.b("madeForKids") == true,
+            schedule = schedule(v.s("scheduledPublishDate"), v.s("scheduledPublishStatus")),
+            isHeldForPremiere = v.o("premiereHold")?.s("streamId") != null
         )
+    }
+
+    /** `GET /api/videos/{id}/schedule`: every video answers, one without a time with `isScheduled` false. */
+    fun schedule(o: JsonObject): VideoSchedule? =
+        if (o.b("isScheduled") == false) null else schedule(o.s("scheduledPublishDate"), o.s("status"))
+
+    /** A canceled, failed or published schedule keeps its date on the video: only one still to come counts. */
+    private fun schedule(at: String?, status: String?): VideoSchedule? = when {
+        at.isNullOrBlank() -> null
+        status == "publishing" -> VideoSchedule(at, isPublishing = true)
+        status.isNullOrEmpty() || status == "scheduled" -> VideoSchedule(at)
+        else -> null
     }
 
     private fun review(o: JsonObject): VideoReview? {
@@ -168,7 +183,8 @@ object StudioMappers {
             isPublic = o.b("isPublic") ?: true,
             titleLocalized = o.playlistTextMap("titleLocalized"),
             descriptionLocalized = o.playlistTextMap("descriptionLocalized"),
-            description = o.s("description").orEmpty()
+            description = o.s("description").orEmpty(),
+            videoIds = o.strList("videos")
         )
     }
 

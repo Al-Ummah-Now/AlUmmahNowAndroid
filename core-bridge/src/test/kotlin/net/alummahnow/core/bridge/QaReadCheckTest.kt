@@ -138,7 +138,10 @@ class QaReadCheckTest {
         if (analytics?.totalVideos == 0L) mistakes += "CoreStudioRepository.analytics: no videos, though the seed has some"
         val trash = read("CoreStudioRepository.softDeleteSupported") { studio.softDeleteSupported(channel) }
         if (trash == false) mistakes += "CoreStudioRepository.softDeleteSupported: the trash is not there"
-        if (video != null) read("CoreStudioRepository.video") { studio.video(video) }
+        if (video != null) {
+            read("CoreStudioRepository.video") { studio.video(video) }
+            read("CoreStudioRepository.videoSchedule") { studio.videoSchedule(video, channel) }
+        }
     }
 
     /** The app asks these only where collaborations are on; channel search is always there. */

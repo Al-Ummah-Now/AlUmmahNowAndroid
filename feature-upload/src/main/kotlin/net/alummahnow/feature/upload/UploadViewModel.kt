@@ -3,7 +3,6 @@ package net.alummahnow.feature.upload
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -26,6 +25,7 @@ import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.Visibility
+import net.alummahnow.design.components.PublishTime
 import net.alummahnow.feature.collaborations.CollaboratorsInput
 
 data class PickedFile(val uri: String, val name: String, val sizeBytes: Long, val mimeType: String?, val titleOverride: String? = null)
@@ -227,14 +227,7 @@ class UploadViewModel(
         }
     }
 
-    private fun timeProblem(at: Instant): Int? {
-        val ahead = Duration.between(now(), at)
-        return when {
-            ahead < MIN_SCHEDULE_AHEAD -> R.string.upload_error_schedule_soon
-            ahead > MAX_SCHEDULE_AHEAD -> R.string.upload_error_schedule_far
-            else -> null
-        }
-    }
+    private fun timeProblem(at: Instant): Int? = PublishTime.problem(now(), at)
 
     /** Another publish time for an upload that finished after its own. */
     fun choosePublishTime(id: String, at: ZonedDateTime) {
@@ -243,10 +236,7 @@ class UploadViewModel(
         if (problem == null) viewModelScope.launch { queue.choosePublishTime(id, at.toInstant().toString(), at.zone.id) }
     }
 
-    fun defaultScheduleTime(): ZonedDateTime = ZonedDateTime.ofInstant(
-        now(),
-        zone()
-    ).plusDays(1).withHour(DEFAULT_HOUR).withMinute(0).withSecond(0).withNano(0)
+    fun defaultScheduleTime(): ZonedDateTime = PublishTime.default(now(), zone())
 
     fun pause(id: String) = queue.pause(id)
     fun resume(id: String) = queue.resume(id)
@@ -279,8 +269,5 @@ class UploadViewModel(
 
         /** A title over [VideoTitle.MAX]: the shared message, the web's `title_too_long` text. */
         val TITLE_TOO_LONG = net.alummahnow.design.R.string.aun_error_title_too_long
-        private const val DEFAULT_HOUR = 9
-        val MIN_SCHEDULE_AHEAD: Duration = Duration.ofMinutes(5)
-        private val MAX_SCHEDULE_AHEAD: Duration = Duration.ofDays(365)
     }
 }

@@ -39,6 +39,7 @@ import net.alummahnow.core.bridge.studio.UpgradeMode
 import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.VideoReview
+import net.alummahnow.core.bridge.studio.VideoSchedule
 import net.alummahnow.core.bridge.studio.VisibilityFilter
 import net.alummahnow.fixtures.BrandChannel
 
@@ -366,12 +367,42 @@ class FakeRepository : StudioRepository {
         videos.replaceAll { if (it.id == id) it.copy(status = ContentStatus.IN_REVIEW, review = review) else it }
     }
 
-    override suspend fun playlists(channelId: String) = listOf(
-        StudioPlaylist("p1", "Tafsir series", true),
-        StudioPlaylist("p2", "Khutbahs", false)
-    )
+    var playlists = listOf(StudioPlaylist("p1", "Tafsir series", true), StudioPlaylist("p2", "Khutbahs", false))
 
-    override suspend fun schedule(videoId: String, channelId: String, publishAtIso: String, timezone: String) = Unit
+    /** Thrown by the calls for one playlist and for the publish time. */
+    var editError: Exception? = null
+    val editCalls = mutableListOf<String>()
+    var schedule: VideoSchedule? = null
+
+    private fun editCall(what: String) {
+        editCalls += what
+        editError?.let { throw it }
+    }
+
+    override suspend fun playlists(channelId: String) = playlists
+
+    override suspend fun addToPlaylist(playlistId: String, channelId: String, videoId: String) = editCall("add $playlistId $videoId")
+
+    override suspend fun removeFromPlaylist(playlistId: String, channelId: String, videoId: String) =
+        editCall("remove $playlistId $videoId")
+
+    override suspend fun createPlaylist(channelId: String, title: String, videoId: String): StudioPlaylist {
+        editCall("create $title")
+        return StudioPlaylist("new", title, false, videoIds = listOf(videoId))
+    }
+
+    override suspend fun videoSchedule(videoId: String, channelId: String) = schedule
+
+    override suspend fun schedule(
+        videoId: String,
+        channelId: String,
+        publishAtIso: String,
+        timezone: String,
+        notifyOnPublish: Boolean,
+        isChange: Boolean
+    ) = editCall("${if (isChange) "move" else "schedule"} $publishAtIso $timezone notify=$notifyOnPublish")
+
+    override suspend fun cancelSchedule(videoId: String, channelId: String) = editCall("cancel")
 
     override suspend fun addToPlaylists(videoId: String, channelId: String, playlistIds: List<String>, orderKey: String) = Unit
 

@@ -167,9 +167,8 @@ class UploadRowTest {
         val other = done.copy(notice = UploadNotice.SETTINGS_NOT_SAVED)
         says(
             other,
-            "Uploaded, but its language, playlists or schedule was not saved. " +
-                "Set it in Studio, on the website or in the desktop app." to null,
-            "اكتمل الرفع، لكن لم تُحفظ لغة المرئي أو قوائم تشغيله أو موعد نشره. اضبطها في الاستوديو على الموقع أو في تطبيق الحاسوب." to null
+            "Uploaded, but its language, playlists or schedule was not saved. Set it in Content." to null,
+            "اكتمل الرفع، لكن لم تُحفظ لغة المرئي أو قوائم تشغيله أو موعد نشره. اضبطها من صفحة المحتوى." to null
         )
         assertNull(resources(false).uploadRow(other, context).button)
     }
