@@ -675,6 +675,9 @@ internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = 
     var next: Pair<UploadState, String?> = UploadState.QUEUED to null
     var onEnqueue: () -> Unit = {}
     var stopped = false
+
+    /** The video of what is added. */
+    var video: String? = null
     val requests = mutableListOf<UploadRequest>()
     val actions = mutableListOf<String>()
 
@@ -733,7 +736,7 @@ internal class FakeEngine(private val uploads: MutableMap<String, UploadInfo> = 
             state = next.first,
             sentBytes = 0u,
             totalBytes = 5u,
-            videoId = null,
+            videoId = video,
             sha256 = null,
             lastError = next.second,
             lastErrorKind = null,

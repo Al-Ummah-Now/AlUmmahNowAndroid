@@ -36,6 +36,13 @@ internal data class UploadFollowUp(
         notice = listOfNotNull(notice, told).minByOrNull { it.ordinal }
     )
 
+    /** Sent away by a busy server once more. One that never gets to it does not keep the phone working for ever. */
+    fun sentAway(): UploadFollowUp = copy(tries = tries + 1).let {
+        if (it.isGivenUp) it.copy(notice = it.notice ?: UploadNotice.SETTINGS_NOT_SAVED) else it
+    }
+
+    val isGivenUp: Boolean get() = tries >= MAX_SETTLE_TRIES
+
     /** With another publish time, which is sent although the first one was refused. */
     fun publishingAt(iso: String, timezone: String) = copy(
         draft = draft.copy(scheduleAtIso = iso, timezone = timezone),
@@ -72,11 +79,8 @@ internal suspend fun applyAfterUpload(
             null
         } catch (e: CancellationException) {
             throw e
-        } catch (e: CoreError.Network) {
-            throw e
-        } catch (e: CoreError.NotSignedIn) {
-            throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            if (e is CoreError.Network || e is CoreError.NotSignedIn) throw e
             if (e.isBusy()) {
                 left = e
                 return
@@ -145,3 +149,30 @@ private val FAR_AHEAD: Duration = Duration.ofDays(180)
 /** 0: a failure on this device. */
 private val PASSING = setOf(0, 408, 425, 429)
 private const val SERVER_ERROR = 500
+
+/** Times a busy server is asked to save one upload's settings: more than an hour with the waits in between. */
+internal const val MAX_SETTLE_TRIES = 20
+
+/** When settings the server did not take yet are sent again: after growing pauses. */
+internal class SettleWait(private val now: () -> Long) {
+    /** 0 when none wait. */
+    @Volatile
+    private var until = 0L
+    private var pause = CoreUploadQueue.SETTLE_WAIT_MS
+
+    val isSet: Boolean get() = until > 0
+    val isOver: Boolean get() = now() >= until
+
+    fun end() {
+        until = 0
+    }
+
+    fun tried(waits: Boolean) {
+        if (waits) {
+            until = now() + pause
+            pause = (pause * 2).coerceAtMost(CoreUploadQueue.SETTLE_WAIT_MAX_MS)
+        } else {
+            pause = CoreUploadQueue.SETTLE_WAIT_MS
+        }
+    }
+}
