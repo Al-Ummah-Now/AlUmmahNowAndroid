@@ -2,9 +2,11 @@ package net.alummahnow.tv
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -197,6 +199,8 @@ class TvSubscriptionsTest {
     ) {
         open(server, locale, mode)
         prepare()
+        // The videos below the row have an answer of their own
+        compose.waitUntil(10_000) { compose.onAllNodes(loading).fetchSemanticsNodes().isEmpty() }
         compose.waitForIdle()
         val file = "tv_subscriptions_${name}_${locale.name.lowercase()}_${mode.name.lowercase()}.png"
         // A dialog is a window of its own over the app's
@@ -248,6 +252,8 @@ class TvSubscriptionsTest {
 
     private fun wait(matcher: SemanticsMatcher) =
         compose.waitUntil(10_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+
+    private val loading = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
     private object Channels : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
         override suspend fun publicChannel(id: String, byHandle: Boolean) = DiscoveryFixture.channel(id)

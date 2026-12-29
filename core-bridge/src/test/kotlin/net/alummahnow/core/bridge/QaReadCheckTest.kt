@@ -144,14 +144,20 @@ class QaReadCheckTest {
     private suspend fun collaborationReads(repository: CoreCollaborationsRepository, channel: String, video: String?, isOn: Boolean) {
         list("CoreCollaborationsRepository.search", seeded = true) { repository.search(PROBE) }
         if (!isOn) {
-            listOf("collaborators", "list", "settings", "collaboration", "preview", "captions").forEach {
+            listOf("collaborators", "list", "settings", "analytics", "collaboration", "preview", "captions").forEach {
                 leaveOut("CoreCollaborationsRepository.$it")
             }
             return
         }
         if (video != null) read("CoreCollaborationsRepository.collaborators") { repository.collaborators(video, channel) }
         read("CoreCollaborationsRepository.settings") { repository.settings(channel) }
-        list("CoreCollaborationsRepository.list") { repository.list(channel, CollaborationsView.JOINED).items }
+        val joined = list("CoreCollaborationsRepository.list") { repository.list(channel, CollaborationsView.JOINED).items }
+        val shared = joined?.firstOrNull { it.showsAnalytics }
+        if (shared == null) {
+            leaveOut("CoreCollaborationsRepository.analytics")
+        } else {
+            read("CoreCollaborationsRepository.analytics") { repository.analytics(shared.id, AnalyticsRange.LAST_28) }
+        }
         val waiting = list("CoreCollaborationsRepository.list") { repository.list(channel, CollaborationsView.INVITATIONS).items }
         val invitation = waiting?.firstOrNull { it.item != null }
         if (invitation == null) {
