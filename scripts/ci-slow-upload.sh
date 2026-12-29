@@ -21,12 +21,23 @@ adb install -r studio-mobile/build/outputs/apk/qa/debug/studio-mobile-qa-debug.a
 adb install -r studio-mobile/build/outputs/apk/androidTest/qa/debug/studio-mobile-qa-debug-androidTest.apk
 adb reverse "tcp:$LINE_PORT" "tcp:$LINE_PORT"
 
-step() { adb shell am instrument -w -r -e class "$CLS#$1" -e slowUpload true -e bytes "$2" "$RUNNER" > "$3" 2>&1 || true; }
+# Now and then the emulator's adb connection drops ("device offline"). That ends the running step without a result,
+# and the connection comes back without the port mapping. Nothing the app does removes the mapping, so a missing one
+# tells such a drop from a failure of the app.
+connected() { adb reverse --list 2> /dev/null | grep -q "tcp:$LINE_PORT"; }
+reconnect() {
+  timeout 120 adb wait-for-device
+  adb shell am force-stop "$PKG"
+  adb shell pm clear "$PKG"
+  adb reverse "tcp:$LINE_PORT" "tcp:$LINE_PORT"
+}
+
+step() { adb shell am instrument -w -r -e class "$CLS#$1" -e slowUpload true -e bytes "$2" "$RUNNER" > "$3" 2>&1 || echo "$1: adb ended with $?"; }
 
 # name, bytes, the biggest piece, then the line's options.
 # The line is 20 times faster, but the engine's own times are real: up to 10 s of sending in a piece, 45 s until a line
 # that says nothing is dead. The server caps a piece at what 10 s of the real line are, and silent breaks come less often.
-upload_over() {
+run_over() {
   local name=$1 bytes=$2 piece=$3 log state stats
   shift 3
   log="$OUT/$name"
@@ -34,8 +45,8 @@ upload_over() {
   pids+=($!)
   node "$SLOW_LINE" "$@" --scale 20 --port "$LINE_PORT" --control 9401 --target "127.0.0.1:$SERVER_PORT" > "$log-line.txt" 2>&1 &
   pids+=($!)
-  curl --retry 20 --retry-connrefused --retry-delay 1 -sf "$CONTROL/stats" > /dev/null
-  curl --retry 20 --retry-connrefused --retry-delay 1 -sf "http://127.0.0.1:$SERVER_PORT/state" > /dev/null
+  curl --retry 20 --retry-connrefused --retry-delay 1 -sf "$CONTROL/stats" > /dev/null || return 1
+  curl --retry 20 --retry-connrefused --retry-delay 1 -sf "http://127.0.0.1:$SERVER_PORT/state" > /dev/null || return 1
 
   # This one kills its own app part way, so it never reports an end.
   step startThenDie "$bytes" "$log-1.txt"
@@ -56,8 +67,25 @@ upload_over() {
     { echo "::error::$name: the server has something else"; return 1; }
   jq -e --argjson n "$bytes" '.up <= $n * 1.15' <<< "$stats" > /dev/null ||
     { echo "::error::$name: too much was sent"; return 1; }
-  stop_all
-  sleep 1
+}
+
+# A case whose adb connection dropped is run again from the start, at most twice. Any other failure is one.
+upload_over() {
+  local try
+  for try in 1 2 3; do
+    connected || reconnect
+    if run_over "$@"; then
+      stop_all
+      sleep 1
+      return 0
+    fi
+    stop_all
+    if connected; then return 1; fi
+    echo "::warning::$1: the emulator's adb connection dropped (try $try of 3), the case starts again"
+    sleep 1
+  done
+  echo "::error::$1: the adb connection dropped three times"
+  return 1
 }
 
 upload_over broken 6000000 160000 --line slow-broken
