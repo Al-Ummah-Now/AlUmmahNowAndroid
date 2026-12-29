@@ -23,12 +23,14 @@ adb reverse "tcp:$LINE_PORT" "tcp:$LINE_PORT"
 
 step() { adb shell am instrument -w -r -e class "$CLS#$1" -e slowUpload true -e bytes "$2" "$RUNNER" > "$3" 2>&1 || true; }
 
-# name, bytes, then the line's options
+# name, bytes, the biggest piece, then the line's options.
+# The line is 20 times faster, but the engine's own times are real: up to 10 s of sending in a piece, 45 s until a line
+# that says nothing is dead. The server caps a piece at what 10 s of the real line are, and silent breaks come less often.
 upload_over() {
-  local name=$1 bytes=$2 log state stats
-  shift 2
+  local name=$1 bytes=$2 piece=$3 log state stats
+  shift 3
   log="$OUT/$name"
-  node "$HERE/slow-upload-server.mjs" "$SERVER_PORT" > "$log-server.txt" 2>&1 &
+  node "$HERE/slow-upload-server.mjs" "$SERVER_PORT" "$piece" > "$log-server.txt" 2>&1 &
   pids+=($!)
   node "$SLOW_LINE" "$@" --scale 20 --port "$LINE_PORT" --control 9401 --target "127.0.0.1:$SERVER_PORT" > "$log-line.txt" 2>&1 &
   pids+=($!)
@@ -58,6 +60,6 @@ upload_over() {
   sleep 1
 }
 
-upload_over broken 6000000 --line slow-broken
-upload_over silent 6000000 --line slow-broken --cut-mode silent
-upload_over comes-and-goes 20000000 --line comes-and-goes
+upload_over broken 6000000 160000 --line slow-broken
+upload_over silent 6000000 160000 --line slow-broken --cut-mode silent --cut 80-140
+upload_over comes-and-goes 20000000 1250000 --line comes-and-goes

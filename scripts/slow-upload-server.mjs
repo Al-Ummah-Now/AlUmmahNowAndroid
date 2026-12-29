@@ -1,10 +1,11 @@
 // A small stand-in for the videos API's upload routes, for the slow-line test (scripts/ci-slow-upload.sh).
 // It keeps nothing of a piece whose connection broke: the real server never sees one, the edge in front of it hands a
 // request over only when it is whole. Each byte is checked against the pattern SlowUploadTest writes. Node 20 or newer, no packages.
-//   node slow-upload-server.mjs PORT      GET /state tells what arrived
+//   node slow-upload-server.mjs PORT [CHUNK_BYTES]      GET /state tells what arrived
 import http from 'node:http';
 
 const port = Number(process.argv[2]);
+const chunkSize = Number(process.argv[3] ?? 64 * 1024 * 1024);
 const state = { initiates: 0, creates: 0, completes: 0, size: 0, stored: 0, wrong: 0, breaks: 0 };
 
 const expected = (i) => (i * 31 + (i >> 8) * 7) & 0xff;
@@ -23,7 +24,7 @@ function session() {
       tusSessionId: 's1',
       ...(state.creates > 0 ? { tusUploadId: 'up1' } : {}),
       expiresAt: '2099-01-01T00:00:00Z',
-      chunkSize: 67108864,
+      chunkSize,
       resumable: true,
       videoMetadata: { title: 't', uploadStatus: 'uploading' },
     },
