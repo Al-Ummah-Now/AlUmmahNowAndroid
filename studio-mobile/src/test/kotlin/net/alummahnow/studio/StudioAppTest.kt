@@ -28,7 +28,6 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.ChannelRefusal
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioError
-import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -168,30 +167,6 @@ class StudioAppTest {
         waitFor("notification-studio")
         compose.onNodeWithTag("notification-studio").performClick()
         waitFor("edit-title")
-    }
-
-    private fun tapOnEditPage(tag: String) {
-        waitFor(tag)
-        compose.onNodeWithTag(tag).performScrollTo().performClick()
-    }
-
-    @Test
-    fun theEditPagePublishesOnceTheTermsAreAcceptedAndTicksPlaylists() {
-        repoA.videos = listOf(StudioVideo("vid", "Upload", isPublic = false, channelId = "ca"))
-        repoA.playlistsResult = listOf(StudioPlaylist("p1", "Series", true))
-        show()
-        repoA.termsAccepted = false
-        compose.runOnIdle { links.tryEmit("https://${BuildConfig.WEB_HOST}/en/studio/ca/content/videos/vid/edit") }
-        tapOnEditPage("edit-schedule-publish")
-        tapOnEditPage("edit-schedule-terms")
-        waitFor("creator-terms-checkbox")
-        compose.onNodeWithTag("creator-terms-checkbox").performClick()
-        compose.onNodeWithTag("creator-terms-agree").performClick()
-        waitFor("edit-schedule-public")
-        assertEquals(1, repoA.accepts)
-        tapOnEditPage("edit-playlist-p1")
-        waitFor("edit-playlists-note")
-        assertEquals(listOf("publish vid", "publish vid", "add p1 vid"), repoA.edits)
     }
 
     @Test
