@@ -9,20 +9,26 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.Visibility
 import net.alummahnow.design.components.PublishTime
@@ -58,6 +64,8 @@ data class UploadUiState(
     val otherFile: Set<String> = emptySet(),
     /** Finished uploads for which a publish time was chosen that can't be taken, and why. */
     val timeProblem: Map<String, Int> = emptyMap(),
+    /** What the server says of the finished uploads' videos, by video id; one it was not asked about yet is not there. */
+    val videoStatus: Map<String, ContentStatus> = emptyMap(),
     val submitting: Boolean = false,
     @param:StringRes val error: Int? = null,
     /** Shown once after a batch was queued. */
@@ -85,8 +93,43 @@ class UploadViewModel(
     private var playlistsLoaded = false
 
     init {
-        viewModelScope.launch { queue.items.collect { items -> mutableState.update { it.copy(queue = items) } } }
+        viewModelScope.launch {
+            queue.items.collect { items ->
+                // A video that is uploaded again is processed again: what was said of it is over.
+                val uploading = items.filter { it.phase != UploadPhase.DONE }.mapNotNull { it.videoId }.toSet()
+                mutableState.update { it.copy(queue = items, videoStatus = it.videoStatus - uploading) }
+            }
+        }
         loadPlaylists()
+    }
+
+    /** While it runs, asks how the finished uploads' videos are doing until each is processed or has failed. */
+    suspend fun followProcessing() {
+        mutableState.map(::beingProcessed).distinctUntilChanged().collectLatest { ids ->
+            while (ids.isNotEmpty()) {
+                val statuses = ids.mapNotNull { id -> statusOf(id)?.let { id to it } }
+                mutableState.update { it.copy(videoStatus = it.videoStatus + statuses) }
+                delay(PROCESSING_REFRESH_MS)
+            }
+        }
+    }
+
+    private fun beingProcessed(s: UploadUiState): Set<String> {
+        val uploading = s.queue.filter { it.phase != UploadPhase.DONE }.mapNotNull { it.videoId }.toSet()
+        return s.queue.filter { it.phase == UploadPhase.DONE }.mapNotNull { it.videoId }.toSet()
+            .filter { it !in uploading && (s.videoStatus[it] ?: ContentStatus.PROCESSING) == ContentStatus.PROCESSING }.toSet()
+    }
+
+    /** Null when that can't be told now. */
+    private suspend fun statusOf(videoId: String): ContentStatus? = try {
+        repository.video(videoId).status
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: CoreError.NotFound) {
+        ContentStatus.DELETED
+    } catch (e: Exception) {
+        AunLog.w("upload", "video status unavailable", "type" to e.javaClass.simpleName)
+        null
     }
 
     /** Retries playlist loading when a previous attempt failed or returned empty, or when [force] is true. */
@@ -199,6 +242,7 @@ class UploadViewModel(
                             form = it.form.copy(scheduleAt = null, collaborators = CollaboratorsInput()),
                             playlists = it.playlists,
                             queue = it.queue,
+                            videoStatus = it.videoStatus,
                             queuedCount = drafts.size
                         )
                     }
@@ -266,6 +310,9 @@ class UploadViewModel(
     companion object {
         /** The web batch uploader's limit (`/upload/batch/initiate`). */
         const val MAX_FILES = 15
+
+        /** As the website follows a video that is being processed. */
+        private const val PROCESSING_REFRESH_MS = 15_000L
 
         /** A title over [VideoTitle.MAX]: the shared message, the web's `title_too_long` text. */
         val TITLE_TOO_LONG = net.alummahnow.design.R.string.aun_error_title_too_long

@@ -15,11 +15,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import java.time.Instant
 import java.time.ZoneId
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadNotice
 import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadStop
 import net.alummahnow.core.bridge.studio.UploadWaiting
+import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.format.aunString
@@ -29,9 +31,9 @@ import net.alummahnow.design.format.titleTooLongText
 
 internal enum class RowTone { PLAIN, NEEDS_YOU, STOPPED, DONE }
 
-internal enum class RowButton { SIGN_IN, CHOOSE, AGAIN, TERMS, TIME }
+internal enum class RowButton { SIGN_IN, CHOOSE, AGAIN, TERMS, TIME, EDIT }
 
-/** What an upload's row says: its [main] sentence, a quieter [second] one, and the button that gets it going again. */
+/** What an upload's row says: its [main] sentence, a quieter [second] one, and the button for what comes next. */
 internal data class UploadRow(
     val main: String,
     val second: String? = null,
@@ -51,7 +53,11 @@ internal data class RowContext(
     /** The file chosen for it was another one. */
     val otherFile: Boolean = false,
     /** Why the publish time chosen for it can't be taken. */
-    val timeProblem: String? = null
+    val timeProblem: String? = null,
+    /** What the server says of a finished upload's video; null until it did. */
+    val videoStatus: ContentStatus? = null,
+    /** This person can open its editor from here. */
+    val canEdit: Boolean = false
 )
 
 /** The share the server has saved, never rounded up to one it hasn't. */
@@ -83,17 +89,35 @@ internal fun Resources.uploadRow(item: UploadItem, context: RowContext): UploadR
     UploadPhase.FAILED -> stoppedRow(item, context)
 }
 
-private fun Resources.doneRow(item: UploadItem, context: RowContext): UploadRow = when (item.notice) {
-    UploadNotice.PUBLISH_TIME_PASSED -> UploadRow(
-        getString(R.string.upload_publish_passed),
-        context.timeProblem ?: getString(R.string.upload_phase_done),
-        RowTone.NEEDS_YOU,
-        Icons.Outlined.Schedule,
-        RowButton.TIME
-    )
-    UploadNotice.SETTINGS_NOT_SAVED ->
-        UploadRow(getString(R.string.upload_settings_left), tone = RowTone.NEEDS_YOU, icon = Icons.Outlined.Info)
-    null -> UploadRow(getString(R.string.upload_phase_done), tone = RowTone.DONE, icon = Icons.Outlined.CheckCircle)
+private fun Resources.doneRow(item: UploadItem, context: RowContext): UploadRow {
+    val edit = RowButton.EDIT.takeIf { context.canEdit && item.videoId != null && context.videoStatus != ContentStatus.DELETED }
+    return when (item.notice) {
+        UploadNotice.PUBLISH_TIME_PASSED -> UploadRow(
+            getString(R.string.upload_publish_passed),
+            context.timeProblem ?: getString(R.string.upload_phase_done),
+            RowTone.NEEDS_YOU,
+            Icons.Outlined.Schedule,
+            RowButton.TIME
+        )
+        UploadNotice.SETTINGS_NOT_SAVED ->
+            UploadRow(getString(R.string.upload_settings_left), tone = RowTone.NEEDS_YOU, icon = Icons.Outlined.Info, button = edit)
+        null -> when (context.videoStatus) {
+            null, ContentStatus.PROCESSING, ContentStatus.DELETED ->
+                UploadRow(getString(R.string.upload_phase_done), tone = RowTone.DONE, icon = Icons.Outlined.CheckCircle, button = edit)
+            ContentStatus.FAILED -> UploadRow(
+                getString(DesignR.string.notification_uploadFailed),
+                tone = RowTone.STOPPED,
+                icon = Icons.Outlined.ErrorOutline,
+                button = edit
+            )
+            else -> UploadRow(
+                getString(DesignR.string.notification_uploadReady),
+                tone = RowTone.DONE,
+                icon = Icons.Outlined.CheckCircle,
+                button = edit
+            )
+        }
+    }
 }
 
 /** "42% uploaded, about 3 hours left", without the time while it can't be told. */

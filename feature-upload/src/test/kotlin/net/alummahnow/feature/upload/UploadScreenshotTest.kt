@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.util.Locale
 import net.alummahnow.core.bridge.model.VideoTitle
+import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.TagInput
@@ -82,7 +83,7 @@ class UploadScreenshotTest {
             )
         )
     }
-    private val actions = UploadActions({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, { ZonedDateTime.now() })
+    private val actions = UploadActions({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, { ZonedDateTime.now() }, onEdit = {})
 
     private fun screen(arabic: Boolean) = @Composable {
         val state = state(arabic)
@@ -272,6 +273,11 @@ class UploadScreenshotTest {
                 item("q2", tafsir, UploadPhase.DONE, 100).copy(notice = UploadNotice.SETTINGS_NOT_SAVED),
                 item("q3", ramadan, UploadPhase.DONE, 100)
             )
+            "processed" -> listOf(
+                item("q1", patience, UploadPhase.DONE, 100).copy(videoId = "processing"),
+                item("q2", tafsir, UploadPhase.DONE, 100).copy(videoId = "ready"),
+                item("q3", ramadan, UploadPhase.DONE, 100).copy(videoId = "failed")
+            )
             else -> listOf(
                 item("q1", tafsir, UploadPhase.WAITING, 68).copy(waiting = UploadWaiting.SIGN_IN),
                 item("q2", patience, UploadPhase.PAUSED, 42).copy(finishBy = LocalDate.of(2026, 12, 30)),
@@ -289,11 +295,13 @@ class UploadScreenshotTest {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(fontScale)
         Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        for (name in listOf("good", "slow", "offline", "needs_you", "ends", "told")) {
+        for (name in listOf("good", "slow", "offline", "needs_you", "ends", "told", "processed")) {
             val language = if (ar) "ar" else "en"
             captureRoboImage("src/test/screenshots/upload_state_${name}_${language}_${mode.name.lowercase()}_$device.png") {
                 AunTheme(mode = mode) {
-                    UploadScreen(UploadUiState(queue = stateQueue(name, ar)), emptyList(), actions, nowMs = SHOT_NOW)
+                    val status = mapOf("ready" to ContentStatus.PUBLISHED, "failed" to ContentStatus.FAILED)
+                    val state = UploadUiState(queue = stateQueue(name, ar), videoStatus = status)
+                    UploadScreen(state, emptyList(), actions, nowMs = SHOT_NOW)
                 }
             }
         }
