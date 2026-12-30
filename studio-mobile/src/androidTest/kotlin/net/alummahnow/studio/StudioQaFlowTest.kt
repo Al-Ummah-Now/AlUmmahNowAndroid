@@ -174,7 +174,8 @@ class StudioQaFlowTest {
     /** What the server says about the video, for a list that does not show it: is it the app or the server? */
     private fun serverSays(videoId: String, channel: String, title: String): String = runBlocking {
         val repository = app.container.repository
-        val record = runCatching { repository.video(videoId) }.fold({ "status=${it.status} public=${it.isPublic} tags=${it.tags}" }, { "$it" })
+        val record = runCatching { repository.video(videoId) }
+            .fold({ "status=${it.status} public=${it.isPublic} tags=${it.tags}" }, { "$it" })
         val lists = (ContentStatus.entries - ContentStatus.NEEDS_ATTENTION).map { status ->
             val named = runCatching { repository.content(ContentQuery(channel, status, title)).items }
             val all = runCatching { repository.content(ContentQuery(channel, status)).items }
@@ -208,9 +209,8 @@ class StudioQaFlowTest {
             val sheet = if (has("bulk-sheet")) "still open" else "closed"
             val selected = if (has("selection-bar")) "still selected" else "not selected any more"
             // The same edit without the screen: does the server take it?
-            val asked = runCatching {
-                runBlocking { app.container.repository.bulkUpdate(listOf(videoId), channel, BulkChanges(addTags = listOf("qa-bulk"))) }.items
-            }
+            val changes = BulkChanges(addTags = listOf("qa-bulk"))
+            val asked = runCatching { runBlocking { app.container.repository.bulkUpdate(listOf(videoId), channel, changes) }.items }
             throw AssertionError(
                 "the tag of the bulk edit did not reach the server; the sheet is $sheet, the video $selected, the app said " +
                     "${said.ifEmpty { "nothing" }}; the same edit asked of the server now: ${asked.fold({ "$it" }, { "$it" })}; " +
