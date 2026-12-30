@@ -170,6 +170,25 @@ class RefreshTest {
     }
 
     @Test
+    fun `a rewritten comment keeps the text that was read until someone asks for the new one`() = runTest(dispatcher) {
+        val held = HeldComment("first", "First", "Author", "user", "video", "target", false, textVersion = "1")
+        val rewritten = held.copy(text = "Changed", textVersion = "2")
+        val repo = emptyChannel().apply { comments = CommentsSummary(1, 0, listOf(held)) }
+        val vm = DashboardViewModel(repo, "c1")
+        advanceUntilIdle()
+        repo.comments = CommentsSummary(2, 0, listOf(rewritten, held.copy(id = "second")))
+        vm.refresh()
+        advanceUntilIdle()
+        fun items() = (vm.content().comments as DashboardSection.Ready).value.items
+        assertEquals(listOf(held, held.copy(id = "second")), items())
+        assertEquals(emptySet<String>(), vm.content().changedComments)
+        launch { vm.pull() }
+        advanceUntilIdle()
+        assertEquals(listOf(rewritten, held.copy(id = "second")), items())
+        assertEquals(setOf("first"), vm.content().changedComments)
+    }
+
+    @Test
     fun `a comment decided on meanwhile does not come back`() = runTest(dispatcher) {
         val held = HeldComment("first", "First", "Author", "user", "video", "target", false)
         val gate = CompletableDeferred<Unit>()
