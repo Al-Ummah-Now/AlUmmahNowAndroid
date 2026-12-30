@@ -1,16 +1,21 @@
 package net.alummahnow.feature.tags
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,12 +24,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -182,10 +189,20 @@ private fun TagBox(
     val textWidth = remember(input.text, textStyle, density, measurer) {
         with(density) { measurer.measure(input.text, textStyle, maxLines = 1, softWrap = false).size.width.toDp() } + CURSOR
     }.coerceAtLeast(TEXT_AT_LEAST)
+    val inView = remember { BringIntoViewRequester() }
+    val isFocused by interactions.collectIsFocusedAsState()
+    val keyboard = WindowInsets.ime.getBottom(density)
+    LaunchedEffect(isFocused, keyboard) {
+        if (!isFocused) return@LaunchedEffect
+        // Once the form has made room for the keyboard: on a small screen the box could be left behind its edge
+        withFrameNanos { }
+        inView.bringIntoView()
+    }
     BasicTextField(
         value = input.text,
         onValueChange = { text -> onChange { it.typed(text) } },
         modifier = Modifier
+            .bringIntoViewRequester(inView)
             // Half of the label stands above the border, as in the form's other fields
             .padding(top = if (frame == null) LABEL_ABOVE else 0.dp)
             .fillMaxWidth()

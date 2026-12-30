@@ -97,7 +97,8 @@ class BulkEditSheetTest {
         val screen = ShadowDialog.getLatestDialog()!!.window!!.decorView.height
         assertTrue("Apply is behind the keyboard", apply.positionInRoot.y + apply.size.height <= screen - device.keyboard)
         assertEquals("Apply is cut", apply.size.height.toFloat(), apply.boundsInRoot.height, 1f)
-        assertTrue("The box is not on screen", compose.onNodeWithTag("bulk-add-tags").fetchSemanticsNode().boundsInRoot.height > 0)
+        val box = compose.onNodeWithTag("bulk-add-tags").fetchSemanticsNode()
+        assertEquals("What is typed is not on screen", box.size.height.toFloat(), box.boundsInRoot.height, 1f)
         compose.onNodeWithTag("bulk-apply").performClick()
         compose.waitForIdle()
         assertEquals(listOf(BulkChanges(addTags = listOf("fiqh"))), applied)

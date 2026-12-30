@@ -2,7 +2,10 @@ package net.alummahnow.feature.studio.content
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -26,12 +29,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.VideoCategories
@@ -89,14 +94,17 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
                 true to R.string.studio_visibility_public,
                 false to R.string.studio_visibility_private
             )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            // As tall as the tallest: with large text a label takes two lines, and the tick gives its room to it
+            val hasRoomForTick = LocalDensity.current.fontScale < LARGE_TEXT
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 options.forEachIndexed { i, (value, label) ->
                     SegmentedButton(
                         selected = visibility == value,
                         onClick = { visibility = value },
                         shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                        modifier = Modifier.testTag("bulk-visibility-$i")
-                    ) { Text(stringResource(label)) }
+                        icon = { if (hasRoomForTick) SegmentedButtonDefaults.Icon(visibility == value) },
+                        modifier = Modifier.fillMaxHeight().testTag("bulk-visibility-$i")
+                    ) { Text(stringResource(label), textAlign = TextAlign.Center) }
                 }
             }
             CategoryPicker(category) { category = it }
@@ -166,3 +174,6 @@ private fun CategoryPicker(value: String?, onChange: (String?) -> Unit) {
         }
     }
 }
+
+/** From here on the labels beside each other need all the room. */
+private const val LARGE_TEXT = 1.5f
