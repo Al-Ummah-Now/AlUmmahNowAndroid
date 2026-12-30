@@ -57,6 +57,9 @@
     <string name="aun_rail_recent">New</string>
     <string name="aun_rail_category">Browse</string>
     <string name="aun_cancel">Cancel</string>
+    <string name="aun_discard_title">Discard changes?</string>
+    <string name="aun_discard_body">What you entered won\'t be saved.</string>
+    <string name="aun_discard">Discard</string>
     <string name="aun_category_quran_recitation">Quran Recitation</string>
     <string name="aun_category_quran_tafsir">Quran Tafsir</string>
     <string name="aun_category_hadith_studies">Hadith Studies</string>

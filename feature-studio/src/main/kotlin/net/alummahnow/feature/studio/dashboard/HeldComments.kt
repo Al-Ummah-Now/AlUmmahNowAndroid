@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import net.alummahnow.core.bridge.studio.CommentReportReason
 import net.alummahnow.core.bridge.studio.HeldComment
 import net.alummahnow.design.components.ConfirmDialog
@@ -180,6 +181,8 @@ private fun ReportCommentDialog(onDismiss: () -> Unit, onReport: (HeldCommentAct
     val title = stringResource(R.string.studio_held_report)
     AlertDialog(
         onDismissRequest = onDismiss,
+        // A tap beside the dialog does not throw away what was typed
+        properties = DialogProperties(dismissOnClickOutside = details.isBlank()),
         modifier = Modifier.semantics { paneTitle = title },
         title = { Text(title) },
         text = {
