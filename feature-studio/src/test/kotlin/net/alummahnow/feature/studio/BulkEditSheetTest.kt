@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onLast
@@ -139,7 +140,7 @@ class BulkEditSheetTest {
         compose.waitForIdle()
         compose.onNodeWithTag("confirm-dialog").assertDoesNotExist()
         compose.onNodeWithTag("bulk-add-tags").assertTextContains("fiqh")
-        compose.onNodeWithTag("bulk-apply").assertIsDisplayed()
+        compose.waitUntil(TIMEOUT_MS) { compose.onNodeWithTag("bulk-apply").isDisplayed() }
         tryToClose()
         compose.waitForIdle()
         compose.onNodeWithTag("confirm-ok").performClick()
@@ -156,8 +157,14 @@ class BulkEditSheetTest {
         compose.onNodeWithTag("bulk-sheet").performTouchInput { swipeDown(startY = top + 20f, endY = bottom) }
     }
 
-    @Test fun `Back keeps what was typed and asks`() = closes {
-        compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+    @Test
+    fun `Back keeps what was typed and asks`() {
+        // The sheet's window: after the first question the latest one is the question's, which is closed
+        var sheet: ComponentDialog? = null
+        closes {
+            val window = sheet ?: (ShadowDialog.getLatestDialog() as ComponentDialog).also { sheet = it }
+            compose.runOnUiThread { window.onBackPressedDispatcher.onBackPressed() }
+        }
     }
 
     @Test
@@ -167,6 +174,10 @@ class BulkEditSheetTest {
         compose.waitForIdle()
         compose.onNodeWithTag("confirm-dialog").assertDoesNotExist()
         assertEquals(1, dismissals)
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 5_000L
     }
 
     /** A phone and its keyboard in pixels. */
