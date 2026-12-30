@@ -43,7 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,8 +60,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -643,6 +647,15 @@ private fun Composer(
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
+    // What was typed stays until it is posted
+    var posted by remember { mutableIntStateOf(state.posted) }
+    LaunchedEffect(state.posted) {
+        if (state.posted == posted) return@LaunchedEffect
+        posted = state.posted
+        text = ""
+        focus.clearFocus()
+        onSent()
+    }
     Column(Modifier.padding(horizontal = FanousTokens.Spacing.md, vertical = FanousTokens.Spacing.sm)) {
         when {
             !state.canWrite -> Unit
@@ -665,6 +678,17 @@ private fun Composer(
                         }
                     }
                 }
+                if (state.tooOften) {
+                    Text(
+                        stringResource(R.string.viewer_error_slow_down),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(bottom = FanousTokens.Spacing.sm)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag("comment-too-often")
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)) {
                     identity?.let { ComposerAvatar(it) }
                     OutlinedTextField(
@@ -684,15 +708,11 @@ private fun Composer(
                             )
                         },
                         maxLines = COMPOSER_LINES,
+                        readOnly = state.posting,
                         modifier = Modifier.weight(1f).testTag("comment-field")
                     )
                     IconButton(
-                        onClick = {
-                            actions.onPost(text, replyTo?.id)
-                            text = ""
-                            focus.clearFocus()
-                            onSent()
-                        },
+                        onClick = { actions.onPost(text, replyTo?.id) },
                         enabled = text.isNotBlank() && !state.posting,
                         modifier = Modifier.testTag("comment-send")
                     ) {

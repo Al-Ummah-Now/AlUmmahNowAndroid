@@ -1004,7 +1004,11 @@ class CoreViewerRepository(
                 if (status == HTTP_NOT_FOUND && e.body.code != ViewerRejected.FEATURE_OFF) {
                     CoreError.NotFound(e.body.code.orEmpty())
                 } else {
-                    ViewerRejected(e.body.code.orEmpty().ifBlank { "http" }, status, e.body.retryAfter?.toLong()?.times(MS_PER_S))
+                    ViewerRejected(
+                        e.body.code.orEmpty().ifBlank { if (status == HTTP_TOO_MANY) ViewerRejected.RATE_LIMITED else "http" },
+                        status,
+                        e.body.retryAfter?.toLong()?.times(MS_PER_S)
+                    )
                 }
             }
             is AunException.Forbidden -> ViewerRejected(codeOf(e.code, e.detail, ViewerRejected.FORBIDDEN), HTTP_FORBIDDEN)

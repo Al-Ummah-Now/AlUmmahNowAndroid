@@ -423,6 +423,7 @@ internal class FakeViewerRepository(private val arabic: Boolean = false) : Viewe
 
     override suspend fun posts(channelId: String, page: Int) = PostsPage(postsById.values.toList(), page, false)
     override suspend fun createTextPost(content: String): String {
+        write("post_create:$content")
         val id = java.util.UUID.randomUUID().toString()
         postsById[id] = postsById.values.first().copy(id = id, channelId = requireNotNull(actingChannelId), text = content)
         return id

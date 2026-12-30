@@ -7,7 +7,7 @@
     <string name="viewer_error_generic">Something went wrong. Try again.</string>
     <string name="viewer_error_watch_later_full">Watch later is full. Remove some videos first.</string>
     <string name="viewer_error_banned">Your account can\'t do this right now.</string>
-    <string name="viewer_error_slow_down">Too many tries. Wait a moment, then try again.</string>
+    <string name="viewer_error_slow_down">You are doing that too often. Please wait a minute and try again.</string>
     <string name="viewer_error_feature_off">This isn\'t available right now.</string>
     <string name="viewer_error_already_reported">You already reported this.</string>
     <string name="viewer_error_comments_off">Comments are off for this video.</string>
