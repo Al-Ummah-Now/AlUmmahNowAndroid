@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.CommentsSummary
 import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentStatus
@@ -130,6 +131,92 @@ class RefreshTest {
         advanceUntilIdle()
         assertEquals(listOf("v1"), vm.ids())
         assertTrue(vm.state.value.notice is ContentNotice.Failed)
+    }
+
+    private val tagged = BulkChanges(addTags = listOf("new"))
+
+    @Test
+    fun `a bulk edit is sent while the list is read again, and an older answer does not undo what is shown`() = runTest(dispatcher) {
+        val repo = emptyChannel().also { it.videos += video("v1", ContentStatus.PROCESSING) }
+        val vm = ContentViewModel(repo, "c1")
+        advanceUntilIdle()
+        vm.toggle("v1")
+        val reading = CompletableDeferred<Unit>()
+        val old = ContentPage(repo.videos.toList(), null)
+        repo.contentAnswer = {
+            repo.contentAnswer = { null }
+            reading.await()
+            old
+        }
+        vm.refresh()
+        runCurrent()
+        vm.bulkEdit(tagged)
+        advanceUntilIdle()
+        reading.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("v1"), repo.bulkCalls.single().first)
+        assertEquals(listOf("new"), vm.state.value.videos.single().tags)
+        assertEquals(ContentNotice.Updated(1, 0), vm.state.value.notice)
+        assertFalse(vm.state.value.selecting || vm.state.value.busy)
+    }
+
+    @Test
+    fun `a list that answers during a bulk edit leaves it running`() = runTest(dispatcher) {
+        val repo = emptyChannel().also { it.videos += video("v1", ContentStatus.PROCESSING) }
+        val vm = ContentViewModel(repo, "c1")
+        advanceUntilIdle()
+        vm.toggle("v1")
+        val reading = CompletableDeferred<Unit>()
+        repo.contentAnswer = {
+            reading.await()
+            null
+        }
+        repo.bulkGate = CompletableDeferred()
+        vm.refresh()
+        runCurrent()
+        vm.bulkEdit(tagged)
+        runCurrent()
+        reading.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.busy)
+        vm.refresh() // the next turn of the clock: nothing is read under an edit
+        advanceUntilIdle()
+        assertTrue(vm.state.value.busy)
+        assertEquals(setOf("v1"), vm.state.value.selected)
+        repo.bulkGate?.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("new"), vm.state.value.videos.single().tags)
+        assertFalse(vm.state.value.selecting || vm.state.value.busy)
+    }
+
+    @Test
+    fun `a bulk edit is for what it was opened for, also when the list read again is without it`() = runTest(dispatcher) {
+        val repo = emptyChannel().also { it.videos += video("v1", ContentStatus.PROCESSING) }
+        val vm = ContentViewModel(repo, "c1")
+        advanceUntilIdle()
+        vm.toggle("v1")
+        val opened = vm.state.value.selected
+        repo.contentAnswer = { ContentPage(emptyList(), null) }
+        vm.refresh()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.selecting)
+        vm.bulkEdit(tagged, opened)
+        advanceUntilIdle()
+        assertEquals(listOf("v1"), repo.bulkCalls.single().first)
+        assertEquals(listOf("new"), repo.videos.single().tags)
+    }
+
+    @Test
+    fun `a video the server did not change stays selected, and is said`() = runTest(dispatcher) {
+        val repo = emptyChannel().also { it.videos += video("v1", ContentStatus.PROCESSING) }
+        repo.bulkRefused = setOf("v1")
+        val vm = ContentViewModel(repo, "c1")
+        advanceUntilIdle()
+        vm.toggle("v1")
+        vm.bulkEdit(tagged)
+        advanceUntilIdle()
+        assertEquals(setOf("v1"), vm.state.value.selected)
+        assertEquals(ContentNotice.Updated(0, 1), vm.state.value.notice)
     }
 
     // --- Dashboard ---

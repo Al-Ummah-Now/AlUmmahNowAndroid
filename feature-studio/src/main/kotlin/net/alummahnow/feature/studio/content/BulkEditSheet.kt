@@ -46,7 +46,10 @@ import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.tags.TagField
 import net.alummahnow.feature.tags.TagInputSaver
 
-/** Changes applied to every selected video; untouched fields stay as they are ("No change"). */
+/**
+ * Changes applied to every selected video; untouched fields stay as they are ("No change"). The fields scroll and Apply
+ * stays below them, above the keyboard: tag suggestions that come in late would push it off the screen.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> Unit) {
@@ -63,7 +66,7 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
         removeTags = removeTags.committed()
         if (addTags.text.isEmpty() && removeTags.text.isEmpty()) onApply(changes)
     }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -72,7 +75,8 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
     ) {
         SheetStatusBarFollowsHeader(sheetState)
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(FanousTokens.Spacing.lg),
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             Text(
@@ -112,6 +116,11 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
                 name = "bulk-remove-tags",
                 channelOnly = true
             )
+        }
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(FanousTokens.Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+        ) {
             if (isTagLeft) {
                 Text(
                     stringResource(net.alummahnow.feature.tags.R.string.tags_left),

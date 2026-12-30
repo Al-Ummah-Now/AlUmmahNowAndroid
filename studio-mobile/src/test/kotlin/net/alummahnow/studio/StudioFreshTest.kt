@@ -1,14 +1,18 @@
 package net.alummahnow.studio
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.notifications.NotificationEntry
+import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioChannel
@@ -146,6 +151,30 @@ class StudioFreshTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         waitForCount("processing", "0")
+    }
+
+    @Test fun `a bulk edit in hand outlives the pages being read again`() {
+        serverHas(ContentStatus.PROCESSING)
+        show()
+        upload(UploadPhase.FINISHING)
+        tap("tab-content")
+        waitFor("video-v1")
+        compose.onNodeWithTag("video-v1").performTouchInput { longClick() }
+        tap("bulk-edit")
+        waitFor("bulk-add-tags")
+        compose.onNodeWithTag("bulk-add-tags").performTextInput("fiqh")
+        val before = repo.queries.size
+        upload(UploadPhase.DONE)
+        compose.waitUntil(TIMEOUT_MS) {
+            ShadowLooper.idleMainLooper(20, TimeUnit.SECONDS)
+            compose.mainClock.advanceTimeBy(20_000)
+            repo.queries.size >= before + 3
+        }
+        compose.onNodeWithTag("bulk-add-tags").assertTextContains("fiqh")
+        compose.onNodeWithTag("bulk-apply").performClick()
+        compose.waitUntil(TIMEOUT_MS) { repo.bulkEdits.isNotEmpty() }
+        assertEquals(listOf("v1") to BulkChanges(addTags = listOf("fiqh")), repo.bulkEdits.single())
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag("selection-bar")).fetchSemanticsNodes().isEmpty() }
     }
 
     /** The server's own links: the watch page of a finished video, the site's editor of a failed one. */
