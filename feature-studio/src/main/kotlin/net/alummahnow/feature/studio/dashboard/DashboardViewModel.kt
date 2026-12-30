@@ -271,7 +271,6 @@ class DashboardViewModel(
     }
 
     /** [refresh] for a person who pulled the page down: it ends with the answer. The message says what could not be read. */
-    @StringRes
     suspend fun pull(): Int? {
         hasMoreComments = false
         return startRefresh(asked = true).await()

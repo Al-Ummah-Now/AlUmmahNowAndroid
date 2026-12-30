@@ -121,14 +121,10 @@ class UploadViewModel(
     }
 
     /** Null when that can't be told now. */
-    private suspend fun statusOf(videoId: String): ContentStatus? = try {
-        repository.video(videoId).status
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: CoreError.NotFound) {
-        ContentStatus.DELETED
-    } catch (e: Exception) {
-        AunLog.w("upload", "video status unavailable", "type" to e.javaClass.simpleName)
+    private suspend fun statusOf(videoId: String): ContentStatus? = runCatching { repository.video(videoId).status }.getOrElse {
+        if (it is CancellationException) throw it
+        if (it is CoreError.NotFound) return ContentStatus.DELETED
+        AunLog.w("upload", "video status unavailable", "type" to it.javaClass.simpleName)
         null
     }
 
