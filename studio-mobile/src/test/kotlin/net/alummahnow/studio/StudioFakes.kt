@@ -138,13 +138,16 @@ class FakeStudioRepository(var channel: StudioChannel) : StudioRepository by unu
     override suspend fun playlists(channelId: String): List<StudioPlaylist> = playlistsResult
     var counts: ContentCounts? = null
     val queries = mutableListOf<ContentQuery>()
+
+    /** A channel without videos answers empty lists; else no [videos] is a server that does not answer. */
+    var answersEmpty = false
     override suspend fun counts(channelId: String): ContentCounts? =
         if (hideDashboard) null else counts ?: throw CoreError.Unavailable("counts")
     override suspend fun content(query: ContentQuery): ContentPage {
         queries += query
         return when {
             hideDashboard -> throw StudioError.FeatureOff()
-            videos.isNotEmpty() -> ContentPage(videos, null)
+            videos.isNotEmpty() || answersEmpty -> ContentPage(videos, null)
             else -> throw CoreError.Unavailable("content")
         }
     }
