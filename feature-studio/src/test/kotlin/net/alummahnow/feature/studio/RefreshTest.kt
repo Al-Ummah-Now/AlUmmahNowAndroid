@@ -117,7 +117,7 @@ class RefreshTest {
 
     @Test
     fun `when it fails the list stays, and only a person who pulled is told`() = runTest(dispatcher) {
-        val repo = emptyChannel().apply { videos += video("v1") }
+        val repo = emptyChannel().also { it.videos += video("v1") }
         val vm = ContentViewModel(repo, "c1")
         advanceUntilIdle()
         repo.contentAnswer = { throw offline }
@@ -151,7 +151,7 @@ class RefreshTest {
 
     @Test
     fun `what can't be read again stays, and only a person who pulled is told`() = runTest(dispatcher) {
-        val repo = emptyChannel().apply { videos += video("v1") }
+        val repo = emptyChannel().also { it.videos += video("v1") }
         val vm = DashboardViewModel(repo, "c1")
         advanceUntilIdle()
         val before = vm.content()
