@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.links.AppLink
@@ -400,6 +401,10 @@ fun StudioApp(
             if (channelId == null) pendingLinkUrl?.let(::openExternalLink)
         } catch (error: CancellationException) {
             throw error
+        } catch (error: CoreError.Network) {
+            // Nothing opens without internet, the website neither: stay, and say why. Launched apart: clearing the link ends this.
+            pendingLink = null
+            scope.launch { snackbar.showSnackbar(resources.studioText(error.studioMessage())) }
         } catch (_: Exception) {
             pendingLink = null
             pendingLinkUrl?.let(::openExternalLink)
@@ -534,6 +539,7 @@ fun StudioApp(
             viewModel(viewModelStoreOwner = channelStoreOwner, key = "dashboard-$key") {
                 DashboardViewModel(pinnedRepo, selected.id, canModerateComments = canModerateComments)
             }
+        ReadAgainAfterUploads(uploadItems.takeIf { queueOf == current.userId }, content, dashboard)
         val dashboardState by dashboard.state.collectAsStateWithLifecycle()
         val dashboardVisible = (dashboardState as? DashboardUiState.Content)?.nothingLeft != true
         val hasUpload = features.upload && canUpload
@@ -904,6 +910,8 @@ fun StudioApp(
                 ) { t ->
                     when (t) {
                         StudioTab.CONTENT -> WithTagHelp(pinnedRepo, activeChannel.id) {
+                            val content = channelScope.content
+                            KeepCurrent(content, content::refresh) { content.state.value.isProcessing }
                             StudioContentTab(
                                 scopeState = channelScope,
                                 channelKey = channelKey,
@@ -980,7 +988,15 @@ fun StudioApp(
                                             ?.let { it::search },
                                         onSignIn = { startSignIn(SignInMode.DEFAULT) },
                                         // Agreed meanwhile: it can start. If not, the refusal brings the Terms up here.
-                                        onTerms = container.uploads::retry
+                                        onTerms = container.uploads::retry,
+                                        // The queue is the account's: the link finds the video's own channel first.
+                                        onEdit = if (channelScope.canEdit) {
+                                            { id ->
+                                                openTarget("https://${BuildConfig.WEB_HOST}/$language/studio/video/${Uri.encode(id)}/edit")
+                                            }
+                                        } else {
+                                            null
+                                        }
                                     )
                                 }
                             }
@@ -1028,14 +1044,23 @@ fun StudioApp(
                             EditorRoute(editor, onSendToUpload = send)
                         }
                         StudioTab.DASHBOARD -> {
-                            val dashboardState by channelScope.dashboard.state.collectAsStateWithLifecycle()
+                            val dashboard = channelScope.dashboard
+                            val dashboardState by dashboard.state.collectAsStateWithLifecycle()
+                            KeepCurrent(dashboard, dashboard::refresh) {
+                                (dashboard.state.value as? DashboardUiState.Content)?.isProcessing == true
+                            }
                             DashboardScreen(
                                 dashboardState,
-                                onRetry = channelScope.dashboard::load,
-                                onCommentAction = channelScope.dashboard::actOnComment,
-                                onMoreComments = channelScope.dashboard::loadMoreComments,
+                                onRetry = dashboard::load,
+                                onCommentAction = dashboard::actOnComment,
+                                onMoreComments = dashboard::loadMoreComments,
                                 onOpenVideo = if (channelScope.canEdit) ({ editing = it }) else null,
-                                onOpenStatus = onOpenStatus
+                                onOpenStatus = onOpenStatus,
+                                onPull = {
+                                    dashboard.pull()?.let { message ->
+                                        scope.launch { snackbar.showSnackbar(resources.studioText(message)) }
+                                    }
+                                }
                             )
                         }
                     }

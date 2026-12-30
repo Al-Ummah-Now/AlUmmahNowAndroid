@@ -112,6 +112,8 @@
     <string name="upload_button_choose">اختيار المرئي</string>
     <string name="upload_button_again">إعادة المحاولة</string>
     <string name="upload_button_terms">قراءة الشروط</string>
+    <string name="upload_button_edit">تعديل المرئي</string>
+    <string name="upload_edit_cd">تعديل %1$s</string>
     <string name="upload_left_moment">بقي أقل من دقيقة</string>
     <plurals name="upload_left_minutes">
         <item quantity="zero">بقي نحو %1$d دقيقة</item>

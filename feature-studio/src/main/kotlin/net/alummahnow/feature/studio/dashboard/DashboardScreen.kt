@@ -71,7 +71,9 @@ import net.alummahnow.design.format.ownDirection
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
+import net.alummahnow.feature.studio.PullableMessage
 import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.studio.Refreshable
 import net.alummahnow.feature.studio.content.formatDate
 import net.alummahnow.feature.studio.studioText
 
@@ -89,85 +91,91 @@ fun DashboardScreen(
     onMoreComments: () -> Unit = {},
     onOpenVideo: ((String) -> Unit)? = null,
     /** Opens Content on the videos a tile or a section counts; null leaves them plain. */
-    onOpenStatus: ((ContentStatus) -> Unit)? = null
+    onOpenStatus: ((ContentStatus) -> Unit)? = null,
+    /** Pulling the page down reads it again; null leaves that out. */
+    onPull: (suspend () -> Unit)? = null
 ) {
     // The page paints its own background in every state (as Content and Analytics), whatever draws behind it.
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             DashboardUiState.Loading -> FullScreenLoading()
-            is DashboardUiState.Error -> ErrorState(studioText(state.message), onRetry)
-            is DashboardUiState.Content -> BoxWithConstraints(Modifier.fillMaxSize().testTag("dashboard")) {
-                val wide = maxWidth >= WIDE
-                val columns = when {
-                    maxWidth >= WIDE -> STATUSES
-                    maxWidth >= MEDIUM -> 3
-                    else -> 2
-                }
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(if (wide) FanousTokens.Spacing.xl else FanousTokens.Spacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)
-                ) {
-                    // Identity lives only in the navigation (the header avatar or the rail), never on the page. No "you can
-                    // upload" note: it told nothing (the Upload tab says so), and without uploads there is none either.
-                    state.counts?.let { c -> Counts(c, columns, onOpenStatus) }
-                    val recent: @Composable (Modifier) -> Unit = {
-                        VideosSection(
-                            it,
-                            R.string.studio_dashboard_recent,
-                            R.string.studio_dashboard_recent_empty,
-                            state.recent,
-                            onRetry,
-                            onOpenVideo,
-                            "recent",
-                            onOpenStatus?.let { open -> { open(ContentStatus.ALL) } }
-                        )
+            is DashboardUiState.Error -> Refreshable(onPull) {
+                PullableMessage { ErrorState(studioText(state.message), onRetry) }
+            }
+            is DashboardUiState.Content -> Refreshable(onPull) {
+                BoxWithConstraints(Modifier.fillMaxSize().testTag("dashboard")) {
+                    val wide = maxWidth >= WIDE
+                    val columns = when {
+                        maxWidth >= WIDE -> STATUSES
+                        maxWidth >= MEDIUM -> 3
+                        else -> 2
                     }
-                    val comments: @Composable (Modifier) -> Unit = {
-                        CommentsSection(it, state, onRetry, onCommentAction, onMoreComments)
-                    }
-                    val drafts: @Composable (Modifier) -> Unit = {
-                        VideosSection(
-                            it,
-                            R.string.studio_status_drafts,
-                            R.string.studio_dashboard_drafts_empty,
-                            state.drafts,
-                            onRetry,
-                            onOpenVideo,
-                            "drafts",
-                            onOpenStatus?.let { open -> { open(ContentStatus.DRAFTS) } }
-                        )
-                    }
-                    val scheduled: @Composable (Modifier) -> Unit = {
-                        VideosSection(
-                            it,
-                            R.string.studio_status_scheduled,
-                            R.string.studio_dashboard_scheduled_empty,
-                            state.scheduled,
-                            onRetry,
-                            onOpenVideo,
-                            "scheduled",
-                            onOpenStatus?.let { open -> { open(ContentStatus.SCHEDULED) } }
-                        )
-                    }
-                    // Tablets: recent uploads on one side, and comments, drafts and scheduled stacked on the other, so the whole
-                    // page fits one screen in both languages (Arabic lines are taller). Phones: one card under another.
-                    if (wide && state.recent != DashboardSection.Hidden) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg), verticalAlignment = Alignment.Top) {
-                            recent(Modifier.weight(1f))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)) {
-                                comments(Modifier.fillMaxWidth())
-                                drafts(Modifier.fillMaxWidth())
-                                scheduled(Modifier.fillMaxWidth())
-                            }
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(if (wide) FanousTokens.Spacing.xl else FanousTokens.Spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)
+                    ) {
+                        // Identity lives only in the navigation (the header avatar or the rail), never on the page. No "you can
+                        // upload" note: it told nothing (the Upload tab says so), and without uploads there is none either.
+                        state.counts?.let { c -> Counts(c, columns, onOpenStatus) }
+                        val recent: @Composable (Modifier) -> Unit = {
+                            VideosSection(
+                                it,
+                                R.string.studio_dashboard_recent,
+                                R.string.studio_dashboard_recent_empty,
+                                state.recent,
+                                onRetry,
+                                onOpenVideo,
+                                "recent",
+                                onOpenStatus?.let { open -> { open(ContentStatus.ALL) } }
+                            )
                         }
-                    } else {
-                        recent(Modifier.fillMaxWidth())
-                        comments(Modifier.fillMaxWidth())
-                        drafts(Modifier.fillMaxWidth())
-                        scheduled(Modifier.fillMaxWidth())
+                        val comments: @Composable (Modifier) -> Unit = {
+                            CommentsSection(it, state, onRetry, onCommentAction, onMoreComments)
+                        }
+                        val drafts: @Composable (Modifier) -> Unit = {
+                            VideosSection(
+                                it,
+                                R.string.studio_status_drafts,
+                                R.string.studio_dashboard_drafts_empty,
+                                state.drafts,
+                                onRetry,
+                                onOpenVideo,
+                                "drafts",
+                                onOpenStatus?.let { open -> { open(ContentStatus.DRAFTS) } }
+                            )
+                        }
+                        val scheduled: @Composable (Modifier) -> Unit = {
+                            VideosSection(
+                                it,
+                                R.string.studio_status_scheduled,
+                                R.string.studio_dashboard_scheduled_empty,
+                                state.scheduled,
+                                onRetry,
+                                onOpenVideo,
+                                "scheduled",
+                                onOpenStatus?.let { open -> { open(ContentStatus.SCHEDULED) } }
+                            )
+                        }
+                        // Tablets: recent uploads on one side, and comments, drafts and scheduled stacked on the other, so the whole
+                        // page fits one screen in both languages (Arabic lines are taller). Phones: one card under another.
+                        if (wide && state.recent != DashboardSection.Hidden) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg), verticalAlignment = Alignment.Top) {
+                                recent(Modifier.weight(1f))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.lg)) {
+                                    comments(Modifier.fillMaxWidth())
+                                    drafts(Modifier.fillMaxWidth())
+                                    scheduled(Modifier.fillMaxWidth())
+                                }
+                            }
+                        } else {
+                            recent(Modifier.fillMaxWidth())
+                            comments(Modifier.fillMaxWidth())
+                            drafts(Modifier.fillMaxWidth())
+                            scheduled(Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }

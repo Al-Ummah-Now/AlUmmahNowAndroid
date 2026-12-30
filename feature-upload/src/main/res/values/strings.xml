@@ -92,6 +92,8 @@
     <string name="upload_button_choose">Choose the video</string>
     <string name="upload_button_again">Try again</string>
     <string name="upload_button_terms">Read the Terms</string>
+    <string name="upload_button_edit">Edit video</string>
+    <string name="upload_edit_cd">Edit %1$s</string>
     <string name="upload_left_moment">less than a minute left</string>
     <plurals name="upload_left_minutes">
         <item quantity="one">about %1$d minute left</item>

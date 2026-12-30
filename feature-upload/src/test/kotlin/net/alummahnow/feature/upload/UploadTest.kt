@@ -7,7 +7,9 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -19,14 +21,17 @@ import net.alummahnow.core.bridge.studio.CollaboratorChoice
 import net.alummahnow.core.bridge.studio.CommentModeration
 import net.alummahnow.core.bridge.studio.CommentReportReason
 import net.alummahnow.core.bridge.studio.ContentQuery
+import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.HeldComment
 import net.alummahnow.core.bridge.studio.SpaceShortfall
 import net.alummahnow.core.bridge.studio.StudioPlaylist
 import net.alummahnow.core.bridge.studio.StudioRepository
+import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.TagContext
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.UploadDraft
 import net.alummahnow.core.bridge.studio.UploadItem
+import net.alummahnow.core.bridge.studio.UploadPhase
 import net.alummahnow.core.bridge.studio.UploadQueue
 import net.alummahnow.core.bridge.studio.VideoEdit
 import net.alummahnow.core.bridge.studio.Visibility
@@ -81,6 +86,32 @@ class UploadTest {
         vm.updateForm { it.copy(tags = it.tags.typed("prayer")) }
         vm.start()
         assertEquals(listOf("fiqh", "prayer"), queue.drafts.single().single().tags)
+    }
+
+    @Test
+    fun `finished uploads are followed until their videos are processed, failed or deleted`() = runTest {
+        fun item(video: String, phase: UploadPhase = UploadPhase.DONE) = UploadItem("q-$video", "Video", phase, 1, 1, video, null)
+        val queue = FakeQueue()
+        val repo = FakeRepo().apply {
+            statuses["ready"] = ContentStatus.PROCESSING
+            statuses["bad"] = ContentStatus.FAILED
+        }
+        val vm = UploadViewModel(queue, repo, "c1", "C", { today }, { now }, { zone })
+        queue.items.value = listOf(item("ready"), item("bad"), item("gone"), item("sending", UploadPhase.UPLOADING))
+        val following = launch { vm.followProcessing() }
+        advanceTimeBy(1_000)
+        val first = mapOf("ready" to ContentStatus.PROCESSING, "bad" to ContentStatus.FAILED, "gone" to ContentStatus.DELETED)
+        assertEquals(first, vm.state.value.videoStatus)
+        repo.statuses["ready"] = ContentStatus.PUBLISHED
+        advanceTimeBy(16_000)
+        assertEquals(ContentStatus.PUBLISHED, vm.state.value.videoStatus["ready"])
+        repo.asked.clear()
+        advanceTimeBy(60_000)
+        assertEquals(emptyList<String>(), repo.asked)
+        // Uploaded again: what was said of the video before is over.
+        queue.items.value = listOf(item("bad", UploadPhase.UPLOADING))
+        assertNull(vm.state.value.videoStatus["bad"])
+        following.cancel()
     }
 
     @Test
@@ -342,7 +373,12 @@ private class FakeRepo : StudioRepository {
     override suspend fun tagSuggestions(channelId: String, query: String) = error("unused")
     override suspend fun itemTagSuggestions(channelId: String, about: TagContext, tags: List<String>) = error("unused")
     override suspend fun tagCounterparts(channelId: String, tags: List<String>) = error("unused")
-    override suspend fun video(id: String) = error("unused")
+    val statuses = mutableMapOf<String, ContentStatus>()
+    val asked = mutableListOf<String>()
+    override suspend fun video(id: String): StudioVideo {
+        asked += id
+        return StudioVideo(id, "Video", status = statuses[id] ?: throw CoreError.NotFound(id))
+    }
     override suspend fun update(id: String, channelId: String, edit: VideoEdit) = error("unused")
     override suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges) = error("unused")
     override suspend fun softDeleteSupported(channelId: String) = error("unused")

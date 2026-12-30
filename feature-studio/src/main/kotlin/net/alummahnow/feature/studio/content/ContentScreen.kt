@@ -102,7 +102,9 @@ import net.alummahnow.design.format.viewsLabel
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
+import net.alummahnow.feature.studio.PullableMessage
 import net.alummahnow.feature.studio.R
+import net.alummahnow.feature.studio.Refreshable
 import net.alummahnow.feature.studio.studioText
 
 /**
@@ -177,7 +179,9 @@ class ContentActions(
     /** The queue's row of a file going back into a video, while there is one. */
     val reuploadOf: (String) -> UploadItem? = { null },
     /** Processes a failed video again, or publishes it again. */
-    val onRetryFailed: (StudioVideo) -> Unit = {}
+    val onRetryFailed: (StudioVideo) -> Unit = {},
+    /** Pulling the list down reads it again; null leaves that out. */
+    val onPull: (suspend () -> Unit)? = null
 )
 
 fun ContentViewModel.actions(
@@ -230,7 +234,8 @@ fun ContentViewModel.actions(
     },
     onUploadAgain = onUploadAgain,
     reuploadOf = reuploadOf,
-    onRetryFailed = ::retry
+    onRetryFailed = ::retry,
+    onPull = ::pull
 )
 
 @Composable
@@ -258,52 +263,55 @@ fun ContentScreen(state: ContentUiState, actions: ContentActions, modifier: Modi
             } else {
                 VideoFilterBar(state, actions, wide) { SearchBox(state, actions, it) }
             }
-            when {
-                state.error != null && state.videos.isEmpty() -> ErrorState(studioText(state.error), actions.onRetry)
-                state.loading && state.videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                state.videos.isEmpty() -> Box(
-                    Modifier.fillMaxSize().padding(FanousTokens.Spacing.xl),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
-                    ) {
-                        Text(
-                            when {
-                                state.activeFilters.isNotEmpty() -> stringResource(R.string.studio_empty_filtered)
-                                state.query.isNotBlank() -> aunString(R.string.studio_content_empty_search, isolate(state.query))
-                                else -> stringResource(
-                                    when (state.status) {
-                                        ContentStatus.PUBLISHED -> R.string.studio_empty_published
-                                        ContentStatus.SCHEDULED -> R.string.studio_empty_scheduled
-                                        ContentStatus.DRAFTS -> R.string.studio_empty_drafts
-                                        ContentStatus.PROCESSING -> R.string.studio_empty_processing
-                                        ContentStatus.FAILED -> R.string.studio_empty_failed
-                                        ContentStatus.IN_REVIEW -> R.string.studio_empty_in_review
-                                        ContentStatus.NOT_APPROVED -> R.string.studio_empty_not_approved
-                                        ContentStatus.NEEDS_ATTENTION -> R.string.studio_empty_needs_attention
-                                        ContentStatus.ALL -> R.string.studio_empty_all
-                                        else -> R.string.studio_content_empty
-                                    }
+            Refreshable(actions.onPull) {
+                when {
+                    state.error != null && state.videos.isEmpty() -> PullableMessage {
+                        ErrorState(studioText(state.error), actions.onRetry)
+                    }
+                    state.loading && state.videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    state.videos.isEmpty() -> PullableMessage {
+                        Box(Modifier.padding(FanousTokens.Spacing.xl), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
+                            ) {
+                                Text(
+                                    when {
+                                        state.activeFilters.isNotEmpty() -> stringResource(R.string.studio_empty_filtered)
+                                        state.query.isNotBlank() -> aunString(R.string.studio_content_empty_search, isolate(state.query))
+                                        else -> stringResource(
+                                            when (state.status) {
+                                                ContentStatus.PUBLISHED -> R.string.studio_empty_published
+                                                ContentStatus.SCHEDULED -> R.string.studio_empty_scheduled
+                                                ContentStatus.DRAFTS -> R.string.studio_empty_drafts
+                                                ContentStatus.PROCESSING -> R.string.studio_empty_processing
+                                                ContentStatus.FAILED -> R.string.studio_empty_failed
+                                                ContentStatus.IN_REVIEW -> R.string.studio_empty_in_review
+                                                ContentStatus.NOT_APPROVED -> R.string.studio_empty_not_approved
+                                                ContentStatus.NEEDS_ATTENTION -> R.string.studio_empty_needs_attention
+                                                ContentStatus.ALL -> R.string.studio_empty_all
+                                                else -> R.string.studio_content_empty
+                                            }
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("content-empty")
                                 )
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("content-empty")
-                        )
-                        if (state.activeFilters.isNotEmpty() || state.query.isNotBlank()) {
-                            FanousButton(
-                                stringResource(R.string.studio_filter_clear_all),
-                                actions.onClearAll,
-                                modifier = Modifier.testTag("empty-clear-all")
-                            )
+                                if (state.activeFilters.isNotEmpty() || state.query.isNotBlank()) {
+                                    FanousButton(
+                                        stringResource(R.string.studio_filter_clear_all),
+                                        actions.onClearAll,
+                                        modifier = Modifier.testTag("empty-clear-all")
+                                    )
+                                }
+                            }
                         }
                     }
+                    else -> VideoList(state, actions, onDeleteForever = { confirmForever = it })
                 }
-                else -> VideoList(state, actions, onDeleteForever = { confirmForever = it })
             }
         }
     }

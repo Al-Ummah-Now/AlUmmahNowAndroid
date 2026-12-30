@@ -69,7 +69,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.ZonedDateTime
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -128,7 +131,9 @@ class UploadActions(
     /** Opens the system picker for the file of one upload. */
     val onChoose: (String) -> Unit = {},
     /** Another publish time for a finished upload whose own passed. */
-    val onPublishTime: (String, ZonedDateTime) -> Unit = { _, _ -> }
+    val onPublishTime: (String, ZonedDateTime) -> Unit = { _, _ -> },
+    /** Opens the editor of a finished upload's video; null leaves the button out. */
+    val onEdit: ((String) -> Unit)? = null
 )
 
 /** Finds channels to invite. [channelId] is the uploading channel, which can't be added. */
@@ -145,7 +150,9 @@ fun UploadRoute(
     searchChannels: (suspend (String) -> List<CollaborationChannel>)? = null,
     onSignIn: () -> Unit = {},
     /** The person wants to read and agree to the Terms an upload needs. */
-    onTerms: (String) -> Unit = {}
+    onTerms: (String) -> Unit = {},
+    /** Opens the editor of the video with this id; null where this person can't edit. */
+    onEdit: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -153,6 +160,10 @@ fun UploadRoute(
     val localSnackbar = remember { SnackbarHostState() }
     val hostState = snackbarHostState ?: localSnackbar
     LaunchedEffect(viewModel) { viewModel.refreshPlaylists() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.followProcessing() }
+    }
     LaunchedEffect(state.queuedCount) {
         val count = state.queuedCount
         if (count <= 0) return@LaunchedEffect
@@ -203,7 +214,8 @@ fun UploadRoute(
             choosingFor = id
             onePicker.launch(arrayOf("video/*"))
         },
-        onPublishTime = viewModel::choosePublishTime
+        onPublishTime = viewModel::choosePublishTime,
+        onEdit = onEdit
     )
     if (snackbarHostState == null) {
         Box(modifier.fillMaxSize()) {
@@ -489,7 +501,9 @@ private fun QueueList(state: UploadUiState, actions: UploadActions, termsRefused
                 termsRefused = item.id in termsRefused,
                 slowLine = slowLine,
                 otherFile = item.id in state.otherFile,
-                timeProblem = state.timeProblem[item.id]?.let { uploadText(it) }
+                timeProblem = state.timeProblem[item.id]?.let { uploadText(it) },
+                videoStatus = state.videoStatus[item.videoId],
+                canEdit = actions.onEdit != null
             )
             QueueRow(item, LocalResources.current.uploadRow(item, context), actions, onCancel = { confirmCancel = item })
         }
@@ -623,23 +637,30 @@ private fun RowIcons(item: UploadItem, actions: UploadActions, onCancel: () -> U
 
 @Composable
 private fun RowAction(item: UploadItem, button: RowButton, actions: UploadActions, onTime: () -> Unit, modifier: Modifier) {
-    val retry = aunString(R.string.upload_retry_cd, isolate(item.title))
+    // Several rows can have the same button: a screen reader hears which video it is for.
+    val label = when (button) {
+        RowButton.AGAIN -> aunString(R.string.upload_retry_cd, isolate(item.title))
+        RowButton.EDIT -> aunString(R.string.upload_edit_cd, isolate(item.title))
+        else -> null
+    }
     val (text, tag, onClick) = when (button) {
         RowButton.SIGN_IN -> Triple(R.string.upload_button_sign_in, "sign-in", actions.onSignIn)
         RowButton.CHOOSE -> Triple(R.string.upload_button_choose, "choose", { actions.onChoose(item.id) })
         RowButton.AGAIN -> Triple(R.string.upload_button_again, "retry", { actions.onRetry(item.id) })
         RowButton.TERMS -> Triple(R.string.upload_button_terms, "terms", { actions.onTerms(item.id) })
         RowButton.TIME -> Triple(R.string.upload_button_time, "time", onTime)
+        RowButton.EDIT -> Triple(R.string.upload_button_edit, "edit", { item.videoId?.let { actions.onEdit?.invoke(it) } ?: Unit })
     }
     FanousButton(
         stringResource(text),
         onClick,
-        kind = FanousButtonKind.Primary,
+        // Gold is for an upload that waits for the person; a finished one asks for nothing.
+        kind = if (button == RowButton.EDIT) FanousButtonKind.Secondary else FanousButtonKind.Primary,
         wrap = true,
         modifier = modifier
             .padding(top = FanousTokens.Spacing.xs)
             .testTag("upload-$tag-${item.id}")
-            .then(if (button == RowButton.AGAIN) Modifier.semantics { contentDescription = retry } else Modifier)
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
     )
 }
 

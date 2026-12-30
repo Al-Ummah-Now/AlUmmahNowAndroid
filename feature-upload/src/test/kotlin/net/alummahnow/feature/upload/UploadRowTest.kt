@@ -8,6 +8,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadNotice
 import net.alummahnow.core.bridge.studio.UploadPhase
@@ -67,6 +68,28 @@ class UploadRowTest {
             "Uploaded. We’re getting the video ready." to null,
             "اكتمل الرفع. نجهّز المرئي الآن." to null
         )
+    }
+
+    @Test fun afterItIsUploaded() {
+        val done = item(UploadPhase.DONE, 100)
+        val may = context.copy(canEdit = true)
+        val uploaded = "Uploaded. We’re getting the video ready." to null
+        val arUploaded = "اكتمل الرفع. نجهّز المرئي الآن." to null
+        says(done, uploaded, arUploaded, may.copy(videoStatus = ContentStatus.PROCESSING))
+        val ready = "Your video has finished processing" to null
+        for (status in listOf(ContentStatus.PUBLISHED, ContentStatus.SCHEDULED, ContentStatus.DRAFTS, ContentStatus.IN_REVIEW)) {
+            says(done, ready, "اكتملت معالجة مرئيك" to null, may.copy(videoStatus = status))
+        }
+        says(done, "Your video could not be processed" to null, "تعذّرت معالجة مرئيك" to null, may.copy(videoStatus = ContentStatus.FAILED))
+        fun button(item: UploadItem, context: RowContext) = resources(false).uploadRow(item, context).button
+        assertEquals(RowButton.EDIT, button(done, may))
+        assertEquals(RowButton.EDIT, button(done, may.copy(videoStatus = ContentStatus.PUBLISHED)))
+        assertEquals(RowButton.EDIT, button(done, may.copy(videoStatus = ContentStatus.FAILED)))
+        assertEquals(RowButton.EDIT, button(done.copy(notice = UploadNotice.SETTINGS_NOT_SAVED), may))
+        assertEquals(RowButton.TIME, button(done.copy(notice = UploadNotice.PUBLISH_TIME_PASSED), may))
+        assertNull(button(done, context))
+        assertNull(button(done, may.copy(videoStatus = ContentStatus.DELETED)))
+        assertNull(button(done.copy(videoId = null), may))
     }
 
     @Test fun waiting() {

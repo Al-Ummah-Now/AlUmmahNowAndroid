@@ -153,8 +153,9 @@ class FakeStudioRepository(var channel: StudioChannel) : StudioRepository by unu
     }
     override suspend fun commentsSummary(channelId: String, cursor: String?) =
         if (hideDashboard) throw StudioError.FeatureOff() else throw CoreError.Unavailable("commentsSummary")
-    override suspend fun video(id: String): StudioVideo =
-        videos.firstOrNull { it.id == id } ?: throw CoreError.NotFound(id)
+    var videoError: Exception? = null
+    override suspend fun video(id: String): StudioVideo = videoError?.let { throw it }
+        ?: videos.firstOrNull { it.id == id } ?: throw CoreError.NotFound(id)
     override suspend fun creatorAccess(): CreatorAccess {
         reads++
         return CreatorAccess(

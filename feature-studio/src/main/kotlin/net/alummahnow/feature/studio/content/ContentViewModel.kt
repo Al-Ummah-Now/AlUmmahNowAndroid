@@ -19,6 +19,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.BulkResult
 import net.alummahnow.core.bridge.studio.ContentCounts
+import net.alummahnow.core.bridge.studio.ContentPage
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentSort
 import net.alummahnow.core.bridge.studio.ContentStatus
@@ -86,6 +87,9 @@ data class ContentUiState(
     val defaultStatus: ContentStatus get() = if (allUnsupported) ContentStatus.PUBLISHED else ContentStatus.ALL
 
     val selecting: Boolean get() = selected.isNotEmpty()
+
+    /** A video is being processed: its status changes without anyone doing anything here. */
+    val isProcessing: Boolean get() = (counts?.processing ?: 0) > 0 || videos.any { it.status == ContentStatus.PROCESSING }
 
     /** Process again or Try publishing again, where this role may, as on the web. */
     fun retryOffered(v: StudioVideo): FailureRetry? = v.failureRetry?.takeIf {
@@ -168,6 +172,7 @@ class ContentViewModel(
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var countsJob: Job? = null
+    private var refreshJob: Job? = null
 
     /** What the list shows now: more of it is asked for with the same words, whatever was typed since. */
     private var listed = ContentQuery(channelId, ContentStatus.ALL)
@@ -296,6 +301,67 @@ class ContentViewModel(
         loadReviewTabs()
     }
 
+    /**
+     * Reads the list and its counts again behind what is shown, so a video uploaded or finished since is there without a
+     * blank page in between; when that fails, what is shown stays. A read that is on its way is new enough, except for a
+     * change it may have missed: [evenIfLoading] reads again after it.
+     */
+    fun refresh(evenIfLoading: Boolean = false) {
+        val reading = loadJob?.isActive == true || refreshJob?.isActive == true
+        if (evenIfLoading || !reading) startRefresh(asked = false)
+    }
+
+    /** [refresh] for a person who pulled the list down: it ends with the answer, and a failure is said. */
+    suspend fun pull() = startRefresh(asked = true).join()
+
+    private fun startRefresh(asked: Boolean): Job {
+        refreshJob?.cancel()
+        val current = viewModelScope.launch {
+            loadJob?.join()
+            moreJob?.join()
+            // An action reads the list itself when it is done.
+            if (mutableState.value.busy) return@launch
+            loadReviewTabs()
+            attempt("studio", "content again") { readAgain() }.fold(
+                onSuccess = { page -> mutableState.update { it.showing(page).copy(error = null) } },
+                onFailure = { e ->
+                    if (asked) mutableState.update { it.copy(notice = ContentNotice.Failed(e.studioMessage())) }
+                }
+            )
+        }
+        refreshJob = current
+        return current
+    }
+
+    /** True when one was on its way: whoever stopped it starts another. */
+    private fun stopRefresh(): Boolean {
+        val wasReading = refreshJob?.isActive == true
+        refreshJob?.cancel()
+        return wasReading
+    }
+
+    /** The list as far as it is shown now: every page the person scrolled to, not only the first. */
+    private suspend fun readAgain(): ContentPage {
+        val query = listed
+        val shown = mutableState.value.videos.size
+        var page = repository.content(query)
+        var wait = page.reviewQueueMinutes
+        val videos = page.items.toMutableList()
+        while (videos.size < shown && page.cursor != null) {
+            page = repository.content(query.copy(cursor = page.cursor))
+            videos += page.items
+            wait = page.reviewQueueMinutes ?: wait
+        }
+        return ContentPage(videos.distinctBy { it.id }, page.cursor, wait)
+    }
+
+    private fun ContentUiState.showing(page: ContentPage) = copy(
+        videos = page.items,
+        cursor = page.cursor,
+        reviewQueueMinutes = page.reviewQueueMinutes,
+        selected = selected.intersect(page.items.map { v -> v.id }.toSet())
+    )
+
     /** Which review tabs there are now. When that can't be known they stay as they were. */
     private fun loadReviewTabs() {
         countsJob?.cancel()
@@ -315,6 +381,7 @@ class ContentViewModel(
     private fun loadList() {
         loadJob?.cancel()
         moreJob?.cancel() // its page belongs to the list this one replaces
+        refreshJob?.cancel()
         val s = mutableState.value
         // A filter the server can't take (an older one) is never sent, whatever was set before it was known.
         val query = ContentQuery(channelId, s.status, s.query, s.filters.onlyOffered(s.offeredFilters), s.sort)
@@ -323,19 +390,7 @@ class ContentViewModel(
         val current = viewModelScope.launch {
             attempt("studio", "content") { repository.content(query) }.fold(
                 onSuccess = { page ->
-                    mutableState.update {
-                        it.copy(
-                            videos = page.items,
-                            cursor = page.cursor,
-                            reviewQueueMinutes = page.reviewQueueMinutes,
-                            loading = false,
-                            selected = it.selected.intersect(
-                                page.items.map { v ->
-                                    v.id
-                                }.toSet()
-                            )
-                        )
-                    }
+                    mutableState.update { it.showing(page).copy(loading = false) }
                 },
                 onFailure = { e ->
                     if (e.hidesFeature() && s.status == ContentStatus.DELETED) {
@@ -409,6 +464,7 @@ class ContentViewModel(
         val s = mutableState.value
         val cursor = s.cursor ?: return
         if (s.loadingMore || s.loading) return
+        val refreshing = stopRefresh() // it would end with fewer pages than this makes
         val query = listed.copy(cursor = cursor)
         mutableState.update { it.copy(loadingMore = true) }
         val current = viewModelScope.launch {
@@ -437,6 +493,7 @@ class ContentViewModel(
         current.invokeOnCompletion { cause ->
             if (cause is CancellationException && moreJob === current) mutableState.update { it.copy(loadingMore = false) }
         }
+        if (refreshing) startRefresh(asked = false)
     }
 
     fun toggle(id: String) = mutableState.update { s ->
@@ -564,6 +621,7 @@ class ContentViewModel(
 
     fun deleteForever(id: String) {
         if (!canDelete) return
+        val refreshing = stopRefresh() // it could bring the video back
         mutableState.update { it.copy(busy = true) }
         viewModelScope.launch {
             attempt("studio", "delete forever") { repository.deletePermanently(id, channelId) }.fold(
@@ -580,6 +638,7 @@ class ContentViewModel(
                 },
                 onFailure = { e -> if (e.hidesFeature()) softDeleteGone() else actionFailed(e) }
             )
+            if (refreshing) startRefresh(asked = false)
         }
     }
 

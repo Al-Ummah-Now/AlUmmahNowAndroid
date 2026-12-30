@@ -8,13 +8,16 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.notifications.NotificationEntry
 import net.alummahnow.core.bridge.studio.ContentCounts
 import net.alummahnow.core.bridge.studio.ContentStatus
@@ -22,6 +25,7 @@ import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioVideo
 import net.alummahnow.core.bridge.studio.UploadItem
 import net.alummahnow.core.bridge.studio.UploadPhase
+import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.theme.AunTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -167,6 +171,30 @@ class StudioFreshTest {
 
     @Test fun `the bell opens a failed private video in Studio in Arabic`() =
         bellOpensTheEditor("ar", "uploadFailed", "/video/v1/edit", ContentStatus.FAILED)
+
+    @Test fun `without internet the bell stays in Studio`() {
+        serverHas(ContentStatus.PUBLISHED)
+        inbox.items = listOf(NotificationEntry("n1", "viewer", "new", "uploadReady", true, 0, actionUrl = "/video/v1"))
+        show()
+        repo.videoError = CoreError.Network(IOException("offline"))
+        tap("studio-notifications")
+        tap("notification-n1")
+        val message = compose.activity.getString(DesignR.string.aun_error_network)
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test fun `a finished upload's card says how its video is doing and opens its editor`() {
+        serverHas(ContentStatus.PUBLISHED)
+        show()
+        upload(UploadPhase.DONE)
+        tap("tab-create")
+        val ready = compose.activity.getString(DesignR.string.notification_uploadReady)
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText(ready)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("upload-edit-q1").performScrollTo().performClick()
+        waitFor("edit-title")
+        assertEquals(emptyList<String>(), opened)
+    }
 
     private companion object {
         const val TIMEOUT_MS = 10_000L

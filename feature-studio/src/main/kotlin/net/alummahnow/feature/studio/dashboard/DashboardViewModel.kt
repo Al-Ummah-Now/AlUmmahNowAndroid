@@ -4,8 +4,10 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,6 +67,11 @@ sealed interface DashboardUiState {
         @param:StringRes val commentMessage: Int? = null,
         val commentError: Boolean = false
     ) : DashboardUiState {
+        /** A video is being processed: its status changes without anyone doing anything here. */
+        val isProcessing: Boolean
+            get() = (counts?.processing ?: 0) > 0 ||
+                (recent as? DashboardSection.Ready)?.value.orEmpty().any { it.status == ContentStatus.PROCESSING }
+
         /** Nothing is left once every section is hidden: Studio drops the Dashboard and opens Content first. */
         val nothingLeft: Boolean
             get() = access?.canUpload != true &&
@@ -89,6 +96,10 @@ class DashboardViewModel(
     private val mutableState = MutableStateFlow<DashboardUiState>(DashboardUiState.Loading)
     val state: StateFlow<DashboardUiState> = mutableState.asStateFlow()
     private var job: Job? = null
+    private var refreshJob: Job? = null
+
+    /** More held comments than the first page are shown: reading that page again would take them away. */
+    private var hasMoreComments = false
 
     private val hiddenAuthors = mutableSetOf<String>()
     private val hiddenCommentIds = mutableSetOf<String>()
@@ -198,13 +209,15 @@ class DashboardViewModel(
         mutableState.value = state.copy(loadingMoreComments = true, commentMessage = null)
         viewModelScope.launch {
             try {
-                mutableState.value = attempt("studio", "more held comments") {
-                    repository.commentsSummary(channelId, cursor)
-                }.fold(
+                val answer = attempt("studio", "more held comments") { repository.commentsSummary(channelId, cursor) }
+                // The rest of the page may have been read again meanwhile.
+                val current = mutableState.value as? DashboardUiState.Content ?: return@launch
+                mutableState.value = answer.fold(
                     onSuccess = { page ->
-                        state.copy(comments = DashboardSection.Ready(mergeHeldPage(summary.items, page)))
+                        hasMoreComments = true
+                        current.copy(comments = DashboardSection.Ready(mergeHeldPage(summary.items, page)))
                     },
-                    onFailure = { state.copy(commentMessage = it.studioMessage(), commentError = true) }
+                    onFailure = { current.copy(commentMessage = it.studioMessage(), commentError = true) }
                 )
             } finally {
                 val current = mutableState.value as? DashboardUiState.Content
@@ -232,54 +245,11 @@ class DashboardViewModel(
 
     fun load() {
         if (commentRequestInFlight()) return
+        refreshJob?.cancel()
         job?.cancel()
+        hasMoreComments = false
         mutableState.value = DashboardUiState.Loading
-        val current = viewModelScope.launch {
-            val access = async { attempt("studio", "creator access") { repository.creatorAccess() }.getOrNull() }
-            val counts = async { section("counts") { repository.counts(channelId) } }
-            val processing = async { attempt("studio", "processing") { list(ContentStatus.PROCESSING) } }
-            val published = async { attempt("studio", "published") { list(ContentStatus.PUBLISHED) } }
-            val recent = async {
-                section("recent") {
-                    // A video that waits for review, or was turned down, is a recent upload too.
-                    val reviewed = (counts.await() as? DashboardSection.Ready)?.value
-                    val held = if ((reviewed?.inReview ?: 0) > 0) list(ContentStatus.IN_REVIEW) else emptyList()
-                    val rejected = if ((reviewed?.notApproved ?: 0) > 0) list(ContentStatus.NOT_APPROVED) else emptyList()
-                    (processing.await().getOrThrow() + held + rejected + published.await().getOrThrow())
-                        .sortedByDescending { it.createdAt.orEmpty() }
-                        .take(SECTION_SIZE)
-                }
-            }
-            val comments = async {
-                if (!canModerateComments) {
-                    DashboardSection.Hidden
-                } else {
-                    section("held comments") {
-                        val summary = repository.commentsSummary(channelId)
-                        hiddenCommentIds.clear()
-                        mergeHeldPage(emptyList(), summary)
-                    }
-                }
-            }
-            val drafts = async { section("drafts") { list(ContentStatus.DRAFTS) } }
-            val scheduled = async { section("scheduled") { list(ContentStatus.SCHEDULED) } }
-            val countsSection = counts.await().let { if (it is DashboardSection.Ready && it.value == null) DashboardSection.Hidden else it }
-            val sections = listOf(countsSection, recent.await(), comments.await(), drafts.await(), scheduled.await())
-            val failures = sections.filterIsInstance<DashboardSection.Failed>()
-            mutableState.value = if (failures.size == sections.size) {
-                DashboardUiState.Error(failures.first().message)
-            } else {
-                @Suppress("UNCHECKED_CAST")
-                DashboardUiState.Content(
-                    access = access.await(),
-                    counts = (countsSection as? DashboardSection.Ready<ContentCounts?>)?.value,
-                    recent = sections[1] as DashboardSection<List<StudioVideo>>,
-                    comments = sections[2] as DashboardSection<CommentsSummary>,
-                    drafts = sections[3] as DashboardSection<List<StudioVideo>>,
-                    scheduled = sections[4] as DashboardSection<List<StudioVideo>>
-                )
-            }
-        }
+        val current = viewModelScope.launch { show(read(), before = null) }
         job = current
         // A load cancelled without a newer one in its place (a call that timed out by cancellation, for example) must
         // not leave the spinner up.
@@ -289,6 +259,116 @@ class DashboardViewModel(
             }
         }
     }
+
+    /**
+     * Reads everything again behind what is shown, so a video uploaded or finished since is counted without a blank page
+     * in between; what can't be read stays as it was. A read that is on its way is new enough, except for a change it may
+     * have missed: [evenIfLoading] reads again after it.
+     */
+    fun refresh(evenIfLoading: Boolean = false) {
+        val reading = job?.isActive == true || refreshJob?.isActive == true
+        if (evenIfLoading || !reading) startRefresh()
+    }
+
+    /** [refresh] for a person who pulled the page down: it ends with the answer. The message says what could not be read. */
+    @StringRes
+    suspend fun pull(): Int? {
+        hasMoreComments = false
+        return startRefresh().await()
+    }
+
+    private fun startRefresh(): Deferred<Int?> {
+        refreshJob?.cancel()
+        val current = viewModelScope.async {
+            job?.join()
+            val before = mutableState.value as? DashboardUiState.Content
+            show(read(), before)
+        }
+        refreshJob = current
+        return current
+    }
+
+    /** One answer of the server for every section. */
+    private class Reading(
+        val access: CreatorAccess?,
+        val counts: DashboardSection<ContentCounts?>,
+        val recent: DashboardSection<List<StudioVideo>>,
+        val comments: DashboardSection<CommentsSummary>,
+        val drafts: DashboardSection<List<StudioVideo>>,
+        val scheduled: DashboardSection<List<StudioVideo>>
+    ) {
+        private val sections = listOf(counts, recent, comments, drafts, scheduled)
+        val failures = sections.filterIsInstance<DashboardSection.Failed>()
+        val isAllFailed get() = failures.size == sections.size
+    }
+
+    private suspend fun read(): Reading = coroutineScope {
+        val access = async { attempt("studio", "creator access") { repository.creatorAccess() }.getOrNull() }
+        val counts = async { section("counts") { repository.counts(channelId) } }
+        val processing = async { attempt("studio", "processing") { list(ContentStatus.PROCESSING) } }
+        val published = async { attempt("studio", "published") { list(ContentStatus.PUBLISHED) } }
+        val recent = async {
+            section("recent") {
+                // A video that waits for review, or was turned down, is a recent upload too.
+                val reviewed = (counts.await() as? DashboardSection.Ready)?.value
+                val held = if ((reviewed?.inReview ?: 0) > 0) list(ContentStatus.IN_REVIEW) else emptyList()
+                val rejected = if ((reviewed?.notApproved ?: 0) > 0) list(ContentStatus.NOT_APPROVED) else emptyList()
+                (processing.await().getOrThrow() + held + rejected + published.await().getOrThrow())
+                    .sortedByDescending { it.createdAt.orEmpty() }
+                    .take(SECTION_SIZE)
+            }
+        }
+        val comments = async {
+            if (canModerateComments) section("held comments") { repository.commentsSummary(channelId) } else DashboardSection.Hidden
+        }
+        val drafts = async { section("drafts") { list(ContentStatus.DRAFTS) } }
+        val scheduled = async { section("scheduled") { list(ContentStatus.SCHEDULED) } }
+        Reading(
+            access = access.await(),
+            counts = counts.await().let { if (it is DashboardSection.Ready && it.value == null) DashboardSection.Hidden else it },
+            recent = recent.await(),
+            comments = comments.await(),
+            drafts = drafts.await(),
+            scheduled = scheduled.await()
+        )
+    }
+
+    /** Shows [new] in place of what is there; [before] is what was there when it was asked for. The first failure's message. */
+    @StringRes
+    private fun show(new: Reading, before: DashboardUiState.Content?): Int? {
+        val shown = mutableState.value as? DashboardUiState.Content
+        val failure = new.failures.firstOrNull()?.message
+        if (failure != null && new.isAllFailed) {
+            if (shown == null) mutableState.value = DashboardUiState.Error(failure)
+            return failure
+        }
+        // Comments decided on since [new] was asked for are not in it, so what is shown is newer.
+        val keepsComments = shown != null && (hasMoreComments || commentRequestInFlight() || shown.comments !== before?.comments)
+        val next = shown ?: DashboardUiState.Content(access = null, counts = null)
+        mutableState.value = next.copy(
+            access = new.access ?: next.access,
+            counts = when (new.counts) {
+                is DashboardSection.Ready -> new.counts.value
+                is DashboardSection.Failed -> next.counts
+                DashboardSection.Hidden -> null
+            },
+            recent = new.recent.orKept(next.recent),
+            comments = if (keepsComments) next.comments else firstHeldPage(new.comments).orKept(next.comments),
+            drafts = new.drafts.orKept(next.drafts),
+            scheduled = new.scheduled.orKept(next.scheduled)
+        )
+        return failure
+    }
+
+    private fun firstHeldPage(section: DashboardSection<CommentsSummary>): DashboardSection<CommentsSummary> {
+        if (section !is DashboardSection.Ready) return section
+        hiddenCommentIds.clear()
+        return DashboardSection.Ready(mergeHeldPage(emptyList(), section.value))
+    }
+
+    /** A section that can't be read again stays as it was. */
+    private fun <T> DashboardSection<T>.orKept(shown: DashboardSection<T>): DashboardSection<T> =
+        if (this is DashboardSection.Failed && shown is DashboardSection.Ready) shown else this
 
     private suspend fun list(status: ContentStatus): List<StudioVideo> =
         repository.content(ContentQuery(channelId, status, limit = SECTION_SIZE)).items
