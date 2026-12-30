@@ -9,7 +9,6 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -301,7 +300,7 @@ class ManageTest {
         val repo = FakeRepository()
         selectionLostUnder(repo, "bulk-edit")
         compose.onNodeWithTag("bulk-add-tags").performTextInput("new")
-        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("bulk-apply").performClick()
         settle()
         assertEquals(listOf("v1"), repo.bulkCalls.single().first)
     }
@@ -313,11 +312,11 @@ class ManageTest {
         compose.setContent { AunTheme { BulkEditSheet(2, { applied += it }, {}) } }
         compose.onNodeWithTag("bulk-add-tags").performTextInput("fiqh, ${"x".repeat(60)}")
         compose.onNodeWithTag("bulk-remove-tags").performTextInput(" salah ")
-        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("bulk-apply").performClick()
         compose.onNodeWithTag("bulk-tags-left").assertExists()
         assertTrue(applied.isEmpty())
         compose.onNodeWithTag("bulk-add-tags").performTextReplacement("hadith")
-        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("bulk-apply").performClick()
         assertEquals(BulkChanges(addTags = listOf("fiqh", "hadith"), removeTags = listOf("salah")), applied.single())
     }
 
@@ -339,7 +338,7 @@ class ManageTest {
         compose.onNodeWithTag("bulk-add-tags").performTextInput("half a wo")
         rotation.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("bulk-add-tags").assertTextContains("half a wo")
-        compose.onNodeWithTag("bulk-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("bulk-apply").performClick()
         assertEquals(BulkEdit(setOf("v1"), BulkChanges(addTags = listOf("fiqh", "half a wo"))), applied.single())
     }
 

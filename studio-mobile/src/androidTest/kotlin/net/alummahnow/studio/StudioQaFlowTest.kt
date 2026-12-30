@@ -20,6 +20,7 @@ import androidx.test.uiautomator.UiDevice
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.StudioError
@@ -127,7 +128,7 @@ class StudioQaFlowTest {
         compose.onNodeWithTag("bulk-edit").performClick()
         compose.onNodeWithTag("bulk-add-tags").performTextInput("qa-bulk")
         compose.onNodeWithTag("bulk-apply").performClick()
-        compose.waitUntil(LIST_TIMEOUT_MS) { runBlocking { app.container.repository.video(videoId) }.tags.contains("qa-bulk") }
+        waitForTag(videoId, channel, title)
 
         // Delete through the UI (asks first), restore it from Recently deleted, then delete it for good.
         compose.waitUntil(LIST_TIMEOUT_MS) { compose.onAllNodesWithTag("selection-bar").fetchSemanticsNodes().isEmpty() }
@@ -173,7 +174,7 @@ class StudioQaFlowTest {
     /** What the server says about the video, for a list that does not show it: is it the app or the server? */
     private fun serverSays(videoId: String, channel: String, title: String): String = runBlocking {
         val repository = app.container.repository
-        val record = runCatching { repository.video(videoId) }.fold({ "status=${it.status} public=${it.isPublic}" }, { "$it" })
+        val record = runCatching { repository.video(videoId) }.fold({ "status=${it.status} public=${it.isPublic} tags=${it.tags}" }, { "$it" })
         val lists = (ContentStatus.entries - ContentStatus.NEEDS_ATTENTION).map { status ->
             val named = runCatching { repository.content(ContentQuery(channel, status, title)).items }
             val all = runCatching { repository.content(ContentQuery(channel, status)).items }
@@ -191,6 +192,40 @@ class StudioQaFlowTest {
             throw AssertionError("$problem; the server says: ${serverSays(videoId, channel, title)}", e)
         }
     }
+
+    /**
+     * Waits until the server has the tag. When it never comes: was the edit sent at all? The app's own words about it are
+     * gone from the screen by then, so they are kept while waiting.
+     */
+    private fun waitForTag(videoId: String, channel: String, title: String) {
+        val said = linkedSetOf<String>()
+        try {
+            compose.waitUntil(LIST_TIMEOUT_MS) {
+                said += snackbarTexts()
+                runBlocking { app.container.repository.video(videoId) }.tags.contains("qa-bulk")
+            }
+        } catch (e: ComposeTimeoutException) {
+            val sheet = if (has("bulk-sheet")) "still open" else "closed"
+            val selected = if (has("selection-bar")) "still selected" else "not selected any more"
+            // The same edit without the screen: does the server take it?
+            val asked = runCatching {
+                runBlocking { app.container.repository.bulkUpdate(listOf(videoId), channel, BulkChanges(addTags = listOf("qa-bulk"))) }.items
+            }
+            throw AssertionError(
+                "the tag of the bulk edit did not reach the server; the sheet is $sheet, the video $selected, the app said " +
+                    "${said.ifEmpty { "nothing" }}; the same edit asked of the server now: ${asked.fold({ "$it" }, { "$it" })}; " +
+                    "the server says: ${serverSays(videoId, channel, title)}",
+                e
+            )
+        }
+    }
+
+    /** Content's notices are announced politely, as nothing else on the page is. */
+    private fun snackbarTexts(): List<String> = runCatching {
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().flatMap { node ->
+            (listOf(node) + node.children).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+        }
+    }.getOrDefault(emptyList())
 
     private fun size(answer: Result<List<*>>): String = answer.fold({ "${it.size}" }, { "$it" })
 

@@ -14,6 +14,9 @@ import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AccountSession
 import net.alummahnow.core.bridge.studio.AccountStanding
 import net.alummahnow.core.bridge.studio.AnalyticsRange
+import net.alummahnow.core.bridge.studio.BulkChanges
+import net.alummahnow.core.bridge.studio.BulkItemResult
+import net.alummahnow.core.bridge.studio.BulkResult
 import net.alummahnow.core.bridge.studio.ChannelAnalytics
 import net.alummahnow.core.bridge.studio.ChannelInvitation
 import net.alummahnow.core.bridge.studio.ChannelRefusal
@@ -138,6 +141,11 @@ class FakeStudioRepository(var channel: StudioChannel) : StudioRepository by unu
     override suspend fun playlists(channelId: String): List<StudioPlaylist> = playlistsResult
     var counts: ContentCounts? = null
     val queries = mutableListOf<ContentQuery>()
+    val bulkEdits = mutableListOf<Pair<List<String>, BulkChanges>>()
+    override suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges): BulkResult {
+        bulkEdits += ids to changes
+        return BulkResult(ids.map { BulkItemResult(it, success = true) })
+    }
 
     /** A channel without videos answers empty lists; else no [videos] is a server that does not answer. */
     var answersEmpty = false

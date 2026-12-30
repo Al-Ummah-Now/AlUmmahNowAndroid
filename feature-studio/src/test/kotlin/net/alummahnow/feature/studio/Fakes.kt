@@ -138,6 +138,12 @@ class FakeRepository : StudioRepository {
     var deletedError: Exception? = null
     var restoreError: Exception? = null
     var bulkError: Exception? = null
+
+    /** Holds a bulk edit on its way until it is completed. */
+    var bulkGate: CompletableDeferred<Unit>? = null
+
+    /** The server answers, and says these could not be changed. */
+    var bulkRefused = emptySet<String>()
     val contentErrors = mutableMapOf<ContentStatus, Exception>()
 
     /** Answers (or holds) a list itself; null leaves it to the fake's own videos. */
@@ -291,7 +297,8 @@ class FakeRepository : StudioRepository {
     override suspend fun bulkUpdate(ids: List<String>, channelId: String, changes: BulkChanges): BulkResult {
         bulkError?.let { throw it }
         bulkCalls += Triple(ids, channelId, changes)
-        ids.forEach { id ->
+        bulkGate?.await()
+        (ids - bulkRefused).forEach { id ->
             val i = videos.indexOfFirst { it.id == id }
             if (i >= 0) {
                 val v = videos[i]
@@ -301,7 +308,7 @@ class FakeRepository : StudioRepository {
                 )
             }
         }
-        return BulkResult(ids.map { BulkItemResult(it, videos.any { v -> v.id == it }) })
+        return BulkResult(ids.map { BulkItemResult(it, it !in bulkRefused && videos.any { v -> v.id == it }) })
     }
 
     override suspend fun softDeleteSupported(channelId: String) = softDelete
