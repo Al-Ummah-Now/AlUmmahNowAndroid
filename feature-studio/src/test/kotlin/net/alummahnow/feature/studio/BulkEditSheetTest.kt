@@ -157,6 +157,7 @@ class BulkEditSheetTest {
         compose.onNodeWithTag("bulk-sheet").performTouchInput { swipeDown(startY = top + 20f, endY = bottom) }
     }
 
+    /** Back comes right after the typing, before the sheet knows of it: it hides, and is there again with the question. */
     @Test
     fun `Back keeps what was typed and asks`() {
         // The sheet's window: after the first question the latest one is the question's, which is closed
