@@ -50,7 +50,8 @@ internal fun ViewerPostDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) dismiss() },
         // Its own width, as the profile form has: a text field in a dialog of the platform's width never settles in tests
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // A tap beside the dialog does not throw away what was typed
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = content == initial.orEmpty()),
         modifier = Modifier.padding(FanousTokens.Spacing.lg).widthIn(max = 420.dp),
         title = { Text(stringResource(title)) },
         text = {

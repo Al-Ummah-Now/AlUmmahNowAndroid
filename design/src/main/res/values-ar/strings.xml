@@ -69,6 +69,9 @@
     <string name="aun_rail_recent">جديد</string>
     <string name="aun_rail_category">تصفّح</string>
     <string name="aun_cancel">إلغاء</string>
+    <string name="aun_discard_title">تجاهل التغييرات؟</string>
+    <string name="aun_discard_body">لن يُحفظ ما أدخلته.</string>
+    <string name="aun_discard">تجاهل</string>
     <string name="aun_category_quran_recitation">تلاوة القرآن</string>
     <string name="aun_category_quran_tafsir">تفسير القرآن</string>
     <string name="aun_category_hadith_studies">دراسات الحديث</string>

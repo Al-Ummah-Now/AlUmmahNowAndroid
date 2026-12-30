@@ -180,7 +180,8 @@ internal fun AppealDialog(state: AppealState, onSend: (String) -> Unit, onClose:
     val disabled = MaterialTheme.colorScheme.onSurfaceVariant
     AlertDialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // A tap beside the dialog does not throw away what was typed
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = text.isBlank()),
         modifier = Modifier
             .padding(24.dp)
             .widthIn(max = 420.dp)

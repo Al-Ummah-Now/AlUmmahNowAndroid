@@ -14,13 +14,11 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,10 +36,11 @@ import net.alummahnow.core.bridge.studio.BulkChanges
 import net.alummahnow.core.bridge.studio.TagInput
 import net.alummahnow.core.bridge.studio.VideoCategories
 import net.alummahnow.core.bridge.studio.VideoEdit
+import net.alummahnow.design.components.DraftSheet
+import net.alummahnow.design.components.HoldsDraft
 import net.alummahnow.design.format.StudioLabels
 import net.alummahnow.design.format.aunPlural
 import net.alummahnow.design.theme.FanousTokens
-import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 import net.alummahnow.feature.studio.R
 import net.alummahnow.feature.tags.TagField
 import net.alummahnow.feature.tags.TagInputSaver
@@ -50,7 +49,6 @@ import net.alummahnow.feature.tags.TagInputSaver
  * Changes applied to every selected video; untouched fields stay as they are ("No change"). The fields scroll and Apply
  * stays below them, above the keyboard: tag suggestions that come in late would push it off the screen.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> Unit) {
     var visibility by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -66,14 +64,13 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
         removeTags = removeTags.committed()
         if (addTags.text.isEmpty() && removeTags.text.isEmpty()) onApply(changes)
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    val hasChanges = !changes.isEmpty || addTags.text.isNotBlank() || removeTags.text.isNotBlank()
+    DraftSheet(
+        onDismiss = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.testTag("bulk-sheet")
     ) {
-        SheetStatusBarFollowsHeader(sheetState)
+        HoldsDraft(hasChanges)
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
                 .padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.lg),
@@ -130,7 +127,7 @@ fun BulkEditSheet(count: Int, onApply: (BulkChanges) -> Unit, onDismiss: () -> U
             }
             Button(
                 onClick = apply,
-                enabled = !changes.isEmpty || addTags.text.isNotBlank() || removeTags.text.isNotBlank(),
+                enabled = hasChanges,
                 modifier = Modifier.fillMaxWidth().testTag("bulk-apply")
             ) {
                 Text(stringResource(R.string.studio_apply))

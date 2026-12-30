@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ThumbUp
@@ -22,15 +24,12 @@ import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,8 +49,10 @@ import net.alummahnow.core.bridge.viewer.BellLevel
 import net.alummahnow.core.bridge.viewer.PlaylistVisibility
 import net.alummahnow.core.bridge.viewer.ViewerPlaylist
 import net.alummahnow.design.components.ConfirmDialog
+import net.alummahnow.design.components.DraftSheet
 import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
+import net.alummahnow.design.components.HoldsDraft
 import net.alummahnow.design.components.LanternLoader
 import net.alummahnow.design.components.WatchActionPill
 import net.alummahnow.design.format.aunString
@@ -196,8 +197,7 @@ private fun BellMenu(level: BellLevel?, onBell: (BellLevel) -> Unit) {
     }
 }
 
-/** The save sheet: the account's playlists with a tick on those holding the video, and a new playlist form. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The save sheet: the account's playlists with a tick on those holding the video, and a new playlist form below them. */
 @Composable
 fun SavePlaylistSheet(
     videoId: String,
@@ -208,7 +208,7 @@ fun SavePlaylistSheet(
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    DraftSheet(onDismiss = onDismiss) {
         SavePlaylistContent(videoId, playlists, failed, onToggle, onCreate, onRetry)
     }
 }
@@ -225,6 +225,7 @@ fun SavePlaylistContent(
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var private by rememberSaveable { mutableStateOf(false) }
+    HoldsDraft(title.isNotBlank())
     Column(modifier.navigationBarsPadding().padding(bottom = FanousTokens.Spacing.lg).testTag("save-sheet")) {
         Text(
             stringResource(R.string.viewer_save_title),
@@ -245,7 +246,7 @@ fun SavePlaylistContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm)
             )
-            else -> LazyColumn(Modifier.fillMaxWidth().padding(bottom = FanousTokens.Spacing.sm)) {
+            else -> LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).padding(bottom = FanousTokens.Spacing.sm)) {
                 items(playlists, key = { it.id }) { playlist ->
                     val checked = videoId in playlist.videoIds
                     Row(
@@ -278,14 +279,17 @@ fun SavePlaylistContent(
         }
         HorizontalDivider()
         Column(Modifier.padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.md)) {
-            Text(stringResource(R.string.viewer_new_playlist), style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it.take(EngagementViewModel.MAX_TITLE) },
-                label = { Text(stringResource(R.string.viewer_playlist_name)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = FanousTokens.Spacing.sm).testTag("save-new-title")
-            )
+            // On a small screen with large text the name scrolls, so that the button below it stays in reach
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.viewer_new_playlist), style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(EngagementViewModel.MAX_TITLE) },
+                    label = { Text(stringResource(R.string.viewer_playlist_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = FanousTokens.Spacing.sm).testTag("save-new-title")
+                )
+            }
             Row(Modifier.fillMaxWidth().padding(top = FanousTokens.Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).clickable(role = Role.Checkbox) { private = !private },

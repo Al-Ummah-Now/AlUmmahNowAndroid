@@ -5,19 +5,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,12 +27,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import net.alummahnow.core.bridge.viewer.ReportReason
+import net.alummahnow.design.components.DraftSheet
+import net.alummahnow.design.components.HoldsDraft
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
 
 /**
  * The website's report form: one reason, optional details. Used for comments, chat messages and posts. In a sheet it
- * takes the sheet's place ([ReportForm]); elsewhere it opens its own sheet ([ReportSheet]).
+ * takes the sheet's place ([ReportForm]); elsewhere it opens its own sheet ([ReportSheet]). Send stays below the reasons,
+ * which scroll.
  */
 @Composable
 fun ReportForm(
@@ -47,22 +46,28 @@ fun ReportForm(
 ) {
     var reason by rememberSaveable { mutableStateOf<ReportReason?>(null) }
     var details by rememberSaveable { mutableStateOf("") }
+    HoldsDraft(details.isNotBlank())
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(FanousTokens.Spacing.lg).testTag("report-dialog"),
+        modifier.padding(FanousTokens.Spacing.lg).testTag("report-dialog"),
         verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
     ) {
-        Text(
-            title ?: stringResource(R.string.viewer_report_title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() }
-        )
-        ReasonList(reason) { reason = it }
-        OutlinedTextField(
-            value = details,
-            onValueChange = { details = it.take(MAX_DETAILS) },
-            label = { Text(stringResource(R.string.viewer_report_details)) },
-            modifier = Modifier.fillMaxWidth().testTag("report-details")
-        )
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.xs)
+        ) {
+            Text(
+                title ?: stringResource(R.string.viewer_report_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() }
+            )
+            ReasonList(reason) { reason = it }
+            OutlinedTextField(
+                value = details,
+                onValueChange = { details = it.take(MAX_DETAILS) },
+                label = { Text(stringResource(R.string.viewer_report_details)) },
+                modifier = Modifier.fillMaxWidth().testTag("report-details")
+            )
+        }
         Row(Modifier.align(Alignment.End)) {
             TextButton(onClick = onCancel, modifier = Modifier.testTag("report-cancel")) { Text(stringResource(R.string.viewer_cancel)) }
             TextButton(
@@ -75,11 +80,10 @@ fun ReportForm(
 }
 
 /** [ReportForm] in its own sheet, for screens without one (the live chat, a post, a video); [title] names what is reported. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportSheet(onSend: (ReportReason, String?) -> Unit, onDismiss: () -> Unit, title: String? = null) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        ReportForm(onSend = onSend, onCancel = onDismiss, modifier = Modifier.navigationBarsPadding().imePadding(), title = title)
+    DraftSheet(onDismiss = onDismiss) {
+        ReportForm(onSend = onSend, onCancel = onDismiss, modifier = Modifier.navigationBarsPadding(), title = title)
     }
 }
 

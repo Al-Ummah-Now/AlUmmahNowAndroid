@@ -3,15 +3,21 @@ package net.alummahnow.viewer
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -168,6 +174,22 @@ class ViewerEngagementTest {
         compose.onNodeWithTag("comment-send").performClick()
         compose.waitUntil(TIMEOUT_MS) { "comment::Again" in repo.calls }
         assertTrue(compose.onAllNodes(hasTestTag("terms-dialog")).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** A tap beside the comments asks before it closes them over a comment that is not posted. */
+    @Test
+    fun aMissedTapKeepsAComment() {
+        RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h891dp-port")
+        show(signedIn())
+        waitForTag("account-button")
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comment-field")
+        compose.onNodeWithTag("comment-field").performTextInput("Salam")
+        compose.onAllNodes(isRoot()).onLast().performTouchInput { click(Offset(centerX, 10f)) }
+        waitForTag("confirm-dialog")
+        compose.onNodeWithTag("confirm-cancel").performClick()
+        compose.onNodeWithTag("comment-field").assertTextContains("Salam")
     }
 
     @Test
