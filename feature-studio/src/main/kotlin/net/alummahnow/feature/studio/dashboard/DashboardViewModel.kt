@@ -267,22 +267,22 @@ class DashboardViewModel(
      */
     fun refresh(evenIfLoading: Boolean = false) {
         val reading = job?.isActive == true || refreshJob?.isActive == true
-        if (evenIfLoading || !reading) startRefresh()
+        if (evenIfLoading || !reading) startRefresh(asked = false)
     }
 
     /** [refresh] for a person who pulled the page down: it ends with the answer. The message says what could not be read. */
     @StringRes
     suspend fun pull(): Int? {
         hasMoreComments = false
-        return startRefresh().await()
+        return startRefresh(asked = true).await()
     }
 
-    private fun startRefresh(): Deferred<Int?> {
+    private fun startRefresh(asked: Boolean): Deferred<Int?> {
         refreshJob?.cancel()
         val current = viewModelScope.async {
             job?.join()
             val before = mutableState.value as? DashboardUiState.Content
-            show(read(), before)
+            show(read(), before, asked)
         }
         refreshJob = current
         return current
@@ -335,7 +335,7 @@ class DashboardViewModel(
 
     /** Shows [new] in place of what is there; [before] is what was there when it was asked for. The first failure's message. */
     @StringRes
-    private fun show(new: Reading, before: DashboardUiState.Content?): Int? {
+    private fun show(new: Reading, before: DashboardUiState.Content?, asked: Boolean = false): Int? {
         val shown = mutableState.value as? DashboardUiState.Content
         val failure = new.failures.firstOrNull()?.message
         if (failure != null && new.isAllFailed) {
@@ -345,6 +345,8 @@ class DashboardViewModel(
         // Comments decided on since [new] was asked for are not in it, so what is shown is newer.
         val keepsComments = shown != null && (hasMoreComments || commentRequestInFlight() || shown.comments !== before?.comments)
         val next = shown ?: DashboardUiState.Content(access = null, counts = null)
+        val comments = if (keepsComments) next.comments else firstHeldPage(new.comments).orKept(next.comments)
+        val rewritten = rewrittenComments(next.comments, comments)
         mutableState.value = next.copy(
             access = new.access ?: next.access,
             counts = when (new.counts) {
@@ -353,7 +355,8 @@ class DashboardViewModel(
                 DashboardSection.Hidden -> null
             },
             recent = new.recent.orKept(next.recent),
-            comments = if (keepsComments) next.comments else firstHeldPage(new.comments).orKept(next.comments),
+            comments = if (asked) comments else comments.withTextOf(rewritten),
+            changedComments = if (asked) next.changedComments + rewritten.keys else next.changedComments,
             drafts = new.drafts.orKept(next.drafts),
             scheduled = new.scheduled.orKept(next.scheduled)
         )
@@ -365,6 +368,28 @@ class DashboardViewModel(
         hiddenCommentIds.clear()
         return DashboardSection.Ready(mergeHeldPage(emptyList(), section.value))
     }
+
+    /** The comments of [shown] that have another text in [now], as they are shown. */
+    private fun rewrittenComments(
+        shown: DashboardSection<CommentsSummary>,
+        now: DashboardSection<CommentsSummary>
+    ): Map<String, HeldComment> {
+        val before = (shown as? DashboardSection.Ready)?.value?.items.orEmpty().associateBy { it.id }
+        return (now as? DashboardSection.Ready)?.value?.items.orEmpty().mapNotNull { comment ->
+            before[comment.id]?.takeIf { it.text != comment.text || it.textVersion != comment.textVersion }
+        }.associateBy { it.id }
+    }
+
+    /**
+     * Nobody decides on a text they did not read: while nobody asked for new ones, a comment keeps the text on the screen
+     * and its version, so the server still refuses a decision on an old one and the new text is then shown.
+     */
+    private fun DashboardSection<CommentsSummary>.withTextOf(shown: Map<String, HeldComment>): DashboardSection<CommentsSummary> =
+        if (this is DashboardSection.Ready && shown.isNotEmpty()) {
+            DashboardSection.Ready(value.copy(items = value.items.map { shown[it.id] ?: it }))
+        } else {
+            this
+        }
 
     /** A section that can't be read again stays as it was. */
     private fun <T> DashboardSection<T>.orKept(shown: DashboardSection<T>): DashboardSection<T> =
