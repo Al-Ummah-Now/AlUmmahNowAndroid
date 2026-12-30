@@ -21,6 +21,7 @@ import net.alummahnow.core.bridge.viewer.ViewerComment
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.feature.viewer.R
+import net.alummahnow.feature.viewer.SendPause
 import net.alummahnow.feature.viewer.ViewerNotice
 import net.alummahnow.feature.viewer.noticeFor
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
@@ -50,6 +51,10 @@ data class CommentsState(
     val loadingMore: Boolean = false,
     val replies: Map<String, Replies> = emptyMap(),
     val posting: Boolean = false,
+    /** How many comments went out from here: the composer keeps its text until this goes up. */
+    val posted: Int = 0,
+    /** The last one was too often: the composer says to wait, with the text still in it. */
+    val tooOften: Boolean = false,
     /** Set while the Terms dialog is open for this post. */
     val pendingTerms: PendingPost? = null,
     val actingChannelId: String? = null,
@@ -75,7 +80,8 @@ class CommentsViewModel(
     private val repository: ViewerRepository?,
     private val thread: CommentThread,
     val userId: String?,
-    private val terms: ViewerTermsStore
+    private val terms: ViewerTermsStore,
+    private val pause: SendPause = SendPause()
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         CommentsState(
@@ -190,7 +196,8 @@ class CommentsViewModel(
             mutableState.update { it.copy(pendingTerms = PendingPost(clean, parentId)) }
             return@signedIn
         }
-        mutableState.update { it.copy(posting = true) }
+        if (pause.isOn) return@signedIn mutableState.update { it.copy(tooOften = true) }
+        mutableState.update { it.copy(posting = true, tooOften = false) }
         viewModelScope.launch {
             runCatching {
                 when (thread) {
@@ -209,8 +216,12 @@ class CommentsViewModel(
                         )
                     }
                 }
+                mutableState.update { it.copy(posted = it.posted + 1) }
                 if (comment.isHeld) noticeChannel.send(ViewerNotice.Plain(R.string.viewer_comment_held))
-            }.onFailure { e -> noticeChannel.send(noticeFor(e, "comment_post")) }
+            }.onFailure { e ->
+                val notice = noticeFor(e, "comment_post")
+                if (pause.begins(e)) mutableState.update { it.copy(tooOften = true) } else noticeChannel.send(notice)
+            }
             mutableState.update { it.copy(posting = false) }
         }
     }

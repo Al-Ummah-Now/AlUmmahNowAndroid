@@ -2,6 +2,9 @@ package net.alummahnow.core.bridge.viewer
 
 import java.util.TimeZone
 import kotlinx.coroutines.test.runTest
+import net.alummahnow.core.ApiErrorAction
+import net.alummahnow.core.ApiErrorBody
+import net.alummahnow.core.ApiErrorLanguage
 import net.alummahnow.core.AunException
 import net.alummahnow.core.PathCall
 import net.alummahnow.core.bridge.CoreError
@@ -474,6 +477,11 @@ class CoreViewerRepositoryTest {
         val slow = CoreViewerRepository.mapError(AunException.RateLimited(4_000uL)) as ViewerRejected
         assertEquals(ViewerRejected.RATE_LIMITED, slow.code)
         assertEquals(4_000L, slow.retryAfterMs)
+        val tooMany = AunException.Api(
+            429u,
+            ApiErrorBody(false, "", "raw", ApiErrorLanguage.EN, ApiErrorAction.RETRY, null, null, null, null, null)
+        )
+        assertEquals(ViewerRejected.RATE_LIMITED, (CoreViewerRepository.mapError(tooMany) as ViewerRejected).code)
         val disabled = CoreViewerRepository.mapError(AunException.Forbidden(null, "comments_disabled")) as ViewerRejected
         assertEquals(ViewerRejected.COMMENTS_DISABLED, disabled.code)
         val sentence = CoreViewerRepository.mapError(AunException.Forbidden(null, "You can't do that")) as ViewerRejected

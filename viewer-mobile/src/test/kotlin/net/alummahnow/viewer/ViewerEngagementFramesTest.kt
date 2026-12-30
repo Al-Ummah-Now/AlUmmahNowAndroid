@@ -4,6 +4,8 @@ import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +21,7 @@ import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
 import net.alummahnow.core.bridge.viewer.BellLevel
 import net.alummahnow.core.bridge.viewer.CommentSettings
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
@@ -160,6 +163,32 @@ class ViewerEngagementFramesTest(private val look: Look, private val tablet: Boo
         compose.onNodeWithTag("comment-send").performClick()
         waitForTag("terms-dialog")
         capture("viewer_terms")
+    }
+
+    /** The server says that this was too often: the box keeps the text and says to wait. */
+    @Test
+    fun commentTooOften() {
+        lateinit var repo: FakeViewerRepository
+        show { repo = it }
+        open(Routes.watch(BrandChannel.kahf.id), "comments-entry")
+        compose.onNodeWithTag("comments-entry").performScrollTo().performClick()
+        waitForTag("comment-field")
+        val body = if (look.ar) "السلام عليكم" else "Salam"
+        compose.onNodeWithTag("comment-field").performTextInput(body)
+        compose.onNodeWithTag("comment-send").performClick()
+        waitForTag("terms-dialog")
+        repo.failNext = ViewerRejected(ViewerRejected.RATE_LIMITED, 429, 60_000)
+        compose.onNodeWithTag("terms-accept").performClick()
+        waitForTag("comment-too-often")
+        compose.onNodeWithTag("comment-too-often").assertTextEquals(
+            if (look.ar) {
+                "تكرّر هذا الإجراء كثيرًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى."
+            } else {
+                "You are doing that too often. Please wait a minute and try again."
+            }
+        )
+        compose.onNodeWithTag("comment-field").assertTextContains(body)
+        capture("viewer_comment_too_often")
     }
 
     @Test

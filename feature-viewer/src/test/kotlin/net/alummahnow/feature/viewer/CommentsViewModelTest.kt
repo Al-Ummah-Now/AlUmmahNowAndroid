@@ -14,6 +14,7 @@ import net.alummahnow.core.bridge.viewer.CommentReviewEvent
 import net.alummahnow.core.bridge.viewer.CommentSettings
 import net.alummahnow.core.bridge.viewer.CommentSort
 import net.alummahnow.core.bridge.viewer.ReportReason
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.feature.viewer.comments.CommentThread
 import net.alummahnow.feature.viewer.comments.CommentsViewModel
 import net.alummahnow.feature.viewer.comments.PendingPost
@@ -97,6 +98,47 @@ class CommentsViewModelTest {
         assertTrue("comment:c2:Ameen" in repo.calls)
         assertEquals(3, vm.state.value.replies.getValue("c2").items.size)
         assertEquals(3, vm.state.value.comments.first { it.id == "c2" }.repliesCount)
+    }
+
+    @Test
+    fun `a comment, a reply and a post's comment sent too often wait for the time the server named`() = runTest {
+        val places = listOf(thread to null, thread to "c2", CommentThread.Post(BrandChannel.CHANNEL_ID, "post-poll") to null)
+        places.forEach { (place, parent) ->
+            var now = 0L
+            val repo = FakeViewerRepository()
+            val vm = CommentsViewModel(repo, place, me, accepted(), SendPause { now })
+            repo.failNext = ViewerRejected(ViewerRejected.RATE_LIMITED, 429, 20_000)
+            vm.post("Salam", parent)
+            assertTrue(vm.state.value.tooOften)
+            assertFalse(vm.state.value.posting)
+            assertEquals(0, vm.state.value.posted)
+
+            // Before that time nothing is asked, and nothing goes out by itself after it
+            now = 19_999
+            vm.post("Salam", parent)
+            now = 20_000
+            assertTrue(vm.state.value.tooOften)
+            assertEquals(1, repo.calls.size)
+            vm.post("Salam", parent)
+            assertFalse(vm.state.value.tooOften)
+            assertEquals(1, vm.state.value.posted)
+            assertEquals(2, repo.calls.size)
+        }
+    }
+
+    @Test
+    fun `a pause is never longer than the minute its words say`() {
+        var now = 0L
+        val pause = SendPause { now }
+        assertFalse(pause.begins(IOException("offline")))
+        assertTrue(pause.begins(ViewerRejected(ViewerRejected.RATE_LIMITED, 429, 7_200_000)))
+        now = 59_999
+        assertTrue(pause.isOn)
+        now = 60_000
+        assertFalse(pause.isOn)
+        // No time named: the person may send again at once
+        assertTrue(pause.begins(ViewerRejected(ViewerRejected.RATE_LIMITED, 429)))
+        assertFalse(pause.isOn)
     }
 
     @Test

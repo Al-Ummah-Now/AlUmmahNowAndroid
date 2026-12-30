@@ -6,7 +6,7 @@
     <string name="viewer_error_generic">حدث خطأ. حاول مرة أخرى.</string>
     <string name="viewer_error_watch_later_full">قائمة المشاهدة لاحقًا ممتلئة. أزِل بعض المرئيات أولًا.</string>
     <string name="viewer_error_banned">لا يستطيع حسابك القيام بذلك الآن.</string>
-    <string name="viewer_error_slow_down">محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.</string>
+    <string name="viewer_error_slow_down">تكرّر هذا الإجراء كثيرًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.</string>
     <string name="viewer_error_feature_off">هذا غير متاح الآن.</string>
     <string name="viewer_error_already_reported">سبق أن أبلغت عن هذا.</string>
     <string name="viewer_error_comments_off">التعليقات متوقفة على هذا المرئي.</string>

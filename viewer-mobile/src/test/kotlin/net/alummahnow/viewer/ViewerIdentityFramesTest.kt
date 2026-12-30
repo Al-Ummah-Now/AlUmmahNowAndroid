@@ -5,6 +5,9 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -19,9 +22,12 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
 import net.alummahnow.core.bridge.studio.StudioChannel
+import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.fixtures.BrandChannel
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +59,7 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
     }
 
-    private fun shell(channels: List<StudioChannel> = listOf(channel, second)) {
+    private fun shell(channels: List<StudioChannel> = listOf(channel, second)): SignInContainer {
         val session = FakeAccountSession()
         session.sign(if (look.ar) FakeAccountSession.SALMA.copy(displayName = "سلمى حداد") else FakeAccountSession.SALMA)
         val container = SignInContainer(context, session, arabic = look.ar, channels = channels)
@@ -81,6 +87,7 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
         }
         waitForTag("account-button")
         compose.waitForIdle()
+        return container
     }
 
     private fun waitForTag(tag: String) =
@@ -139,7 +146,7 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
 
     @Test
     fun createPostIsAvailableInStudio() {
-        shell()
+        val container = shell()
         compose.onNodeWithTag("account-button").performClick()
         compose.onNode(hasText(channel.name) and isSelectable()).performScrollTo().performClick()
         val create = if (look.ar) "إنشاء منشور" else "Create post"
@@ -147,6 +154,29 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
         compose.onNodeWithTag("account-studio").performScrollTo().performClick()
         waitForTag("studio-posts")
         compose.onNode(hasText(create)).assertExists()
+
+        // Posted too often: the form keeps the text, says to wait, and asks nothing more until then
+        val repo = container.viewer!!
+        val text = if (look.ar) "درس الليلة بعد العشاء" else "Tonight's lesson is after Isha"
+        compose.onNode(hasText(create)).performClick()
+        waitForTag("post-field")
+        compose.onNodeWithTag("post-field").performTextInput(text)
+        repo.failNext = ViewerRejected(ViewerRejected.RATE_LIMITED, 429, 60_000)
+        val send = compose.onNode(hasText(context.getString(ViewerR.string.viewer_save_edit)) and hasClickAction())
+        send.performClick()
+        waitForTag("post-error")
+        compose.onNodeWithTag("post-error").assertTextEquals(
+            if (look.ar) {
+                "تكرّر هذا الإجراء كثيرًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى."
+            } else {
+                "You are doing that too often. Please wait a minute and try again."
+            }
+        )
+        compose.onNodeWithTag("post-field").assertTextContains(text)
+        send.performClick()
+        compose.waitForIdle()
+        assertEquals(1, repo.calls.count { it == "post_create:$text" })
+        compose.onNodeWithTag("post-error").assertExists()
     }
 
     companion object {
