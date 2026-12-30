@@ -14,12 +14,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
 import net.alummahnow.design.R
 import net.alummahnow.design.theme.SheetStatusBarFollowsHeader
 
@@ -65,8 +67,17 @@ fun DraftSheet(
         }
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = mayChange)
+    val scope = rememberCoroutineScope()
     ModalBottomSheet(
-        onDismissRequest = { if (drafts.count > 0) isAsked = true else onDismiss() },
+        onDismissRequest = {
+            if (drafts.count > 0) {
+                isAsked = true
+                // Written just as the sheet began to close: it is hidden by now, and must be there for who keeps writing
+                scope.launch { sheetState.show() }
+            } else {
+                onDismiss()
+            }
+        },
         sheetState = sheetState,
         containerColor = containerColor,
         modifier = modifier
