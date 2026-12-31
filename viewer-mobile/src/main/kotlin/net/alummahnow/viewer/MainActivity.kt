@@ -368,6 +368,7 @@ internal fun ViewerNavHost(
     pip: ViewerPictureInPicture? = null
 ) {
     val nav = rememberNavController()
+    val playback = rememberPagePlayback(nav, rememberPlayer)
     LaunchedEffect(nav) {
         links.collect { route ->
             // Ids are validated by AppLinkParser; a route that still fails is logged, never a crash.
@@ -654,7 +655,7 @@ internal fun ViewerNavHost(
                 }
             )
         ) { entry ->
-            val player = rememberPlayer()
+            val player = playback.playerFor(entry)
             ShortsReel(
                 repository = container.catalog,
                 startId = entry.arguments?.getString("start"),
@@ -774,7 +775,7 @@ internal fun ViewerNavHost(
                 }.orEmpty()
             }
             val isChannelBlocked = blockedHere.isNotEmpty()
-            val player = rememberPlayer()
+            val player = playback.playerFor(entry)
             var fullscreen by rememberFullscreen(inPip, onFullscreen)
             if (currentVideo != null && !isChannelBlocked) {
                 RecordWatchProgress(
@@ -837,7 +838,7 @@ internal fun ViewerNavHost(
                     currentVideo?.summary?.collaborators?.firstOrNull { it.id == id }?.label(locale.language)
                 },
                 onUnblockChannel = blockedHere.firstOrNull()?.let { (id, name) -> { container.blockStore.unblockChannel(id, name) } },
-                startPositionMs = startSeconds * MILLIS_PER_SECOND,
+                startPositionMs = playback.startMsFor(entry) ?: (startSeconds * MILLIS_PER_SECOND),
                 engagement = remember(viewerRepo, userId, community) {
                     viewerRepo?.let {
                         watchEngagementSlots(it, userId, onSignIn = account::signIn, community = community) { channel ->
@@ -899,7 +900,7 @@ internal fun ViewerNavHost(
                 pip = pip,
                 onFullscreen = onFullscreen,
                 openPage = openPage,
-                rememberPlayer = rememberPlayer,
+                player = playback.playerFor(entry),
                 onNavigateBack = { nav.popBackStack() },
                 chat = viewerRepo?.let { repo -> LiveChatHooks(repo, userId, community, account::signIn) },
                 credits = CreditHooks(viewerRepo, userId, community::ownChannels, account::signIn) { nav.navigate(Routes.channel(it)) }
@@ -1237,7 +1238,7 @@ private fun LiveWatchRoute(
     pip: ViewerPictureInPicture?,
     onFullscreen: (Boolean) -> Unit,
     openPage: (String) -> Unit,
-    rememberPlayer: @Composable () -> Player?,
+    player: Player?,
     onNavigateBack: () -> Unit,
     chat: LiveChatHooks? = null,
     credits: CreditHooks
@@ -1265,7 +1266,6 @@ private fun LiveWatchRoute(
             blockedChannels(it.channelId, it.channelName, it.collaborators, container.blockStore::isChannelBlocked)
         }.orEmpty()
     }
-    val player = rememberPlayer()
     var fullscreen by rememberFullscreen(inPip, onFullscreen)
     val locale = currentLocale()
 
