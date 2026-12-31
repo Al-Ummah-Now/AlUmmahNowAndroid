@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import pathlib
 import unittest
@@ -20,6 +21,16 @@ def load(name):
 
 notes, play = load("release-notes"), load("play-promote")
 AR = "صار التشغيل أسرع."
+TWO = """Text
+
+Release note: The time left for an upload is right on slow connections.
+Release note (ar): الوقت المتبقي للرفع صار صحيحًا حتى مع الاتصال البطيء.
+Release note apps: studio
+
+Release note: When you sign in again, you stay signed in.
+Release note (ar): عند تسجيل الدخول من جديد، تبقى مسجّل الدخول.
+Release note apps: %s
+"""
 
 
 def pull(title="fix: x", en="Playback is faster.", ar=AR, files=("player/src/main/A.kt",), extra=""):
@@ -38,6 +49,33 @@ class Notes(unittest.TestCase):
         self.assertTrue(notes.problems(pull(en="x" * 501)["body"]))
         self.assertTrue(notes.problems(pull(extra="Release note apps: phone")["body"]))
         self.assertTrue(notes.problems("<!-- Release note: none -->"))
+
+    def test_the_check_takes_one_note_or_more(self):
+        two = TWO % "studio, viewer"
+        self.assertEqual(notes.problems(two), [])
+        self.assertEqual(notes.split("No note"), [""])
+        # One note, whatever the order of its lines, stays one note
+        lines = ["Release note: Faster.", "Release note (ar): أسرع.", "Release note apps: viewer"]
+        for order in itertools.permutations(lines):
+            self.assertEqual(len(notes.split("\n".join(order))), 1)
+            self.assertEqual(notes.problems("\n".join(order)), [])
+        for wrong, told in ((two.replace("Release note (ar): عند", "عند"), "Note 2: Add `Release note (ar)"),
+                            (two.replace("بطيء", "بطيء 3"), "Note 1: The Arabic note has"),
+                            (two.replace("apps: studio, viewer", "apps: phone"), "Note 2: `Release note apps:` takes"),
+                            ("Release note: none\n" + two, "stands alone"),
+                            (two + "Release note: none\n", "stands alone")):
+            self.assertTrue(any(told in e for e in notes.problems(wrong)), (told, notes.problems(wrong)))
+
+    def test_two_notes_go_to_their_own_apps(self):
+        both = [{**pull(files=("gradle/libs.versions.toml",)), "body": TWO % "studio, viewer, tv"}]
+        got = {app: notes.compose(both, app, notes.closure(module)) for app, module in notes.MODULES.items()}
+        self.assertEqual(got["studio"]["en"], "• The time left for an upload is right on slow connections.\n"
+                                              "• When you sign in again, you stay signed in.")
+        self.assertEqual(got["studio"]["ar"], "• الوقت المتبقي للرفع صار صحيحًا حتى مع الاتصال البطيء.\n"
+                                              "• عند تسجيل الدخول من جديد، تبقى مسجّل الدخول.")
+        for app in ("viewer", "tv"):
+            self.assertEqual(got[app], {"en": "When you sign in again, you stay signed in.",
+                                        "ar": "عند تسجيل الدخول من جديد، تبقى مسجّل الدخول."})
 
     def test_which_app(self):
         modules = {"viewer-mobile", "player"}

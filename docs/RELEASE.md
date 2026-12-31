@@ -81,6 +81,7 @@ the notes that concern it: `Release note apps: studio, viewer` when the descript
 (`fix(studio): …`), else every app built from a changed module. Without that line or scope, a note that names Studio stays
 in Studio, and `fix(admin): …` reaches no other app. An app without a note of its own says "Fixes and improvements."
 When a change matters to more than one app, leave the app's name out of the note, or list both on `Release note apps:`.
+When the apps need different notes, write several, one after the other, each with its own apps line after it.
 Newest first, whole notes only, 500 characters per language. The same text goes to Play, to `app-release.json` and to the GitHub release; the checked-in files are only the
 fallback. To correct a note before a release, edit the pull request's description.
 
