@@ -88,6 +88,7 @@ import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerOwnership
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
 import net.alummahnow.design.components.ThemeAndLanguageSheet
@@ -538,8 +539,17 @@ internal fun ViewerNavHost(
     val openSearch: () -> Unit = { nav.navigate(Routes.search()) { launchSingleTop = true } }
     val openExplore: () -> Unit = { nav.navigate(Routes.EXPLORE) { launchSingleTop = true } }
     val openHome: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
-    var moreOpen by remember { mutableStateOf(false) }
-    val openMore: () -> Unit = { moreOpen = true }
+    var moreOpen by remember { mutableStateOf<MoreMenu?>(null) }
+    val openMore: (MoreMenu) -> Unit = { moreOpen = it }
+    val openTab: (BrowseTab) -> Unit = { tab ->
+        when (tab) {
+            BrowseTab.HOME -> openHome()
+            BrowseTab.SHORTS -> nav.navigate(Routes.shorts()) { launchSingleTop = true }
+            BrowseTab.EXPLORE -> openExplore()
+            BrowseTab.SUBSCRIPTIONS -> nav.navigate(Routes.SUBSCRIPTIONS) { launchSingleTop = true }
+            BrowseTab.YOU -> nav.navigate(Routes.YOU) { launchSingleTop = true }
+        }
+    }
     val siteRoot = "${BuildConfig.WEB_BASE_URL}/${locale.language}"
 
     /** Studio, or its upload page: in the Studio app when it is here, else on the website, for the channel acted as. */
@@ -566,16 +576,6 @@ internal fun ViewerNavHost(
         }
         route?.let { nav.navigate(it) { launchSingleTop = true } }
     }
-    val openSubscriptions: (() -> Unit)? = if (signedIn && viewerRepo != null) {
-        { nav.navigate(Routes.SUBSCRIPTIONS) { launchSingleTop = true } }
-    } else {
-        null
-    }
-    val openLibrary: (() -> Unit)? = if (signedIn && viewerRepo != null) {
-        { nav.navigate(Routes.YOU) { launchSingleTop = true } }
-    } else {
-        null
-    }
     val browsingHeader: @Composable (String?) -> Unit = { title ->
         BrowsingHeader(
             onBack = { nav.popBackStack() },
@@ -586,6 +586,19 @@ internal fun ViewerNavHost(
                 ViewerAccountControl(authState, account.available, account.signingIn, account::signIn, account::openSheet)
             }
         )
+    }
+    /** Subscriptions and You for a guest: their own page, with the way in. While an account comes back, a spinner. */
+    val signInPage: @Composable (BrowseTab, Int, Int) -> Unit = { tab, title, body ->
+        BrowsingNavigation(tab, openTab, openMore) { modifier ->
+            Column(modifier) {
+                browsingHeader(stringResource(title))
+                if (signedIn) {
+                    FullScreenLoading()
+                } else {
+                    SignInPage(stringResource(title), stringResource(body), account.available, account.signingIn, account::signIn)
+                }
+            }
+        }
     }
     var composingPost by remember(userId, acting?.id) { mutableStateOf(false) }
 
@@ -647,7 +660,7 @@ internal fun ViewerNavHost(
                 }
             )
         ) { entry ->
-            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+            BrowsingNavigation(null, openTab, openMore) { modifier ->
                 Column(modifier) {
                     browsingHeader(null)
                     ViewerSearchScreen(
@@ -660,13 +673,14 @@ internal fun ViewerNavHost(
                         },
                         viewer = viewerRepo.takeIf { signedIn },
                         onSignIn = account::signIn,
-                        isOwnChannel = hideSubscription
+                        isOwnChannel = hideSubscription,
+                        start = { ExploreLink(openExplore) }
                     )
                 }
             }
         }
         composable(Routes.EXPLORE) {
-            BrowsingNavigation(true, openHome, openExplore, openMore, openSubscriptions, openLibrary) { modifier ->
+            BrowsingNavigation(BrowseTab.EXPLORE, openTab, openMore) { modifier ->
                 Column(modifier) {
                     browsingHeader(stringResource(R.string.browse_explore))
                     ExploreScreen(
@@ -691,7 +705,7 @@ internal fun ViewerNavHost(
                 }
             )
         ) { entry ->
-            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+            BrowsingNavigation(null, openTab, openMore) { modifier ->
                 Column(modifier) {
                     browsingHeader(null)
                     PublicChannelScreen(
@@ -711,7 +725,7 @@ internal fun ViewerNavHost(
         }
         composable(Routes.PLAYLIST, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             // The bottom navigation stays, as on Channel and Subscriptions.
-            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+            BrowsingNavigation(null, openTab, openMore) { modifier ->
                 Column(modifier) {
                     browsingHeader(null)
                     val listId = entry.arguments?.getString("id").orEmpty()
@@ -736,7 +750,7 @@ internal fun ViewerNavHost(
             }
         ) { entry -> shortsPage(entry, entry.arguments?.getString("start"), entry.arguments?.getString("channel"), null) }
         composable(Routes.ALL_SHORTS) {
-            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+            BrowsingNavigation(null, openTab, openMore) { modifier ->
                 Column(modifier) {
                     browsingHeader(stringResource(ViewerR.string.collection_shorts))
                     AllShortsScreen(
@@ -765,7 +779,7 @@ internal fun ViewerNavHost(
             }
             val allLive = (live as? LiveListUiState.Content)?.list?.all.orEmpty()
             val filteredLive = remember(live, blockedEntries) { container.blockStore.filterLiveStreams(allLive) }
-            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary) { modifier ->
+            BrowsingNavigation(BrowseTab.HOME, openTab, openMore) { modifier ->
                 HomeScreen(
                     filteredState,
                     modifier = modifier,
@@ -786,6 +800,7 @@ internal fun ViewerNavHost(
                     },
                     onShort = { nav.navigate(Routes.shorts(it)) },
                     onAllShorts = { nav.navigate(Routes.ALL_SHORTS) },
+                    exploreLink = { ExploreLink(openExplore) },
                     yourLibrary = if (signedIn && viewerRepo != null) {
                         {
                             HomeLibraryLinks { nav.navigate(Routes.youList(it)) }
@@ -1016,17 +1031,9 @@ internal fun ViewerNavHost(
         }
         composable(Routes.SUBSCRIPTIONS) {
             if (viewerRepo == null || userId == null) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
+                signInPage(BrowseTab.SUBSCRIPTIONS, R.string.browse_subscriptions, R.string.browse_subscriptions_guest)
             } else {
-                BrowsingNavigation(
-                    false,
-                    openHome,
-                    openExplore,
-                    openMore,
-                    openSubscriptions,
-                    openLibrary,
-                    subscriptionsSelected = true
-                ) { modifier ->
+                BrowsingNavigation(BrowseTab.SUBSCRIPTIONS, openTab, openMore) { modifier ->
                     Column(modifier) {
                         SubscriptionFeed(
                             repository = viewerRepo,
@@ -1047,15 +1054,7 @@ internal fun ViewerNavHost(
             if (viewerRepo == null || userId == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                BrowsingNavigation(
-                    false,
-                    openHome,
-                    openExplore,
-                    openMore,
-                    openSubscriptions,
-                    openLibrary,
-                    subscriptionsSelected = true
-                ) { modifier ->
+                BrowsingNavigation(BrowseTab.SUBSCRIPTIONS, openTab, openMore) { modifier ->
                     Column(modifier) {
                         browsingHeader(stringResource(ViewerR.string.subs_all))
                         AllSubscriptions(
@@ -1083,19 +1082,11 @@ internal fun ViewerNavHost(
         }
         composable(Routes.YOU) {
             if (!signedIn || viewerRepo == null) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
+                signInPage(BrowseTab.YOU, R.string.browse_nav_library, R.string.browse_library_guest)
             } else {
                 val hub: LibraryHubViewModel = viewModel(key = "you-hub-$userId") { LibraryHubViewModel(viewerRepo) }
                 val hubState by hub.state.collectAsStateWithLifecycle()
-                BrowsingNavigation(
-                    false,
-                    openHome,
-                    openExplore,
-                    openMore,
-                    openSubscriptions,
-                    openLibrary,
-                    librarySelected = true
-                ) { modifier ->
+                BrowsingNavigation(BrowseTab.YOU, openTab, openMore) { modifier ->
                     Column(modifier) {
                         browsingHeader(stringResource(ViewerR.string.viewer_library))
                         LibraryHubScreen(
@@ -1166,8 +1157,9 @@ internal fun ViewerNavHost(
             }
         }
     }
-    if (moreOpen) {
+    moreOpen?.let { menu ->
         val actions = buildList<Pair<Int, () -> Unit>> {
+            if (menu.hasExplore) add(R.string.browse_explore to openExplore)
             if (signedIn && viewerRepo != null) {
                 add(R.string.browse_subscriptions to { nav.navigate(Routes.SUBSCRIPTIONS) })
                 add(R.string.browse_library to { nav.navigate(Routes.YOU) })
@@ -1180,14 +1172,13 @@ internal fun ViewerNavHost(
             if (eventCalendarEnabled && container.events != null) {
                 add(R.string.browse_events to { eventsOpen = true })
             }
-            add(ViewerR.string.collection_shorts to { nav.navigate(Routes.shorts()) })
             add(DesignR.string.aun_theme_and_language to { themeOpen = true })
             add(R.string.browse_settings to { settingsOpen = true })
             add(R.string.browse_about to { openPage("$siteRoot/about") })
             add(R.string.browse_guidelines to { openPage("$siteRoot/community-guidelines") })
             add(R.string.browse_contact to { openPage("$siteRoot/contact") })
         }
-        BrowsingMore(actions) { moreOpen = false }
+        BrowsingMore(actions, menu.current) { moreOpen = null }
     }
     val notifications = container.notifications
     if (notificationsOpen && signedIn && notifications != null) {

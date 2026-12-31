@@ -98,6 +98,8 @@ fun HomeScreen(
     shorts: HomeShorts = HomeShorts(),
     onShort: (String) -> Unit = onVideoClick,
     onAllShorts: () -> Unit = {},
+    /** After the rows and before the newest videos: the way to Explore. */
+    exploreLink: (@Composable () -> Unit)? = null,
     onOpenUpload: (() -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -187,6 +189,7 @@ fun HomeScreen(
                             }
                         }
                         yourLibrary?.let { item(key = "home-library") { it() } }
+                        exploreLink?.let { item(key = "home-explore") { it() } }
                         timeline?.let {
                             videoFeed(
                                 it,
