@@ -161,6 +161,36 @@ internal fun shortLayout(room: Dp, height: Dp): ShortLayout {
     return ShortLayout(width, isBeside(width), isUnder)
 }
 
+internal fun Modifier.besidePicture(layout: ShortLayout) = offset(x = (layout.width + ACTIONS_WIDTH) / 2)
+
+/** To the next and the previous Short, for TalkBack. */
+@Composable
+internal fun shortTurns(pages: ShortPages): List<CustomAccessibilityAction> {
+    val nextLabel = stringResource(R.string.shorts_next)
+    val previousLabel = stringResource(R.string.shorts_previous)
+    return listOfNotNull(
+        CustomAccessibilityAction(nextLabel) {
+            pages.pageBy(1)
+            true
+        }.takeIf { pages.hasNext },
+        CustomAccessibilityAction(previousLabel) {
+            pages.pageBy(-1)
+            true
+        }.takeIf { pages.hasPrevious }
+    )
+}
+
+/** The arrow buttons beside the picture. */
+@Composable
+internal fun ShortTurns(pages: ShortPages, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val previous = stringResource(R.string.shorts_previous)
+        val next = stringResource(R.string.shorts_next)
+        ShortButton(Icons.Filled.KeyboardArrowUp, previous, { pages.pageBy(-1) }, Modifier.testTag("short-previous"), pages.hasPrevious)
+        ShortButton(Icons.Filled.KeyboardArrowDown, next, { pages.pageBy(1) }, Modifier.testTag("short-next"), pages.hasNext)
+    }
+}
+
 /** One Short: its picture, its title and channel over the foot, and its buttons. */
 @Composable
 internal fun BoxScope.ShortPage(
@@ -180,18 +210,7 @@ internal fun BoxScope.ShortPage(
     val notices = rememberNotices(vm.notices, people.onSignIn)
     var aboutOpen by rememberSaveable(clip.id) { mutableStateOf(false) }
     var infoHeight by remember { mutableIntStateOf(0) }
-    val nextLabel = stringResource(R.string.shorts_next)
-    val previousLabel = stringResource(R.string.shorts_previous)
-    val turns = listOfNotNull(
-        CustomAccessibilityAction(nextLabel) {
-            pages.pageBy(1)
-            true
-        }.takeIf { pages.hasNext },
-        CustomAccessibilityAction(previousLabel) {
-            pages.pageBy(-1)
-            true
-        }.takeIf { pages.hasPrevious }
-    )
+    val turns = shortTurns(pages)
     val overPicture = if (layout.isBeside) 0.dp else ACTIONS_WIDTH
     val surface: @Composable (Modifier, Dp) -> Unit = { modifier, underCaptions ->
         ShortVideoSurface(
@@ -230,25 +249,21 @@ internal fun BoxScope.ShortPage(
         }
     }
     val beside = if (layout.isBeside) {
-        Modifier.align(Alignment.BottomCenter).offset(x = (layout.width + ACTIONS_WIDTH) / 2)
+        Modifier.align(Alignment.BottomCenter).besidePicture(layout)
     } else {
         Modifier.align(Alignment.BottomEnd)
     }
     Column(
         beside
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            // Clear of Back and Search; on a low screen the buttons scroll
-            .padding(top = 64.dp, bottom = 12.dp)
+            // Clear of Back and Search, or of the arrow buttons; on a low screen the buttons scroll
+            .padding(top = if (layout.isBeside) TURNS_TOP + TURNS_HEIGHT else TURNS_TOP, bottom = 12.dp)
             .width(ACTIONS_WIDTH)
             .verticalScroll(rememberScrollState())
             .testTag("short-actions"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (layout.isBeside) {
-            ShortButton(Icons.Filled.KeyboardArrowUp, previousLabel, { pages.pageBy(-1) }, isOn = pages.hasPrevious)
-            ShortButton(Icons.Filled.KeyboardArrowDown, nextLabel, { pages.pageBy(1) }, isOn = pages.hasNext)
-        }
         ShortActions(clip, player, engagement, vm, people, hooks) { aboutOpen = true }
     }
     ShortSheet(clip, player, people, aboutOpen, { aboutOpen = it }) {
@@ -574,6 +589,10 @@ internal fun ShortButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 }
 
 private val ACTIONS_WIDTH = 72.dp
+
+/** Under Back and Search. */
+internal val TURNS_TOP = 64.dp
+private val TURNS_HEIGHT = 112.dp
 
 /** Two lines of the title and the channel's button. */
 private val INFO_HEIGHT = 132.dp

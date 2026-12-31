@@ -90,7 +90,7 @@ class ViewerChannelShortsFramesTest(private val look: ViewerEngagementFramesTest
         }
         inPlayer(opened)
         shoot("player")
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeUp() }
         inPlayer(checkNotNull(shorts[2].title))
         shoot("player_next")
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }

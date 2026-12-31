@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.VideoFeedPage
@@ -40,7 +41,7 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
 
     private val size get() = device.name.lowercase()
 
-    private fun show(userId: String? = null) {
+    private fun show(userId: String? = null, isAway: Boolean = false) {
         RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
         val base = BrandCatalog(look.ar)
         val clips = BrandChannel.published.take(2)
@@ -49,7 +50,7 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
             override suspend fun publicChannel(id: String, byHandle: Boolean) =
                 net.alummahnow.core.bridge.catalog.PublicChannel(DiscoveryFixture.channels.first(), emptyList(), "home", emptyList())
 
-            override suspend fun video(id: String) = base.video(id).let {
+            override suspend fun video(id: String) = if (isAway) throw CoreError.NotFound(id) else base.video(id).let {
                 it.copy(
                     summary = it.summary.copy(
                         thumbnailUrl = "${FIXTURE_THUMBS}kahf-portrait.jpg",
@@ -110,6 +111,14 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         captureScreenRoboImage("src/test/screenshots/viewer_shorts_about_${look.file}_$size.png")
     }
 
+    @Test
+    fun notLoaded() {
+        show(isAway = true)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("shorts-notice")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/screenshots/viewer_shorts_not_loaded_${look.file}_$size.png")
+    }
+
     /** More, the last button of the column. */
     @Test
     fun more() {
@@ -127,7 +136,7 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         waitForFirst()
         compose.onNodeWithText(if (look.ar) "٢٤" else "24").assertIsDisplayed()
         compose.onRoot().captureRoboImage("src/test/screenshots/viewer_shorts_${look.file}_$size.png")
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeUp() }
         val next = if (look.ar) "تأمل آخر" else "A second reflection"
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(next)).fetchSemanticsNodes().isNotEmpty() }
     }

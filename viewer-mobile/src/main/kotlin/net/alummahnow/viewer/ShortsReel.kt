@@ -2,8 +2,10 @@ package net.alummahnow.viewer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +47,11 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -90,7 +99,8 @@ internal fun ShortsReel(
     val shorts = queue.shorts.filterNot { it.isBlocked(blocked) }
     // The pager asks for its count and its keys at different moments: both come from the same list
     val pagesNow by rememberUpdatedState(shorts)
-    val pager = rememberPagerState(pageCount = { pagesNow.size })
+    // While the search waits, a page after the last Short says so, and a move past that one goes on with it
+    val pager = rememberPagerState(pageCount = { pagesNow.size + if (queue.isPaused) 2 else 0 })
     val id = shorts.getOrNull(pager.settledPage)?.id
     var attempt by remember(id) { mutableIntStateOf(0) }
     var clip by remember(queue, id, attempt) { mutableStateOf(id?.let(queue::known)?.let { Result.success(it) }) }
@@ -111,7 +121,14 @@ internal fun ShortsReel(
     if (active != null) hooks.record(active)
 
     LaunchedEffect(pager.settledPage, shorts.size, queue.isLoading, queue.hasFailed) {
-        if (pager.settledPage >= shorts.size - 2 && !queue.hasFailed) queue.loadMore()
+        if (pager.settledPage >= shorts.size - 2 && !queue.hasFailed && !queue.isPaused) queue.loadMore(blocked)
+    }
+    LaunchedEffect(queue.isPaused, pager.settledPage) {
+        if (queue.isPaused && pager.settledPage > pagesNow.size) {
+            // Asked first: the page it goes back to ends this effect
+            queue.loadMore(blocked)
+            pager.scrollToPage(pagesNow.size)
+        }
     }
     // The next one is read while this one plays, so it starts at once
     val next = shorts.getOrNull(pager.settledPage + 1)?.id
@@ -126,18 +143,23 @@ internal fun ShortsReel(
     }
 
     DarkHeaderBehindStatusBar()
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pagesWithKeys(pager).testTag("shorts-player")) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pagesWithKeys(pager, attempt).testTag("shorts-player")) {
         val layout = shortLayout(maxWidth, maxHeight)
-        if (shorts.isEmpty()) {
+        val pages = ShortPages(pager.settledPage > 0, pager.settledPage < pager.pageCount - 1, rememberPageBy(pager))
+        if (shorts.isEmpty() && !queue.isPaused) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
-                    queue.hasFailed -> TryAgain(queue::loadMore)
+                    queue.hasFailed -> TryAgain({ queue.loadMore(blocked) })
                     queue.isLoading || queue.hasMore -> CircularProgressIndicator()
                     else -> Text(stringResource(ViewerR.string.discovery_empty), color = Color.White)
                 }
             }
         } else {
-            VerticalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { pagesNow.getOrNull(it)?.id ?: it }) { page ->
+            VerticalPager(
+                state = pager,
+                modifier = Modifier.fillMaxSize(),
+                key = { pagesNow.getOrNull(it)?.id ?: (it - pagesNow.size) }
+            ) { page ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val failed = clip?.isFailure == true || (video != null && video.playUrl.isNullOrBlank())
                     val again = {
@@ -146,12 +168,19 @@ internal fun ShortsReel(
                         Unit
                     }
                     when {
+                        page >= shorts.size -> when {
+                            queue.isLoading -> CircularProgressIndicator()
+                            queue.hasFailed -> TryAgain({ queue.loadMore(blocked) })
+                            else -> ShortNotice(
+                                if (layout.isBeside) R.string.shorts_nothing_new_buttons else R.string.shorts_nothing_new,
+                                pages
+                            )
+                        }
                         page != pager.settledPage -> VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
-                        failed -> TryAgain(again)
+                        failed -> ShortNotice(R.string.shorts_not_loaded, pages, again)
                         video != null && active == null ->
                             Text(stringResource(ViewerR.string.collection_channel_hidden), color = Color.White)
                         player != null && active != null -> {
-                            val pages = ShortPages(pager.settledPage > 0, pager.settledPage < shorts.lastIndex, rememberPageBy(pager))
                             ShortPage(
                                 clip = active,
                                 player = player,
@@ -167,7 +196,7 @@ internal fun ShortsReel(
                                     }
                                 )
                             )
-                            if (rememberPlayerUiState(player).hasError) TryAgain(again)
+                            if (rememberPlayerUiState(player).hasError) ShortNotice(R.string.shorts_not_loaded, pages, again)
                         }
                         else -> {
                             VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
@@ -176,10 +205,15 @@ internal fun ShortsReel(
                     }
                 }
             }
+            // In one place, whatever the page shows
+            if (layout.isBeside) {
+                val top = Modifier.align(Alignment.TopCenter).besidePicture(layout).windowInsetsPadding(WindowInsets.safeDrawing)
+                ShortTurns(pages, top.padding(top = TURNS_TOP))
+            }
             // The next ones did not come: this Short plays on, and the way to them stays
-            if (queue.hasFailed && pager.settledPage == shorts.lastIndex) {
+            if (queue.hasFailed && !queue.isPaused && pager.settledPage == shorts.lastIndex) {
                 TryAgain(
-                    queue::loadMore,
+                    { queue.loadMore(blocked) },
                     Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp)
                 )
             }
@@ -246,10 +280,11 @@ private fun rememberPageBy(pager: PagerState): (Int) -> Unit {
 
 /** The website's keys: up and down, Page Up and Page Down. */
 @Composable
-private fun Modifier.pagesWithKeys(pager: PagerState): Modifier {
+private fun Modifier.pagesWithKeys(pager: PagerState, attempt: Int): Modifier {
     val pageBy = rememberPageBy(pager)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Try again goes away with the focus on it: the keys go on working
+    LaunchedEffect(attempt) { focus.requestFocus() }
     return onKeyEvent { event ->
         val step = when (event.key) {
             Key.DirectionDown, Key.PageDown -> 1
@@ -259,6 +294,34 @@ private fun Modifier.pagesWithKeys(pager: PagerState): Modifier {
         if (event.type == KeyEventType.KeyDown) pageBy(step)
         true
     }.focusRequester(focus).focusable()
+}
+
+/** Words in the video's place, read out as they come, with [onRetry] where trying again can help. */
+@Composable
+private fun ShortNotice(text: Int, pages: ShortPages, onRetry: (() -> Unit)? = null) {
+    val turns = shortTurns(pages)
+    Column(
+        Modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            stringResource(text),
+            Modifier
+                .widthIn(max = 360.dp)
+                .background(Color.Black.copy(alpha = .6f), MaterialTheme.shapes.medium)
+                .padding(12.dp)
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    customActions = turns
+                }
+                .testTag("shorts-notice"),
+            color = Color.White,
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center
+        )
+        if (onRetry != null) TryAgain(onRetry)
+    }
 }
 
 @Composable
