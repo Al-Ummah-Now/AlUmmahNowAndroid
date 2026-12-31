@@ -104,6 +104,7 @@ internal class CreditCatalog(private val main: VideoSummary = CreditFixture.two,
         listOf(Rail(RailKind.TRENDING, CreditFixture.all, rankingLabel = "new_this_week"))
 
     override suspend fun newestVideos(cursor: String?) = VideoFeedPage(CreditFixture.all)
+    override suspend fun publicShorts(after: String?) = VideoFeedPage(emptyList())
 
     override suspend fun video(id: String): VideoDetail {
         val summary = (listOf(main) + CreditFixture.all).first { it.id == id }

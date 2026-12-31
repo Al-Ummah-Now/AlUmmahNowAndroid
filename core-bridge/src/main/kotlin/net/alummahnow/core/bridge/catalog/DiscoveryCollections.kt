@@ -107,6 +107,9 @@ internal data class ShortsEnvelope(@Serializable(ServerRowsSerializer::class) va
 internal data class ShortsItem(
     val id: String,
     val title: String,
+    // These two are new (AlUmmahNow #3053): a server without them still answers
+    val titleLocalized: Map<String, String> = emptyMap(),
+    val views: Long = 0,
     val channelId: String? = null,
     val channelName: String? = null,
     val channelNameLocalized: Map<String, String> = emptyMap(),
@@ -114,5 +117,7 @@ internal data class ShortsItem(
     val poster: String? = null,
     val channelAvatarUrl: String? = null,
     @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList(),
-    val madeForKids: Boolean? = null
+    val madeForKids: Boolean? = null,
+    /** When the signed addresses in this answer stop working. */
+    val expiresAt: String? = null
 )

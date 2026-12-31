@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.model
 
+import java.time.Instant
 import java.util.Locale
 
 /**
@@ -122,6 +123,7 @@ data class Rail(
     val categoryLabel: LocalizedText? = null
 )
 
-data class VideoFeedPage(val videos: List<VideoSummary>, val cursor: String? = null)
+/** One page of videos. After [goodUntil], when there is one, the addresses of its pictures stop working: read it again. */
+data class VideoFeedPage(val videos: List<VideoSummary>, val cursor: String? = null, val goodUntil: Instant? = null)
 
 enum class RailKind { CONTINUE_WATCHING, TRENDING, RECOMMENDED, POPULAR, RECENT, CATEGORY }
