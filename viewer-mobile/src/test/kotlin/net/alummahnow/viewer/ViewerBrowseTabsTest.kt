@@ -32,9 +32,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-/** The phone's bar, the rail of a wide window and More (wiki AUN-FEED-RANKING §10.3). */
+/** The phone's bar, the rail of a wide window and More (wiki AUN-FEED-RANKING §10.3). Real fonts: the bar measures its labels. */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
 class ViewerBrowseTabsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
