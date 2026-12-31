@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -131,6 +133,8 @@ internal fun TvSearchPlayback(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
+    // Home on the remote: a TV shows no controls outside the app, so nothing sounds there. The person presses play to go on.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
     LaunchedEffect(player, attempt) {
         failed = false
         try {
@@ -188,7 +192,9 @@ internal fun TvPlayer(
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { context -> tvPlayerView(context, player, locale, onCaptions).apply(onCreated).also { view = it } },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            // Another video in this one's place: its own player, not the closed one.
+            update = { if (it.player !== player) it.player = player }
         )
         view?.let { overlay?.invoke(this, it) }
     }

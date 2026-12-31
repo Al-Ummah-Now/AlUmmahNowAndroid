@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -96,6 +98,8 @@ fun EditorRoute(
             player.release()
         }
     }
+    // Another app or the screen off: the preview has no controls there.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
     // A changed edit rebuilds the playlist and keeps the playhead where it was.
     LaunchedEffect(state.list) {
         val list = state.list
