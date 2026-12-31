@@ -1,14 +1,19 @@
 package net.alummahnow.viewer
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.VideoFeedPage
@@ -32,8 +37,9 @@ import org.robolectric.annotation.GraphicsMode
 class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, private val device: DiscoveryFrameDevice) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test
-    fun nextShort() {
+    private val size get() = device.name.lowercase()
+
+    private fun show(userId: String? = null) {
         RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
         val base = BrandCatalog(look.ar)
         val clips = BrandChannel.published.take(2)
@@ -53,6 +59,11 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
                         }
                     ),
                     playUrl = "https://example.test/video.m3u8",
+                    description = LocalizedText(
+                        "A short reflection on patience.\nSource: https://example.org/patience",
+                        mapOf("ar" to "تأمل قصير في الصبر.\nالمصدر: https://example.org/patience")
+                    ),
+                    downloadable = true,
                     isShort = true,
                     sharesCount = 24
                 )
@@ -69,15 +80,36 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
                         {},
                         blocked = { _, _ -> false },
                         viewer = FakeViewerRepository(look.ar),
+                        userId = userId,
+                        hooks = ShortsHooks(download = { true }),
                         community = CommunityHooks(ViewerTermsStore(), ViewerBlockStore()) {}
                     )
                 }
             }
         }
+    }
+
+    private fun waitForFirst() {
         val title = if (look.ar) "تأمل قصير" else "Reflection"
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** The description, its source, Watch later and Download above the comments. */
+    @Test
+    fun about() {
+        show(userId = "viewer")
+        waitForFirst()
+        compose.onNodeWithTag("short-comments").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("comments-list")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        captureScreenRoboImage("src/test/screenshots/viewer_shorts_about_${look.file}_$size.png")
+    }
+
+    @Test
+    fun nextShort() {
+        show()
+        waitForFirst()
         compose.onNodeWithText(if (look.ar) "٢٤" else "24").assertIsDisplayed()
-        val size = device.name.lowercase()
         compose.onRoot().captureRoboImage("src/test/screenshots/viewer_shorts_${look.file}_$size.png")
         compose.onRoot().performTouchInput { swipeUp() }
         val next = if (look.ar) "تأمل آخر" else "A second reflection"

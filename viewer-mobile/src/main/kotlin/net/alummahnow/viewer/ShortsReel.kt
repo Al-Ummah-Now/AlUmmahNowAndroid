@@ -158,7 +158,7 @@ internal fun ShortsReel(
                                 player = player,
                                 layout = layout,
                                 pages = pages,
-                                people = ShortPeople(repository, viewer, userId, community, onSignIn, onChannel),
+                                people = ShortPeople(viewer, userId, community, onSignIn, onChannel),
                                 hooks = hooks.copy(
                                     onBlock = hooks.onBlock?.let { block ->
                                         { blockedVideo ->

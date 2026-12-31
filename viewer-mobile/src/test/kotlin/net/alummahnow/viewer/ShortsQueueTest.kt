@@ -57,9 +57,11 @@ class ShortsQueueTest {
 
     @Test
     fun `from a channel its Shorts come first, then the ones before, then everyone's`() {
-        val queue = ShortsQueue(Shorts(), startId = "c4", channelId = "ch")
+        val catalog = Shorts()
+        val queue = ShortsQueue(catalog, startId = "c4", channelId = "ch")
         assertEquals(listOf("c4", "c5", "c6", "c1", "c2", "c3", "p1", "p2"), queue.readToTheEnd())
         assertFalse(queue.hasMore)
+        assertEquals("everyone's from the newest", listOf("all/null", "all/p1"), catalog.asked.filter { it.startsWith("all/") })
     }
 
     @Test

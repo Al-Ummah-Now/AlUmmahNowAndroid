@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
@@ -186,7 +188,9 @@ fun CommentsSheet(
     actions: CommentsActions,
     onDismiss: () -> Unit,
     personalPhoto: Pair<String, String>? = null,
-    identity: ComposerIdentity? = null
+    identity: ComposerIdentity? = null,
+    /** What stands above the comments and scrolls with them: a Short's description. */
+    about: (@Composable () -> Unit)? = null
 ) {
     DraftSheet(onDismiss = onDismiss) {
         fun withPhoto(comment: ViewerComment): ViewerComment {
@@ -206,7 +210,7 @@ fun CommentsSheet(
                 )
             }
         }
-        CommentsContent(displayed, userId, isBlocked, actions, Modifier.fillMaxHeight(SHEET_HEIGHT), identity)
+        CommentsContent(displayed, userId, isBlocked, actions, Modifier.fillMaxHeight(SHEET_HEIGHT), identity, about)
     }
 }
 
@@ -217,7 +221,8 @@ fun CommentsContent(
     isBlocked: (CommentAuthor) -> Boolean,
     actions: CommentsActions,
     modifier: Modifier = Modifier,
-    identity: ComposerIdentity? = null
+    identity: ComposerIdentity? = null,
+    about: (@Composable () -> Unit)? = null
 ) {
     var replyTo by remember { mutableStateOf<ViewerComment?>(null) }
     var reportFor by remember { mutableStateOf<ViewerComment?>(null) }
@@ -233,43 +238,66 @@ fun CommentsContent(
         return
     }
     Column(modifier.navigationBarsPadding().imePadding().testTag("comments-sheet")) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
-        ) {
-            Text(
-                stringResource(R.string.viewer_comments),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f).semantics { heading() }
-            )
-            FanousChip(stringResource(R.string.viewer_sort_top), state.sort == CommentSort.TOP, { actions.onSort(CommentSort.TOP) })
-            FanousChip(stringResource(R.string.viewer_sort_newest), state.sort == CommentSort.NEWEST, {
-                actions.onSort(CommentSort.NEWEST)
-            })
+        val top: @Composable () -> Unit = {
+            Column {
+                about?.invoke()
+                if (about != null) HorizontalDivider()
+                CommentsHeader(state.sort, actions.onSort)
+            }
         }
-        HorizontalDivider()
+        if (about == null) {
+            top()
+            HorizontalDivider()
+        }
         Box(Modifier.weight(1f)) {
             when {
-                state.loading -> Box(Modifier.fillMaxWidth().padding(FanousTokens.Spacing.xl), contentAlignment = Alignment.Center) {
-                    LanternLoader()
+                state.loading || state.failed -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (about != null) top()
+                    if (state.loading) CommentsLoading() else CommentsFailed(actions.onRetry)
                 }
-                state.failed -> Column(Modifier.padding(FanousTokens.Spacing.lg)) {
-                    Text(stringResource(R.string.viewer_load_failed), color = MaterialTheme.colorScheme.error)
-                    FanousButton(stringResource(R.string.viewer_retry), onClick = actions.onRetry, kind = FanousButtonKind.Ghost)
-                }
-                else -> CommentList(state, userId, isBlocked, actions, onReply = { replyTo = it }, onReport = {
-                    if (state.signedIn) {
-                        reportFor =
-                            it
-                    } else {
-                        actions.onSignIn()
-                    }
-                })
+                else -> CommentList(
+                    state,
+                    userId,
+                    isBlocked,
+                    actions,
+                    top.takeIf { about != null },
+                    onReply = { replyTo = it },
+                    onReport = { if (state.signedIn) reportFor = it else actions.onSignIn() }
+                )
             }
         }
         HorizontalDivider()
         Composer(state, replyTo, identity, onCancelReply = { replyTo = null }, actions) { replyTo = null }
+    }
+}
+
+@Composable
+private fun CommentsHeader(sort: CommentSort, onSort: (CommentSort) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.sm)
+    ) {
+        Text(
+            stringResource(R.string.viewer_comments),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).semantics { heading() }
+        )
+        FanousChip(stringResource(R.string.viewer_sort_top), sort == CommentSort.TOP, { onSort(CommentSort.TOP) })
+        FanousChip(stringResource(R.string.viewer_sort_newest), sort == CommentSort.NEWEST, { onSort(CommentSort.NEWEST) })
+    }
+}
+
+@Composable
+private fun CommentsLoading() {
+    Box(Modifier.fillMaxWidth().padding(FanousTokens.Spacing.xl), contentAlignment = Alignment.Center) { LanternLoader() }
+}
+
+@Composable
+private fun CommentsFailed(onRetry: () -> Unit) {
+    Column(Modifier.padding(FanousTokens.Spacing.lg)) {
+        Text(stringResource(R.string.viewer_load_failed), color = MaterialTheme.colorScheme.error)
+        FanousButton(stringResource(R.string.viewer_retry), onClick = onRetry, kind = FanousButtonKind.Ghost)
     }
 }
 
@@ -279,12 +307,14 @@ private fun CommentList(
     userId: String?,
     isBlocked: (CommentAuthor) -> Boolean,
     actions: CommentsActions,
+    top: (@Composable () -> Unit)?,
     onReply: (ViewerComment) -> Unit,
     onReport: (ViewerComment) -> Unit
 ) {
     val visible = state.comments.filterNot { isBlocked(it.author) }
     val owner = ViewerOwnership(userId, LocalOwnChannels.current)
     LazyColumn(Modifier.fillMaxWidth().testTag("comments-list")) {
+        if (top != null) item(key = "about") { top() }
         if (state.settings == CommentSettings.HELD) {
             item(key = "held-mode") { Note(stringResource(R.string.viewer_comments_held_mode)) }
         }

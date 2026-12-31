@@ -26,8 +26,8 @@ private fun DiscoveryEntity.queued() = QueuedShort(id, thumbnailUrl) { anyBlocke
 
 /**
  * The Shorts one swipes through, in order: the one opened ([startId]), then, when it was opened on a channel
- * ([channelId]), that channel's Shorts after it and those before it, then everyone's (the website's order, newest first
- * from the one opened). It outlives the page's drawing, so Back from a channel finds the player where it was.
+ * ([channelId]), that channel's Shorts after it and those before it, then everyone's from the newest. Opened elsewhere,
+ * everyone's go on after the one opened. It outlives the page's drawing, so Back from a channel finds the player where it was.
  */
 internal class ShortsQueue(
     private val catalog: CatalogRepository,
@@ -92,7 +92,8 @@ internal class ShortsQueue(
     }
 
     private suspend fun readPublic() {
-        val after = cursor ?: startId
+        // After a channel's Shorts everyone's start at the newest; what was shown is not shown again
+        val after = cursor ?: startId.takeIf { channelId == null }
         val page = catalog.publicShorts(after)
         add(page.videos.map { it.queued() })
         cursor = page.cursor?.takeUnless { it == after }
