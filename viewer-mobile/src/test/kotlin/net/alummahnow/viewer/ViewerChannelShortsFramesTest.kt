@@ -1,13 +1,15 @@
 package net.alummahnow.viewer
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -35,6 +37,9 @@ class ViewerChannelShortsFramesTest(private val look: ViewerEngagementFramesTest
     private fun waitFor(text: String) =
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
 
+    /** Without a finger: a touch leaves a ripple that fades by the real clock, so two runs would draw two pictures. */
+    private fun SemanticsNodeInteraction.press() = performSemanticsAction(SemanticsActions.OnClick)
+
     @Test
     fun tallVideos() {
         RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
@@ -44,12 +49,12 @@ class ViewerChannelShortsFramesTest(private val look: ViewerEngagementFramesTest
         val title = checkNotNull(ChannelShortsFixture.shorts.first().title)
         waitFor(title)
         shoot("home_shorts")
-        compose.onNode(hasText(if (look.ar) "مرئيات" else "Videos") and hasClickAction()).performClick()
+        compose.onNode(hasText(if (look.ar) "مرئيات" else "Videos") and hasClickAction()).press()
         waitFor(title)
         compose.waitForIdle()
         shoot("tall_video")
-        if (device == DiscoveryFrameDevice.PHONE) compose.onNodeWithTag("channel-more-tabs").performClick()
-        compose.onNode(hasText(if (look.ar) "المقاطع القصيرة" else "Shorts") and hasClickAction()).performClick()
+        if (device == DiscoveryFrameDevice.PHONE) compose.onNodeWithTag("channel-more-tabs").press()
+        compose.onNode(hasText(if (look.ar) "المقاطع القصيرة" else "Shorts") and hasClickAction()).press()
         waitFor(checkNotNull(ChannelShortsFixture.shorts[1].title))
         compose.waitForIdle()
         shoot("shorts")
@@ -70,7 +75,7 @@ class ViewerChannelShortsFramesTest(private val look: ViewerEngagementFramesTest
         }
         val opened = checkNotNull(shorts[1].title)
         waitFor(opened)
-        compose.onNode(hasText(opened) and hasClickAction()).performClick()
+        compose.onNode(hasText(opened) and hasClickAction()).press()
         fun inPlayer(title: String) {
             compose.waitUntil(10_000) {
                 compose.onAllNodes(hasText(title) and hasTestTag("short-title")).fetchSemanticsNodes().isNotEmpty()
