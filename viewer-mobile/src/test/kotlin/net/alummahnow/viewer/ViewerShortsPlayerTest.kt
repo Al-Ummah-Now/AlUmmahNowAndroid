@@ -297,6 +297,9 @@ class ViewerShortsPlayerTest {
         val reads = catalog.asked.count { it == "content ch-1" }
         tap("Short $LAST")
         assertInShortsPlayer("s$LAST")
+        // The card is found again after others were swiped to
+        compose.onRoot().performTouchInput { swipeUp() }
+        waitFor { player.currentMediaItem?.mediaId == "s1" }
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitForText("Short $LAST")
         compose.onNodeWithText("Short $LAST").assertIsDisplayed()
@@ -327,8 +330,28 @@ class ViewerShortsPlayerTest {
         compose.onNodeWithTag("short-save").assertExists()
         compose.onNodeWithTag("short-more").performClick()
         waitForTag("short-report")
-        compose.onNodeWithTag("short-watch-later").assertExists()
         compose.onNodeWithTag("short-settings").assertExists()
+    }
+
+    @Test
+    fun theDescriptionAndWatchLaterStandAboveTheComments() {
+        show(signedIn = true, route = Routes.shorts("s1"))
+        assertInShortsPlayer("s1")
+        assertTrue(isGone("short-details"))
+        compose.onNodeWithTag("short-comments").performClick()
+        waitForTag("short-details")
+        compose.onNodeWithText("Description").assertIsDisplayed()
+        val watchLater = compose.onNodeWithTag("short-watch-later").fetchSemanticsNode().positionInRoot.y
+        assertTrue(watchLater < compose.onNodeWithText("Newest").fetchSemanticsNode().positionInRoot.y)
+    }
+
+    @Test
+    fun theTitleOpensTheDescriptionWithoutAnAccountToo() {
+        show(route = Routes.shorts("s1"))
+        assertInShortsPlayer("s1")
+        compose.onNodeWithTag("short-title").performClick()
+        waitForTag("short-details")
+        assertTrue("a guest has no Watch later", isGone("short-watch-later"))
     }
 
     private class SubscribedToShorts(own: ViewerRepository) : ViewerRepository by own {
