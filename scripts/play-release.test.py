@@ -47,6 +47,38 @@ class Notes(unittest.TestCase):
         self.assertFalse(notes.concerns(pull(title="fix(studio): x"), "viewer", modules))
         self.assertTrue(notes.concerns(pull(title="fix(studio): x", extra="Release note apps: viewer, tv"), "viewer", modules))
 
+    def test_a_note_about_studio_stays_in_studio(self):
+        # As in #255: Studio's screen, and shared modules that every app is built from
+        shared = pull(title="Sheets", en="In Studio's bulk edit, Apply stays in view.",
+                      files=("feature-studio/src/main/A.kt", "design/src/main/A.kt", "viewer-mobile/src/main/A.kt"))
+        got = {app: notes.compose([shared], app, notes.closure(module))["en"] for app, module in notes.MODULES.items()}
+        self.assertEqual(got.pop("studio"), "In Studio's bulk edit, Apply stays in view.")
+        self.assertEqual(got, dict.fromkeys(("viewer", "tv"), "Fixes and improvements."))
+        # The apps line and the title still decide, and a viewer change may mention Studio
+        for change in ({"extra": "Release note apps: viewer, studio"}, {"title": "fix(viewer): x"},
+                       {"files": ("viewer-mobile/src/main/A.kt",)}):
+            told = pull(**{"title": "x", "en": "The menu opens Studio.", "files": ("design/src/main/A.kt",), **change})
+            self.assertTrue(notes.concerns(told, "viewer", notes.closure("viewer-mobile")), change)
+
+    def test_an_app_without_a_change_of_its_own_gets_the_neutral_line(self):
+        for app, module in notes.MODULES.items():
+            other = "viewer" if app != "viewer" else "studio"
+            for change in ([], [pull(title=f"fix({other}): x")], [pull(extra=f"Release note apps: {other}")],
+                           [pull(en="none")], [pull(files=(f"{module}/src/test/A.kt",))]):
+                self.assertEqual(notes.compose(change, app, notes.closure(module)),
+                                 {"en": "Fixes and improvements.", "ar": "إصلاحات وتحسينات."}, (app, change))
+            for lang, folder in (("en", "en-US"), ("ar", "ar")):
+                file = notes.ROOT / module / "src/main/play/release-notes" / folder / "internal.txt"
+                self.assertEqual(file.read_text(encoding="utf-8").strip(), notes.FALLBACK[lang])
+
+    def test_an_admin_change_reaches_no_other_app(self):
+        shared = ("admin-mobile/src/main/A.kt", "design/src/main/A.kt")
+        for app, module in notes.MODULES.items():
+            modules = notes.closure(module)
+            self.assertFalse(notes.concerns(pull(title="fix(admin): x", files=shared), app, modules))
+            self.assertTrue(notes.concerns(pull(title=f"fix(admin, {app}): x", files=shared), app, modules))
+            self.assertTrue(notes.concerns(pull(title="fix(admin): x", extra=f"Release note apps: {app}"), app, modules))
+
     def test_modules_follow_the_build(self):
         self.assertIn("core-bridge", notes.closure("studio-mobile"))
         self.assertNotIn("feature-studio", notes.closure("viewer-mobile"))

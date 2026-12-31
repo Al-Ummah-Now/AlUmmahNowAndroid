@@ -7,7 +7,9 @@ Every pull request says what changed for people who use the app, in its descript
     Release note (ar): يتحقق الاستوديو الآن من المساحة الفارغة على هاتفك قبل تجهيز المرئي.
 
 or only `Release note: none`. A note goes to the apps in `Release note apps: studio, viewer` when the description has
-that line, else to the app in the title's scope (`fix(studio): …`), else to every app that contains a changed module.
+that line, else to the app in the title's scope (`fix(studio): …`), else to every app that contains a changed module,
+except that a note about Studio by name stays in Studio. `fix(admin): …` goes to none of them: Admin has no notes. An
+app without a note of its own says "Fixes and improvements."
 
     release-notes.py write --app studio --since v2026.12.21 --until v2026.12.22 --play-dir studio-mobile/src/main/play
         writes release-notes/{en-US,ar}/internal.txt, newest first, whole notes only, at most 500 characters each
@@ -35,6 +37,7 @@ COMMITS = """query($owner: String!, $repo: String!, $until: String!, $after: Str
     history(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes {
       oid associatedPullRequests(first: 10) { nodes { state baseRefName mergeCommit { oid } } } } } } } }
 }"""
+STUDIO = re.compile(r"\bStudio\b")
 LINE = re.compile(r"^\s*Release note(?P<kind> \(ar\)| apps)?:\s*(?P<text>.*?)\s*$", re.IGNORECASE)
 
 
@@ -87,14 +90,19 @@ def closure(module: str, root: pathlib.Path = ROOT) -> set[str]:
 
 
 def concerns(pull: dict, app: str, modules: set[str]) -> bool:
-    if named := apps_line(parse(pull["body"])):
+    note = parse(pull["body"])
+    if named := apps_line(note):
         return app in named
     scope = re.match(r"^\w+\(([^)]*)\)", pull["title"])
-    scoped = {s.strip().lower() for s in scope[1].split(",")} & set(MODULES) if scope else set()
+    scoped = {s.strip().lower() for s in scope[1].split(",")} & {*MODULES, "admin"} if scope else set()
     if scoped:
         return app in scoped
     parts = [f["path"].split("/") for f in pull["files"]]
-    return any(p[0] in modules and p[1:2] == ["src"] and "test" not in p[2].lower() for p in parts if len(p) > 3)
+    changed = {p[0] for p in parts if len(p) > 3 and p[1] == "src" and "test" not in p[2].lower()}
+    # Shared modules are in every app, but a note that names Studio tells the other apps' users nothing
+    if app != "studio" and STUDIO.search(note.get("en", "")) and changed & closure(MODULES["studio"]):
+        return False
+    return bool(changed & modules)
 
 
 def compose(pulls: list[dict], app: str, modules: set[str], limit: int = PLAY_MAX) -> dict[str, str]:
