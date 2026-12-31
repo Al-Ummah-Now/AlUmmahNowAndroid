@@ -267,6 +267,8 @@ fun AunVideoPlayer(
         when {
             ui.hasError -> PlayerErrorScreen(
                 onRetry = {
+                    // The place a stream stopped at may be gone from it: the same error would come again.
+                    if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
                     player.prepare()
                     player.play()
                 },

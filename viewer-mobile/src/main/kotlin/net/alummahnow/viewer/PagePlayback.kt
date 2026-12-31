@@ -5,6 +5,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
@@ -28,7 +30,7 @@ import net.alummahnow.player.ResumeRules
  */
 internal class PagePlayback : ViewModel() {
     /** A page that plays: one opening of a video, Short or stream. A link can change the video of the same entry. */
-    private data class Page(val key: String, val entryId: String, val mediaId: String?)
+    private data class Page(val key: String, val entryId: String, val mediaId: String?, val isShort: Boolean)
 
     /** Where a page was left: gone on from there on the way back to it. */
     private class Left(val mediaId: String, val startMs: Long, val playing: Boolean)
@@ -41,6 +43,19 @@ internal class PagePlayback : ViewModel() {
         private set
 
     private val left = mutableMapOf<String, Left>()
+
+    /** The page under the one on top, whose video waits for the way back. */
+    private var held: Page? = null
+
+    private val castEnds = object : Player.Listener {
+        /** The phone takes over what the TV played. With no page that shows it, it must not be heard. */
+        override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
+            val player = player ?: return
+            if (top != null || player.currentMediaItem == null || playsElsewhere(player)) return
+            player.pause()
+            if (held == null) close(player)
+        }
+    }
 
     /** Told once the player connects: the page on top came, or the last one went, before it did. */
     private var unsettled = false
@@ -61,7 +76,9 @@ internal class PagePlayback : ViewModel() {
         if (page == before) return
         top = page
         if (page != null) isWanted = true
-        val held = before != null && under != null && under.id == before.entryId
+        val isHeld = before != null && under?.id == before.entryId
+        held = null
+        if (isHeld && page == null) hold(before, under)
         val player = player
         if (player == null) {
             unsettled = true
@@ -69,15 +86,31 @@ internal class PagePlayback : ViewModel() {
             if (before != null) leave(before, player)
             if (page != null) {
                 arrive(page, player, first = before == null)
-            } else if (before != null && !held) {
+            } else if (before != null && !isHeld) {
                 close(player)
             }
         }
-        if (before != null && !held) left -= before.key
+        if (before != null && !isHeld) left -= before.key
+    }
+
+    /** Home from the page over it: the video under it goes too, and nothing is left to play from the notification. */
+    private fun hold(page: Page, entry: NavBackStackEntry) {
+        held = page
+        entry.lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_DESTROY && held == page) {
+                    held = null
+                    // Not connected while the activity is made anew: closed once it is.
+                    player?.let(::close) ?: run { unsettled = true }
+                }
+            }
+        )
     }
 
     fun connect(player: Player?) {
+        this.player?.removeListener(castEnds)
         this.player = player
+        player?.addListener(castEnds)
         if (player == null || !unsettled) return
         unsettled = false
         val page = top
@@ -98,7 +131,15 @@ internal class PagePlayback : ViewModel() {
         val mine = left[page.key]
         val loaded = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING
         when {
-            mine?.mediaId == item.mediaId -> if (mine.playing) player.play()
+            mine?.mediaId == item.mediaId -> {
+                // A stream went on meanwhile, maybe past the place it was left at.
+                if (player.isCurrentMediaItemLive) {
+                    player.seekToDefaultPosition()
+                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                }
+                // The Shorts player starts its clip itself, once it shows it: it may show another one now.
+                if (mine.playing && !page.isShort) player.play()
+            }
             // Playing in the background since before: its own page goes on with it.
             mine == null && first && loaded && item.mediaId == page.mediaId && !MediaItems.isAudioOnly(item) -> player.play()
             else -> {
@@ -139,7 +180,7 @@ internal class PagePlayback : ViewModel() {
         val arguments = entry.arguments
         val id = arguments?.getString(if (route == Routes.SHORTS) "start" else "id")
         val from = "${arguments?.getLong("t")}/${arguments?.getString("list")}"
-        return Page("${entry.id}/$id/$from", entry.id, id)
+        return Page("${entry.id}/$id/$from", entry.id, id, isShort = route == Routes.SHORTS)
     }
 }
 
