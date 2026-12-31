@@ -600,6 +600,7 @@ internal fun ViewerNavHost(
             onSearch = openSearch,
             hooks = ShortsHooks(
                 credits = playerCredits,
+                takeStart = { playback.takeStart(entry, it) },
                 onOpenUrl = { url ->
                     val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
                     if (route != null) nav.navigate(route) else openExternal(context, url)

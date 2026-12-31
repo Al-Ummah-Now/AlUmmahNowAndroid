@@ -69,6 +69,15 @@ internal class PagePlayback : ViewModel() {
         return left[page.key]?.takeIf { it.mediaId == page.mediaId }?.startMs
     }
 
+    /**
+     * Where the Shorts player of [entry] was left, for the way back to the same Short ([mediaId]). Said once: a Short that
+     * is swiped away and back starts again.
+     */
+    fun takeStart(entry: NavBackStackEntry, mediaId: String): Long? {
+        val page = pageOf(entry) ?: return null
+        return left.remove(page.key)?.takeIf { it.mediaId == mediaId }?.startMs
+    }
+
     /** The navigation moved: [under] is the entry below the one on top. Called before the new page is drawn. */
     fun onTop(entry: NavBackStackEntry?, under: NavBackStackEntry?) {
         val page = entry?.let(::pageOf)
@@ -181,7 +190,7 @@ internal class PagePlayback : ViewModel() {
         if (route != Routes.WATCH && route != Routes.LIVE && route != Routes.SHORTS) return null
         val arguments = entry.arguments
         val id = arguments?.getString(if (route == Routes.SHORTS) "start" else "id")
-        val from = "${arguments?.getLong("t")}/${arguments?.getString("list")}"
+        val from = "${arguments?.getLong("t")}/${arguments?.getString("list")}/${arguments?.getString("channel")}"
         return Page("${entry.id}/$id/$from", entry.id, id, isShort = route == Routes.SHORTS)
     }
 }
