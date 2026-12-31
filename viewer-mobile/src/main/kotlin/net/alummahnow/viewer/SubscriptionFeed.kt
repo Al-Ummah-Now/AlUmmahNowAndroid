@@ -44,7 +44,7 @@ internal fun SubscriptionFeed(
     channelBlocked: (String?, String?) -> Boolean,
     header: @Composable () -> Unit
 ) {
-    val feed = rememberVideoFeed(userId, repository::subscriptionFeed)
+    val feed = rememberVideoFeed(userId, isKept = true, repository::subscriptionFeed)
     val row = rememberSubscriptionRow(repository, userId)
     val channels by row.state.collectAsStateWithLifecycle()
     val videos = filter(feed.videos)

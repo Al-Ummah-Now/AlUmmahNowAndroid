@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -293,8 +294,13 @@ object Routes {
     const val EXPLORE = "explore"
     const val SUBSCRIPTIONS = "subscriptions"
     const val ALL_SUBSCRIPTIONS = "subscriptions/all"
-    const val SHORTS = "shorts?start={start}"
-    fun shorts(id: String? = null) = id?.let { "shorts?start=${Uri.encode(it)}" } ?: "shorts"
+    const val SHORTS = "shorts?start={start}&channel={channel}"
+
+    /** The Shorts player at [id]. Opened on a channel's page ([channelId]), it goes on with that channel's Shorts. */
+    fun shorts(id: String? = null, channelId: String? = null): String {
+        val query = listOfNotNull(id?.let { "start=${Uri.encode(it)}" }, channelId?.let { "channel=${Uri.encode(it)}" })
+        return "shorts" + if (query.isEmpty()) "" else "?" + query.joinToString("&")
+    }
     const val CHANNEL = "channel/{id}?handle={handle}"
     fun channel(id: String, byHandle: Boolean = false) = "channel/${Uri.encode(id)}?handle=$byHandle"
     const val PLAYLIST = "playlist/{id}"
@@ -303,7 +309,10 @@ object Routes {
     fun search(category: String? = null) = category?.let { "search?category=${Uri.encode(it)}" } ?: "search"
     const val WATCH = "watch/{id}?t={t}&list={list}"
 
-    /** [startSeconds] is a link's `?t=`: where playback starts. [list] is the public playlist it plays from. */
+    /**
+     * A video by its id, from any list, link or notification: a Short shows in the Shorts player there, unless it plays
+     * from a [list], the public playlist. [startSeconds] is a link's `?t=`: where playback starts.
+     */
     fun watch(id: String, startSeconds: Long? = null, list: String? = null): String {
         val query = listOfNotNull(
             startSeconds?.takeIf { it > 0 }?.let { "t=$it" },
@@ -575,6 +584,53 @@ internal fun ViewerNavHost(
         )
     }
     var composingPost by remember(userId, acting?.id) { mutableStateOf(false) }
+
+    // The Shorts player, for its own address and for every video opened by id that is a Short
+    val shortsPage: @Composable (NavBackStackEntry, String?, String?, VideoDetail?) -> Unit = { entry, start, channelId, first ->
+        val player = playback.playerFor(entry)
+        ShortsRoute(
+            repository = container.catalog,
+            startId = start,
+            channelId = channelId,
+            first = first,
+            player = player,
+            blocks = container.blockStore,
+            people = ShortPeople(container.catalog, viewerRepo, userId, community, account::signIn) { nav.navigate(Routes.channel(it)) },
+            onBack = { nav.popBackStack() },
+            onSearch = openSearch,
+            hooks = ShortsHooks(
+                credits = playerCredits,
+                onOpenUrl = { url ->
+                    val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
+                    if (route != null) nav.navigate(route) else openExternal(context, url)
+                },
+                onEdit = { openPage("$siteRoot/studio/video/${Uri.encode(it.id)}/edit") },
+                download = watchActions(
+                    context,
+                    viewerRepo,
+                    userId.takeIf { signedIn },
+                    offlineDownloads,
+                    locale.language,
+                    openPage,
+                    openPage
+                ).download,
+                onOtherVideo = { id ->
+                    nav.navigate(Routes.watch(Uri.encode(id))) { popUpTo(entry.destination.id) { inclusive = true } }
+                },
+                record = { video ->
+                    RecordWatchProgress(
+                        viewerRepo,
+                        signedIn,
+                        container.watchProgress,
+                        player,
+                        video.id,
+                        resumable = false,
+                        appScope = container.appScope
+                    )
+                }
+            )
+        )
+    }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(
             Routes.SEARCH,
@@ -642,7 +698,8 @@ internal fun ViewerNavHost(
                         viewer = viewerRepo.takeIf { signedIn },
                         onSignIn = account::signIn,
                         isOwnChannel = hideSubscription,
-                        live = container.live
+                        live = container.live,
+                        onShort = { channel, id -> nav.navigate(Routes.shorts(id, channel)) { launchSingleTop = true } }
                     )
                 }
             }
@@ -665,34 +722,17 @@ internal fun ViewerNavHost(
         }
         composable(
             Routes.SHORTS,
-            arguments = listOf(
-                navArgument("start") {
+            arguments = listOf("start", "channel").map { name ->
+                navArgument(name) {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
                 }
-            )
-        ) { entry ->
-            val player = playback.playerFor(entry)
-            ShortsReel(
-                repository = container.catalog,
-                startId = entry.arguments?.getString("start"),
-                player = player,
-                onBack = { nav.popBackStack() },
-                onSearch = openSearch,
-                blocked = container.blockStore::isChannelBlocked,
-                onChannel = { nav.navigate(Routes.channel(it)) },
-                viewer = viewerRepo,
-                userId = userId,
-                community = community,
-                onSignIn = account::signIn,
-                inPip = inPip,
-                pip = rememberPlayerPictureInPicture(pip, player)
-            )
-        }
+            }
+        ) { entry -> shortsPage(entry, entry.arguments?.getString("start"), entry.arguments?.getString("channel"), null) }
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog, locale.language))
-            val timeline = rememberVideoFeed(container.catalog, container.catalog::newestVideos)
+            val timeline = rememberVideoFeed(container.catalog, isKept = true, container.catalog::newestVideos)
             val timelineVideos = remember(timeline.videos, blockedEntries) { container.blockStore.filterVideos(timeline.videos) }
             val state by vm.state.collectAsStateWithLifecycle()
             val liveVm: LiveListViewModel = viewModel(factory = LiveListViewModel.Factory(container.live))
@@ -786,6 +826,10 @@ internal fun ViewerNavHost(
                 }
             }
             val currentVideo = (filteredState as? WatchUiState.Content)?.video
+            if (listId == null && currentVideo?.opensAsShort == true) {
+                shortsPage(entry, id, null, currentVideo)
+                return@composable
+            }
             // The channel, or one credited on the video
             val blockedHere = remember(currentVideo, blockedEntries) {
                 currentVideo?.summary?.let {

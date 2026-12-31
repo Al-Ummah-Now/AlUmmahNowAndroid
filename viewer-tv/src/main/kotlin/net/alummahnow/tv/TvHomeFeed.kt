@@ -26,7 +26,7 @@ internal fun TvHomeFeed(catalog: CatalogRepository, modifier: Modifier = Modifie
     val locale = currentLocale()
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(catalog, locale.language))
     val state by vm.state.collectAsStateWithLifecycle()
-    val timeline = rememberVideoFeed(catalog, catalog::newestVideos)
+    val timeline = rememberVideoFeed(catalog, load = catalog::newestVideos)
     LazyColumn(modifier.background(MaterialTheme.colorScheme.background)) {
         items((state as? HomeUiState.Content)?.rails.orEmpty(), key = { it.key }) { rail ->
             VideoRail(

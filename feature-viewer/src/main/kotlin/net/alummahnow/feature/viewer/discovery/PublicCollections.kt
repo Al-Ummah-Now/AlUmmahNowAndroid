@@ -35,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,8 +70,12 @@ import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
+import net.alummahnow.design.components.ShortCard
+import net.alummahnow.design.components.ShortsColumns
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.design.components.VideoRail
+import net.alummahnow.design.components.rememberKept
+import net.alummahnow.design.components.rememberKeptAnswer
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.format.countLabel
@@ -99,10 +102,12 @@ fun PublicChannelScreen(
     onSignIn: (() -> Unit)? = null,
     isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean = { _, _ -> false },
     /** What is live on the channel; without it the page has no live card and no Live tab. */
-    live: LiveRepository? = null
+    live: LiveRepository? = null,
+    /** Opens a Short among this channel's (channel id, Short id); without it [onOpen] gets it as a "short". */
+    onShort: ((String, String) -> Unit)? = null
 ) {
     var attempt by remember(id, byHandle) { mutableIntStateOf(0) }
-    var state by remember(repository, id, byHandle) { mutableStateOf<Result<PublicChannel>?>(null) }
+    var state by rememberKept("channel", repository, id, byHandle) { mutableStateOf<Result<PublicChannel>?>(null) }
 
     // A page that is there stays when it is read again and that fails
     suspend fun read() {
@@ -115,6 +120,10 @@ fun PublicChannelScreen(
         // The person sees the channel's videos: they are not "new" in the list of subscriptions any more
         LaunchedEffect(viewer, channel.channel.id) { viewer.visited(channel.channel.id) }
     }
+    val open: (String, String) -> Unit = { type, item ->
+        val of = channel?.channel?.id
+        if (type == "short" && onShort != null && of != null) onShort(of, item) else onOpen(type, item)
+    }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when {
             state == null -> CircularProgressIndicator(Modifier.padding(16.dp))
@@ -126,7 +135,7 @@ fun PublicChannelScreen(
                 stringResource(R.string.collection_channel_hidden),
                 Modifier.padding(16.dp)
             )
-            else -> ChannelBody(channel, repository, onOpen, isBlocked, viewer, onSignIn, isOwnChannel, live) { read() }
+            else -> ChannelBody(channel, repository, open, isBlocked, viewer, onSignIn, isOwnChannel, live) { read() }
         }
     }
 }
@@ -288,7 +297,7 @@ private fun ChannelIdentity(header: DiscoveryEntity, viewer: ViewerRepository?, 
                 )
                 val details = joinMeta(
                     header.handle?.let { "@$it" },
-                    header.subscribersCount?.let {
+                    header.subscribersCount?.takeIf { it > 0 }?.let {
                         countLabel(R.plurals.collection_subscriber_count, it)
                     }
                 )
@@ -358,21 +367,8 @@ private fun ChannelTabContent(
     isBlocked: (String?, String?) -> Boolean,
     lead: (@Composable () -> Unit)?
 ) {
-    var entries by remember(id, tab, refreshes) { mutableStateOf(emptyList<DiscoveryEntity>()) }
-    var next by remember(id, tab, refreshes) { mutableStateOf<String?>(null) }
-    var cursor by remember(id, tab, refreshes) { mutableStateOf<String?>(null) }
-    var attempt by remember(id, tab, refreshes) { mutableIntStateOf(0) }
-    var loading by remember(id, tab, refreshes) { mutableStateOf(true) }
-    var failed by remember(id, tab, refreshes) { mutableStateOf(false) }
-    LaunchedEffect(repository, id, tab, refreshes, cursor, attempt) {
-        loading = true
-        val result = readPublic { repository.publicChannelContent(id, tab, cursor) }
-        failed = result.isFailure
-        result.getOrNull()?.let { page ->
-            next = page.cursor?.takeUnless { it == cursor }
-            entries = (entries + page.items).distinctBy { it.id }
-        }
-        loading = false
+    val list = rememberPagedItems<DiscoveryEntity>("channel-tab", repository, id, tab, refreshes, key = { it.id }) { cursor ->
+        repository.publicChannelContent(id, tab, cursor).let { it.items to it.cursor }
     }
     val type = when (tab) {
         "playlists" -> "playlist"
@@ -380,22 +376,28 @@ private fun ChannelTabContent(
         "community" -> "post"
         else -> "video"
     }
-    val visible = entries.filterNot { it.isBlockedBy(isBlocked) }
+    val visible = list.items.filterNot { it.isBlockedBy(isBlocked) }
+    val language = currentLocale().language
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(240.dp),
+        columns = if (type == "short") ShortsColumns else GridCells.Adaptive(240.dp),
+        modifier = Modifier.testTag("channel-$tab"),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (lead != null) item(key = "live-now", span = { GridItemSpan(maxLineSpan) }) { lead() }
         items(visible, key = { it.id }) { entity ->
-            DiscoveryCard(entity, type) { onOpen(type, entity.id) }
+            if (type == "short") {
+                ShortCard(entity.card(language), onClick = { onOpen(type, entity.id) })
+            } else {
+                DiscoveryCard(entity, type) { onOpen(type, entity.id) }
+            }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             when {
-                loading -> CircularProgressIndicator(Modifier.padding(16.dp))
-                failed -> CollectionRetry { attempt++ }
-                next != null -> Button({ cursor = next }, Modifier.padding(16.dp)) { Text(stringResource(R.string.discovery_more)) }
+                list.isLoading -> CircularProgressIndicator(Modifier.padding(16.dp))
+                list.hasFailed -> CollectionRetry(list::retry)
+                list.hasMore -> Button(list::more, Modifier.padding(16.dp)) { Text(stringResource(R.string.discovery_more)) }
                 visible.isEmpty() -> Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
             }
         }
@@ -422,30 +424,13 @@ private fun LazyListScope.sectionItems(
     ).map { (type, items) -> type to items.filterNot { it.isBlockedBy(isBlocked) } }
     if (videos.isEmpty() && content.streams.isEmpty() && other.all { it.second.isEmpty() }) return
     item(key = section.id) {
-        val language = currentLocale().language
         val title = section.title?.trim()?.takeUnless { it.isEmpty() || GENERIC_SECTION.matches(it) }
             ?: stringResource(sectionTitle(section))
         Column {
             if (videos.isEmpty()) {
                 SectionHeader(title)
             } else {
-                VideoRail(
-                    title,
-                    videos.map { it.card(language) },
-                    onItemClick = { item ->
-                        onOpen(
-                            if (videos.firstOrNull { it.id == item.id }?.isShort ==
-                                true
-                            ) {
-                                "short"
-                            } else {
-                                "video"
-                            },
-                            item.id
-                        )
-                    },
-                    cardWidth = 256.dp
-                )
+                SectionVideos(title, videos, isShorts = section.type == "shorts", onOpen)
             }
             SectionStreams(content.streams, onOpen)
             other.forEach { (type, items) ->
@@ -465,6 +450,20 @@ private fun LazyListScope.sectionItems(
             }
         }
     }
+}
+
+/** A section's videos in a row: tall cards when they are all Shorts. */
+@Composable
+private fun SectionVideos(title: String, videos: List<DiscoveryEntity>, isShorts: Boolean, onOpen: (String, String) -> Unit) {
+    val language = currentLocale().language
+    val shorts = videos.filter { isShorts || it.isShort }.map { it.id }.toSet()
+    VideoRail(
+        title,
+        videos.map { it.card(language) },
+        onItemClick = { onOpen(if (it.id in shorts) "short" else "video", it.id) },
+        cardWidth = 256.dp,
+        isShorts = isShorts
+    )
 }
 
 /** What a channel is credited on, without what a blocked channel is on. */
@@ -536,10 +535,7 @@ fun PublicPlaylistScreen(
 ) {
     var attempt by remember(id) { mutableIntStateOf(0) }
     val language = currentLocale().language
-    val result by produceState<Result<net.alummahnow.core.bridge.catalog.PublicPlaylist>?>(null, repository, id, attempt) {
-        value = null
-        value = readPublic { repository.publicPlaylist(id) }
-    }
+    val result by rememberKeptAnswer("playlist", repository, id, attempt) { readPublic { repository.publicPlaylist(id) } }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(240.dp),
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -561,11 +557,14 @@ fun PublicPlaylistScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    Text(
-                        countLabel(R.plurals.explore_video_count, data.playlist.videosCount ?: videos.size.toLong()),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    val count = data.playlist.videosCount ?: videos.size.toLong()
+                    if (count > 0) {
+                        Text(
+                            countLabel(R.plurals.explore_video_count, count),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     val description = data.playlist.descriptionLocalized[language] ?: data.playlist.description
                     description?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

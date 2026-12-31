@@ -63,7 +63,12 @@ import org.robolectric.annotation.Config
 class BackThenPlayAnotherTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val catalog = SlowCatalog(listOf("v-1", "v-2", "v-3").map { sampleSafetyVideo(it, "ch-$it", "Channel $it", "Video $it") })
+    /** v-3 is a Short. */
+    private val catalog = SlowCatalog(
+        listOf("v-1", "v-2", "v-3").map {
+            sampleSafetyVideo(it, "ch-$it", "Channel $it", "Video $it").copy(isShortFormat = it == "v-3")
+        }
+    )
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private val player by lazy { TapePlayer { compose.mainClock.currentTime } }
     private lateinit var progress: DeviceWatchProgress
@@ -184,14 +189,15 @@ class BackThenPlayAnotherTest {
     @Test
     fun theOldVideoIsSilentWhileTheNextOneLoads() {
         show()
-        for (route in listOf(Routes.watch("v-2"), Routes.watch("v-2", list = "p-1"), Routes.shorts("v-2"))) {
+        val next = listOf(Routes.watch("v-2") to "v-2", Routes.watch("v-2", list = "p-1") to "v-2", Routes.shorts("v-3") to "v-3")
+        for ((route, id) in next) {
             openAndPlay("v-1")
-            val details = catalog.hold("v-2")
+            val details = catalog.hold(id)
             // From the page itself: a related video, or a notification or link that arrives while it plays.
             open(route)
             assertSilent()
             details.complete(Unit)
-            waitFor("$route plays") { player.sounding == "v-2" }
+            waitFor("$route plays") { player.sounding == id }
             // A video over a video takes its place; a Short is a page over it.
             repeat(if (route.startsWith("shorts")) 2 else 1) {
                 back()
@@ -517,6 +523,7 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
 
     private var item: MediaItem? = null
     private var wanted = false
+    private var repeats = REPEAT_MODE_OFF
     private var prepared = false
     private var from = 0L
     private var since = 0L
@@ -547,6 +554,7 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
                 }
             )
             .setDeviceInfo(DeviceInfo.Builder(if (casting) DeviceInfo.PLAYBACK_TYPE_REMOTE else DeviceInfo.PLAYBACK_TYPE_LOCAL).build())
+            .setRepeatMode(repeats)
             .setPlayWhenReady(wanted, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlayerError(error)
             .setPlaybackState(
@@ -575,6 +583,7 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) = done { wanted = playWhenReady }
+    override fun handleSetRepeatMode(repeatMode: Int) = done { repeats = repeatMode }
     override fun handlePrepare() = done {
         prepared = true
         error = null

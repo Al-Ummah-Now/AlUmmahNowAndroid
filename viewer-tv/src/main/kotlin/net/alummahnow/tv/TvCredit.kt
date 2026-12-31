@@ -310,7 +310,7 @@ private fun TvChannelRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            row.subscribers?.takeUnless { plain }?.let {
+            row.subscribers?.takeUnless { plain || it <= 0 }?.let {
                 Text(subscribersLabel(it), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary.color, maxLines = 1)
             }
         }

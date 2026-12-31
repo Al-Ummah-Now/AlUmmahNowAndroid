@@ -106,6 +106,17 @@ object TrackOptions {
         return SubtitleOption(format?.language, format?.label)
     }
 
+    /**
+     * For a video that is loaded now: only the API's default caption track starts on (the website's rule), with no
+     * language preference from the app, and no override or Off carried over from the last video.
+     */
+    fun forNewVideo(params: TrackSelectionParameters): TrackSelectionParameters = params.buildUpon()
+        .setPreferredTextLanguage(null)
+        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+        .build()
+
     /** The player's captions button: off when they are on; else [last], when this video has it, or its first captions. */
     fun toggleSubtitle(params: TrackSelectionParameters, tracks: Tracks, last: SubtitleOption?): TrackSelectionParameters {
         val options = subtitles(tracks)

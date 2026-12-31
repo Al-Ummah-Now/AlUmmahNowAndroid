@@ -8,12 +8,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -64,7 +67,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -202,18 +208,7 @@ fun AunVideoPlayer(
         val credits = extras.credits
         // Where a link cannot be pressed (a TV, the small window) the credit stays a line of the caption.
         val plainCredits = isTv || isInPictureInPicture
-        val cues = remember(ui.cues, plainCredits, credits) {
-            ui.cues.mapNotNull { it.text }.map {
-                // With `playerCredits` off the credit line is left out of the caption, as the website does.
-                val split = splitQuranCredit(it.toString())
-                val credit = when {
-                    !credits -> QuranCaptionCredit(split.text)
-                    plainCredits -> QuranCaptionCredit(it.toString())
-                    else -> split
-                }
-                CaptionCue(credit, vowelMarkRuns(it))
-            }
-        }
+        val cues = rememberCaptionCues(ui, plainCredits, credits)
         val linkCredits = cues.any { it.credit.credited }
         // On a short frame (a phone held upright) a caption has no room between the timeline and the buttons in the
         // middle: play and skip move into the bottom row, as the website's player has them, for as long as captions are on.
@@ -375,22 +370,93 @@ private fun ChapterToast(chapters: List<Chapter>, positionMs: Long, modifier: Mo
 
 private const val CHAPTER_TOAST_MS = 3_000L
 
+/** The captions on screen, each with its Quran credit apart; [plain] keeps the credit a line of the caption. */
+@Composable
+private fun rememberCaptionCues(ui: PlayerUiState, plain: Boolean, credits: Boolean): List<CaptionCue> =
+    remember(ui.cues, plain, credits) {
+        ui.cues.mapNotNull { it.text }.map {
+            // With `playerCredits` off the credit line is left out of the caption, as the website does.
+            val split = splitQuranCredit(it.toString())
+            val credit = when {
+                !credits -> QuranCaptionCredit(split.text)
+                plain -> QuranCaptionCredit(it.toString())
+                else -> split
+            }
+            CaptionCue(credit, vowelMarkRuns(it))
+        }
+    }
+
+/**
+ * The Shorts player's picture with its captions: a tap pauses and plays. [captionRoom] is what the page's own words and
+ * buttons take from the caption; [actions] are more things TalkBack offers on it (the next and the previous Short).
+ */
 @OptIn(UnstableApi::class)
 @Composable
-fun ShortVideoSurface(player: Player, poster: String?, modifier: Modifier = Modifier, pip: PlayerPictureInPicture? = null) {
-    ContentFrame(
-        player = player,
-        modifier = modifier.reportBounds(pip).background(Color.Black).pointerInput(player) {
-            detectTapGestures(onTap = { if (player.isPlaying) player.pause() else player.play() })
-        },
-        shutter = { Shutter(poster) }
-    )
+fun ShortVideoSurface(
+    player: Player,
+    poster: String?,
+    modifier: Modifier = Modifier,
+    captionRoom: PaddingValues = PaddingValues(16.dp),
+    credits: Boolean = true,
+    actions: List<CustomAccessibilityAction> = emptyList()
+) {
+    val ui = rememberPlayerUiState(player)
+    val captionStyle = rememberCaptionStyleState()
+    // While it still loads it is on its way to play, and a tap stops that as well
+    val plays = ui.isPlaying || player.playWhenReady
+    val label = stringResource(if (plays) R.string.aun_player_pause else R.string.aun_player_play)
+    Box(
+        modifier
+            .background(Color.Black)
+            .clickable(interactionSource = null, indication = null, onClickLabel = label, role = Role.Button) {
+                if (player.playWhenReady) player.pause() else player.play()
+            }
+            .semantics { customActions = actions }
+            .testTag("short-video"),
+        contentAlignment = Alignment.Center
+    ) {
+        ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
+        if (!plays && !ui.hasError) {
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(PLAY_BUTTON).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(12.dp)
+            )
+        }
+        val cues = rememberCaptionCues(ui, plain = false, credits = credits)
+        CueOverlay(
+            cues = cues,
+            linkCredits = cues.any { it.credit.credited },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(captionRoom),
+            bottomPadding = 0.dp,
+            sidePadding = 0.dp,
+            maxHeight = null,
+            onOpenCredit = ::openQuranCredit,
+            style = captionStyle.style
+        )
+    }
+}
+
+/** The captions button's state: [isOn], and [toggle] for on and off. */
+class CaptionsSwitch internal constructor(val isOn: Boolean, val toggle: () -> Unit)
+
+/** The captions of what plays, on or off, the last ones chosen again; null when the video has none. */
+@Composable
+fun rememberCaptionsSwitch(player: Player, ui: PlayerUiState = rememberPlayerUiState(player)): CaptionsSwitch? {
+    val shown = TrackOptions.selectedSubtitle(ui.params, ui.tracks).takeIf { it.language != null }
+    var last by remember(player) { mutableStateOf<SubtitleOption?>(null) }
+    LaunchedEffect(shown) { if (shown != null) last = shown }
+    if (TrackOptions.subtitles(ui.tracks).size <= 1) return null
+    return CaptionsSwitch(shown != null) {
+        player.trackSelectionParameters = TrackOptions.toggleSubtitle(player.trackSelectionParameters, ui.tracks, last)
+    }
 }
 
 @Composable
 private fun Shutter(poster: String?) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        VideoPoster(poster, Modifier.fillMaxSize())
+        VideoPoster(poster, Modifier.fillMaxSize(), hasBackdrop = false)
     }
 }
 
@@ -552,19 +618,14 @@ private fun TransportButtons(player: Player, ui: PlayerUiState, modifier: Modifi
 /** The website's captions button: on and off, the last captions chosen again; absent when the video has none. */
 @Composable
 private fun CaptionsButton(player: Player, ui: PlayerUiState) {
-    if (TrackOptions.subtitles(ui.tracks).size <= 1) return
-    val shown = TrackOptions.selectedSubtitle(ui.params, ui.tracks).takeIf { it.language != null }
-    var last by remember(player) { mutableStateOf<SubtitleOption?>(null) }
-    LaunchedEffect(shown) { if (shown != null) last = shown }
-    val on = shown != null
+    val captions = rememberCaptionsSwitch(player, ui) ?: return
+    val on = captions.isOn
     val label = stringResource(R.string.aun_player_subtitles)
     val state = stringResource(if (on) R.string.aun_player_subtitles_on else R.string.aun_player_subtitles_off)
     val lantern = siteLantern
     IconToggleButton(
         checked = on,
-        onCheckedChange = {
-            player.trackSelectionParameters = TrackOptions.toggleSubtitle(player.trackSelectionParameters, ui.tracks, last)
-        },
+        onCheckedChange = { captions.toggle() },
         modifier = Modifier.testTag("player-captions").semantics { stateDescription = state }
     ) {
         Icon(

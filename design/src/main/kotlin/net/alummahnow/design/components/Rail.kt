@@ -16,14 +16,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.alummahnow.design.theme.FanousTokens
 
-/** A titled horizontal rail of video cards. LazyRow mirrors automatically in RTL. */
+/** A titled horizontal rail of video cards, or of [ShortCard]s where it holds Shorts only. LazyRow mirrors in RTL. */
 @Composable
 fun VideoRail(
     title: String,
     items: List<VideoCardData>,
     onItemClick: (VideoCardData) -> Unit,
     modifier: Modifier = Modifier,
-    cardWidth: Dp = 260.dp
+    cardWidth: Dp = 260.dp,
+    isShorts: Boolean = false
 ) {
     Column(modifier = modifier.padding(vertical = FanousTokens.Spacing.sm)) {
         SectionHeader(title)
@@ -32,7 +33,11 @@ fun VideoRail(
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
         ) {
             items(items, key = { it.id }) { item ->
-                VideoCard(item, onClick = { onItemClick(item) }, width = cardWidth)
+                if (isShorts) {
+                    ShortCard(item, onClick = { onItemClick(item) }, width = SHORT_RAIL_WIDTH)
+                } else {
+                    VideoCard(item, onClick = { onItemClick(item) }, width = cardWidth)
+                }
             }
         }
     }

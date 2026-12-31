@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -72,6 +71,7 @@ import net.alummahnow.design.components.FanousButton
 import net.alummahnow.design.components.FanousButtonKind
 import net.alummahnow.design.components.FanousCard
 import net.alummahnow.design.components.FanousMaterialKind
+import net.alummahnow.design.components.NeverCutHeads
 import net.alummahnow.design.components.fanousMaterial
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.durationLabel
@@ -100,7 +100,7 @@ private fun ClipThumbnail(clip: EditClip) {
         contentAlignment = Alignment.Center
     ) {
         if (frame != null) {
-            Image(frame, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Image(frame, contentDescription = null, contentScale = NeverCutHeads, modifier = Modifier.fillMaxSize())
         } else {
             Icon(Icons.Filled.Movie, contentDescription = null, tint = f.colors.primary.color.copy(alpha = 0.6f))
         }
