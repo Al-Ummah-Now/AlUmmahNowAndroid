@@ -48,9 +48,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-/** The viewer's own navigation over fakes: what a block does on Home, Watch, Up next, the live list and a live page. */
+/**
+ * The viewer's own navigation over fakes: what a block does on Home, Watch, Up next, the live list and a live page.
+ * Real fonts: the bar measures its labels.
+ */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
 class ViewerShellTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
