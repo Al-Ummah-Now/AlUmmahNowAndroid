@@ -55,6 +55,7 @@ import net.alummahnow.core.bridge.viewer.ViewerRejected
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -65,7 +66,7 @@ import org.robolectric.shadows.ShadowLog
 /**
  * Every read of the viewer, Studio and Admin apps, asked of the QA sites through the apps' own repositories, as the
  * seeded accounts. It fails when an answer or one row of it cannot be read, when an id, title or name comes out blank
- * (a field the server names differently), and when a list the seed fills is empty. Reads only.
+ * (a field the server names differently; a report alone may have no title), and when a list the seed fills is empty. Reads only.
  *
  * It runs in the release gate (`qa-e2e.yml`, through `scripts/qa_read_check.py`, which signs in), never on a pull
  * request; there `scripts/qa_reads.py` checks that each read of the repositories is named here.
@@ -416,7 +417,9 @@ class QaReadCheckTest {
         val answer = try {
             call().also {
                 done += name
-                mistakes += blanks(it).map { blank -> "$name: $blank" }
+                val (allowed, wrong) = blanks(it).partition { blank -> blank == UNTITLED_REPORT }
+                mistakes += wrong.map { blank -> "$name: $blank" }
+                notes += allowed.map { blank -> "$name: $blank" }
             }
         } catch (e: Exception) {
             if (isOff(e)) notes += "$name: switched off on QA" else mistakes += "$name: ${words(e)}"
@@ -466,12 +469,36 @@ class QaReadCheckTest {
             .flatMapTo(linkedSetOf()) { field ->
                 field.isAccessible = true
                 val inside = field.get(value)
-                if (inside is String && inside.isBlank() && field.name in NAMES) {
+                if (value is AdminDecision && value.kind == AdminDecision.Kind.REPORTS && field.name in REPORT_NAMES) {
+                    reportBlanks(value, field.name)
+                } else if (inside is String && inside.isBlank() && field.name in NAMES) {
                     setOf("a blank ${field.name} in ${value.javaClass.simpleName}")
                 } else {
                     blanks(inside, depth + 1)
                 }
             }
+    }
+
+    /** What was reported may be deleted or taken down: the server sends no title then. Its type and id are always there. */
+    private fun reportBlanks(report: AdminDecision, field: String): Set<String> {
+        val parts = report.ref.split('-', limit = 2)
+        return when {
+            field == "title" -> if (report.title.isBlank()) setOf(UNTITLED_REPORT) else emptySet()
+            parts.size == 2 && parts.none { it.isBlank() } -> emptySet()
+            else -> setOf("a report without its type or id in AdminDecision")
+        }
+    }
+
+    @Test fun `only a report may have no title`() {
+        val report = AdminDecision(AdminDecision.Kind.REPORTS, ref = "video-1", title = "", what = "video")
+        assertEquals(setOf(UNTITLED_REPORT), blanks(listOf(report)))
+        assertEquals(emptySet<String>(), blanks(report.copy(title = "A title")))
+        for (ref in listOf("video-", "-1", "", "video")) {
+            assertEquals(ref, setOf("a report without its type or id in AdminDecision"), blanks(report.copy(ref = ref, title = "A title")))
+        }
+        for (kind in AdminDecision.Kind.entries - AdminDecision.Kind.REPORTS) {
+            assertEquals(kind.name, setOf("a blank title in AdminDecision"), blanks(report.copy(kind = kind)))
+        }
     }
 
     /** What Core's `request_path` does with a call, over OkHttp: Core's library does not run on the JVM. */
@@ -516,6 +543,8 @@ class QaReadCheckTest {
         const val LESSON = "Introduction to Tafsir"
         const val MIN_READS = 60
         const val MAX_DEPTH = 6
+        const val UNTITLED_REPORT = "a report without a title, as when its item is deleted or taken down"
+        val REPORT_NAMES = setOf("title", "ref")
         val NAMES = setOf("id", "title", "name", "displayName", "channelName")
     }
 }
