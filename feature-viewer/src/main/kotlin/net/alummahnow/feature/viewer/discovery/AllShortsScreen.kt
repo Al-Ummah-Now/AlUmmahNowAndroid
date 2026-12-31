@@ -2,6 +2,7 @@ package net.alummahnow.feature.viewer.discovery
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -9,6 +10,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,22 +50,25 @@ fun AllShortsScreen(
         derivedStateOf { grid.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - NEAR_THE_END } }
     }
     LaunchedEffect(isEndNear, list.items.size, list.isLoading) {
-        if (isEndNear && list.hasMore && !list.isLoading && !list.hasFailed) list.more()
+        val isIdle = !list.isLoading && !list.hasFailed
+        if (isEndNear && list.hasMore && isIdle) list.more()
     }
-    LazyVerticalGrid(
-        state = grid,
-        columns = ShortsColumns,
-        modifier = Modifier.testTag("all-shorts"),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(shown, key = { it.id }) { ShortCard(card(it), onClick = { onShort(it.id) }, saysChannel = true) }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            when {
-                list.isLoading -> CircularProgressIndicator(Modifier.padding(16.dp))
-                list.hasFailed -> Button(list::retry, Modifier.padding(16.dp)) { Text(stringResource(R.string.discovery_retry)) }
-                shown.isEmpty() && !list.hasMore -> Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        LazyVerticalGrid(
+            state = grid,
+            columns = ShortsColumns,
+            modifier = Modifier.testTag("all-shorts"),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(shown, key = { it.id }) { ShortCard(card(it), onClick = { onShort(it.id) }, saysChannel = true) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                when {
+                    list.isLoading -> CircularProgressIndicator(Modifier.padding(16.dp))
+                    list.hasFailed -> Button(list::retry, Modifier.padding(16.dp)) { Text(stringResource(R.string.discovery_retry)) }
+                    shown.isEmpty() && !list.hasMore -> Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
+                }
             }
         }
     }
