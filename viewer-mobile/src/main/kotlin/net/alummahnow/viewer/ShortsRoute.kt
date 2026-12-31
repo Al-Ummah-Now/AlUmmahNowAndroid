@@ -17,13 +17,12 @@ import net.alummahnow.core.bridge.viewer.ViewerOwnership
 @Composable
 internal fun ShortsRoute(
     repository: CatalogRepository,
-    startId: String?,
-    channelId: String?,
+    start: ShortsStart,
     first: VideoDetail?,
     player: Player?,
     blocks: ViewerBlockStore,
     people: ShortPeople,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onSearch: () -> Unit,
     hooks: ShortsHooks
 ) {
@@ -35,7 +34,7 @@ internal fun ShortsRoute(
     val canReport = viewer != null && people.userId != null
     ShortsReel(
         repository = repository,
-        startId = startId,
+        start = start,
         player = player,
         onBack = onBack,
         onSearch = onSearch,
@@ -45,10 +44,9 @@ internal fun ShortsRoute(
         userId = people.userId,
         community = people.community,
         onSignIn = people.onSignIn,
-        channelId = channelId,
         first = first,
         hooks = hooks.copy(
-            onReport = if (canReport) ({ reported = it }) else null,
+            onReport = if (canReport) ({ reported = it }) else hooks.onReport,
             onBlock = {
                 player?.stop()
                 player?.clearMediaItems()

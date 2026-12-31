@@ -66,16 +66,16 @@ import net.alummahnow.player.TrackOptions
 import net.alummahnow.player.ui.rememberPlayerUiState
 
 /**
- * The Shorts player: one Short fills the screen, starts at once and repeats; a swipe goes to the next or the previous
+ * The Shorts player: one Short fills the page, starts at once and repeats; a swipe goes to the next or the previous
  * one ([ShortsQueue] says which). A tap pauses. It never leaves for a normal video by itself and has no small window.
- * [first] is the Short opened, when it is read already.
+ * [first] is the Short opened, when it is read already. Without [onBack] it is a place of the app's bar.
  */
 @Composable
 internal fun ShortsReel(
     repository: CatalogRepository,
-    startId: String?,
+    start: ShortsStart,
     player: Player?,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onSearch: () -> Unit,
     blocked: (String?, String?) -> Boolean,
     onChannel: ((String) -> Unit)? = null,
@@ -83,11 +83,10 @@ internal fun ShortsReel(
     userId: String? = null,
     community: CommunityHooks? = null,
     onSignIn: () -> Unit = {},
-    channelId: String? = null,
     first: VideoDetail? = null,
     hooks: ShortsHooks = ShortsHooks()
 ) {
-    val queue = viewModel(key = "shorts-$startId-$channelId") { ShortsQueue(repository, startId, channelId, first) }
+    val queue = viewModel(key = "shorts-$start") { ShortsQueue(repository, start, first) }
     val shorts = queue.shorts.filterNot { it.isBlocked(blocked) }
     // The pager asks for its count and its keys at different moments: both come from the same list
     val pagesNow by rememberUpdatedState(shorts)
@@ -104,7 +103,7 @@ internal fun ShortsReel(
         }
     }
     // A Shorts address of a normal video opens the video's own page
-    val other = clip?.getOrNull()?.takeIf { it.id == startId && channelId == null && !it.opensAsShort && hooks.onOtherVideo != null }
+    val other = clip?.getOrNull()?.takeIf { it.id == start.id && !start.hasOwnList && !it.opensAsShort && hooks.onOtherVideo != null }
     LaunchedEffect(other?.id) { if (other != null) hooks.onOtherVideo?.invoke(other.id) }
     val video = clip?.getOrNull()?.takeIf { other == null }
     val active = video?.takeUnless { it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
@@ -128,7 +127,7 @@ internal fun ShortsReel(
 
     DarkHeaderBehindStatusBar()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pagesWithKeys(pager).testTag("shorts-player")) {
-        val layout = ShortLayout(width = minOf(maxWidth, maxHeight * SHORT_RATIO), room = maxWidth)
+        val layout = shortLayout(maxWidth, maxHeight)
         if (shorts.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
@@ -186,7 +185,7 @@ internal fun ShortsReel(
             }
         }
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
-            ShortButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(ViewerR.string.discovery_back), onBack)
+            if (onBack != null) ShortButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(ViewerR.string.discovery_back), onBack)
             Spacer(Modifier.weight(1f))
             ShortButton(Icons.Filled.Search, stringResource(ViewerR.string.discovery_search), onSearch)
         }
@@ -266,5 +265,3 @@ private fun Modifier.pagesWithKeys(pager: PagerState): Modifier {
 private fun TryAgain(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Button(onClick, modifier.testTag("shorts-retry")) { Text(stringResource(DesignR.string.aun_retry)) }
 }
-
-private const val SHORT_RATIO = 9f / 16f

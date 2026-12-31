@@ -17,6 +17,14 @@ import net.alummahnow.core.bridge.model.isBlockedBy
 /** Whether the video opens in the Shorts player: the one rule for every list, link and notification. */
 internal val VideoDetail.opensAsShort: Boolean get() = (isShort || summary.isShortFormat) && !isLive
 
+/**
+ * Where the Shorts player was opened: at [id], on the channel [channelId] or in the public playlist [listId]. With none of
+ * them it is the Shorts button's: the newest first, and [round] counts how often the button was pressed again.
+ */
+internal data class ShortsStart(val id: String? = null, val channelId: String? = null, val listId: String? = null, val round: Int = 0) {
+    val hasOwnList get() = channelId != null || listId != null
+}
+
 /** A Short in the line: its picture until it plays, and whose it is. */
 internal class QueuedShort(val id: String, val thumbnailUrl: String?, val isBlocked: ((String?, String?) -> Boolean) -> Boolean)
 
@@ -25,17 +33,16 @@ private fun VideoSummary.queued() = QueuedShort(id, thumbnailUrl) { isBlockedBy(
 private fun DiscoveryEntity.queued() = QueuedShort(id, thumbnailUrl) { anyBlocked(channelId, channelName, collaborators, it) }
 
 /**
- * The Shorts one swipes through, in order: the one opened ([startId]), then, when it was opened on a channel
- * ([channelId]), that channel's Shorts after it and those before it, then everyone's from the newest. Opened elsewhere,
+ * The Shorts one swipes through, in order: the one opened ([ShortsStart.id]), then, when it was opened on a channel or in
+ * a playlist, that list's Shorts after it and those before it, then everyone's from the newest. Opened elsewhere,
  * everyone's go on after the one opened. It outlives the page's drawing, so Back from a channel finds the player where it was.
  */
 internal class ShortsQueue(
     private val catalog: CatalogRepository,
-    private val startId: String?,
-    private val channelId: String?,
+    private val start: ShortsStart,
     first: VideoDetail? = null
 ) : ViewModel() {
-    var shorts by mutableStateOf(listOfNotNull(first?.summary?.queued() ?: startId?.let { id -> QueuedShort(id, null) { false } }))
+    var shorts by mutableStateOf(listOfNotNull(first?.summary?.queued() ?: start.id?.let { id -> QueuedShort(id, null) { false } }))
         private set
     var isLoading by mutableStateOf(false)
         private set
@@ -44,10 +51,10 @@ internal class ShortsQueue(
     var hasMore by mutableStateOf(true)
         private set
 
-    /** The channel's Shorts that stand before the one opened, until it is found. */
+    /** The Shorts of the channel or the playlist that stand before the one opened, until it is found. */
     private var before = emptyList<QueuedShort>()
-    private var isStartFound = startId == null
-    private var isOnChannel = channelId != null
+    private var isStartFound = start.id == null
+    private var isOnOwnList = start.hasOwnList
     private var cursor: String? = null
     private val details = mutableMapOf<String, VideoDetail>()
 
@@ -63,7 +70,7 @@ internal class ShortsQueue(
         viewModelScope.launch {
             try {
                 val had = shorts.size
-                while (hasMore && shorts.size == had) if (isOnChannel) readChannel() else readPublic()
+                while (hasMore && shorts.size == had) if (isOnOwnList) readOwnList() else readPublic()
             } catch (_: CoreError) {
                 hasFailed = true
             } finally {
@@ -72,28 +79,37 @@ internal class ShortsQueue(
         }
     }
 
-    private suspend fun readChannel() {
-        val page = catalog.publicChannelContent(requireNotNull(channelId), "shorts", cursor)
-        var found = page.items.map { it.queued() }
+    /** The next Shorts of the channel, or all of the playlist, with the place to go on from. */
+    private suspend fun ownPage(): Pair<List<QueuedShort>, String?> {
+        if (start.listId != null) {
+            return catalog.publicPlaylist(start.listId).videos.filter { it.isShortFormat }.map { it.queued() } to null
+        }
+        val page = catalog.publicChannelContent(requireNotNull(start.channelId), "shorts", cursor)
+        return page.items.map { it.queued() } to page.cursor
+    }
+
+    private suspend fun readOwnList() {
+        val (page, pageCursor) = ownPage()
+        var found = page
         if (!isStartFound) {
-            val at = found.indexOfFirst { it.id == startId }
+            val at = found.indexOfFirst { it.id == start.id }
             isStartFound = at >= 0
             before = before + if (at >= 0) found.take(at) else found
             found = if (at >= 0) found.drop(at + 1) else emptyList()
         }
         add(found)
-        val next = page.cursor?.takeUnless { it == cursor }
+        val next = pageCursor?.takeUnless { it == cursor }
         cursor = next
         if (next == null) {
             add(before)
             before = emptyList()
-            isOnChannel = false
+            isOnOwnList = false
         }
     }
 
     private suspend fun readPublic() {
-        // After a channel's Shorts everyone's start at the newest; what was shown is not shown again
-        val after = cursor ?: startId.takeIf { channelId == null }
+        // After a channel's or a playlist's Shorts everyone's start at the newest; what was shown is not shown again
+        val after = cursor ?: start.id.takeUnless { start.hasOwnList }
         val page = catalog.publicShorts(after)
         add(page.videos.map { it.queued() })
         cursor = page.cursor?.takeUnless { it == after }

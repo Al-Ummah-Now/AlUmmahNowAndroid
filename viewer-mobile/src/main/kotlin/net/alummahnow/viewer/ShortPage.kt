@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -78,7 +80,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -145,10 +146,19 @@ internal class ShortPeople(
 /** The Shorts before and after this one. */
 internal class ShortPages(val hasPrevious: Boolean, val hasNext: Boolean, val pageBy: (Int) -> Unit)
 
-/** The picture is [width] wide in [room]; the buttons stand beside it where there is room, else over it. */
-internal class ShortLayout(val width: Dp, room: Dp) {
-    val isBeside = room - width >= ACTIONS_WIDTH * 2
-    val picture = Modifier.width(width).fillMaxHeight()
+/** The picture is [width] wide: the buttons stand [isBeside] it, and the title [isUnder] it, where there is room, else over it. */
+internal class ShortLayout(val width: Dp, val isBeside: Boolean, val isUnder: Boolean) {
+    val picture = Modifier.width(width).fillMaxHeight().padding(bottom = if (isUnder) INFO_HEIGHT else 0.dp)
+}
+
+internal fun shortLayout(room: Dp, height: Dp): ShortLayout {
+    fun widthIn(space: Dp) = minOf(room, space * SHORT_RATIO)
+
+    fun isBeside(width: Dp) = room - width >= ACTIONS_WIDTH * 2
+    val low = widthIn(height - INFO_HEIGHT)
+    val isUnder = height >= TALL && isBeside(low)
+    val width = if (isUnder) low else widthIn(height)
+    return ShortLayout(width, isBeside(width), isUnder)
 }
 
 /** One Short: its picture, its title and channel over the foot, and its buttons. */
@@ -183,34 +193,41 @@ internal fun BoxScope.ShortPage(
         }.takeIf { pages.hasPrevious }
     )
     val overPicture = if (layout.isBeside) 0.dp else ACTIONS_WIDTH
-    // TalkBack says the title when another Short comes
-    Box(layout.picture.semantics { paneTitle = title }) {
+    val surface: @Composable (Modifier, Dp) -> Unit = { modifier, underCaptions ->
         ShortVideoSurface(
             player,
             clip.summary.thumbnailUrl,
-            Modifier.fillMaxSize(),
-            captionRoom = PaddingValues(
-                start = 16.dp,
-                end = 16.dp + overPicture,
-                bottom = with(LocalDensity.current) { infoHeight.toDp() } + 8.dp
-            ),
+            modifier,
+            captionRoom = PaddingValues(start = 16.dp, end = 16.dp + overPicture, bottom = underCaptions + 8.dp),
             credits = hooks.credits,
             actions = turns
         )
-        ShortInfo(
-            clip,
-            title,
-            engagement,
-            vm::toggleSubscribe,
-            people,
-            { aboutOpen = true },
-            Modifier.align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(SHADE)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 12.dp, top = 56.dp, end = 12.dp + overPicture, bottom = 12.dp)
-                .onSizeChanged { infoHeight = it.height }
-        )
+    }
+    val info: @Composable (Modifier) -> Unit = { modifier ->
+        ShortInfo(clip, title, engagement, vm::toggleSubscribe, people, { aboutOpen = true }, modifier)
+    }
+    // The pane's title: TalkBack says it when another Short comes
+    if (layout.isUnder) {
+        Column(Modifier.width(layout.width).fillMaxHeight().semantics { paneTitle = title }) {
+            surface(Modifier.weight(1f).fillMaxWidth(), 0.dp)
+            info(
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                    .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 12.dp)
+            )
+        }
+    } else {
+        Box(layout.picture.semantics { paneTitle = title }) {
+            surface(Modifier.fillMaxSize(), with(LocalDensity.current) { infoHeight.toDp() })
+            info(
+                Modifier.align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(SHADE)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 12.dp, top = 56.dp, end = 12.dp + overPicture, bottom = 12.dp)
+                    .onSizeChanged { infoHeight = it.height }
+            )
+        }
     }
     val beside = if (layout.isBeside) {
         Modifier.align(Alignment.BottomCenter).offset(x = (layout.width + ACTIONS_WIDTH) / 2)
@@ -415,7 +432,6 @@ private fun ShortActions(
 ) {
     val context = LocalContext.current
     val language = currentLocale().language
-    var saveOpen by remember(clip.id) { mutableStateOf(false) }
     ShortAction(
         if (engagement.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
         stringResource(if (engagement.liked) ViewerR.string.viewer_unlike else ViewerR.string.viewer_like),
@@ -440,39 +456,14 @@ private fun ShortActions(
         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
         context.startActivity(Intent.createChooser(share, null))
     }, Modifier.testTag("short-share"))
-    // Saving is for the account's own lists: the website shows it only to a signed-in viewer
-    if (engagement.signedIn) {
-        val save = stringResource(ViewerR.string.viewer_save)
-        ShortAction(Icons.Outlined.PlaylistAdd, save, save, { if (vm.openSave()) saveOpen = true }, Modifier.testTag("short-save"))
-    }
-    rememberCaptionsSwitch(player)?.let { captions ->
-        val label = stringResource(PlayerR.string.aun_player_subtitles)
-        val state = stringResource(if (captions.isOn) PlayerR.string.aun_player_subtitles_on else PlayerR.string.aun_player_subtitles_off)
-        ShortAction(
-            if (captions.isOn) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption,
-            label,
-            state,
-            captions.toggle,
-            Modifier.testTag("short-captions").semantics { stateDescription = state }
-        )
-    }
-    ShortMenu(clip, player, hooks)
-    if (saveOpen) {
-        SavePlaylistSheet(
-            videoId = clip.id,
-            playlists = engagement.playlists,
-            failed = engagement.playlistsFailed,
-            onToggle = vm::togglePlaylist,
-            onCreate = vm::createPlaylist,
-            onRetry = { vm.openSave() },
-            onDismiss = { saveOpen = false }
-        )
-    }
+    ShortMenu(clip, player, engagement, vm, hooks)
 }
 
-/** The ⋯ menu: playback settings, then Report and Block, or Edit on the account's own Short. */
+/** More, the last button: Report and Block, or Edit on the account's own Short, then captions, saving and quality. */
 @Composable
-private fun ShortMenu(clip: VideoDetail, player: Player, hooks: ShortsHooks) {
+private fun ShortMenu(clip: VideoDetail, player: Player, engagement: EngagementState, vm: EngagementViewModel, hooks: ShortsHooks) {
+    var saveOpen by remember(clip.id) { mutableStateOf(false) }
+    val captions = rememberCaptionsSwitch(player)
     var isOpen by remember(clip.id) { mutableStateOf(false) }
     var settingsOpen by remember(clip.id) { mutableStateOf(false) }
     var confirmsBlock by remember(clip.id) { mutableStateOf(false) }
@@ -480,8 +471,9 @@ private fun ShortMenu(clip: VideoDetail, player: Player, hooks: ShortsHooks) {
     val isOwn = hooks.isOwn(clip)
 
     @Composable
-    fun Item(icon: ImageVector, label: Int, tag: String, act: () -> Unit) = DropdownMenuItem(
+    fun Item(icon: ImageVector, label: Int, tag: String, state: Int? = null, act: () -> Unit) = DropdownMenuItem(
         text = { Text(stringResource(label)) },
+        trailingIcon = state?.let { { Text(stringResource(it)) } },
         leadingIcon = { Icon(icon, contentDescription = null) },
         modifier = Modifier.testTag(tag),
         onClick = {
@@ -493,7 +485,6 @@ private fun ShortMenu(clip: VideoDetail, player: Player, hooks: ShortsHooks) {
         val more = stringResource(WatchR.string.watch_more_actions)
         ShortButton(Icons.Filled.MoreHoriz, more, { isOpen = true }, Modifier.testTag("short-more"))
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-            Item(Icons.Outlined.Settings, PlayerR.string.aun_player_settings, "short-settings") { settingsOpen = true }
             if (isOwn) {
                 hooks.onEdit?.let { Item(Icons.Outlined.Edit, WatchR.string.watch_edit_video, "short-edit") { it(clip) } }
             } else {
@@ -502,7 +493,28 @@ private fun ShortMenu(clip: VideoDetail, player: Player, hooks: ShortsHooks) {
                     Item(Icons.Outlined.Block, WatchR.string.watch_block_channel, "short-block") { confirmsBlock = true }
                 }
             }
+            if (captions != null) {
+                val icon = if (captions.isOn) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption
+                val state = if (captions.isOn) PlayerR.string.aun_player_subtitles_on else PlayerR.string.aun_player_subtitles_off
+                Item(icon, PlayerR.string.aun_player_subtitles, "short-captions", state) { captions.toggle() }
+            }
+            // Saving is for the account's own lists: the website shows it only to a signed-in viewer
+            if (engagement.signedIn) {
+                Item(Icons.Outlined.PlaylistAdd, ViewerR.string.viewer_save, "short-save") { if (vm.openSave()) saveOpen = true }
+            }
+            Item(Icons.Outlined.Settings, PlayerR.string.aun_player_quality, "short-quality") { settingsOpen = true }
         }
+    }
+    if (saveOpen) {
+        SavePlaylistSheet(
+            videoId = clip.id,
+            playlists = engagement.playlists,
+            failed = engagement.playlistsFailed,
+            onToggle = vm::togglePlaylist,
+            onCreate = vm::createPlaylist,
+            onRetry = { vm.openSave() },
+            onDismiss = { saveOpen = false }
+        )
     }
     if (settingsOpen) {
         PlayerSettingsSheet(
@@ -562,6 +574,13 @@ internal fun ShortButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 }
 
 private val ACTIONS_WIDTH = 72.dp
+
+/** Two lines of the title and the channel's button. */
+private val INFO_HEIGHT = 132.dp
+
+/** Lower pages, such as a phone on its side, keep the title over the picture. */
+private val TALL = 600.dp
+private const val SHORT_RATIO = 9f / 16f
 private const val MILLIS = 1_000L
 private const val FEW_LINES = 3
 private const val LONG_TEXT = 160

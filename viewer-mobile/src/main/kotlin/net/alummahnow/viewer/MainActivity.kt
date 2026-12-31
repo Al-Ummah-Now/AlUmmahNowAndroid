@@ -18,6 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -39,11 +40,13 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -312,8 +315,8 @@ object Routes {
     const val WATCH = "watch/{id}?t={t}&list={list}"
 
     /**
-     * A video by its id, from any list, link or notification: a Short shows in the Shorts player there, unless it plays
-     * from a [list], the public playlist. [startSeconds] is a link's `?t=`: where playback starts.
+     * A video by its id, from any list, link or notification: a Short shows in the Shorts player there. [list] is the
+     * public playlist it was opened in, which goes on after it. [startSeconds] is a link's `?t=`: where playback starts.
      */
     fun watch(id: String, startSeconds: Long? = null, list: String? = null): String {
         val query = listOfNotNull(
@@ -358,6 +361,9 @@ internal fun BrowsingHeader(
         accountControl()
     }
 }
+
+/** The Shorts player as the bar opens it: at the newest, without Back. */
+private val NavBackStackEntry.isNewestShorts get() = destination.route == Routes.SHORTS && arguments?.getString("start") == null
 
 /** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
 internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = when (link) {
@@ -538,10 +544,17 @@ internal fun ViewerNavHost(
     val openHome: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
     var moreOpen by remember { mutableStateOf<MoreMenu?>(null) }
     val openMore: (MoreMenu) -> Unit = { moreOpen = it }
+    // Pressing Shorts again goes back to the newest
+    var shortsRound by rememberSaveable { mutableIntStateOf(0) }
     val openTab: (BrowseTab) -> Unit = { tab ->
         when (tab) {
             BrowseTab.HOME -> openHome()
-            BrowseTab.SHORTS -> nav.navigate(Routes.shorts()) { launchSingleTop = true }
+            BrowseTab.SHORTS ->
+                if (nav.currentBackStackEntry?.isNewestShorts == true) {
+                    shortsRound++
+                } else {
+                    nav.navigate(Routes.shorts()) { launchSingleTop = true }
+                }
             BrowseTab.EXPLORE -> openExplore()
             BrowseTab.SUBSCRIPTIONS -> nav.navigate(Routes.SUBSCRIPTIONS) { launchSingleTop = true }
             BrowseTab.YOU -> nav.navigate(Routes.YOU) { launchSingleTop = true }
@@ -590,51 +603,60 @@ internal fun ViewerNavHost(
     var composingPost by remember(userId, acting?.id) { mutableStateOf(false) }
 
     // The Shorts player, for its own address and for every video opened by id that is a Short
-    val shortsPage: @Composable (NavBackStackEntry, String?, String?, VideoDetail?) -> Unit = { entry, start, channelId, first ->
+    val shortsPage: @Composable (NavBackStackEntry, ShortsStart, VideoDetail?) -> Unit = { entry, start, first ->
         val player = playback.playerFor(entry)
-        ShortsRoute(
-            repository = container.catalog,
-            startId = start,
-            channelId = channelId,
-            first = first,
-            player = player,
-            blocks = container.blockStore,
-            people = ShortPeople(viewerRepo, userId, community, account::signIn) { nav.navigate(Routes.channel(it)) },
-            onBack = { nav.popBackStack() },
-            onSearch = openSearch,
-            hooks = ShortsHooks(
-                credits = playerCredits,
-                takeStart = { playback.takeStart(entry, it) },
-                onOpenUrl = { url ->
-                    val route = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)?.let { linkRoute(it.link, it.startSeconds) }
-                    if (route != null) nav.navigate(route) else openExternal(context, url)
-                },
-                onEdit = { openPage("$siteRoot/studio/video/${Uri.encode(it.id)}/edit") },
-                download = watchActions(
-                    context,
-                    viewerRepo,
-                    userId.takeIf { signedIn },
-                    offlineDownloads,
-                    locale.language,
-                    openPage,
-                    openPage
-                ).download,
-                onOtherVideo = { id ->
-                    nav.navigate(Routes.watch(Uri.encode(id))) { popUpTo(entry.destination.id) { inclusive = true } }
-                },
-                record = { video ->
-                    RecordWatchProgress(
-                        viewerRepo,
-                        signedIn,
-                        container.watchProgress,
-                        player,
-                        video.id,
-                        resumable = false,
-                        appScope = container.appScope
+        BrowsingNavigation(BrowseTab.SHORTS, openTab, openMore) { modifier ->
+            Box(modifier) {
+                // Another start is another player: its first Short is on screen, not the page the last one was at
+                key(start) {
+                    ShortsRoute(
+                        repository = container.catalog,
+                        start = start,
+                        first = first,
+                        player = player,
+                        blocks = container.blockStore,
+                        people = ShortPeople(viewerRepo, userId, community, account::signIn) { nav.navigate(Routes.channel(it)) },
+                        onBack = if (start.id == null) null else ({ nav.popBackStack() }),
+                        onSearch = openSearch,
+                        hooks = ShortsHooks(
+                            credits = playerCredits,
+                            // A guest's report is the website's page; with an account it is a sheet here
+                            onReport = { openPage("$siteRoot/report") },
+                            takeStart = { playback.takeStart(entry, it) },
+                            onOpenUrl = { url ->
+                                val link = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)
+                                val route = link?.let { linkRoute(it.link, it.startSeconds) }
+                                if (route != null) nav.navigate(route) else openExternal(context, url)
+                            },
+                            onEdit = { openPage("$siteRoot/studio/video/${Uri.encode(it.id)}/edit") },
+                            download = watchActions(
+                                context,
+                                viewerRepo,
+                                userId.takeIf { signedIn },
+                                offlineDownloads,
+                                locale.language,
+                                openPage,
+                                openPage
+                            ).download,
+                            onOtherVideo = { id ->
+                                nav.navigate(Routes.watch(Uri.encode(id))) { popUpTo(entry.destination.id) { inclusive = true } }
+                            },
+                            record = { video ->
+                                RecordWatchProgress(
+                                    viewerRepo,
+                                    signedIn,
+                                    container.watchProgress,
+                                    player,
+                                    video.id,
+                                    resumable = false,
+                                    appScope = container.appScope
+                                )
+                            }
+                        )
                     )
                 }
-            )
-        )
+            }
+        }
     }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(
@@ -735,7 +757,10 @@ internal fun ViewerNavHost(
                     defaultValue = null
                 }
             }
-        ) { entry -> shortsPage(entry, entry.arguments?.getString("start"), entry.arguments?.getString("channel"), null) }
+        ) { entry ->
+            val id = entry.arguments?.getString("start")
+            shortsPage(entry, ShortsStart(id, entry.arguments?.getString("channel"), round = if (id == null) shortsRound else 0), null)
+        }
         composable(Routes.ALL_SHORTS) {
             BrowsingNavigation(null, openTab, openMore) { modifier ->
                 Column(modifier) {
@@ -853,8 +878,8 @@ internal fun ViewerNavHost(
                 }
             }
             val currentVideo = (filteredState as? WatchUiState.Content)?.video
-            if (listId == null && currentVideo?.opensAsShort == true) {
-                shortsPage(entry, id, null, currentVideo)
+            if (currentVideo?.opensAsShort == true) {
+                shortsPage(entry, ShortsStart(id, listId = listId), currentVideo)
                 return@composable
             }
             // The channel, or one credited on the video
