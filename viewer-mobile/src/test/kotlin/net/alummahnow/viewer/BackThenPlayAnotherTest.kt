@@ -420,16 +420,33 @@ class BackThenPlayAnotherTest {
     }
 
     @Test
-    fun backToAShortWaitsForItsOwnPicture() {
+    fun backToAShortGoesOnWhereItWas() {
         show()
         openAndPlay("v-3", Routes.shorts("v-3"))
+        play(15_000)
         open(Routes.channel("ch-v-3"))
-        val details = catalog.hold("v-3")
+        play(5_000)
         back()
-        compose.waitForIdle()
-        assertNull("sound before the reel shows the clip", player.sounding)
-        details.complete(Unit)
+        waitFor("v-3 goes on") { player.sounding == "v-3" }
+        assertEquals(15.0, player.currentPosition / 1_000.0, 1.0)
+        // Another video took the player meanwhile
+        open(Routes.channel("ch-v-3"))
+        openAndPlay("v-1")
+        back()
+        back()
+        waitFor("v-3 plays again") { player.sounding == "v-3" }
+        assertEquals(15.0, player.currentPosition / 1_000.0, 2.0)
+    }
+
+    /** The same page of the player, opened again by a link on another channel, is another line of Shorts. */
+    @Test
+    fun aShortOfAnotherChannelStartsFromItsBeginning() {
+        show()
+        openAndPlay("v-3", Routes.shorts("v-3"))
+        play(15_000)
+        open(Routes.shorts("v-3", "ch-v-3"))
         waitFor("v-3 plays") { player.sounding == "v-3" }
+        assertTrue(player.currentPosition < 5_000)
     }
 
     @Test

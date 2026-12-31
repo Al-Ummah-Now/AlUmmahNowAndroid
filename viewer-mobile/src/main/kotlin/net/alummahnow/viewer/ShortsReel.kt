@@ -108,7 +108,7 @@ internal fun ShortsReel(
     LaunchedEffect(other?.id) { if (other != null) hooks.onOtherVideo?.invoke(other.id) }
     val video = clip?.getOrNull()?.takeIf { other == null }
     val active = video?.takeUnless { it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
-    if (player != null) PlayShort(player, active)
+    if (player != null) PlayShort(player, active, hooks.takeStart)
     if (active != null) hooks.record(active)
 
     LaunchedEffect(pager.settledPage, shorts.size, queue.isLoading, queue.hasFailed) {
@@ -193,15 +193,19 @@ internal fun ShortsReel(
     }
 }
 
-/** Plays [clip] from its start, over and over, while it is on screen; it waits while the app is in the background. */
+/**
+ * Plays [clip] over and over, from its start or, back from another page, from where it was left ([takeStart]), while it is
+ * on screen; it waits while the app is in the background.
+ */
 @Composable
-private fun PlayShort(player: Player, clip: VideoDetail?) {
+private fun PlayShort(player: Player, clip: VideoDetail?, takeStart: (String) -> Long?) {
     val locale = currentLocale()
     LaunchedEffect(player, clip) {
         if (clip == null) return@LaunchedEffect
+        val startMs = takeStart(clip.id)
         if (player.currentMediaItem?.mediaId != clip.id || player.playerError != null) {
             player.trackSelectionParameters = TrackOptions.forNewVideo(player.trackSelectionParameters)
-            player.setMediaItem(MediaItems.playable(clip, locale))
+            player.setMediaItem(MediaItems.playable(clip, locale), startMs ?: 0)
             player.prepare()
         }
         player.repeatMode = Player.REPEAT_MODE_ONE

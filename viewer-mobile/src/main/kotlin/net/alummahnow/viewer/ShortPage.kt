@@ -127,6 +127,8 @@ internal data class ShortsHooks(
     val onOpenUrl: ((String) -> Unit)? = null,
     /** The address was a normal video's. */
     val onOtherVideo: ((String) -> Unit)? = null,
+    /** Where this Short was left when another page opened over the player, said once. */
+    val takeStart: (String) -> Long? = { null },
     /** Keeps the watch history while the Short is on screen. */
     val record: @Composable (VideoDetail) -> Unit = {}
 )
