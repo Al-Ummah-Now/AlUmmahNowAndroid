@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -189,9 +190,11 @@ internal fun TvPlayer(
 ) {
     val locale = currentLocale()
     var view by remember { mutableStateOf<PlayerView?>(null) }
+    // The view outlives a video that another one replaces: its button opens the captions of the one shown.
+    val openCaptions by rememberUpdatedState(onCaptions)
     Box(Modifier.fillMaxSize()) {
         AndroidView(
-            factory = { context -> tvPlayerView(context, player, locale, onCaptions).apply(onCreated).also { view = it } },
+            factory = { context -> tvPlayerView(context, player, locale) { openCaptions() }.apply(onCreated).also { view = it } },
             modifier = Modifier.fillMaxSize(),
             // Another video in this one's place: its own player, not the closed one.
             update = { if (it.player !== player) it.player = player }
