@@ -451,7 +451,7 @@ internal fun TvApp(
                         }
                         TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.ManagePlaylists }
                         LazyColumn(Modifier.weight(1f)) {
-                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 5, isShorts = true)
+                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
                         }
                     }
                     TvScreen.Subscriptions -> if (accountContent != null) {
