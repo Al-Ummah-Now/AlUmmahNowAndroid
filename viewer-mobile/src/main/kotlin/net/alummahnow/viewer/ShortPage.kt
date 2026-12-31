@@ -146,8 +146,15 @@ internal class ShortPeople(
 /** The Shorts before and after this one. */
 internal class ShortPages(val hasPrevious: Boolean, val hasNext: Boolean, val pageBy: (Int) -> Unit)
 
-/** The picture is [width] wide: the buttons stand [isBeside] it, and the title [isUnder] it, where there is room, else over it. */
-internal class ShortLayout(val width: Dp, val isBeside: Boolean, val isUnder: Boolean) {
+/**
+ * The picture is [width] wide with [side] free on each side: the buttons stand [isBeside] it, and the title [isUnder] it,
+ * where there is room, else over it. On a phone on its side ([isLow]) the title stands before the picture and the buttons,
+ * two in a row, after it.
+ */
+internal class ShortLayout(val width: Dp, private val side: Dp, val isBeside: Boolean, val isUnder: Boolean) {
+    val isLow = isBeside && !isUnder && side >= LOW_ACTIONS_WIDTH + ACTIONS_WIDTH
+    val end get() = side + width
+    val before = Modifier.width(side)
     val picture = Modifier.width(width).fillMaxHeight().padding(bottom = if (isUnder) INFO_HEIGHT else 0.dp)
 }
 
@@ -158,7 +165,7 @@ internal fun shortLayout(room: Dp, height: Dp): ShortLayout {
     val low = widthIn(height - INFO_HEIGHT)
     val isUnder = height >= TALL && isBeside(low)
     val width = if (isUnder) low else widthIn(height)
-    return ShortLayout(width, isBeside(width), isUnder)
+    return ShortLayout(width, (room - width) / 2, isBeside(width), isUnder)
 }
 
 internal fun Modifier.besidePicture(layout: ShortLayout) = offset(x = (layout.width + ACTIONS_WIDTH) / 2)
@@ -235,6 +242,13 @@ internal fun BoxScope.ShortPage(
                     .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 12.dp)
             )
         }
+    } else if (layout.isLow) {
+        surface(layout.picture.semantics { paneTitle = title }, 0.dp)
+        info(
+            layout.before.align(Alignment.BottomStart)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+        )
     } else {
         Box(layout.picture.semantics { paneTitle = title }) {
             surface(Modifier.fillMaxSize(), with(LocalDensity.current) { infoHeight.toDp() })
@@ -248,28 +262,48 @@ internal fun BoxScope.ShortPage(
             )
         }
     }
-    val beside = if (layout.isBeside) {
+    ShortButtons(layout) { ShortActions(clip, player, engagement, vm, people, hooks) { aboutOpen = true } }
+    ShortSheet(clip, player, people, aboutOpen, { aboutOpen = it }) {
+        ShortAbout(clip, title, engagement, vm::toggleWatchLater, hooks)
+    }
+    notices()
+}
+
+/** Where the buttons stand. What does not fit, as with large text, scrolls. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.ShortButtons(layout: ShortLayout, buttons: @Composable () -> Unit) {
+    if (layout.isLow) {
+        FlowRow(
+            Modifier.align(Alignment.BottomStart)
+                .offset(x = layout.end)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(bottom = 12.dp)
+                .width(LOW_ACTIONS_WIDTH)
+                .verticalScroll(rememberScrollState())
+                .testTag("short-actions"),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2
+        ) { buttons() }
+        return
+    }
+    val place = if (layout.isBeside) {
         Modifier.align(Alignment.BottomCenter).besidePicture(layout)
     } else {
         Modifier.align(Alignment.BottomEnd)
     }
     Column(
-        beside
+        place
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            // Clear of Back and Search, or of the arrow buttons; on a low screen the buttons scroll
+            // Clear of Back and Search, or of the arrow buttons
             .padding(top = if (layout.isBeside) TURNS_TOP + TURNS_HEIGHT else TURNS_TOP, bottom = 12.dp)
             .width(ACTIONS_WIDTH)
             .verticalScroll(rememberScrollState())
             .testTag("short-actions"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ShortActions(clip, player, engagement, vm, people, hooks) { aboutOpen = true }
-    }
-    ShortSheet(clip, player, people, aboutOpen, { aboutOpen = it }) {
-        ShortAbout(clip, title, engagement, vm::toggleWatchLater, hooks)
-    }
-    notices()
+    ) { buttons() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -589,6 +623,7 @@ internal fun ShortButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 }
 
 private val ACTIONS_WIDTH = 72.dp
+internal val LOW_ACTIONS_WIDTH = 144.dp
 
 /** Under Back and Search. */
 internal val TURNS_TOP = 64.dp
@@ -597,7 +632,7 @@ private val TURNS_HEIGHT = 112.dp
 /** Two lines of the title and the channel's button. */
 private val INFO_HEIGHT = 132.dp
 
-/** Lower pages, such as a phone on its side, keep the title over the picture. */
+/** Lower pages, such as a phone on its side, have no room for the title under the picture. */
 private val TALL = 600.dp
 private const val SHORT_RATIO = 9f / 16f
 private const val MILLIS = 1_000L

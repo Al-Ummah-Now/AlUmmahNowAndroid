@@ -45,6 +45,9 @@ fun interface SavedPositions {
 
 data class SavedPosition(val positionSeconds: Double, val durationSeconds: Double, val completed: Boolean = false)
 
+/** The Shorts player says itself that a Short is not ready yet. */
+private val VideoDetail.isShortInTheWorks get() = isProcessing && (isShort || summary.isShortFormat)
+
 class WatchViewModel(
     private val catalog: CatalogRepository,
     private val videoId: String,
@@ -67,7 +70,7 @@ class WatchViewModel(
                 // Resume is best-effort: without it the video starts from the beginning.
                 val saved = async { savedPositions?.let { source -> runCatching { source.of(videoId) }.getOrNull() } }
                 when {
-                    !video.isReady -> WatchUiState.Error(ErrorKind.NOT_FOUND)
+                    !video.isReady && !video.isShortInTheWorks -> WatchUiState.Error(ErrorKind.NOT_FOUND)
                     else -> WatchUiState.Content(
                         video,
                         emptyList(),
