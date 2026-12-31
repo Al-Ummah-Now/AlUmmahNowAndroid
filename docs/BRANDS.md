@@ -14,7 +14,7 @@ The brand is a build property, not a product flavour. A flavour would rename eve
 | File | Holds |
 |---|---|
 | `brands/brands.json` | ID, name, hosts, links, application IDs, URL schemes. A copy of AlUmmahNow `packages/tenancy/brands.json` at the commit in `brands.lock`. Never edit it here: run `scripts/sync-brands.sh --pin <commit>` |
-| `brands/<id>/android.json` | What only Android needs: launcher name, file name and User-Agent words, first theme, window and icon colours, passkey domain, OAuth client IDs (public) |
+| `brands/<id>/android.json` | What only Android needs: launcher name, file name and User-Agent words, first theme, window and icon colours, passkey domain, OAuth client IDs (public), and `publishedApps`: the apps whose Google Play page everyone can open. Add `"studio"` once Studio is public there, and the viewer offers "Get the Studio app" |
 | `<module>/src/main/brand/values{,-ar}/` | Text that names the brand, for every brand |
 | `<module>/src/brand-<id>/res/` | Icon art, TV banner, logo |
 | `<app>/src/brand-<id>/play/` | Play listing. Al Ummah Now's stays in `src/main/play/` |

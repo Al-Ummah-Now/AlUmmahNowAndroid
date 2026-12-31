@@ -62,6 +62,13 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                             buildConfigField(this, "AUTH_ISSUER", at.url("auth"))
                             buildConfigField(this, "AUTH_CLIENT_ID", at.oauthClient(it))
                         }
+                        // Studio and Upload open the Studio app of the same brand and environment
+                        if (target.name == "viewer-mobile") {
+                            val studio = brand.applicationId("studio") + if (flavor == "qa") catalog.qaSuffix else ""
+                            buildConfigField(this, "STUDIO_APP_ID", studio)
+                            buildConfigField("boolean", "STUDIO_PUBLISHED", (flavor == "prod" && brand.isPublished("studio")).toString())
+                            manifestPlaceholders["studioAppId"] = studio
+                        }
                         if (app.shared) buildConfigField(this, "BRANDS", catalog.adminJson(environment))
                         // Android App Links hosts, each verified against its assetlinks.json.
                         manifestPlaceholders["webHost"] = at.host("web")

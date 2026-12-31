@@ -4,6 +4,7 @@
   "userAgent": "AlUmmahNow",
   "siteTheme": "fawanees",
   "colors": { "window": "#FF093041", "accent": "#FFFFA037" },
+  "publishedApps": [],
   "environments": {
     "production": {
       "passkeyDomain": "alummahnow.net",

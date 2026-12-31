@@ -15,6 +15,8 @@
     <string name="browse_contact">Contact</string>
     <string name="browse_continue">Continue watching</string>
     <string name="browse_studio">Studio</string>
+    <string name="browse_get_studio">Get the Studio app</string>
+    <string name="browse_channel_posts">Channel posts</string>
     <string name="browse_channel_invites">Channel invitations (%1$s)</string>
     <string name="browse_nav_library">You</string>
 </resources>
