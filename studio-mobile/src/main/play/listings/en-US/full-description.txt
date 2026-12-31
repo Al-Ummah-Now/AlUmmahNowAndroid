@@ -1,4 +1,4 @@
-Al Ummah Now Studio is the creator app for Al Ummah Now, an Islamic video and community platform. Manage your channel from your phone or tablet, in Arabic or English.
+Al Ummah Now Studio is the creator app for Al Ummah Now, a place for anyone to watch and share videos, with a focus on Muslim content. Manage your channel from your phone or tablet, in Arabic or English.
 
 • Upload several videos at once, with a title pattern, category, language, tags and playlists
 • Uploads keep going in the background and resume after a lost connection
