@@ -59,6 +59,9 @@ class ViewerBrowseTabsTest {
 
     private fun tab(name: String) = compose.onNode(hasText(name) and isSelectable())
 
+    /** Not the link at the end of Home. */
+    private fun exploreInMore() = compose.onNode(hasText("Explore") and !hasTestTag("explore-link"))
+
     private fun waitForTag(tag: String) =
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
 
@@ -83,7 +86,7 @@ class ViewerBrowseTabsTest {
     @Test fun exploreIsTheFirstEntryOfMoreAndMoreIsCurrentThere() {
         show()
         tab("More").performClick()
-        val explore = compose.onNodeWithText("Explore").assertIsDisplayed()
+        val explore = exploreInMore().assertIsDisplayed()
         val settings = compose.onNodeWithText("Settings").fetchSemanticsNode()
         assertTrue(explore.fetchSemanticsNode().positionOnScreen.y < settings.positionOnScreen.y)
         explore.performClick()
@@ -97,7 +100,7 @@ class ViewerBrowseTabsTest {
         val container = Guest(ApplicationProvider.getApplicationContext())
         restored.setContent { AunTheme { ViewerNavHost(container, false, emptyFlow(), {}, { true }, rememberPlayer = { null }) } }
         tab("More").performClick()
-        compose.onNodeWithText("Explore").performClick()
+        exploreInMore().performClick()
         compose.waitForIdle()
         restored.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
