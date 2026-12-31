@@ -11,6 +11,9 @@ that line, else to the app in the title's scope (`fix(studio): …`), else to ev
 except that a note about Studio by name stays in Studio. `fix(admin): …` goes to none of them: Admin has no notes. An
 app without a note of its own says "Fixes and improvements."
 
+A pull request can have more than one note, each with its own three lines one after the other, when the apps need
+different ones.
+
     release-notes.py write --app studio --since v2026.12.21 --until v2026.12.22 --play-dir studio-mobile/src/main/play
         writes release-notes/{en-US,ar}/internal.txt, newest first, whole notes only, at most 500 characters each
     release-notes.py check        checks one pull request description (PR_BODY in the environment; CI)
@@ -51,7 +54,31 @@ def parse(body: str) -> dict:
     return found
 
 
+def split(body: str) -> list[str]:
+    """One description per note. A line of a kind the note already has starts the next note."""
+    parts, seen = [[]], set()
+    for line in re.sub(r"<!--.*?-->", "", body or "", flags=re.DOTALL).splitlines():
+        if m := LINE.match(line):
+            kind = (m["kind"] or "").strip().lower()
+            if kind in seen:
+                parts.append([])
+                seen = set()
+            seen.add(kind)
+            parts[-1].append(line)
+    return ["\n".join(part) for part in parts]
+
+
 def problems(body: str) -> list[str]:
+    parts = split(body)
+    if len(parts) == 1:
+        return note_problems(body)
+    errors = [f"Note {i}: {error}" for i, part in enumerate(parts, 1) for error in note_problems(part)]
+    if any(parse(part).get("en", "").lower().rstrip(".") == "none" for part in parts):
+        errors.append("`Release note: none` stands alone.")
+    return errors
+
+
+def note_problems(body: str) -> list[str]:
     note = parse(body)
     en, ar = note.get("en"), note.get("ar")
     if not en:
@@ -108,8 +135,9 @@ def concerns(pull: dict, app: str, modules: set[str]) -> bool:
 def compose(pulls: list[dict], app: str, modules: set[str], limit: int = PLAY_MAX) -> dict[str, str]:
     """Whole notes in the given order while both languages fit; the same notes in both."""
     chosen = {"en": [], "ar": []}
-    for pull in pulls:
-        if problems(pull["body"]) or not concerns(pull, app, modules):
+    notes = [{**pull, "body": part} for pull in pulls if not problems(pull["body"]) for part in split(pull["body"])]
+    for pull in notes:
+        if not concerns(pull, app, modules):
             continue
         note = parse(pull["body"])
         if note["en"].lower().rstrip(".") == "none" or note["en"] in chosen["en"]:
