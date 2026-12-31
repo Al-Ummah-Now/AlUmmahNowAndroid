@@ -19,4 +19,6 @@
     <string name="browse_channel_posts">منشورات القناة</string>
     <string name="browse_channel_invites">دعوات القنوات (%1$s)</string>
     <string name="browse_nav_library">أنت</string>
+    <string name="browse_subscriptions_guest">سجّل الدخول لعرض المرئيات الجديدة من القنوات التي تشترك فيها.</string>
+    <string name="browse_library_guest">سجّل الدخول لعرض سجلّك وقوائم التشغيل والمرئيات المحفوظة.</string>
 </resources>

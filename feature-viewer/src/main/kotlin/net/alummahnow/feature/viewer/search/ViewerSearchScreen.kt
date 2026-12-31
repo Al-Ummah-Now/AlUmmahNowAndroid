@@ -81,7 +81,9 @@ fun ViewerSearchScreen(
     isBlocked: (String?, String?) -> Boolean = { _, _ -> false },
     viewer: ViewerRepository? = null,
     onSignIn: (() -> Unit)? = null,
-    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean = { _, _ -> false }
+    isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean = { _, _ -> false },
+    /** Above the recent searches, before anything is searched for. */
+    start: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val history = remember(context) { SearchHistory(context) }
@@ -230,6 +232,7 @@ fun ViewerSearchScreen(
                     }
                 }
                 editing || !query.canSearch -> LazyColumn(Modifier.weight(1f)) {
+                    if (start != null && input.isBlank()) item { start() }
                     val matching = recent.filter { it.contains(input.trim(), ignoreCase = true) }
                     if (matching.isNotEmpty()) {
                         item {
