@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import net.alummahnow.design.theme.FanousTokens
 
@@ -44,10 +45,15 @@ fun VideoRail(
 }
 
 @Composable
-fun SectionHeader(title: String, modifier: Modifier = Modifier, topPadding: Dp = FanousTokens.Spacing.sm) {
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = FanousTokens.Spacing.sm,
+    size: TextUnit = TextUnit.Unspecified
+) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.titleLarge.sized(size),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier
             .padding(start = FanousTokens.Spacing.lg, end = FanousTokens.Spacing.lg, top = topPadding, bottom = FanousTokens.Spacing.sm)

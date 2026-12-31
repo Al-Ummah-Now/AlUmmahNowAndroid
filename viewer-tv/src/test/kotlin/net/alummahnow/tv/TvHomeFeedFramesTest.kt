@@ -1,9 +1,18 @@
 package net.alummahnow.tv
 
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
@@ -14,9 +23,11 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.home.R as HomeR
 import net.alummahnow.fixtures.BrandChannel
+import net.alummahnow.viewer.ChannelShortsFixture
 import net.alummahnow.viewer.WithFixtureImages
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -26,7 +37,14 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
 class TvHomeFeedFramesTest {
-    @get:Rule val compose = createComposeRule()
+    /** A TV is never in touch mode, where a card cannot have the focus. */
+    @get:Rule(order = 0)
+    val remote = object : ExternalResource() {
+        override fun before() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    @get:Rule(order = 1)
+    val compose = createComposeRule()
 
     @Test fun englishLight() = shoot(StoreLocale.EN, ThemeMode.LIGHT)
 
@@ -45,7 +63,13 @@ class TvHomeFeedFramesTest {
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText(app.getString(HomeR.string.feed_new_week))).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onRoot().captureRoboImage("src/test/screenshots/tv_home_feed_${locale.name.lowercase()}_${mode.name.lowercase()}.png")
+        val looks = "${locale.name.lowercase()}_${mode.name.lowercase()}"
+        compose.onRoot().captureRoboImage("src/test/screenshots/tv_home_feed_$looks.png")
+        // The row of Shorts after the first row, with a card in focus
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasTestTag("home-shorts"))).performScrollToNode(hasTestTag("home-shorts"))
+        compose.onNodeWithTag("home-shorts-row").onChildren().onFirst().requestFocus()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/screenshots/tv_home_shorts_$looks.png")
     }
 }
 
@@ -58,4 +82,6 @@ private class HomeFeedFixture(arabic: Boolean) : CatalogRepository by TemporaryC
         listOf(Rail(RailKind.TRENDING, videos, rankingLabel = "new_this_week"))
 
     override suspend fun newestVideos(cursor: String?) = VideoFeedPage(videos)
+
+    override suspend fun publicShorts(after: String?) = VideoFeedPage(ChannelShortsFixture.summaries)
 }

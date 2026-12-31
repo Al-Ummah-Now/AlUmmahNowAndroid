@@ -95,6 +95,9 @@ fun HomeScreen(
     timeline: VideoFeedState? = null,
     timelineVideos: List<VideoSummary> = emptyList(),
     yourLibrary: (@Composable () -> Unit)? = null,
+    shorts: HomeShorts = HomeShorts(),
+    onShort: (String) -> Unit = onVideoClick,
+    onAllShorts: () -> Unit = {},
     onOpenUpload: (() -> Unit)? = null
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -115,6 +118,10 @@ fun HomeScreen(
                 val cardWidth = railCardWidth()
                 BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
                     val columns = if (maxWidth >= 600.dp) (maxWidth / 360.dp).toInt().coerceAtLeast(2) else 1
+                    val firstRow = state.rails.firstRowOfVideos()
+                    val shortsRow: LazyListScope.() -> Unit = {
+                        homeShorts(shorts, if (columns > 1) ShortsRowSize.TABLET else ShortsRowSize.PHONE, onShort, onAllShorts)
+                    }
                     LazyColumn(Modifier.fillMaxSize()) {
                         item(key = "header") {
                             HomeHeader(
@@ -138,6 +145,7 @@ fun HomeScreen(
                                 )
                             }
                         }
+                        if (firstRow == null && timelineVideos.isNotEmpty()) shortsRow()
                         item(key = "live") { liveRail(cardWidth) }
                         val noRailsOrLive = state.rails.isEmpty() && !hasLive
                         val showBlockedNotice = allBlocked && timelineVideos.isEmpty()
@@ -155,16 +163,21 @@ fun HomeScreen(
                                     )
                                 }
                             }
-                        } else if (columns > 1) {
-                            state.rails.forEach { rail -> tabletRail(rail, locale, columns, onVideoClick) }
                         } else {
-                            items(state.rails, key = { it.key }) { rail ->
-                                VideoRail(
-                                    title = rail.displayTitle(locale),
-                                    items = rail.videos.map { it.toCard(locale) },
-                                    onItemClick = { onVideoClick(it.id) },
-                                    cardWidth = cardWidth
-                                )
+                            state.rails.forEach { rail ->
+                                if (columns > 1) {
+                                    tabletRail(rail, locale, columns, onVideoClick, afterFirstLine = if (rail === firstRow) shortsRow else null)
+                                } else {
+                                    item(key = rail.key) {
+                                        VideoRail(
+                                            title = rail.displayTitle(locale),
+                                            items = rail.videos.map { it.toCard(locale) },
+                                            onItemClick = { onVideoClick(it.id) },
+                                            cardWidth = cardWidth
+                                        )
+                                    }
+                                    if (rail === firstRow) shortsRow()
+                                }
                             }
                         }
                         yourLibrary?.let { item(key = "home-library") { it() } }
@@ -187,9 +200,31 @@ fun HomeScreen(
     }
 }
 
-private fun LazyListScope.tabletRail(rail: Rail, locale: Locale, columns: Int, onVideoClick: (String) -> Unit) {
+private fun LazyListScope.tabletRail(
+    rail: Rail,
+    locale: Locale,
+    columns: Int,
+    onVideoClick: (String) -> Unit,
+    /** Near the top, as in the design: a rail is many lines here, and Shorts come after its first. */
+    afterFirstLine: (LazyListScope.() -> Unit)? = null
+) {
     item(key = "${rail.key}-title") { SectionHeader(rail.displayTitle(locale)) }
-    items(rail.videos.chunked(columns), key = { "${rail.key}-${it.first().id}" }) { row ->
+    val lines = rail.videos.chunked(columns)
+    tabletLines(rail, if (afterFirstLine == null) lines else lines.take(1), locale, columns, onVideoClick)
+    if (afterFirstLine != null) {
+        afterFirstLine()
+        tabletLines(rail, lines.drop(1), locale, columns, onVideoClick)
+    }
+}
+
+private fun LazyListScope.tabletLines(
+    rail: Rail,
+    lines: List<List<VideoSummary>>,
+    locale: Locale,
+    columns: Int,
+    onVideoClick: (String) -> Unit
+) {
+    items(lines, key = { "${rail.key}-${it.first().id}" }) { row ->
         Row(
             Modifier.fillMaxWidth().padding(horizontal = FanousTokens.Spacing.lg, vertical = FanousTokens.Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(FanousTokens.Spacing.md)
@@ -302,6 +337,9 @@ private fun HomeHeader(
         accountControl()
     }
 }
+
+/** The row Shorts stand after: what the person was watching is not it. */
+fun List<Rail>.firstRowOfVideos(): Rail? = firstOrNull { it.kind != RailKind.CONTINUE_WATCHING }
 
 internal fun RailKind.titleRes(): Int = when (this) {
     RailKind.CONTINUE_WATCHING -> DesignR.string.aun_rail_continue

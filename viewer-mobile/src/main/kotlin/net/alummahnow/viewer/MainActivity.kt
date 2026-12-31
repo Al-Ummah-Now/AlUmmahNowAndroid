@@ -103,7 +103,9 @@ import net.alummahnow.feature.account.profile.ProfilePrompt
 import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
+import net.alummahnow.feature.home.KeepShortsFresh
 import net.alummahnow.feature.home.rememberVideoFeed
+import net.alummahnow.feature.home.toCard
 import net.alummahnow.feature.live.LiveListScreen
 import net.alummahnow.feature.live.LiveListUiState
 import net.alummahnow.feature.live.LiveListViewModel
@@ -116,6 +118,7 @@ import net.alummahnow.feature.live.RunLive
 import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.YourChannels
 import net.alummahnow.feature.viewer.comments.ComposerIdentity
+import net.alummahnow.feature.viewer.discovery.AllShortsScreen
 import net.alummahnow.feature.viewer.discovery.PublicChannelScreen
 import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
@@ -295,6 +298,7 @@ object Routes {
     const val SUBSCRIPTIONS = "subscriptions"
     const val ALL_SUBSCRIPTIONS = "subscriptions/all"
     const val SHORTS = "shorts?start={start}&channel={channel}"
+    const val ALL_SHORTS = "all-shorts"
 
     /** The Shorts player at [id]. Opened on a channel's page ([channelId]), it goes on with that channel's Shorts. */
     fun shorts(id: String? = null, channelId: String? = null): String {
@@ -731,11 +735,26 @@ internal fun ViewerNavHost(
                 }
             }
         ) { entry -> shortsPage(entry, entry.arguments?.getString("start"), entry.arguments?.getString("channel"), null) }
+        composable(Routes.ALL_SHORTS) {
+            BrowsingNavigation(false, openHome, openExplore, openMore, openSubscriptions, openLibrary, homeSelected = false) { modifier ->
+                Column(modifier) {
+                    browsingHeader(stringResource(ViewerR.string.collection_shorts))
+                    AllShortsScreen(
+                        container.catalog,
+                        card = { it.toCard(locale) },
+                        onShort = { nav.navigate(Routes.shorts(it)) },
+                        isBlocked = container.blockStore::isChannelBlocked
+                    )
+                }
+            }
+        }
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog, locale.language))
             val timeline = rememberVideoFeed(container.catalog, isKept = true, container.catalog::newestVideos)
             val timelineVideos = remember(timeline.videos, blockedEntries) { container.blockStore.filterVideos(timeline.videos) }
             val state by vm.state.collectAsStateWithLifecycle()
+            val shorts by vm.shorts.collectAsStateWithLifecycle()
+            KeepShortsFresh(shorts, vm::loadShorts)
             val liveVm: LiveListViewModel = viewModel(factory = LiveListViewModel.Factory(container.live))
             val live by liveVm.state.collectAsStateWithLifecycle()
             val filteredState = remember(state, blockedEntries) {
@@ -762,6 +781,11 @@ internal fun ViewerNavHost(
                     onOpenUpload = if (uploadEnabled) ({ openStudio(true) }) else null,
                     timeline = timeline,
                     timelineVideos = timelineVideos,
+                    shorts = remember(shorts, blockedEntries) {
+                        shorts.copy(videos = container.blockStore.filterVideos(shorts.videos))
+                    },
+                    onShort = { nav.navigate(Routes.shorts(it)) },
+                    onAllShorts = { nav.navigate(Routes.ALL_SHORTS) },
                     yourLibrary = if (signedIn && viewerRepo != null) {
                         {
                             HomeLibraryLinks { nav.navigate(Routes.youList(it)) }

@@ -166,6 +166,7 @@ internal fun TvApp(
     var signInOrigin by rememberSaveable { mutableStateOf(TvScreen.Settings) }
     var collectionParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var collections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var homePlace by remember { mutableStateOf(TvHomePlace()) }
     var liveVideo by rememberSaveable { mutableStateOf(false) }
     var personalPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeAccount by (account?.active ?: remember { MutableStateFlow<StudioAccount?>(null) }).collectAsStateWithLifecycle()
@@ -264,10 +265,12 @@ internal fun TvApp(
             ) {
                 when (screen) {
                     TvScreen.Home -> {
+                        // Back from a Short of the row, its card takes the focus
+                        val startsAtTop = remember { homePlace.shorts.openedId == null }
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                         if (catalog != null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TvAction(stringResource(R.string.tv_search), initialFocus = true) {
+                                TvAction(stringResource(R.string.tv_search), initialFocus = startsAtTop) {
                                     category = null
                                     searchParent = TvScreen.Home
                                     screen = TvScreen.Search
@@ -286,7 +289,11 @@ internal fun TvApp(
                                 }
                             }
                             if (live != null) {
-                                TvHomeFeed(catalog, Modifier.weight(1f)) { playVideo(it) }
+                                TvHomeFeed(catalog, Modifier.weight(1f), homePlace, onAllShorts = { screen = TvScreen.Shorts }) { id ->
+                                    // Only a Short is come back to: after another video Home starts at its top
+                                    if (homePlace.shorts.openedId == null) homePlace = TvHomePlace()
+                                    playVideo(id)
+                                }
                             }
                         } else {
                             TvAction(stringResource(R.string.settings), initialFocus = true) { screen = TvScreen.Settings }
