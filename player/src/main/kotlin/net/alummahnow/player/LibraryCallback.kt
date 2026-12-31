@@ -2,12 +2,14 @@ package net.alummahnow.player
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.Locale
@@ -68,6 +70,20 @@ internal class LibraryCallback(
 
     private fun isCar(controller: MediaSession.ControllerInfo): Boolean =
         isVerifiedCarController(controller.packageName, controller.isPackageNameVerified)
+
+    /**
+     * One video closes and the next one opens: the media notification goes and comes back. Android's System UI can
+     * handle the going late, and then stops the session, which plays the new video by now. While something plays its
+     * media card cannot be dismissed, so a stop from there is not the user's.
+     */
+    @Suppress("OVERRIDE_DEPRECATION") // The commands on offer cannot tell a late stop from one that is meant.
+    override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
+        // Media3 names System UI as the app's own notification while that is up, and as itself before.
+        val isMediaCard = session.isMediaNotificationController(controller) || controller.packageName == SYSTEM_UI
+        if (!isMediaCard || playerCommand != Player.COMMAND_STOP || !session.player.playWhenReady) return SessionResult.RESULT_SUCCESS
+        AunLog.i("player", "late stop refused", "from" to controller.packageName)
+        return SessionError.ERROR_INVALID_STATE
+    }
 
     override fun onGetLibraryRoot(
         session: MediaLibrarySession,
@@ -205,6 +221,8 @@ internal class LibraryCallback(
  * other caller gets the item rebuilt from the catalog by `mediaId`.
  */
 internal fun acceptsPrebuiltItems(callerPackage: String, ownPackage: String): Boolean = callerPackage == ownPackage
+
+private const val SYSTEM_UI = "com.android.systemui"
 
 private val CAR_HOST_PACKAGES = setOf(
     "com.google.android.projection.gearhead",

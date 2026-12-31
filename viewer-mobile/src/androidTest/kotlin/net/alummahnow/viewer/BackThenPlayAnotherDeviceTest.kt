@@ -115,7 +115,7 @@ class BackThenPlayAnotherDeviceTest {
         pass(10_000) // the player reads the list again while it waits
         back()
         waitForPlay("the stream again")
-        pass(3_000)
+        pass(15_000) // longer than what it had buffered before
         shot("live-again")
         compose.runOnUiThread {
             assertNull(session.playerError)

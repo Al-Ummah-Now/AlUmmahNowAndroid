@@ -491,14 +491,12 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
     var atLiveEdge = false
         private set
     private var error: PlaybackException? = null
+    private var behind = false
 
     /** A stream left for longer than it can be wound back: what it was at is gone. */
     fun windowMovesOn() {
-        settle()
         atLiveEdge = false
-        prepared = false
-        error = PlaybackException("behind", null, PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)
-        invalidateState()
+        behind = true
     }
 
     private var item: MediaItem? = null
@@ -562,11 +560,9 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) = done { wanted = playWhenReady }
     override fun handlePrepare() = done {
-        // Without a newer place it is behind again at once
-        if (error == null || atLiveEdge) {
-            prepared = true
-            error = null
-        }
+        prepared = true
+        error = null
+        if (atLiveEdge) behind = false
     }
     override fun handleStop() = done { prepared = false }
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int) = done {
@@ -581,6 +577,11 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
     private fun done(change: () -> Unit = {}): ListenableFuture<*> {
         settle()
         change()
+        // As the real one: what it has buffered leads to the part after it, also when it was sent elsewhere
+        if (behind && prepared && wanted) {
+            prepared = false
+            error = PlaybackException("behind", null, PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)
+        }
         return Futures.immediateVoidFuture()
     }
 
