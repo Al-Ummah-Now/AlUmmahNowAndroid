@@ -45,6 +45,9 @@ NOT_CHECKED = {
             "setInPlaylist setLiked setPostCommentLiked setPostLiked setSubscribed setWatchLater unsubscribeEverywhere "
             "updatePostContent updateProfile uploadImage videoDownload visitChannel vote",
     },
+    "asks the website, not an API, and an answer that cannot be read only opens Studio's website; AppCertificatesTest": {
+        "SiteAppCertificates": "of",
+    },
     "help for the tag box, which works the same without an answer or on a server without the route": {
         "CoreStudioRepository": "itemTagSuggestions tagCounterparts tagSuggestions",
     },
