@@ -304,6 +304,8 @@ internal fun VideoComments(
     onSignIn: () -> Unit,
     /** On the watch page: the sheet's open state (the action row's comment pill opens it too) and seeking. */
     control: WatchComments? = null,
+    /** What stands above the comments in the sheet: a Short's description. */
+    about: (@Composable () -> Unit)? = null,
     entry: (@Composable (Int?, () -> Unit) -> Unit)? = null
 ) {
     val key = when (thread) {
@@ -349,7 +351,8 @@ internal fun VideoComments(
                 userId = userId,
                 isBlocked = isBlocked,
                 actions = commentsActions(vm, community, onSignIn).copy(onSeek = control?.onSeek),
-                onDismiss = { setOpen(false) }
+                onDismiss = { setOpen(false) },
+                about = about
             )
         }
     }

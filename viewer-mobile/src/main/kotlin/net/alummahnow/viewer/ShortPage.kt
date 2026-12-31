@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,23 +53,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -87,10 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
-import net.alummahnow.core.bridge.CoreError
-import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.credit
 import net.alummahnow.core.bridge.viewer.ViewerRepository
@@ -110,6 +105,7 @@ import net.alummahnow.feature.viewer.engage.EngagementState
 import net.alummahnow.feature.viewer.engage.EngagementViewModel
 import net.alummahnow.feature.viewer.engage.SavePlaylistSheet
 import net.alummahnow.feature.watch.R as WatchR
+import net.alummahnow.feature.watch.WatchComments
 import net.alummahnow.player.R as PlayerR
 import net.alummahnow.player.ui.PlayerExtras
 import net.alummahnow.player.ui.PlayerSettingsSheet
@@ -137,7 +133,6 @@ internal data class ShortsHooks(
 
 /** Who watches, and what they can do with the channel and the comments. */
 internal class ShortPeople(
-    val catalog: CatalogRepository,
     val viewer: ViewerRepository?,
     val userId: String?,
     val community: CommunityHooks?,
@@ -171,6 +166,7 @@ internal fun BoxScope.ShortPage(
         }
     val engagement by vm.state.collectAsStateWithLifecycle()
     val notices = rememberNotices(vm.notices, people.onSignIn)
+    var aboutOpen by rememberSaveable(clip.id) { mutableStateOf(false) }
     var infoHeight by remember { mutableIntStateOf(0) }
     val nextLabel = stringResource(R.string.shorts_next)
     val previousLabel = stringResource(R.string.shorts_previous)
@@ -205,7 +201,7 @@ internal fun BoxScope.ShortPage(
             engagement,
             vm::toggleSubscribe,
             people,
-            hooks,
+            { aboutOpen = true },
             Modifier.align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .background(SHADE)
@@ -234,7 +230,10 @@ internal fun BoxScope.ShortPage(
             ShortButton(Icons.Filled.KeyboardArrowUp, previousLabel, { pages.pageBy(-1) }, isOn = pages.hasPrevious)
             ShortButton(Icons.Filled.KeyboardArrowDown, nextLabel, { pages.pageBy(1) }, isOn = pages.hasNext)
         }
-        ShortActions(clip, player, engagement, vm, people, hooks)
+        ShortActions(clip, player, engagement, vm, people, hooks) { aboutOpen = true }
+    }
+    ShortSheet(clip, player, people, aboutOpen, { aboutOpen = it }) {
+        ShortAbout(clip, title, engagement, vm::toggleWatchLater, hooks)
     }
     notices()
 }
@@ -247,11 +246,10 @@ private fun ShortInfo(
     engagement: EngagementState,
     onSubscribe: () -> Unit,
     people: ShortPeople,
-    hooks: ShortsHooks,
+    onAbout: () -> Unit,
     modifier: Modifier
 ) {
     val locale = currentLocale()
-    var detailsOpen by rememberSaveable(clip.id) { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             title,
@@ -261,7 +259,7 @@ private fun ShortInfo(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = stringResource(R.string.shorts_details)) { detailsOpen = true }
+                .clickable(onClickLabel = stringResource(R.string.shorts_details)) { onAbout() }
                 .testTag("short-title")
         )
         val credit = clip.summary.credit(locale.language)
@@ -285,75 +283,121 @@ private fun ShortInfo(
             }
         }
     }
-    if (detailsOpen) ShortDetails(clip, title, hooks.onOpenUrl) { detailsOpen = false }
 }
 
 @Composable
 private fun ShortChannel(clip: VideoDetail, name: String, people: ShortPeople) {
     val channelId = clip.summary.channelId
-    val avatar by produceState(clip.summary.channelAvatarUrl, people.catalog, channelId) {
-        if (value != null) return@produceState
-        value = try {
-            channelId?.let { people.catalog.publicChannel(it, false).channel.avatarUrl }
-        } catch (_: CoreError) {
-            null
-        }
-    }
     val open = people.onChannel?.takeIf { !channelId.isNullOrBlank() }
-    Row(
-        Modifier
+    Text(
+        name,
+        color = Color.White,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
             .widthIn(max = 240.dp)
             .then(if (open == null) Modifier else Modifier.clickable { open(channelId.orEmpty()) })
-            .padding(vertical = 10.dp)
-            .testTag("short-channel"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
-            if (avatar == null) {
-                Text(name.trim().take(1), color = Color.White)
-            } else {
-                AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
+            .padding(vertical = 14.dp)
+            .testTag("short-channel")
+    )
+}
+
+/** The sheet Comments and the title open: what the Short is about, and its comments under it where there are any. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShortSheet(
+    clip: VideoDetail,
+    player: Player,
+    people: ShortPeople,
+    isOpen: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    about: @Composable () -> Unit
+) {
+    if (people.viewer != null && people.community != null) {
+        VideoComments(
+            people.viewer,
+            people.userId,
+            CommentThread.Video(clip.id, clip.ownerUserId),
+            people.community,
+            people.onSignIn,
+            control = WatchComments(isOpen, onOpenChange, onSeek = { player.seekTo(it * MILLIS) }, sheet = true),
+            about = about
+        )
+    } else if (isOpen) {
+        ModalBottomSheet(onDismissRequest = { onOpenChange(false) }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) { about() }
         }
-        Text(name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** The title in full, the views and date, and the description: what the website shows under the player. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The title in full, the views and date, the description with its links, then Watch later and Download. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShortDetails(clip: VideoDetail, title: String, onOpenUrl: ((String) -> Unit)?, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-                .testTag("short-details"),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge.titleAtStart(),
-                modifier = Modifier.fillMaxWidth().semantics { heading() }
-            )
-            val meta = joinWatchMeta(viewerViewsLabel(clip.summary.views), relativeTimeLabel(clip.summary.publishedAt))
-            if (meta.isNotEmpty()) {
-                Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            val description = clip.description.resolve(currentLocale())
-            if (description.isNotBlank()) {
-                LinkedText(
-                    description,
-                    Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.bodyMedium.titleAtStart(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    onOpenUrl = onOpenUrl
+private fun ShortAbout(clip: VideoDetail, title: String, engagement: EngagementState, onWatchLater: () -> Unit, hooks: ShortsHooks) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp).testTag("short-details"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge.titleAtStart(),
+            modifier = Modifier.fillMaxWidth().semantics { heading() }
+        )
+        val meta = joinWatchMeta(viewerViewsLabel(clip.summary.views), relativeTimeLabel(clip.summary.publishedAt))
+        if (meta.isNotEmpty()) {
+            Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val description = clip.description.resolve(currentLocale())
+        if (description.isNotBlank()) ShortDescription(description, hooks.onOpenUrl)
+        val download = hooks.download?.takeIf { clip.downloadable }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (engagement.signedIn) {
+                val saved = engagement.inWatchLater
+                AboutButton(
+                    if (saved) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                    if (saved) ViewerR.string.viewer_in_watch_later else ViewerR.string.viewer_watch_later,
+                    "short-watch-later",
+                    onWatchLater
                 )
             }
+            if (download != null) {
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                AboutButton(Icons.Outlined.Download, WatchR.string.watch_download, "short-download") {
+                    scope.launch {
+                        if (!download(clip)) Toast.makeText(context, WatchR.string.watch_download_failed, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
+    }
+}
+
+/** A long description starts with a few lines, so the comments stay in sight. */
+@Composable
+private fun ShortDescription(text: String, onOpenUrl: ((String) -> Unit)?) {
+    var isWhole by rememberSaveable(text) { mutableStateOf(false) }
+    val isLong = text.length > LONG_TEXT || text.count { it == '\n' } >= FEW_LINES
+    LinkedText(
+        text,
+        Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodyMedium.titleAtStart(),
+        color = MaterialTheme.colorScheme.onSurface,
+        onOpenUrl = onOpenUrl,
+        maxLines = if (isLong && !isWhole) FEW_LINES else Int.MAX_VALUE
+    )
+    if (isLong) {
+        TextButton({ isWhole = !isWhole }, Modifier.testTag("short-description-more")) {
+            Text(stringResource(if (isWhole) WatchR.string.watch_show_less else WatchR.string.watch_show_more))
+        }
+    }
+}
+
+@Composable
+private fun AboutButton(icon: ImageVector, label: Int, tag: String, onClick: () -> Unit) {
+    OutlinedButton(onClick, Modifier.testTag(tag)) {
+        Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+        Text(stringResource(label))
     }
 }
 
@@ -364,7 +408,8 @@ private fun ShortActions(
     engagement: EngagementState,
     vm: EngagementViewModel,
     people: ShortPeople,
-    hooks: ShortsHooks
+    hooks: ShortsHooks,
+    onComments: () -> Unit
 ) {
     val context = LocalContext.current
     val language = currentLocale().language
@@ -378,7 +423,9 @@ private fun ShortActions(
     )
     if (people.viewer != null && people.community != null) {
         val thread = CommentThread.Video(clip.id, clip.ownerUserId)
-        VideoComments(people.viewer, people.userId, thread, people.community, people.onSignIn) { count, open ->
+        // The entry only: the sheet is ShortSheet's
+        val control = WatchComments(open = false, onOpenChange = { onComments() }, onSeek = {})
+        VideoComments(people.viewer, people.userId, thread, people.community, people.onSignIn, control) { count, open ->
             val label = stringResource(ViewerR.string.viewer_comments)
             val caption = count?.takeIf { it > 0 }?.let { compactCount(it.toLong()) } ?: label
             ShortAction(Icons.AutoMirrored.Outlined.Comment, label, caption, open, Modifier.testTag("short-comments"))
@@ -407,7 +454,7 @@ private fun ShortActions(
             Modifier.testTag("short-captions").semantics { stateDescription = state }
         )
     }
-    ShortMenu(clip, player, engagement, vm::toggleWatchLater, hooks)
+    ShortMenu(clip, player, hooks)
     if (saveOpen) {
         SavePlaylistSheet(
             videoId = clip.id,
@@ -421,14 +468,12 @@ private fun ShortActions(
     }
 }
 
-/** The ⋯ menu: Watch later, playback settings and Download, then Report and Block, or Edit on the account's own Short. */
+/** The ⋯ menu: playback settings, then Report and Block, or Edit on the account's own Short. */
 @Composable
-private fun ShortMenu(clip: VideoDetail, player: Player, engagement: EngagementState, onWatchLater: () -> Unit, hooks: ShortsHooks) {
+private fun ShortMenu(clip: VideoDetail, player: Player, hooks: ShortsHooks) {
     var isOpen by remember(clip.id) { mutableStateOf(false) }
     var settingsOpen by remember(clip.id) { mutableStateOf(false) }
     var confirmsBlock by remember(clip.id) { mutableStateOf(false) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val name = clip.summary.channelLabel(currentLocale().language)
     val isOwn = hooks.isOwn(clip)
 
@@ -446,24 +491,7 @@ private fun ShortMenu(clip: VideoDetail, player: Player, engagement: EngagementS
         val more = stringResource(WatchR.string.watch_more_actions)
         ShortButton(Icons.Filled.MoreHoriz, more, { isOpen = true }, Modifier.testTag("short-more"))
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-            if (engagement.signedIn) {
-                val saved = engagement.inWatchLater
-                Item(
-                    if (saved) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
-                    if (saved) ViewerR.string.viewer_in_watch_later else ViewerR.string.viewer_watch_later,
-                    "short-watch-later",
-                    onWatchLater
-                )
-            }
             Item(Icons.Outlined.Settings, PlayerR.string.aun_player_settings, "short-settings") { settingsOpen = true }
-            val download = hooks.download?.takeIf { clip.downloadable }
-            if (download != null) {
-                Item(Icons.Outlined.Download, WatchR.string.watch_download, "short-download") {
-                    scope.launch {
-                        if (!download(clip)) Toast.makeText(context, WatchR.string.watch_download_failed, Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
             if (isOwn) {
                 hooks.onEdit?.let { Item(Icons.Outlined.Edit, WatchR.string.watch_edit_video, "short-edit") { it(clip) } }
             } else {
@@ -532,6 +560,9 @@ internal fun ShortButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 }
 
 private val ACTIONS_WIDTH = 72.dp
+private const val MILLIS = 1_000L
+private const val FEW_LINES = 3
+private const val LONG_TEXT = 160
 
 /** Dark enough from the title down for white words over a white picture. */
 private val SHADE =

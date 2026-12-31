@@ -595,7 +595,7 @@ internal fun ViewerNavHost(
             first = first,
             player = player,
             blocks = container.blockStore,
-            people = ShortPeople(container.catalog, viewerRepo, userId, community, account::signIn) { nav.navigate(Routes.channel(it)) },
+            people = ShortPeople(viewerRepo, userId, community, account::signIn) { nav.navigate(Routes.channel(it)) },
             onBack = { nav.popBackStack() },
             onSearch = openSearch,
             hooks = ShortsHooks(
