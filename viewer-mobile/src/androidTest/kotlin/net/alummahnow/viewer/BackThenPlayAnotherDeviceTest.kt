@@ -32,6 +32,7 @@ import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.design.theme.AunTheme
@@ -41,6 +42,7 @@ import net.alummahnow.player.AunPlaybackService
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -172,6 +174,55 @@ class BackThenPlayAnotherDeviceTest {
         open("red")
     }
 
+    /** By a finger: to the next Short, to the one before, out to a channel and back, and Home. */
+    @Test
+    fun fromOneShortToTheNextAndBack() {
+        follow(Routes.shorts("red-short"))
+        assertShortPlays("red")
+        swipe(from = .7f, to = .3f)
+        assertShortPlays("blue")
+        swipe(from = .3f, to = .7f)
+        assertShortPlays("red")
+        val left = compose.runOnUiThread { session.currentPosition }
+        follow(Routes.channel("ch-red"))
+        pass(1_000)
+        compose.runOnUiThread { assertEquals("heard under the channel's page", false, session.isPlaying) }
+        back()
+        assertShortPlays("red")
+        compose.runOnUiThread { assertTrue("from its beginning again", session.currentPosition >= left) }
+        back()
+        pass(1_500)
+        compose.runOnUiThread {
+            assertEquals("still playing on Home", false, session.isPlaying)
+            assertNull("the media notification still names it", session.currentMediaItem)
+        }
+        open("blue")
+    }
+
+    private fun swipe(from: Float, to: Float) {
+        val screen = compose.activity.resources.displayMetrics
+        val x = screen.widthPixels / 2
+        val (start, end) = listOf(from, to).map { (screen.heightPixels * it).toInt() }
+        instrumentation.uiAutomation.executeShellCommand("input swipe $x $start $x $end 150").close()
+    }
+
+    private fun assertShortPlays(colour: String) {
+        val end = SystemClock.uptimeMillis() + WAIT_MS
+        while (compose.runOnUiThread { !session.isPlaying || session.currentMediaItem?.mediaId != "$colour-short" }) {
+            check(SystemClock.uptimeMillis() < end) { "the $colour Short does not play" }
+            pass(50)
+        }
+        pass(2_500)
+        // The clip is wide: whole, in the middle of the tall page
+        val seen = seen(atHeight = .5f)
+        shot("short-$colour")
+        assertEquals("the picture of the Short", colour, seen)
+        compose.runOnUiThread {
+            assertEquals("$colour-short", session.currentMediaItem?.mediaId)
+            assertEquals(Player.STATE_READY, session.playbackState)
+        }
+    }
+
     /** Opens [id] and waits until it plays; its picture must be there a while after the old page has gone. */
     private fun open(id: String) {
         // The page's own thread: the link is followed where it is sent from.
@@ -205,11 +256,11 @@ class BackThenPlayAnotherDeviceTest {
         }
     }
 
-    /** The clip whose colour fills the upper part of the screen, where the player is. */
-    private fun seen(): String {
+    /** The clip whose colour fills the screen [atHeight]: by default the upper part, where the player is. */
+    private fun seen(atHeight: Float = 1 / 6f): String {
         val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         // The player is 16:9 under the status bar; a point left of the middle is clear of its buttons.
-        val colour = shot.getPixel(shot.width / 4, shot.height / 6)
+        val colour = shot.getPixel(shot.width / 4, (shot.height * atHeight).toInt())
         val (r, g, b) = Triple(Color.red(colour), Color.green(colour), Color.blue(colour))
         return when {
             r > 2 * maxOf(g, b, 40) -> "red"
@@ -230,25 +281,26 @@ class BackThenPlayAnotherDeviceTest {
     }
 
     private class Clips(private val folder: File) : CatalogRepository {
-        private val videos = listOf("red", "blue").map {
-            VideoSummary(
-                id = it,
-                title = LocalizedText.of("Clip $it"),
-                thumbnailUrl = null,
-                durationSeconds = 40L,
-                views = 1L,
-                channelId = "ch-$it",
-                channelName = "Channel $it",
-                publishedAt = null,
-                category = null
-            )
-        }
+        private val shorts = listOf("red-short", "blue-short").map { clip(it).copy(isShortFormat = true) }
+        private val videos = listOf("red", "blue").map(::clip)
+
+        private fun clip(id: String) = VideoSummary(
+            id = id,
+            title = LocalizedText.of("Clip $id"),
+            thumbnailUrl = null,
+            durationSeconds = 40L,
+            views = 1L,
+            channelId = "ch-$id",
+            channelName = "Channel $id",
+            publishedAt = null,
+            category = null
+        )
 
         override suspend fun homeRails() = listOf(Rail(RailKind.RECENT, videos))
         override suspend fun video(id: String) = VideoDetail(
-            summary = videos.firstOrNull { it.id == id } ?: throw CoreError.NotFound(id),
+            summary = (videos + shorts).firstOrNull { it.id == id } ?: throw CoreError.NotFound(id),
             description = LocalizedText.of(""),
-            playUrl = File(folder, "$id.m3u8").toURI().toString(),
+            playUrl = File(folder, "${id.removeSuffix("-short")}.m3u8").toURI().toString(),
             availableResolutions = emptyList(),
             chapters = emptyList(),
             subtitles = emptyList(),
@@ -257,6 +309,7 @@ class BackThenPlayAnotherDeviceTest {
             isLive = false,
             isReady = true
         )
+        override suspend fun publicShorts(after: String?) = VideoFeedPage(shorts.drop(shorts.indexOfFirst { it.id == after } + 1))
         override suspend fun related(video: VideoDetail, limit: Int) = videos.filterNot { it.id == video.id }
         override suspend fun search(query: String, limit: Int) = emptyList<VideoSummary>()
     }
