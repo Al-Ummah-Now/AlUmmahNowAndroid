@@ -6,11 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -59,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Player
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
@@ -116,7 +121,20 @@ internal fun ShortsReel(
     val other = clip?.getOrNull()?.takeIf { it.id == start.id && !start.hasOwnList && !it.opensAsShort && hooks.onOtherVideo != null }
     LaunchedEffect(other?.id) { if (other != null) hooks.onOtherVideo?.invoke(other.id) }
     val video = clip?.getOrNull()?.takeIf { other == null }
-    val active = video?.takeUnless { it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
+    val isProcessing = video?.isProcessing == true
+    // It plays here as soon as it is ready
+    LaunchedEffect(queue, id, isProcessing) {
+        while (isProcessing && id != null) {
+            delay(PROCESSING_POLL_MS)
+            queue.forget(id)
+            try {
+                clip = Result.success(queue.read(id))
+            } catch (_: CoreError) {
+                // Asked again after the next wait
+            }
+        }
+    }
+    val active = video?.takeUnless { isProcessing || it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
     if (player != null) PlayShort(player, active, hooks.takeStart)
     if (active != null) hooks.record(active)
 
@@ -143,7 +161,14 @@ internal fun ShortsReel(
     }
 
     DarkHeaderBehindStatusBar()
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pagesWithKeys(pager, attempt).testTag("shorts-player")) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .pagesWithKeys(pager, attempt)
+            .testTag("shorts-player")
+    ) {
         val layout = shortLayout(maxWidth, maxHeight)
         val pages = ShortPages(pager.settledPage > 0, pager.settledPage < pager.pageCount - 1, rememberPageBy(pager))
         if (shorts.isEmpty() && !queue.isPaused) {
@@ -177,6 +202,10 @@ internal fun ShortsReel(
                             )
                         }
                         page != pager.settledPage -> VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
+                        isProcessing -> {
+                            VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
+                            ShortNotice(R.string.shorts_processing, pages)
+                        }
                         failed -> ShortNotice(R.string.shorts_not_loaded, pages, again)
                         video != null && active == null ->
                             Text(stringResource(ViewerR.string.collection_channel_hidden), color = Color.White)
@@ -207,8 +236,13 @@ internal fun ShortsReel(
             }
             // In one place, whatever the page shows
             if (layout.isBeside) {
-                val top = Modifier.align(Alignment.TopCenter).besidePicture(layout).windowInsetsPadding(WindowInsets.safeDrawing)
-                ShortTurns(pages, top.padding(top = TURNS_TOP))
+                val place = if (layout.isLow) {
+                    Modifier.align(Alignment.BottomStart).offset(x = layout.end + LOW_ACTIONS_WIDTH)
+                } else {
+                    Modifier.align(Alignment.TopCenter).besidePicture(layout)
+                }
+                val clear = if (layout.isLow) PaddingValues(start = 12.dp, bottom = 12.dp) else PaddingValues(top = TURNS_TOP)
+                ShortTurns(pages, place.windowInsetsPadding(WindowInsets.safeDrawing).padding(clear))
             }
             // The next ones did not come: this Short plays on, and the way to them stays
             if (queue.hasFailed && !queue.isPaused && pager.settledPage == shorts.lastIndex) {
@@ -225,6 +259,8 @@ internal fun ShortsReel(
         }
     }
 }
+
+private const val PROCESSING_POLL_MS = 15_000L
 
 /**
  * Plays [clip] over and over, from its start or, back from another page, from where it was left ([takeStart]), while it is
