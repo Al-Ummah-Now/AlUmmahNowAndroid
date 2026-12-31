@@ -38,7 +38,7 @@ internal fun TvSubscriptions(
     onVideo: (String) -> Unit,
     modifier: Modifier
 ) {
-    val feed = rememberVideoFeed(viewer, viewer::subscriptionFeed)
+    val feed = rememberVideoFeed(viewer, load = viewer::subscriptionFeed)
     val row = rememberSubscriptionRow(viewer, userId)
     val channels by row.state.collectAsStateWithLifecycle()
     val returnTo = remember(row) { row.returnTo }

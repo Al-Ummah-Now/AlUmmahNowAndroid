@@ -60,6 +60,7 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.percentLabel
+import net.alummahnow.design.format.titleAtStart
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.feature.viewer.R
 import net.alummahnow.feature.viewer.discovery.forCard
@@ -245,7 +246,7 @@ private fun VideoRow(video: LibraryVideo, list: LibraryList, onClick: () -> Unit
         Column(Modifier.weight(1f)) {
             Text(
                 video.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.titleAtStart(),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

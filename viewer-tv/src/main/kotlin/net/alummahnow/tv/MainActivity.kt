@@ -401,13 +401,13 @@ internal fun TvApp(
                         }
                     }
                     TvScreen.Shorts -> if (catalog != null) {
-                        val feed = rememberVideoFeed(catalog, catalog::publicShorts)
+                        val feed = rememberVideoFeed(catalog, load = catalog::publicShorts)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.Home }
                             Text(stringResource(ViewerR.string.collection_shorts), style = MaterialTheme.typography.titleLarge)
                         }
                         LazyColumn(Modifier.weight(1f)) {
-                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
+                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 5, isShorts = true)
                         }
                     }
                     TvScreen.SignIn -> if (account != null) {
@@ -451,7 +451,7 @@ internal fun TvApp(
                         }
                         TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.ManagePlaylists }
                         LazyColumn(Modifier.weight(1f)) {
-                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 3)
+                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 5, isShorts = true)
                         }
                     }
                     TvScreen.Subscriptions -> if (accountContent != null) {

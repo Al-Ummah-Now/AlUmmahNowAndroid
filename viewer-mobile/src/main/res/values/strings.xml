@@ -30,6 +30,10 @@
     <string name="pip_turned_off">Picture-in-picture is turned off for this app. You can turn it on in your device settings.</string>
     <string name="pip_unavailable">Picture-in-picture isn\'t available right now.</string>
     <string name="shorts_share">Share</string>
+    <string name="shorts_next">Next Short</string>
+    <string name="shorts_previous">Previous Short</string>
+    <!-- What a tap on a Short's title opens. -->
+    <string name="shorts_details">Description</string>
     <string name="account_act_as">Acting as</string>
     <string name="account_identity_personal">Personal</string>
     <string name="account_identity_channel">Channel</string>

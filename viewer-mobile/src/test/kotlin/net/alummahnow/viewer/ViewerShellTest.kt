@@ -332,7 +332,7 @@ class ViewerShellTest {
 
 /** A real player that never touches the network: it records what it was asked and keeps its playlist. */
 @androidx.annotation.OptIn(UnstableApi::class)
-private class RecordingPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
+internal class RecordingPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
     val calls = mutableListOf<String>()
     override fun setMediaItem(mediaItem: MediaItem) {
         calls += "setMediaItem ${mediaItem.mediaId}"

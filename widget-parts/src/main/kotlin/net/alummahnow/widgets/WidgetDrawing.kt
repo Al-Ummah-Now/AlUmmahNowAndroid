@@ -3,6 +3,7 @@ package net.alummahnow.widgets
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -12,10 +13,13 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.DisplayMetrics
+import androidx.compose.ui.geometry.Size
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import net.alummahnow.design.components.showsWhole
 
 /**
  * What a widget cannot say with views: its ground, the charts, the bars, the pictures. All sizes are in dp and the
@@ -241,7 +245,10 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         }
     }
 
-    /** A video's picture, filled and never stretched, or an empty frame to put a sign on. */
+    /**
+     * A video's picture, never stretched, or an empty frame to put a sign on. A picture of another shape (a tall one) is
+     * shown whole over a dark, soft copy of itself, as on the videos' cards in the apps.
+     */
     fun thumb(picture: Bitmap?, width: Float, height: Float, dark: Boolean): Bitmap = canvas(width, height) { w, h ->
         val c = palette.of(dark)
         val area = RectF(0.5f, 0.5f, w - 0.5f, h - 0.5f)
@@ -251,7 +258,19 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         } else {
             fill.shader = filled(picture, w, h)
         }
-        drawRoundRect(area, THUMB_RADIUS, THUMB_RADIUS, fill)
+        if (picture != null && showsWhole(Size(picture.width.toFloat(), picture.height.toFloat()), Size(w, h))) {
+            val small = picture.scale(BACKDROP_PX, (BACKDROP_PX * picture.height / picture.width).coerceAtLeast(1))
+            fill.shader = filled(small, w, h)
+            drawRoundRect(area, THUMB_RADIUS, THUMB_RADIUS, fill)
+            drawRoundRect(area, THUMB_RADIUS, THUMB_RADIUS, paint(WidgetPalette.alpha(Color.BLACK, BACKDROP_SHADE)))
+            val ratio = min(w / picture.width, h / picture.height)
+            val wide = picture.width * ratio
+            val tall = picture.height * ratio
+            val whole = RectF((w - wide) / 2, (h - tall) / 2, (w + wide) / 2, (h + tall) / 2)
+            drawBitmap(picture, null, whole, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        } else {
+            drawRoundRect(area, THUMB_RADIUS, THUMB_RADIUS, fill)
+        }
         drawRoundRect(area, THUMB_RADIUS, THUMB_RADIUS, stroke(WidgetPalette.alpha(if (dark) c.motif.argb else c.outline.argb, 80), 1f))
     }
 
@@ -315,5 +334,7 @@ class WidgetDrawing(private val palette: WidgetPalette, private val density: Flo
         private const val TOP_ROOM = 4f
         private const val LAMP = 6f
         private const val THUMB_RADIUS = 8f
+        private const val BACKDROP_PX = 12
+        private const val BACKDROP_SHADE = 128
     }
 }

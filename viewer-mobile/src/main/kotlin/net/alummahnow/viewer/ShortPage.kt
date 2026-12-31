@@ -1,0 +1,524 @@
+package net.alummahnow.viewer
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.Player
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.catalog.CatalogRepository
+import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.credit
+import net.alummahnow.core.bridge.viewer.ViewerRepository
+import net.alummahnow.design.components.ConfirmDialog
+import net.alummahnow.design.components.LinkedText
+import net.alummahnow.design.format.aunString
+import net.alummahnow.design.format.compactCount
+import net.alummahnow.design.format.currentLocale
+import net.alummahnow.design.format.isolate
+import net.alummahnow.design.format.joinWatchMeta
+import net.alummahnow.design.format.relativeTimeLabel
+import net.alummahnow.design.format.titleAtStart
+import net.alummahnow.design.format.viewerViewsLabel
+import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.comments.CommentThread
+import net.alummahnow.feature.viewer.engage.EngagementState
+import net.alummahnow.feature.viewer.engage.EngagementViewModel
+import net.alummahnow.feature.viewer.engage.SavePlaylistSheet
+import net.alummahnow.feature.watch.R as WatchR
+import net.alummahnow.player.R as PlayerR
+import net.alummahnow.player.ui.PlayerExtras
+import net.alummahnow.player.ui.PlayerSettingsSheet
+import net.alummahnow.player.ui.ShortVideoSurface
+import net.alummahnow.player.ui.rememberCaptionStyleState
+import net.alummahnow.player.ui.rememberCaptionsSwitch
+import net.alummahnow.player.ui.rememberPlayerUiState
+
+/** What the Shorts player does through the app. What is null is not offered. */
+internal data class ShortsHooks(
+    /** The Quran credit under captions (`playerCredits`). */
+    val credits: Boolean = true,
+    val onReport: ((VideoDetail) -> Unit)? = null,
+    val onBlock: ((VideoDetail) -> Unit)? = null,
+    /** The account's own Short: Edit instead of Report and Block. */
+    val isOwn: (VideoDetail) -> Boolean = { false },
+    val onEdit: ((VideoDetail) -> Unit)? = null,
+    val download: (suspend (VideoDetail) -> Boolean)? = null,
+    val onOpenUrl: ((String) -> Unit)? = null,
+    /** The address was a normal video's. */
+    val onOtherVideo: ((String) -> Unit)? = null,
+    /** Keeps the watch history while the Short is on screen. */
+    val record: @Composable (VideoDetail) -> Unit = {}
+)
+
+/** Who watches, and what they can do with the channel and the comments. */
+internal class ShortPeople(
+    val catalog: CatalogRepository,
+    val viewer: ViewerRepository?,
+    val userId: String?,
+    val community: CommunityHooks?,
+    val onSignIn: () -> Unit,
+    val onChannel: ((String) -> Unit)?
+)
+
+/** The Shorts before and after this one. */
+internal class ShortPages(val hasPrevious: Boolean, val hasNext: Boolean, val pageBy: (Int) -> Unit)
+
+/** The picture is [width] wide in [room]; the buttons stand beside it where there is room, else over it. */
+internal class ShortLayout(val width: Dp, room: Dp) {
+    val isBeside = room - width >= ACTIONS_WIDTH * 2
+    val picture = Modifier.width(width).fillMaxHeight()
+}
+
+/** One Short: its picture, its title and channel over the foot, and its buttons. */
+@Composable
+internal fun BoxScope.ShortPage(
+    clip: VideoDetail,
+    player: Player,
+    layout: ShortLayout,
+    pages: ShortPages,
+    people: ShortPeople,
+    hooks: ShortsHooks
+) {
+    val title = clip.summary.title.resolve(currentLocale())
+    val vm: EngagementViewModel =
+        viewModel(key = "shorts-${clip.id}-${viewerIdentityKey(people.userId, people.viewer?.actingChannelId)}") {
+            EngagementViewModel(people.viewer.takeIf { people.userId != null }, people.userId, clip.id, clip.summary.channelId, clip.likes)
+        }
+    val engagement by vm.state.collectAsStateWithLifecycle()
+    val notices = rememberNotices(vm.notices, people.onSignIn)
+    var infoHeight by remember { mutableIntStateOf(0) }
+    val nextLabel = stringResource(R.string.shorts_next)
+    val previousLabel = stringResource(R.string.shorts_previous)
+    val turns = listOfNotNull(
+        CustomAccessibilityAction(nextLabel) {
+            pages.pageBy(1)
+            true
+        }.takeIf { pages.hasNext },
+        CustomAccessibilityAction(previousLabel) {
+            pages.pageBy(-1)
+            true
+        }.takeIf { pages.hasPrevious }
+    )
+    val overPicture = if (layout.isBeside) 0.dp else ACTIONS_WIDTH
+    // TalkBack says the title when another Short comes
+    Box(layout.picture.semantics { paneTitle = title }) {
+        ShortVideoSurface(
+            player,
+            clip.summary.thumbnailUrl,
+            Modifier.fillMaxSize(),
+            captionRoom = PaddingValues(
+                start = 16.dp,
+                end = 16.dp + overPicture,
+                bottom = with(LocalDensity.current) { infoHeight.toDp() } + 8.dp
+            ),
+            credits = hooks.credits,
+            actions = turns
+        )
+        ShortInfo(
+            clip,
+            title,
+            engagement,
+            vm::toggleSubscribe,
+            people,
+            hooks,
+            Modifier.align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f))))
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = 12.dp, top = 24.dp, end = 12.dp + overPicture, bottom = 12.dp)
+                .onSizeChanged { infoHeight = it.height }
+        )
+    }
+    val beside = if (layout.isBeside) {
+        Modifier.align(Alignment.BottomCenter).offset(x = (layout.width + ACTIONS_WIDTH) / 2)
+    } else {
+        Modifier.align(Alignment.BottomEnd)
+    }
+    Column(
+        beside
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            // Clear of Back and Search; on a low screen the buttons scroll
+            .padding(top = 64.dp, bottom = 12.dp)
+            .width(ACTIONS_WIDTH)
+            .verticalScroll(rememberScrollState())
+            .testTag("short-actions"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (layout.isBeside) {
+            ShortButton(Icons.Filled.KeyboardArrowUp, previousLabel, { pages.pageBy(-1) }, isOn = pages.hasPrevious)
+            ShortButton(Icons.Filled.KeyboardArrowDown, nextLabel, { pages.pageBy(1) }, isOn = pages.hasNext)
+        }
+        ShortActions(clip, player, engagement, vm, people, hooks)
+    }
+    notices()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShortInfo(
+    clip: VideoDetail,
+    title: String,
+    engagement: EngagementState,
+    onSubscribe: () -> Unit,
+    people: ShortPeople,
+    hooks: ShortsHooks,
+    modifier: Modifier
+) {
+    val locale = currentLocale()
+    var detailsOpen by rememberSaveable(clip.id) { mutableStateOf(false) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            title,
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium.titleAtStart(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(R.string.shorts_details)) { detailsOpen = true }
+                .testTag("short-title")
+        )
+        val credit = clip.summary.credit(locale.language)
+        if (credit != null) {
+            val own = { people.community?.ownChannels.orEmpty() }
+            val credits = CreditHooks(people.viewer, people.userId, own, people.onSignIn, people.onChannel)
+            VideoCreditBlock(clip.id, credit, credits, nameColor = Color.White, restColor = Color.White)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                clip.summary.channelLabel(locale.language)?.let { ShortChannel(clip, it, people) }
+                if (engagement.canSubscribe && people.community?.hidesSubscription(people.userId, engagement.channelId) != true) {
+                    Button(
+                        onClick = onSubscribe,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("short-subscribe")
+                    ) {
+                        val label = if (engagement.subscribed) ViewerR.string.collection_subscribed else ViewerR.string.collection_subscribe
+                        Text(stringResource(label))
+                    }
+                }
+            }
+        }
+    }
+    if (detailsOpen) ShortDetails(clip, title, hooks.onOpenUrl) { detailsOpen = false }
+}
+
+@Composable
+private fun ShortChannel(clip: VideoDetail, name: String, people: ShortPeople) {
+    val channelId = clip.summary.channelId
+    val avatar by produceState(clip.summary.channelAvatarUrl, people.catalog, channelId) {
+        if (value != null) return@produceState
+        value = try {
+            channelId?.let { people.catalog.publicChannel(it, false).channel.avatarUrl }
+        } catch (_: CoreError) {
+            null
+        }
+    }
+    val open = people.onChannel?.takeIf { !channelId.isNullOrBlank() }
+    Row(
+        Modifier
+            .widthIn(max = 240.dp)
+            .then(if (open == null) Modifier else Modifier.clickable { open(channelId.orEmpty()) })
+            .padding(vertical = 10.dp)
+            .testTag("short-channel"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
+            if (avatar == null) {
+                Text(name.trim().take(1), color = Color.White)
+            } else {
+                AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+        Text(name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The title in full, the views and date, and the description: what the website shows under the player. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShortDetails(clip: VideoDetail, title: String, onOpenUrl: ((String) -> Unit)?, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .testTag("short-details"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge.titleAtStart(),
+                modifier = Modifier.fillMaxWidth().semantics { heading() }
+            )
+            val meta = joinWatchMeta(viewerViewsLabel(clip.summary.views), relativeTimeLabel(clip.summary.publishedAt))
+            if (meta.isNotEmpty()) {
+                Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val description = clip.description.resolve(currentLocale())
+            if (description.isNotBlank()) {
+                LinkedText(
+                    description,
+                    Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodyMedium.titleAtStart(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    onOpenUrl = onOpenUrl
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortActions(
+    clip: VideoDetail,
+    player: Player,
+    engagement: EngagementState,
+    vm: EngagementViewModel,
+    people: ShortPeople,
+    hooks: ShortsHooks
+) {
+    val context = LocalContext.current
+    val language = currentLocale().language
+    var saveOpen by remember(clip.id) { mutableStateOf(false) }
+    ShortAction(
+        if (engagement.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+        stringResource(if (engagement.liked) ViewerR.string.viewer_unlike else ViewerR.string.viewer_like),
+        compactCount(engagement.likes),
+        vm::toggleLike,
+        Modifier.testTag("short-like")
+    )
+    if (people.viewer != null && people.community != null) {
+        val thread = CommentThread.Video(clip.id, clip.ownerUserId)
+        VideoComments(people.viewer, people.userId, thread, people.community, people.onSignIn) { count, open ->
+            val label = stringResource(ViewerR.string.viewer_comments)
+            val caption = count?.takeIf { it > 0 }?.let { compactCount(it.toLong()) } ?: label
+            ShortAction(Icons.AutoMirrored.Outlined.Comment, label, caption, open, Modifier.testTag("short-comments"))
+        }
+    }
+    val shareLabel = stringResource(R.string.shorts_share)
+    val shares = clip.sharesCount?.takeIf { it > 0 }?.let { compactCount(it) } ?: shareLabel
+    ShortAction(Icons.Outlined.Share, shareLabel, shares, {
+        val url = "${BuildConfig.WEB_BASE_URL.trimEnd('/')}/$language/shorts/${Uri.encode(clip.id)}"
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+        context.startActivity(Intent.createChooser(share, null))
+    }, Modifier.testTag("short-share"))
+    // Saving is for the account's own lists: the website shows it only to a signed-in viewer
+    if (engagement.signedIn) {
+        val save = stringResource(ViewerR.string.viewer_save)
+        ShortAction(Icons.Outlined.PlaylistAdd, save, save, { if (vm.openSave()) saveOpen = true }, Modifier.testTag("short-save"))
+    }
+    rememberCaptionsSwitch(player)?.let { captions ->
+        val label = stringResource(PlayerR.string.aun_player_subtitles)
+        val state = stringResource(if (captions.isOn) PlayerR.string.aun_player_subtitles_on else PlayerR.string.aun_player_subtitles_off)
+        ShortAction(
+            if (captions.isOn) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption,
+            label,
+            state,
+            captions.toggle,
+            Modifier.testTag("short-captions").semantics { stateDescription = state }
+        )
+    }
+    ShortMenu(clip, player, engagement, vm::toggleWatchLater, hooks)
+    if (saveOpen) {
+        SavePlaylistSheet(
+            videoId = clip.id,
+            playlists = engagement.playlists,
+            failed = engagement.playlistsFailed,
+            onToggle = vm::togglePlaylist,
+            onCreate = vm::createPlaylist,
+            onRetry = { vm.openSave() },
+            onDismiss = { saveOpen = false }
+        )
+    }
+}
+
+/** The ⋯ menu: Watch later, playback settings and Download, then Report and Block, or Edit on the account's own Short. */
+@Composable
+private fun ShortMenu(clip: VideoDetail, player: Player, engagement: EngagementState, onWatchLater: () -> Unit, hooks: ShortsHooks) {
+    var isOpen by remember(clip.id) { mutableStateOf(false) }
+    var settingsOpen by remember(clip.id) { mutableStateOf(false) }
+    var confirmsBlock by remember(clip.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val name = clip.summary.channelLabel(currentLocale().language)
+    val isOwn = hooks.isOwn(clip)
+
+    @Composable
+    fun Item(icon: ImageVector, label: Int, tag: String, act: () -> Unit) = DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        modifier = Modifier.testTag(tag),
+        onClick = {
+            isOpen = false
+            act()
+        }
+    )
+    Box {
+        val more = stringResource(WatchR.string.watch_more_actions)
+        ShortButton(Icons.Filled.MoreHoriz, more, { isOpen = true }, Modifier.testTag("short-more"))
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            if (engagement.signedIn) {
+                val saved = engagement.inWatchLater
+                Item(
+                    if (saved) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                    if (saved) ViewerR.string.viewer_in_watch_later else ViewerR.string.viewer_watch_later,
+                    "short-watch-later",
+                    onWatchLater
+                )
+            }
+            Item(Icons.Outlined.Settings, PlayerR.string.aun_player_settings, "short-settings") { settingsOpen = true }
+            val download = hooks.download?.takeIf { clip.downloadable }
+            if (download != null) {
+                Item(Icons.Outlined.Download, WatchR.string.watch_download, "short-download") {
+                    scope.launch {
+                        if (!download(clip)) Toast.makeText(context, WatchR.string.watch_download_failed, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            if (isOwn) {
+                hooks.onEdit?.let { Item(Icons.Outlined.Edit, WatchR.string.watch_edit_video, "short-edit") { it(clip) } }
+            } else {
+                hooks.onReport?.let { Item(Icons.Outlined.Flag, WatchR.string.watch_report, "short-report") { it(clip) } }
+                if (hooks.onBlock != null && (name != null || !clip.summary.channelId.isNullOrBlank())) {
+                    Item(Icons.Outlined.Block, WatchR.string.watch_block_channel, "short-block") { confirmsBlock = true }
+                }
+            }
+        }
+    }
+    if (settingsOpen) {
+        PlayerSettingsSheet(
+            player,
+            rememberPlayerUiState(player),
+            onDismiss = { settingsOpen = false },
+            extras = PlayerExtras(credits = hooks.credits),
+            captionStyle = rememberCaptionStyleState()
+        )
+    }
+    if (confirmsBlock) {
+        ConfirmDialog(
+            title = if (name != null) {
+                aunString(WatchR.string.watch_block_channel_title, isolate(name))
+            } else {
+                stringResource(WatchR.string.watch_block_channel_title_unnamed)
+            },
+            message = stringResource(WatchR.string.watch_block_channel_body),
+            confirmLabel = stringResource(WatchR.string.watch_block_confirm),
+            onConfirm = {
+                confirmsBlock = false
+                hooks.onBlock?.invoke(clip)
+            },
+            onDismiss = { confirmsBlock = false }
+        )
+    }
+}
+
+@Composable
+private fun ShortAction(icon: ImageVector, label: String, caption: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        ShortButton(icon, label, onClick, modifier)
+        Text(caption, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A round button that reads over any picture. */
+@Composable
+internal fun ShortButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, isOn: Boolean = true) {
+    IconButton(
+        onClick = onClick,
+        enabled = isOn,
+        modifier = modifier.size(48.dp).background(Color.Black.copy(alpha = .60f), CircleShape)
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (isOn) 1f else .38f))
+    }
+}
+
+private val ACTIONS_WIDTH = 72.dp

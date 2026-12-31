@@ -38,7 +38,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,6 +65,7 @@ import net.alummahnow.design.format.joinMeta
 import net.alummahnow.feature.viewer.R
 import net.alummahnow.feature.viewer.discovery.ChannelSubscribeButton
 import net.alummahnow.feature.viewer.discovery.DiscoveryCard
+import net.alummahnow.feature.viewer.discovery.rememberPagedItems
 import org.json.JSONArray
 
 @Composable
@@ -480,32 +480,16 @@ private fun SearchResults(
     isOwnChannel: (channelId: String, ownerUserId: String?) -> Boolean,
     nothingFound: @Composable () -> Unit
 ) {
-    var hits by remember(query) { mutableStateOf(emptyList<DiscoveryHit>()) }
-    var cursor by remember(query) { mutableStateOf<String?>(null) }
-    var requestedCursor by remember(query) { mutableStateOf<String?>(null) }
-    var attempt by remember(query) { mutableIntStateOf(0) }
-    var loading by remember(query) { mutableStateOf(true) }
-    var failed by remember(query) { mutableStateOf(false) }
-    LaunchedEffect(repository, query, requestedCursor, attempt) {
-        loading = true
-        failed = false
-        try {
-            val page = repository.discoverySearch(query, requestedCursor)
-            hits = (hits + page.results).distinctBy { it.type to it.id }
-            cursor = page.nextCursor?.takeUnless { it == requestedCursor }
-        } catch (_: net.alummahnow.core.bridge.CoreError) {
-            failed = true
-        } finally {
-            loading = false
-        }
+    val list = rememberPagedItems<DiscoveryHit>("search", repository, query, key = { it.type to it.id }) { cursor ->
+        repository.discoverySearch(query, cursor).let { it.results to it.nextCursor }
     }
-    val visible = hits.filter { hit ->
+    val visible = list.items.filter { hit ->
         val entity = hit.entity
         val channelId = if (hit.type == "channel") hit.id else entity?.channelId ?: hit.channel?.id
         val channelName = if (hit.type == "channel") entity?.name else entity?.channelName ?: hit.channel?.name
         entity != null && !anyBlocked(channelId, channelName, entity.collaborators, isBlocked)
     }
-    val finished = !loading && !failed && cursor == null
+    val finished = !list.isLoading && !list.hasFailed && !list.hasMore
     if (finished && visible.isEmpty()) {
         nothingFound()
         return
@@ -529,9 +513,9 @@ private fun SearchResults(
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             when {
-                loading -> CircularProgressIndicator(Modifier.padding(16.dp))
-                failed -> Button(onClick = { attempt++ }) { Text(stringResource(R.string.discovery_retry)) }
-                cursor != null -> Button(onClick = { requestedCursor = cursor }) { Text(stringResource(R.string.discovery_more)) }
+                list.isLoading -> CircularProgressIndicator(Modifier.padding(16.dp))
+                list.hasFailed -> Button(onClick = list::retry) { Text(stringResource(R.string.discovery_retry)) }
+                list.hasMore -> Button(onClick = list::more) { Text(stringResource(R.string.discovery_more)) }
             }
             Spacer(Modifier.size(16.dp))
         }

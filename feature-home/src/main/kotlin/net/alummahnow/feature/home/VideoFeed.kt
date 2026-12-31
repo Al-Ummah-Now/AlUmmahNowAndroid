@@ -24,7 +24,9 @@ import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.SectionHeader
+import net.alummahnow.design.components.ShortCard
 import net.alummahnow.design.components.VideoCard
+import net.alummahnow.design.components.rememberKept
 import net.alummahnow.design.format.currentLocale
 
 class VideoFeedState internal constructor() {
@@ -42,6 +44,9 @@ class VideoFeedState internal constructor() {
     internal var requestCursor by mutableStateOf<String?>(null)
     internal var retry by mutableIntStateOf(0)
 
+    /** The request that has its answer: coming back to a kept feed asks nothing again. */
+    internal var answered: Pair<String?, Int>? = null
+
     fun loadMore() {
         requestCursor = cursor
     }
@@ -51,22 +56,28 @@ class VideoFeedState internal constructor() {
     }
 }
 
+/** The feed of [source]. With [isKept] it stays as it was read while another page covers this one, for Back. */
 @Composable
-fun rememberVideoFeed(source: Any?, load: suspend (String?) -> VideoFeedPage): VideoFeedState {
+fun rememberVideoFeed(source: Any?, isKept: Boolean = false, load: suspend (String?) -> VideoFeedPage): VideoFeedState {
     val query by rememberUpdatedState(load)
-    val state = remember(source) { VideoFeedState() }
+    val state = if (isKept) rememberKept("video-feed", source) { VideoFeedState() } else remember(source) { VideoFeedState() }
     LaunchedEffect(state, state.requestCursor, state.retry) {
+        val asked = state.requestCursor to state.retry
+        if (state.answered == asked) return@LaunchedEffect
         state.loading = true
         state.failed = false
         try {
             val page = query(state.requestCursor)
             state.videos = (state.videos + page.videos).distinctBy { it.id }
             state.cursor = page.cursor.takeUnless { it == state.requestCursor }
+            state.answered = asked
         } catch (_: CoreError) {
             state.failed = true
+            state.answered = asked
         } catch (_: ViewerRejected) {
             // A list of the person's own that the server refuses, for example while its database is away
             state.failed = true
+            state.answered = asked
         } finally {
             state.loading = false
         }
@@ -80,18 +91,21 @@ fun LazyListScope.videoFeed(
     title: Int?,
     onVideo: (String) -> Unit,
     empty: Int? = null,
-    columns: Int = 1
+    columns: Int = 1,
+    /** The feed holds Shorts only: tall cards. */
+    isShorts: Boolean = false
 ) {
     if (title != null && videos.isNotEmpty()) item("timeline-title") { SectionHeader(stringResource(title)) }
     items(videos.chunked(columns), key = { "timeline-${it.first().id}" }) { row ->
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth()) {
             row.forEach { video ->
-                VideoCard(
-                    video.toCard(currentLocale()),
-                    { onVideo(video.id) },
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
-                    width = null
-                )
+                val card = video.toCard(currentLocale())
+                val cell = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)
+                if (isShorts) {
+                    ShortCard(card, { onVideo(video.id) }, cell)
+                } else {
+                    VideoCard(card, { onVideo(video.id) }, cell, width = null)
+                }
             }
             repeat(columns - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
         }

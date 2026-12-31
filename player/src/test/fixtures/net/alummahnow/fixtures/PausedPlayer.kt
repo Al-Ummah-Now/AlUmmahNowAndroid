@@ -41,7 +41,9 @@ internal class PausedPlayer(
     private val casting: Boolean = false,
     /** A stream on air. */
     live: Boolean = false,
-    private val errorCode: Int = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+    private val errorCode: Int = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    /** It plays instead (still at [positionMs]), and says it plays whatever it was given last: the Shorts player's frames. */
+    private val plays: Boolean = false
 ) :
     SimpleBasePlayer(Looper.getMainLooper()) {
     var lastSeekMs: Long? = null
@@ -76,7 +78,7 @@ internal class PausedPlayer(
 
     private var selection = TrackSelectionParameters.DEFAULT
 
-    private val item = MediaItemData.Builder(mediaId)
+    private var item = MediaItemData.Builder(mediaId)
         .setMediaItem(MediaItem.Builder().setMediaId(mediaId).build())
         .setDurationUs(durationMs * US_PER_MS)
         .setIsSeekable(true)
@@ -124,7 +126,7 @@ internal class PausedPlayer(
             }
         )
         .setPlayerError(if (failed) PlaybackException("fixture", null, errorCode) else null)
-        .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        .setPlayWhenReady(plays, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         .setContentPositionMs(positionMs)
         .setContentBufferedPositionMs { bufferedMs }
         .build()
@@ -139,6 +141,7 @@ internal class PausedPlayer(
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
         mediaItems.mapNotNullTo(loaded) { it.localConfiguration?.uri?.toString() }
         failed = false
+        if (plays) mediaItems.firstOrNull()?.let { item = item.buildUpon().setUid(it.mediaId).setMediaItem(it).build() }
         return done()
     }
 
