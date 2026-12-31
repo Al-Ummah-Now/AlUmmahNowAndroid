@@ -10,6 +10,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.PublicChannelPage
+import net.alummahnow.core.bridge.catalog.PublicPlaylist
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import org.junit.After
@@ -42,6 +43,11 @@ class ShortsQueueTest {
             return PublicChannelPage(page, (from + 2).takeIf { it <= 6 }?.toString())
         }
 
+        override suspend fun publicPlaylist(id: String) = PublicPlaylist(
+            DiscoveryEntity(id, title = "List"),
+            listOf("l1", "normal", "l2", "l3").map { sampleSafetyVideo(it, "other", "Other").copy(isShortFormat = it != "normal") }
+        )
+
         override suspend fun publicShorts(after: String?): VideoFeedPage {
             asked += "all/$after"
             if (isAway) throw CoreError.NotFound("away")
@@ -58,7 +64,7 @@ class ShortsQueueTest {
     @Test
     fun `from a channel its Shorts come first, then the ones before, then everyone's`() {
         val catalog = Shorts()
-        val queue = ShortsQueue(catalog, startId = "c4", channelId = "ch")
+        val queue = ShortsQueue(catalog, ShortsStart("c4", channelId = "ch"))
         assertEquals(listOf("c4", "c5", "c6", "c1", "c2", "c3", "p1", "p2"), queue.readToTheEnd())
         assertFalse(queue.hasMore)
         assertEquals("everyone's from the newest", listOf("all/null", "all/p1"), catalog.asked.filter { it.startsWith("all/") })
@@ -67,20 +73,35 @@ class ShortsQueueTest {
     @Test
     fun `without a channel it goes on after the one opened`() {
         val catalog = Shorts()
-        assertEquals(listOf("x", "c2", "p1", "p2"), ShortsQueue(catalog, "x", null).readToTheEnd())
+        assertEquals(listOf("x", "c2", "p1", "p2"), ShortsQueue(catalog, ShortsStart("x")).readToTheEnd())
         assertEquals(listOf("all/x", "all/p1"), catalog.asked)
     }
 
     @Test
+    fun `from a playlist its Shorts come first, without its normal videos`() {
+        val catalog = Shorts()
+        val queue = ShortsQueue(catalog, ShortsStart("l2", listId = "list"))
+        assertEquals(listOf("l2", "l3", "l1", "c2", "p1", "p2"), queue.readToTheEnd())
+        assertEquals("everyone's from the newest", listOf("all/null", "all/p1"), catalog.asked)
+    }
+
+    @Test
+    fun `from the bar everyone's come from the newest`() {
+        val catalog = Shorts()
+        assertEquals(listOf("c2", "p1", "p2"), ShortsQueue(catalog, ShortsStart()).readToTheEnd())
+        assertEquals(listOf("all/null", "all/p1"), catalog.asked)
+    }
+
+    @Test
     fun `a Short that is not in the channel's list still has the list after it`() {
-        val queue = ShortsQueue(Shorts(), startId = "new", channelId = "ch")
+        val queue = ShortsQueue(Shorts(), ShortsStart("new", channelId = "ch"))
         assertEquals(listOf("new", "c1", "c2", "c3", "c4", "c5", "c6", "p1", "p2"), queue.readToTheEnd())
     }
 
     @Test
     fun `after a failure it goes on from the same place`() {
         val catalog = Shorts().apply { isAway = true }
-        val queue = ShortsQueue(catalog, "x", null)
+        val queue = ShortsQueue(catalog, ShortsStart("x"))
         queue.loadMore()
         assertTrue(queue.hasFailed && queue.hasMore)
         catalog.isAway = false
@@ -90,7 +111,7 @@ class ShortsQueueTest {
 
     @Test
     fun `blocking the channel of a Short opened by its address takes it out`() {
-        val queue = ShortsQueue(Shorts(), "x", null)
+        val queue = ShortsQueue(Shorts(), ShortsStart("x"))
         val blocked: (String?, String?) -> Boolean = { id, _ -> id == "ch-1" }
         assertFalse(queue.shorts.single().isBlocked(blocked))
         queue.learn(sampleSafetyDetail().let { it.copy(summary = it.summary.copy(id = "x")) })

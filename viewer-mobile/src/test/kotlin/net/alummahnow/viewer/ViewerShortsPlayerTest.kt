@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -66,18 +70,19 @@ class ViewerShortsPlayerTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val catalog = ShortsCatalog()
+    private val opened = mutableListOf<String>()
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private lateinit var player: RecordingPlayer
     private lateinit var container: ViewerContainer
 
     @Before fun setUp() {
-        RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h900dp-port")
         player = RecordingPlayer(ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build())
     }
 
     @After fun tearDown() = player.release()
 
-    private fun show(signedIn: Boolean = false, route: String? = null) {
+    private fun show(signedIn: Boolean = false, route: String? = null, qualifiers: String = "en-ldltr-w411dp-h900dp-port") {
+        RuntimeEnvironment.setQualifiers(qualifiers)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val session = FakeAccountSession().apply { if (signedIn) sign(FakeAccountSession.SALMA) }
         val account = SignInContainer(context, session)
@@ -103,7 +108,7 @@ class ViewerShortsPlayerTest {
                     inPip = false,
                     links = links,
                     onFullscreen = {},
-                    openInBrowser = { true },
+                    openInBrowser = { opened.add(it) },
                     rememberPlayer = { player }
                 )
             }
@@ -298,12 +303,91 @@ class ViewerShortsPlayerTest {
     }
 
     @Test
-    fun inAPlaylistItKeepsThePlaylistsPlayer() {
-        show(route = Routes.watch("s1", list = "p1"))
-        waitForTag("watch-title")
-        waitFor { player.currentMediaItem?.mediaId == "s1" }
-        assertTrue(isGone("shorts-player"))
-        assertEquals(Player.REPEAT_MODE_OFF, player.repeatMode)
+    fun fromAPlaylistItGoesOnWithThePlaylistsShorts() {
+        show(route = Routes.playlist("p1"))
+        tap("Short 1")
+        assertInShortsPlayer("s1")
+        swipe()
+        waitFor { player.currentMediaItem?.mediaId == "s5" }
+        // After the last one of the list everyone's come, from the newest, without those shown
+        swipe()
+        waitFor { player.currentMediaItem?.mediaId == "s2" }
+        back()
+        waitForText("Normal video")
+        compose.onNodeWithText("Short 1").assertIsDisplayed()
+    }
+
+    private fun swipe() {
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.waitForIdle()
+    }
+
+    private fun back() = compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+    private fun shortsTab() = compose.onNode(hasText("Shorts") and isSelectable())
+
+    @Test
+    fun theBarStaysUnderAShortFromAnywhere() {
+        show()
+        for (route in listOf(Routes.shorts("s1"), Routes.watch("s1"), Routes.shorts("s2", "ch-1"), Routes.watch("s1", list = "p1"))) {
+            go(route)
+            waitForTag("short-title")
+            shortsTab().assertIsDisplayed().assertIsSelected()
+            val bar = shortsTab().fetchSemanticsNode().boundsInRoot
+            val picture = compose.onNodeWithTag("short-video").fetchSemanticsNode().boundsInRoot
+            assertTrue("$route: the picture ends above the bar", picture.bottom <= bar.top)
+            compose.onNodeWithContentDescription("Back").performClick()
+            waitFor { isGone("shorts-player") }
+        }
+    }
+
+    @Test
+    fun theBarOpensTheNewestWithoutBackAndGoesBackToIt() {
+        show()
+        shortsTab().performClick()
+        assertInShortsPlayer("s1")
+        assertTrue("no Back", compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isEmpty())
+        swipe()
+        waitFor { player.currentMediaItem?.mediaId == "s2" }
+        val asked = catalog.asked.count { it == "shorts null" }
+        shortsTab().performClick()
+        assertInShortsPlayer("s1")
+        assertEquals("the list is read again", asked + 1, catalog.asked.count { it == "shorts null" })
+        back()
+        waitForTag("home-shorts")
+    }
+
+    /** From a Short that was opened from a card, the button goes to the newest as well. */
+    @Test
+    fun theBarGoesToTheNewestFromAnotherShort() {
+        show(route = Routes.shorts("s3"))
+        assertInShortsPlayer("s3")
+        swipe()
+        waitFor { player.currentMediaItem?.mediaId == "s4" }
+        shortsTab().performClick()
+        assertInShortsPlayer("s1")
+        assertTrue("no Back", compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun onATabletTheMenuStaysAndTheTitleIsUnderThePicture() {
+        show(route = Routes.shorts("s1"), qualifiers = "en-ldltr-w1024dp-h800dp-land")
+        assertInShortsPlayer("s1")
+        shortsTab().assertIsDisplayed().assertIsSelected()
+        val picture = compose.onNodeWithTag("short-video").fetchSemanticsNode().boundsInRoot
+        assertTrue(compose.onNodeWithTag("short-title").fetchSemanticsNode().boundsInRoot.top >= picture.bottom)
+        assertTrue(compose.onNodeWithTag("short-like").fetchSemanticsNode().boundsInRoot.left >= picture.right)
+    }
+
+    @Test
+    fun aGuestReportsOnTheWebsite() {
+        show(route = Routes.shorts("s1"))
+        assertInShortsPlayer("s1")
+        compose.onNodeWithTag("short-more").performClick()
+        waitForTag("short-report")
+        compose.onNodeWithTag("short-report").performClick()
+        waitFor { opened.isNotEmpty() }
+        assertEquals("${BuildConfig.WEB_BASE_URL}/en/report", opened.single())
     }
 
     @Test
@@ -368,7 +452,6 @@ class ViewerShortsPlayerTest {
         assertInShortsPlayer("s1")
         compose.onNodeWithTag("short-more").performClick()
         waitForTag("short-block")
-        assertTrue("a guest does not report", isGone("short-report"))
         compose.onNodeWithTag("short-block").performClick()
         waitForTag("confirm-ok")
         compose.onNodeWithTag("confirm-ok").performClick()
@@ -380,10 +463,11 @@ class ViewerShortsPlayerTest {
     fun anAccountSavesAndReports() {
         show(signedIn = true, route = Routes.shorts("s1"))
         assertInShortsPlayer("s1")
-        compose.onNodeWithTag("short-save").assertExists()
         compose.onNodeWithTag("short-more").performClick()
         waitForTag("short-report")
-        compose.onNodeWithTag("short-settings").assertExists()
+        compose.onNodeWithTag("short-save").assertExists()
+        compose.onNodeWithTag("short-quality").assertExists()
+        assertTrue("a Short without captions has no such entry", isGone("short-captions"))
     }
 
     @Test
@@ -462,7 +546,7 @@ class ViewerShortsPlayerTest {
         }
 
         override suspend fun publicPlaylist(id: String) =
-            PublicPlaylist(DiscoveryEntity(id, title = "List"), listOf(shorts.first(), normal))
+            PublicPlaylist(DiscoveryEntity(id, title = "List"), listOf(shorts.first(), normal, shorts[4]))
     }
 
     private companion object {

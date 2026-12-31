@@ -1,6 +1,7 @@
 package net.alummahnow.viewer
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -72,18 +73,22 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         compose.setContent {
             AunTheme(mode = look.mode) {
                 WithFixtureImages {
-                    ShortsReel(
-                        catalog,
-                        clips.first().id,
-                        PausedPlayer(clips.first().id, 20_000),
-                        {},
-                        {},
-                        blocked = { _, _ -> false },
-                        viewer = FakeViewerRepository(look.ar),
-                        userId = userId,
-                        hooks = ShortsHooks(download = { true }),
-                        community = CommunityHooks(ViewerTermsStore(), ViewerBlockStore()) {}
-                    )
+                    BrowsingNavigation(BrowseTab.SHORTS, onTab = {}, onMore = {}) { modifier ->
+                        Box(modifier) {
+                            ShortsReel(
+                                catalog,
+                                ShortsStart(clips.first().id),
+                                PausedPlayer(clips.first().id, 20_000),
+                                {},
+                                {},
+                                blocked = { _, _ -> false },
+                                viewer = FakeViewerRepository(look.ar),
+                                userId = userId,
+                                hooks = ShortsHooks(download = { true }, onReport = {}, onBlock = {}),
+                                community = CommunityHooks(ViewerTermsStore(), ViewerBlockStore()) {}
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -103,6 +108,17 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("comments-list")).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/viewer_shorts_about_${look.file}_$size.png")
+    }
+
+    /** More, the last button of the column. */
+    @Test
+    fun more() {
+        show(userId = "viewer")
+        waitForFirst()
+        compose.onNodeWithTag("short-more").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("short-quality")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        captureScreenRoboImage("src/test/screenshots/viewer_shorts_more_${look.file}_$size.png")
     }
 
     @Test
