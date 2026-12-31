@@ -135,6 +135,19 @@ class BackThenPlayAnotherDeviceTest {
         }
     }
 
+    /** From Android itself, as a headset's comes. */
+    @Test
+    fun theStopKeyStops() {
+        open("red")
+        instrumentation.uiAutomation.executeShellCommand("cmd media_session dispatch stop").close()
+        val end = SystemClock.uptimeMillis() + WAIT_MS
+        while (compose.runOnUiThread { session.playbackState != Player.STATE_IDLE }) {
+            check(SystemClock.uptimeMillis() < end) { "the Stop key does nothing" }
+            pass(50)
+        }
+        compose.runOnUiThread { assertNull(session.playerError) }
+    }
+
     @Test
     fun backStopsTheSound() {
         open("red")

@@ -40,7 +40,8 @@ internal class PausedPlayer(
     /** The video plays on a Chromecast: this device draws no picture. */
     private val casting: Boolean = false,
     /** A stream on air. */
-    live: Boolean = false
+    live: Boolean = false,
+    private val errorCode: Int = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
 ) :
     SimpleBasePlayer(Looper.getMainLooper()) {
     var lastSeekMs: Long? = null
@@ -122,7 +123,7 @@ internal class PausedPlayer(
                 STATE_READY
             }
         )
-        .setPlayerError(if (failed) PlaybackException("fixture", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED) else null)
+        .setPlayerError(if (failed) PlaybackException("fixture", null, errorCode) else null)
         .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         .setContentPositionMs(positionMs)
         .setContentBufferedPositionMs { bufferedMs }

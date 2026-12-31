@@ -53,6 +53,7 @@ class AunPlaybackService : MediaLibraryService() {
             exo
         }
         player.addListener(PlaybackLogger)
+        player.addListener(BackToLive(player))
         // Car items from the audio stream are muxed HLS: keep the video track off while they play (E14-D5).
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -99,6 +100,7 @@ class AunPlaybackService : MediaLibraryService() {
         )
             .setSessionActivity(openApp)
             .build()
+            .also { player.addListener(CastEndsUnseen(it, packageName, onEnd = ::pauseAllPlayersAndStopSelf)) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session

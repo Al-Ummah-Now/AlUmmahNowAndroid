@@ -132,9 +132,9 @@ internal class PagePlayback : ViewModel() {
         val loaded = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING
         when {
             mine?.mediaId == item.mediaId -> {
-                // A stream went on meanwhile, maybe past the place it was left at. Stopped first: with what it had
-                // buffered then, the player would look for the part after that, and fail.
-                if (player.isCurrentMediaItemLive && !playsElsewhere(player)) {
+                // Before the start of what the stream still has: the place it was left at is gone. Stopped first: with
+                // what it had buffered then, the player would look for the part after that, and fail.
+                if (player.isCurrentMediaItemLive && player.currentPosition < 0 && !playsElsewhere(player)) {
                     player.stop()
                     player.seekToDefaultPosition()
                     player.prepare()
