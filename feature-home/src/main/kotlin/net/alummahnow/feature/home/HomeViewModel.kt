@@ -67,7 +67,9 @@ class HomeViewModel(private val catalog: CatalogRepository, private val language
                 AunLog.w("home", "shorts not read", "type" to e.javaClass.simpleName)
                 null
             }
-            mutableShorts.update { old -> if (read == null) old.copy(isLoading = false) else HomeShorts(videos = read.videos, goodUntil = read.usableUntil()) }
+            mutableShorts.update { old ->
+                if (read == null) old.copy(isLoading = false) else HomeShorts(videos = read.videos, goodUntil = read.usableUntil())
+            }
         }
     }
 

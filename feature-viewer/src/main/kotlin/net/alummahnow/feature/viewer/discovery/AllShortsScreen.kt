@@ -6,11 +6,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -22,6 +26,9 @@ import net.alummahnow.design.components.ShortCard
 import net.alummahnow.design.components.ShortsColumns
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.feature.viewer.R
+
+/** Cards left below the screen when more are asked for: about two rows of a phone. */
+private const val NEAR_THE_END = 5
 
 /** Every Short, newest first: "See all" of Home's row. More are read as the end comes near. */
 @Composable
@@ -35,7 +42,15 @@ fun AllShortsScreen(
         catalog.publicShorts(after).let { it.videos to it.cursor }
     }
     val shown = list.items.filterNot { it.isBlockedBy(isBlocked) }
+    val grid = rememberLazyGridState()
+    val isEndNear by remember {
+        derivedStateOf { grid.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - NEAR_THE_END } }
+    }
+    LaunchedEffect(isEndNear, list.items.size, list.isLoading) {
+        if (isEndNear && list.hasMore && !list.isLoading && !list.hasFailed) list.more()
+    }
     LazyVerticalGrid(
+        state = grid,
         columns = ShortsColumns,
         modifier = Modifier.testTag("all-shorts"),
         contentPadding = PaddingValues(16.dp),
@@ -47,9 +62,7 @@ fun AllShortsScreen(
             when {
                 list.isLoading -> CircularProgressIndicator(Modifier.padding(16.dp))
                 list.hasFailed -> Button(list::retry, Modifier.padding(16.dp)) { Text(stringResource(R.string.discovery_retry)) }
-                // Asked for as this place comes on screen
-                list.hasMore -> LaunchedEffect(list.items.size) { list.more() }
-                shown.isEmpty() -> Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
+                shown.isEmpty() && !list.hasMore -> Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
             }
         }
     }

@@ -166,7 +166,13 @@ fun HomeScreen(
                         } else {
                             state.rails.forEach { rail ->
                                 if (columns > 1) {
-                                    tabletRail(rail, locale, columns, onVideoClick, afterFirstLine = if (rail === firstRow) shortsRow else null)
+                                    tabletRail(
+                                        rail,
+                                        locale,
+                                        columns,
+                                        onVideoClick,
+                                        afterFirstLine = if (rail === firstRow) shortsRow else null
+                                    )
                                 } else {
                                     item(key = rail.key) {
                                         VideoRail(
