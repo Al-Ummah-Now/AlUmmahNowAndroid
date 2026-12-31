@@ -64,5 +64,11 @@ internal fun networkError(): Nothing = throw CoreError.Network(java.io.IOExcepti
 
 /** [count] Shorts, newest first; the first has no views yet. */
 internal fun sampleShorts(count: Int) = (0 until count).map {
-    sampleVideos.first().copy(id = "short-$it", title = LocalizedText.of("Short $it"), views = 1_200L * it, publishedAt = null, isShortFormat = true)
+    sampleVideos.first().copy(
+        id = "short-$it",
+        title = LocalizedText.of("Short $it"),
+        views = 1_200L * it,
+        publishedAt = null,
+        isShortFormat = true
+    )
 }
