@@ -132,10 +132,12 @@ internal class PagePlayback : ViewModel() {
         val loaded = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING
         when {
             mine?.mediaId == item.mediaId -> {
-                // A stream went on meanwhile, maybe past the place it was left at.
-                if (player.isCurrentMediaItemLive) {
+                // A stream went on meanwhile, maybe past the place it was left at. Stopped first: with what it had
+                // buffered then, the player would look for the part after that, and fail.
+                if (player.isCurrentMediaItemLive && !playsElsewhere(player)) {
+                    player.stop()
                     player.seekToDefaultPosition()
-                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                    player.prepare()
                 }
                 // The Shorts player starts its clip itself, once it shows it: it may show another one now.
                 if (mine.playing && !page.isShort) player.play()
