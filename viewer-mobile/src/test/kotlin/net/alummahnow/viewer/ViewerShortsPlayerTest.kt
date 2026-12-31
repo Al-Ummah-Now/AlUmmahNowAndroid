@@ -148,6 +148,51 @@ class ViewerShortsPlayerTest {
         assertInShortsPlayer("s1")
     }
 
+    /** The row and the player share one order, and the row is where it was after Back. */
+    @Test
+    fun homesThirdCardGoesOnWithTheFourth() {
+        show()
+        waitForTag("home-shorts-row")
+        compose.onNodeWithTag("home-shorts-row").performScrollToNode(hasText("Short 3"))
+        tap("Short 3")
+        assertInShortsPlayer("s3")
+        compose.onRoot().performTouchInput { swipeUp() }
+        waitFor { player.currentMediaItem?.mediaId == "s4" }
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitForText("Short 3")
+        compose.onNodeWithText("Short 3").assertIsDisplayed()
+    }
+
+    /** The server may still put a Short in a rail: on Home it stands in the row only. */
+    @Test
+    fun homeShowsAShortOnlyInTheRow() {
+        show()
+        waitForText("Short 1")
+        assertEquals(1, compose.onAllNodes(hasText("Short 1")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Normal video").assertIsDisplayed()
+    }
+
+    @Test
+    fun aBlockedChannelLeavesTheRowAtOnce() {
+        show()
+        waitForTag("home-shorts")
+        compose.runOnIdle { container.blockStore.blockChannel("ch-1", "One") }
+        waitFor { isGone("home-shorts") }
+    }
+
+    @Test
+    fun seeAllHasEveryShortAndReadsOn() {
+        show()
+        waitForTag("home-shorts-all")
+        compose.onNodeWithTag("home-shorts-all").performClick()
+        waitForTag("all-shorts")
+        compose.onNodeWithTag("all-shorts").performScrollToNode(hasText("Short 12"))
+        waitFor { "shorts s12" in catalog.asked }
+        compose.onNodeWithTag("all-shorts").performScrollToNode(hasText("Short $LAST"))
+        tap("Short $LAST")
+        assertInShortsPlayer("s$LAST")
+    }
+
     @Test
     fun fromAChannelsShortsTabItGoesOnWithThatChannel() {
         show(route = Routes.channel("ch-1"))
@@ -391,7 +436,9 @@ class ViewerShortsPlayerTest {
 
         override suspend fun publicShorts(after: String?): VideoFeedPage {
             asked += "shorts $after"
-            return VideoFeedPage(listOf(other))
+            val rest = (shorts + other).let { all -> all.drop(all.indexOfFirst { it.id == after } + 1) }
+            val page = rest.take(PAGE)
+            return VideoFeedPage(page, page.last().id.takeIf { rest.size > PAGE })
         }
 
         override suspend fun publicChannel(id: String, byHandle: Boolean) = PublicChannel(
@@ -413,5 +460,6 @@ class ViewerShortsPlayerTest {
     private companion object {
         const val TIMEOUT_MS = 10_000L
         const val LAST = 20
+        const val PAGE = 12
     }
 }

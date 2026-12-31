@@ -45,6 +45,22 @@ internal object ChannelShortsFixture : CatalogRepository by TemporaryCatalogRepo
         )
     }
 
+    /** The same Shorts as the list of everyone's Shorts gives them: without a date. */
+    val summaries = shorts.map { it.summary().copy(publishedAt = null) }
+
+    private fun DiscoveryEntity.summary() = VideoSummary(
+        id = id,
+        title = LocalizedText.of(title.orEmpty()),
+        thumbnailUrl = thumbnailUrl,
+        durationSeconds = 42,
+        views = views ?: 0,
+        channelId = channelId,
+        channelName = channelName,
+        publishedAt = dateCreated,
+        category = null,
+        isShortFormat = true
+    )
+
     /** A tall video among the wide ones, as in a list that mixes the two. */
     val mixed = listOf(shorts[0].copy(id = "tall-video", isShort = false)) + DiscoveryFixture.videos
 
@@ -52,18 +68,7 @@ internal object ChannelShortsFixture : CatalogRepository by TemporaryCatalogRepo
     override suspend fun video(id: String): VideoDetail {
         val short = shorts.first { it.id == id }
         return VideoDetail(
-            summary = VideoSummary(
-                id = id,
-                title = LocalizedText.of(short.title.orEmpty()),
-                thumbnailUrl = short.thumbnailUrl,
-                durationSeconds = 42,
-                views = short.views ?: 0,
-                channelId = short.channelId,
-                channelName = short.channelName,
-                publishedAt = short.dateCreated,
-                category = null,
-                isShortFormat = true
-            ),
+            summary = short.summary(),
             description = LocalizedText.of(""),
             playUrl = "https://example.test/$id.m3u8",
             availableResolutions = emptyList(),

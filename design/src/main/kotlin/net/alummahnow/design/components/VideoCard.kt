@@ -35,7 +35,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import net.alummahnow.design.R
 import net.alummahnow.design.format.aunString
@@ -118,10 +120,12 @@ fun VideoCardText(
     }
 }
 
+internal fun TextStyle.sized(size: TextUnit) = if (size.isUnspecified) this else copy(fontSize = size)
+
 /** A card's title: up to two lines, with the room of both kept. */
 @Composable
-internal fun CardTitle(title: String) {
-    val style = MaterialTheme.typography.titleSmall.titleAtStart()
+internal fun CardTitle(title: String, size: TextUnit = TextUnit.Unspecified) {
+    val style = MaterialTheme.typography.titleSmall.titleAtStart().sized(size)
     Text(
         text = title,
         style = style,
@@ -134,8 +138,8 @@ internal fun CardTitle(title: String) {
 
 /** One line under the title. With nothing to say it keeps its room, and a screen reader does not stop on it. */
 @Composable
-internal fun CardLine(text: String, maxLines: Int = 1) {
-    val style = MaterialTheme.typography.bodySmall
+internal fun CardLine(text: String, maxLines: Int = 1, size: TextUnit = TextUnit.Unspecified) {
+    val style = MaterialTheme.typography.bodySmall.sized(size)
     Text(
         text = text,
         style = style,

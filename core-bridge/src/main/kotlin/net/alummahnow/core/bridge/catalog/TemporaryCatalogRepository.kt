@@ -1,6 +1,7 @@
 package net.alummahnow.core.bridge.catalog
 
 import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -170,10 +171,10 @@ class TemporaryCatalogRepository(
             body.items.map {
                 VideoSummary(
                     id = it.id,
-                    title = LocalizedText.of(it.title),
+                    title = LocalizedText(it.title, it.titleLocalized),
                     thumbnailUrl = it.poster,
                     durationSeconds = it.durationSeconds?.toLong(),
-                    views = 0,
+                    views = it.views,
                     channelId = it.channelId,
                     channelName = it.channelName,
                     publishedAt = null,
@@ -181,16 +182,20 @@ class TemporaryCatalogRepository(
                     localizedChannelName = it.channelName?.let { name -> LocalizedText(name, it.channelNameLocalized) },
                     channelAvatarUrl = it.channelAvatarUrl?.takeIf { url -> url.isNotBlank() },
                     collaborators = it.collaborators,
-                    madeForKids = it.madeForKids == true
+                    madeForKids = it.madeForKids == true,
+                    isShortFormat = true
                 )
             },
-            body.next
+            body.next,
+            goodUntil = body.items.mapNotNull { item -> item.expiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.minOrNull()
         )
     }
 
     override suspend fun newestVideos(cursor: String?): VideoFeedPage {
         val url = base.newBuilder().addPathSegments("api/videos")
             .addQueryParameter("limit", "15")
+            // Shorts have a row of their own on Home
+            .addQueryParameter("format", "video")
             .apply { cursor?.let { addQueryParameter("cursor", it) } }
             .build()
         val page = get<ListEnvelope>(url, what = "api/videos")

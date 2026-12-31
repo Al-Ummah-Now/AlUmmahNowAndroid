@@ -1,4 +1,7 @@
 <resources>
     <string name="home_search">Search</string>
     <string name="home_upload">Upload</string>
+    <string name="home_shorts">Shorts</string>
+    <string name="home_shorts_all">See all</string>
+    <string name="home_shorts_all_cd">See all: Shorts</string>
 </resources>

@@ -7,6 +7,7 @@ import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.fixtures.BrandChannel
 
@@ -45,7 +46,8 @@ internal fun sampleDetail(ready: Boolean = true, lang: Lang = Lang.EN) = VideoDe
 internal class FakeCatalog(
     var railsResult: () -> List<Rail> = { listOf(Rail(RailKind.TRENDING, sampleVideos), Rail(RailKind.RECENT, recentVideos)) },
     var videoResult: (String) -> VideoDetail = { sampleDetail() },
-    var relatedResult: () -> List<VideoSummary> = { sampleVideos.drop(1) }
+    var relatedResult: () -> List<VideoSummary> = { sampleVideos.drop(1) },
+    var shortsResult: () -> VideoFeedPage = { VideoFeedPage(emptyList()) }
 ) : CatalogRepository {
     var homeCalls = 0
     override suspend fun homeRails(): List<Rail> {
@@ -55,6 +57,12 @@ internal class FakeCatalog(
     override suspend fun video(id: String) = videoResult(id)
     override suspend fun related(video: VideoDetail, limit: Int) = relatedResult()
     override suspend fun search(query: String, limit: Int) = emptyList<VideoSummary>()
+    override suspend fun publicShorts(after: String?) = shortsResult()
 }
 
 internal fun networkError(): Nothing = throw CoreError.Network(java.io.IOException("offline"))
+
+/** [count] Shorts, newest first; the first has no views yet. */
+internal fun sampleShorts(count: Int) = (0 until count).map {
+    sampleVideos.first().copy(id = "short-$it", title = LocalizedText.of("Short $it"), views = 1_200L * it, publishedAt = null, isShortFormat = true)
+}

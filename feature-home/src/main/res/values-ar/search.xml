@@ -1,4 +1,7 @@
 <resources>
     <string name="home_search">بحث</string>
     <string name="home_upload">رفع مرئي</string>
+    <string name="home_shorts">المقاطع القصيرة</string>
+    <string name="home_shorts_all">عرض الكل</string>
+    <string name="home_shorts_all_cd">عرض الكل: المقاطع القصيرة</string>
 </resources>
