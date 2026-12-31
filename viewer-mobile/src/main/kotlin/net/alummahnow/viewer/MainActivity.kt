@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoCameraFront
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,9 +85,9 @@ import net.alummahnow.core.bridge.viewer.ViewerCreatorNavigation
 import net.alummahnow.core.bridge.viewer.ViewerOwnership
 import net.alummahnow.core.bridge.viewer.ViewerProfile
 import net.alummahnow.design.R as DesignR
-import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.FanousHeaderBar
 import net.alummahnow.design.components.FanousHeaderButton
+import net.alummahnow.design.components.FullScreenLoading
 import net.alummahnow.design.components.ThemeAndLanguageSheet
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.currentLocale
@@ -569,15 +571,18 @@ internal fun ViewerNavHost(
             }
         )
     }
+
     /** Subscriptions and You for a guest: their own page, with the way in. While an account comes back, a spinner. */
     val signInPage: @Composable (BrowseTab, Int, Int) -> Unit = { tab, title, body ->
         BrowsingNavigation(tab, openTab, openMore) { modifier ->
-            Column(modifier) {
-                browsingHeader(stringResource(title))
-                if (signedIn) {
-                    FullScreenLoading()
-                } else {
-                    SignInPage(stringResource(title), stringResource(body), account.available, account.signingIn, account::signIn)
+            Surface(modifier, color = MaterialTheme.colorScheme.background) {
+                Column {
+                    browsingHeader(stringResource(title))
+                    if (signedIn) {
+                        FullScreenLoading()
+                    } else {
+                        SignInPage(stringResource(title), stringResource(body), account.available, account.signingIn, account::signIn)
+                    }
                 }
             }
         }

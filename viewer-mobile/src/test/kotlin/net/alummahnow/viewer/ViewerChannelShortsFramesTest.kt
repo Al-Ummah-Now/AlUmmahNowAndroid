@@ -1,7 +1,10 @@
 package net.alummahnow.viewer
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -40,6 +43,9 @@ class ViewerChannelShortsFramesTest(private val look: ViewerEngagementFramesTest
     /** Without a finger: a touch leaves a ripple that fades by the real clock, so two runs would draw two pictures. */
     private fun SemanticsNodeInteraction.press() = performSemanticsAction(SemanticsActions.OnClick)
 
+    /** The bar has a Shorts button too. */
+    private val inTheBar = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
     @Test
     fun tallVideos() {
         RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
@@ -54,7 +60,7 @@ class ViewerChannelShortsFramesTest(private val look: ViewerEngagementFramesTest
         compose.waitForIdle()
         shoot("tall_video")
         if (device == DiscoveryFrameDevice.PHONE) compose.onNodeWithTag("channel-more-tabs").press()
-        compose.onNode(hasText(if (look.ar) "المقاطع القصيرة" else "Shorts") and hasClickAction()).press()
+        compose.onNode(hasText(if (look.ar) "المقاطع القصيرة" else "Shorts") and hasClickAction() and !inTheBar).press()
         waitFor(checkNotNull(ChannelShortsFixture.shorts[1].title))
         compose.waitForIdle()
         shoot("shorts")

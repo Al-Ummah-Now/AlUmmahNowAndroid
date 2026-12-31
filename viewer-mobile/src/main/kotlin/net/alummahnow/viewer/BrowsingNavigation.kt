@@ -160,7 +160,8 @@ private fun labelsFit(labels: List<String>, width: Dp): Boolean {
         val (room, height) = with(density) { width.roundToPx() to LABEL_HEIGHT.roundToPx() }
         labels.all { label ->
             val whole = measurer.measure(label, style, constraints = Constraints(maxWidth = room.coerceAtLeast(0)))
-            whole.lineCount <= 2 && whole.size.height <= height &&
+            whole.lineCount <= 2 &&
+                whole.size.height <= height &&
                 label.split(' ').all { measurer.measure(it, style, softWrap = false).size.width <= room }
         }
     }
