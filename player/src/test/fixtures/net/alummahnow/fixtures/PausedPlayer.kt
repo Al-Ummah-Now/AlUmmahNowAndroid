@@ -38,7 +38,9 @@ internal class PausedPlayer(
     /** The rendition playing now (Quality shows "Auto (720p)" for a 720-line one); unknown by default. */
     private val videoSize: VideoSize = VideoSize.UNKNOWN,
     /** The video plays on a Chromecast: this device draws no picture. */
-    private val casting: Boolean = false
+    private val casting: Boolean = false,
+    /** A stream on air. */
+    live: Boolean = false
 ) :
     SimpleBasePlayer(Looper.getMainLooper()) {
     var lastSeekMs: Long? = null
@@ -78,6 +80,7 @@ internal class PausedPlayer(
         .setDurationUs(durationMs * US_PER_MS)
         .setIsSeekable(true)
         .setTracks(tracks)
+        .apply { if (live) setIsDynamic(true).setLiveConfiguration(MediaItem.LiveConfiguration.UNSET) }
         .build()
 
     override fun getState(): State = State.Builder()
@@ -91,6 +94,7 @@ internal class PausedPlayer(
                     COMMAND_GET_METADATA,
                     COMMAND_SET_MEDIA_ITEM,
                     COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                    COMMAND_SEEK_TO_DEFAULT_POSITION,
                     COMMAND_SEEK_BACK,
                     COMMAND_SEEK_FORWARD,
                     COMMAND_GET_TRACKS,

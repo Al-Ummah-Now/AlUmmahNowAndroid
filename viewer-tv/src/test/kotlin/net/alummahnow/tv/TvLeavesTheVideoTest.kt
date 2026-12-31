@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -72,6 +73,19 @@ class TvLeavesTheVideoTest {
         assertTrue(first.isReleased)
         watching = "v-2"
         assertFalse(player().isReleased)
+    }
+
+    @Test
+    fun theCaptionsButtonIsTheVideoInPlaces() {
+        show()
+        player()
+        watching = "v-2"
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val view = checkNotNull(find(compose.activity.window.decorView))
+            view.findViewById<View>(androidx.media3.ui.R.id.exo_subtitle).performClick()
+        }
+        compose.onNodeWithTag("player-caption-settings").assertExists()
     }
 
     @Test
