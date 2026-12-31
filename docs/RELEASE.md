@@ -78,8 +78,10 @@ are `en-US` and `ar`:
 **What's new** comes from the pull requests. Each one has `Release note: …` and `Release note (ar): …` in its
 description, or only `Release note: none` (checked by `release-note-check.yml`). `scripts/release-notes.py` gives an app
 the notes that concern it: `Release note apps: studio, viewer` when the description has that line, else the title's scope
-(`fix(studio): …`), else every app built from a changed module. Newest first, whole notes only, 500 characters per
-language. The same text goes to Play, to `app-release.json` and to the GitHub release; the checked-in files are only the
+(`fix(studio): …`), else every app built from a changed module. Without that line or scope, a note that names Studio stays
+in Studio, and `fix(admin): …` reaches no other app. An app without a note of its own says "Fixes and improvements."
+When a change matters to more than one app, leave the app's name out of the note, or list both on `Release note apps:`.
+Newest first, whole notes only, 500 characters per language. The same text goes to Play, to `app-release.json` and to the GitHub release; the checked-in files are only the
 fallback. To correct a note before a release, edit the pull request's description.
 
 **Screenshots** come from the real Compose screens with fixture data (`*/src/test/.../StoreScreenshots.kt`,
