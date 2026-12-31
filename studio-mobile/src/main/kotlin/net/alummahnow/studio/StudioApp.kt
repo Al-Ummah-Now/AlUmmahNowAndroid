@@ -422,7 +422,7 @@ fun StudioApp(
                 handOff = null
                 isOtherAccount = wanted != current.userId
                 if (isOtherAccount) {
-                    val text = resources.getString(R.string.studio_other_account, isolate(current.label))
+                    val text = resources.aunString(R.string.studio_other_account, isolate(current.label))
                     scope.launch { snackbar.showSnackbar(text, withDismissAction = true, duration = SnackbarDuration.Long) }
                 }
             }
