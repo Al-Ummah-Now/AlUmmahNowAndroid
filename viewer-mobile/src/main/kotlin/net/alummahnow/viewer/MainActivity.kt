@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.GetApp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
@@ -71,6 +73,7 @@ import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.auth.AuthState
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
+import net.alummahnow.core.bridge.links.StudioHandOff
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.anyBlocked
@@ -523,6 +526,19 @@ internal fun ViewerNavHost(
     var moreOpen by remember { mutableStateOf(false) }
     val openMore: () -> Unit = { moreOpen = true }
     val siteRoot = "${BuildConfig.WEB_BASE_URL}/${locale.language}"
+
+    /** Studio, or its upload page: in the Studio app when it is here, else on the website, for the channel acted as. */
+    val openStudio: (Boolean) -> Unit = { upload ->
+        val channel = acting?.id?.let(Uri::encode)
+        val page = "$siteRoot/studio" + channel?.let { "/$it" }.orEmpty()
+        // Without a channel the website offers to create one, or says who may
+        val studio = container.studioApp?.takeIf { channels.isNotEmpty() }
+        scope.launch {
+            if (studio?.open(StudioHandOff(page, userId, upload)) != true) {
+                openPage(if (upload) "$siteRoot/upload" + channel?.let { "?channel=$it" }.orEmpty() else page)
+            }
+        }
+    }
     val openDiscoveryItem: (String, String) -> Unit = { type, id ->
         val route = when (type) {
             "video" -> Routes.watch(Uri.encode(id))
@@ -700,7 +716,7 @@ internal fun ViewerNavHost(
                     // and the account, so the app name stays one line beside them on a phone.
                     onOpenSettings = null,
                     onOpenSearch = openSearch,
-                    onOpenUpload = if (uploadEnabled) ({ openPage("$siteRoot/upload") }) else null,
+                    onOpenUpload = if (uploadEnabled) ({ openStudio(true) }) else null,
                     timeline = timeline,
                     timelineVideos = timelineVideos,
                     yourLibrary = if (signedIn && viewerRepo != null) {
@@ -1163,8 +1179,21 @@ internal fun ViewerNavHost(
     if (creatorNavigation.studio || channels.isNotEmpty()) {
         accountDestinations.add(
             ViewerAccountDestination(stringResource(R.string.browse_studio), Icons.Filled.VideoCameraFront, "account-studio") {
-                // A channel you act as with post access opens its native Posts list; otherwise the web Studio
-                if (acting?.can("post.manage") == true) nav.navigate(Routes.STUDIO_POSTS) else openPage("$siteRoot/studio")
+                openStudio(false)
+            }
+        )
+        container.studioApp?.takeIf { !it.isInstalled }?.storeUrl?.let { store ->
+            accountDestinations.add(
+                ViewerAccountDestination(stringResource(R.string.browse_get_studio), Icons.Filled.GetApp, "account-get-studio") {
+                    openPage(store)
+                }
+            )
+        }
+    }
+    if (acting?.can("post.manage") == true) {
+        accountDestinations.add(
+            ViewerAccountDestination(stringResource(R.string.browse_channel_posts), Icons.AutoMirrored.Filled.Article, "account-posts") {
+                nav.navigate(Routes.STUDIO_POSTS)
             }
         )
     }

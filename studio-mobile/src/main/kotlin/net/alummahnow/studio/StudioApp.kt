@@ -74,6 +74,7 @@ import net.alummahnow.core.bridge.duplicates.DuplicatePlaylistCollectionType
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
+import net.alummahnow.core.bridge.links.StudioHandOff
 import net.alummahnow.core.bridge.links.StudioSection
 import net.alummahnow.core.bridge.playlistsuggest.PlaylistSuggestRepository
 import net.alummahnow.core.bridge.studio.AnalyticsRange
@@ -194,6 +195,8 @@ fun StudioApp(
     redirects: Flow<String>,
     openInBrowser: (String) -> Boolean,
     links: Flow<String> = emptyFlow(),
+    /** The viewer app opened Studio here, for the account and the channel used there. */
+    handOffs: Flow<StudioHandOff> = emptyFlow(),
     /** Creating a channel needs a profile, and this account has none: offers to create it. */
     onCreateProfile: () -> Unit = {},
     /** Opens "Home screen widgets"; a widget added there starts with this channel and period. */
@@ -265,7 +268,26 @@ fun StudioApp(
         }
     }
     val latestOpenTarget by rememberUpdatedState(::openTarget)
-    LaunchedEffect(links) { links.collect { latestOpenTarget(it) } }
+    // What the viewer app asked for waits as its link does. Any other link after it is for the account active here.
+    var handOff by remember { mutableStateOf<StudioHandOff?>(null) }
+    var uploadWanted by remember { mutableStateOf(false) }
+    var isOtherAccount by remember { mutableStateOf(false) }
+    LaunchedEffect(links) {
+        links.collect {
+            handOff = null
+            uploadWanted = false
+            isOtherAccount = false
+            latestOpenTarget(it)
+        }
+    }
+    LaunchedEffect(handOffs) {
+        handOffs.collect {
+            handOff = it
+            uploadWanted = it.upload
+            isOtherAccount = false
+            latestOpenTarget(it.url)
+        }
+    }
 
     fun startSignIn(mode: SignInMode) {
         signIn.start(mode)?.let { url -> if (!openInBrowser(url)) signIn.noBrowser() }
@@ -391,8 +413,25 @@ fun StudioApp(
         snackbar.showSnackbar(noticeText, withDismissAction = true, duration = SnackbarDuration.Indefinite)
         deletion.noticeShown()
     }
-    LaunchedEffect(pendingLink, pinnedRepo) {
-        val link = pendingLink ?: return@LaunchedEffect
+    LaunchedEffect(handOff, current.userId) {
+        val wanted = handOff?.accountId
+        when {
+            wanted == null -> handOff = null
+            wanted != current.userId && accounts.any { it.userId == wanted } -> session.switchTo(wanted)
+            else -> {
+                handOff = null
+                isOtherAccount = wanted != current.userId
+                if (isOtherAccount) {
+                    val text = resources.getString(R.string.studio_other_account, isolate(current.label))
+                    scope.launch { snackbar.showSnackbar(text, withDismissAction = true, duration = SnackbarDuration.Long) }
+                }
+            }
+        }
+    }
+    // Not before Studio is on the account it is for
+    val linkToOpen = pendingLink.takeIf { handOff == null }
+    LaunchedEffect(linkToOpen, pinnedRepo) {
+        val link = linkToOpen ?: return@LaunchedEffect
         val video = link.videoId ?: return@LaunchedEffect
         if (link.channelId != null) return@LaunchedEffect
         try {
@@ -411,16 +450,16 @@ fun StudioApp(
         }
     }
     // An invitation's link doesn't name the channel it is for.
-    LaunchedEffect(pendingLink, collaborations) {
-        val link = pendingLink ?: return@LaunchedEffect
+    LaunchedEffect(linkToOpen, collaborations) {
+        val link = linkToOpen ?: return@LaunchedEffect
         val id = link.collaborationId?.takeIf { link.channelId == null } ?: return@LaunchedEffect
         val found = collaborations?.let { attempt("collaborations", "linked invitation") { it.collaboration(id) }.getOrNull() }
         pendingLink = found?.let { link.copy(channelId = it.channel.id) }
         // Launched apart: clearing the link ends this effect.
         if (found == null) scope.launch { snackbar.showSnackbar(resources.getString(CollaborationsR.string.collab_invitation_closed)) }
     }
-    LaunchedEffect(pendingLink, channelsState) {
-        val link = pendingLink ?: return@LaunchedEffect
+    LaunchedEffect(linkToOpen, channelsState) {
+        val link = linkToOpen ?: return@LaunchedEffect
         // Nothing stays open over what was tapped.
         inbox.open = false
         sheetOpen = false
@@ -428,8 +467,9 @@ fun StudioApp(
         val wanted = link.channelId ?: return@LaunchedEffect
         when {
             loaded.channels.none { it.id == wanted } -> {
-                pendingLink = null
-                pendingLinkUrl?.let(::openExternalLink)
+                // The other account's channel: Studio stays on this account's own, and has said whose it is
+                pendingLink = if (isOtherAccount) link.copy(channelId = null) else null
+                if (!isOtherAccount) pendingLinkUrl?.let(::openExternalLink)
             }
             loaded.selectedId != wanted -> channels.select(wanted)
         }
@@ -482,8 +522,8 @@ fun StudioApp(
         val accessibleDuplicateChannels = (channelsState as? ChannelsUiState.Content)?.channels
             ?.filter { it.can(StudioChannel.VIDEO_VIEW_PRIVATE) }
             .orEmpty()
-        LaunchedEffect(pendingLink, selected.id, canEdit) {
-            val link = pendingLink ?: return@LaunchedEffect
+        LaunchedEffect(linkToOpen, selected.id, canEdit) {
+            val link = linkToOpen ?: return@LaunchedEffect
             if (link.channelId != null && link.channelId != selected.id) return@LaunchedEffect
             if ((link.videoId ?: link.collaborationId) != null && link.channelId == null) return@LaunchedEffect
             if (link.streamId != null) {
@@ -506,6 +546,8 @@ fun StudioApp(
             if (video != null && !canEdit) pendingLinkUrl?.let(::openExternalLink)
             linkedRange = link.range
             pendingLink = null
+            if (uploadWanted) openUpload()
+            uploadWanted = false
         }
         val content: ContentViewModel = viewModel(viewModelStoreOwner = channelStoreOwner, key = "content-$key") {
             ContentViewModel(

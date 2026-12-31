@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.links.StudioHandOff
 import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AppTheme
 import net.alummahnow.design.theme.customTab
@@ -34,6 +35,9 @@ class MainActivity : ComponentActivity() {
 
     /** Studio pages opened from an App Link (`/app/studio/…`, `/{en,ar}/studio/…`), delivered once each. */
     private val links = Channel<String>(Channel.BUFFERED)
+
+    /** Studio opened from the viewer app, delivered once each. */
+    private val handOffs = Channel<StudioHandOff>(Channel.BUFFERED)
 
     /** The device's main language, or the one picked for the app here or in Android's settings. */
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -55,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     container = container,
                     redirects = redirects.receiveAsFlow(),
                     links = links.receiveAsFlow(),
+                    handOffs = handOffs.receiveAsFlow(),
                     openInBrowser = ::openInCustomTab,
                     onCreateProfile = { profileAsked++ },
                     onWidgets = { choice -> startActivity(StudioWidgetsActivity.intent(this, choice)) }
@@ -79,6 +84,11 @@ class MainActivity : ComponentActivity() {
         val data = intent?.let { AppPushNotifications.launchUri(BuildConfig.WEB_HOST, it) } ?: return
         if (data.scheme == BuildConfig.URL_SCHEME && data.host == "auth" && data.path == "/callback") {
             redirects.trySend(data.toString())
+            return
+        }
+        if (intent.hasExtra(StudioHandOff.EXTRA_UPLOAD)) {
+            val upload = intent.getBooleanExtra(StudioHandOff.EXTRA_UPLOAD, false)
+            handOffs.trySend(StudioHandOff(data.toString(), intent.getStringExtra(StudioHandOff.EXTRA_ACCOUNT), upload))
             return
         }
         links.trySend(studioNotificationTarget(data.toString(), intent.getStringExtra("key")))

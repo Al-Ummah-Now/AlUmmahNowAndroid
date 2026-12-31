@@ -151,7 +151,7 @@ class ViewerIdentityFramesTest(private val look: ViewerEngagementFramesTest.Look
         compose.onNode(hasText(channel.name) and isSelectable()).performScrollTo().performClick()
         val create = if (look.ar) "إنشاء منشور" else "Create post"
         compose.onNode(hasText(create)).assertDoesNotExist()
-        compose.onNodeWithTag("account-studio").performScrollTo().performClick()
+        compose.onNodeWithTag("account-posts").performScrollTo().performClick()
         waitForTag("studio-posts")
         compose.onNode(hasText(create)).assertExists()
 

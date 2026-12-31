@@ -25,6 +25,9 @@ class BrandsTest {
         assertEquals("alummahnow-admin", catalog.sharedUrlScheme("admin"))
     }
 
+    // Turn this on only when Studio's Google Play page opens for everyone: the viewer then offers it.
+    @Test fun `Studio is not public on Google Play yet`() = assertFalse(ours.isPublished("studio"))
+
     @Test fun `Al Ummah Now keeps its hosts and sign-in clients`() {
         val hosts = listOf("web", "api", "adminApi", "auth", "shortLinks", "realtime")
         val production = ours.environment("production")

@@ -26,6 +26,7 @@ import net.alummahnow.core.bridge.coreTenant
 import net.alummahnow.core.bridge.downloads.HttpDownloadsApi
 import net.alummahnow.core.bridge.duplicates.CoreDuplicatesRepository
 import net.alummahnow.core.bridge.duplicates.DuplicatesRepository
+import net.alummahnow.core.bridge.links.SiteAppCertificates
 import net.alummahnow.core.bridge.live.HttpLiveRepository
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.notifications.EventsRepository
@@ -117,6 +118,9 @@ interface ViewerContainer {
 
     val session: AccountSession? get() = null
 
+    /** Studio on this device. Null in tests: the website's Studio opens. */
+    val studioApp: StudioApp? get() = null
+
     /** Account deletion, the same flow Studio runs. Null with [session]. */
     val deletion: AccountDeletion? get() = null
     val deletionRecords: DeletionRecords? get() = null
@@ -155,6 +159,12 @@ class AppContainer(context: Context) : ViewerContainer {
         KeystoreSecureStorage(context)
     )
     override val session: AccountSession = coreSession
+    override val studioApp: StudioApp = InstalledStudioApp(
+        appContext,
+        BuildConfig.STUDIO_APP_ID,
+        SiteAppCertificates(BuildConfig.WEB_BASE_URL),
+        BuildConfig.STUDIO_PUBLISHED
+    )
     val auth: AuthBridge = SessionAuthBridge(coreSession, scope)
     override val notifications: NotificationsRepository =
         HttpNotificationsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)

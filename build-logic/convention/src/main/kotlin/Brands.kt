@@ -44,7 +44,8 @@ class Brand(
     val accentColor: String,
     private val environments: Map<String, BrandEnvironment>,
     private val androidIds: Map<String, String>,
-    private val urlSchemes: Map<String, String>
+    private val urlSchemes: Map<String, String>,
+    private val publishedApps: Set<String>
 ) {
     val isDefault: Boolean get() = id == DEFAULT_BRAND
 
@@ -54,6 +55,9 @@ class Brand(
 
     fun applicationId(app: String): String =
         androidIds[app] ?: throw GradleException("Brand \"$id\" has no Android application ID for $app (brands/brands.json)")
+
+    /** Whether everyone can open [app]'s Google Play page: another app may then offer it. */
+    fun isPublished(app: String): Boolean = app in publishedApps
 
     fun urlScheme(app: String): String =
         urlSchemes[app] ?: throw GradleException("Brand \"$id\" has no URL scheme for $app (brands/brands.json)")
@@ -158,7 +162,8 @@ class BrandCatalog(val brands: List<Brand>, private val sharedIds: Map<String, S
                 accentColor = android.obj("colors").text("accent"),
                 environments = envs,
                 androidIds = apps.obj("android").strings(),
-                urlSchemes = apps.obj("urlSchemes").strings()
+                urlSchemes = apps.obj("urlSchemes").strings(),
+                publishedApps = (android["publishedApps"] as? List<*>).orEmpty().map { it.toString() }.toSet()
             )
         }
 
