@@ -2,6 +2,7 @@ package net.alummahnow.viewer
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -9,17 +10,19 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.Lifecycle
@@ -27,7 +30,9 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
+import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.DiscoveryHit
@@ -161,7 +166,7 @@ class ViewerShortsPlayerTest {
         compose.onNodeWithTag("home-shorts-row").performScrollToNode(hasText("Short 3"))
         tap("Short 3")
         assertInShortsPlayer("s3")
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeUp() }
         waitFor { player.currentMediaItem?.mediaId == "s4" }
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitForText("Short 3")
@@ -197,7 +202,7 @@ class ViewerShortsPlayerTest {
         tap("Short $LAST")
         assertInShortsPlayer("s$LAST")
         // Back, also after a swipe, finds the card far down the list, with nothing read again
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeUp() }
         waitFor { player.currentMediaItem?.mediaId == "o1" }
         val reads = catalog.asked.size
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -211,9 +216,9 @@ class ViewerShortsPlayerTest {
         show(route = Routes.channel("ch-1"))
         tap("Short 2")
         assertInShortsPlayer("s2")
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeUp() }
         waitFor { player.currentMediaItem?.mediaId == "s3" }
-        compose.onRoot().performTouchInput { swipeDown() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeDown() }
         waitFor { player.currentMediaItem?.mediaId == "s2" }
     }
 
@@ -318,13 +323,14 @@ class ViewerShortsPlayerTest {
     }
 
     private fun swipe() {
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeUp() }
         compose.waitForIdle()
     }
 
     private fun back() = compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
-    private fun shortsTab() = compose.onNode(hasText("Shorts") and isSelectable())
+    /** The bar shows its icons alone where its labels do not fit. */
+    private fun shortsTab() = compose.onNode((hasText("Shorts") or hasContentDescription("Shorts")) and isSelectable())
 
     @Test
     fun theBarStaysUnderAShortFromAnywhere() {
@@ -357,16 +363,93 @@ class ViewerShortsPlayerTest {
         waitForTag("home-shorts")
     }
 
-    /** From a Short that was opened from a card, the button goes to the newest as well. */
+    /** The newest takes the place of the Short that is open, by whichever address it was opened. */
     @Test
-    fun theBarGoesToTheNewestFromAnotherShort() {
-        show(route = Routes.shorts("s3"))
-        assertInShortsPlayer("s3")
-        swipe()
-        waitFor { player.currentMediaItem?.mediaId == "s4" }
-        shortsTab().performClick()
+    fun theBarGoesToTheNewestInPlaceOfTheOpenShort() {
+        show()
+        for (route in listOf(Routes.shorts("s3"), Routes.watch("s3"))) {
+            go(route)
+            assertInShortsPlayer("s3")
+            swipe()
+            waitFor { player.currentMediaItem?.mediaId == "s4" }
+            shortsTab().performClick()
+            assertInShortsPlayer("s1")
+            assertTrue("no Back", compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isEmpty())
+            back()
+            waitForTag("home-shorts")
+            assertTrue("$route: not the same Short twice", isGone("shorts-player"))
+        }
+    }
+
+    @Test
+    fun aShortThatDoesNotLoadSaysSoAndTheOthersGoOn() {
+        catalog.away += "s2"
+        show(route = Routes.shorts("s1", "ch-1"))
         assertInShortsPlayer("s1")
-        assertTrue("no Back", compose.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isEmpty())
+        swipe()
+        waitForText(NOT_LOADED)
+        assertFalse("the last one is not heard under it", player.playWhenReady)
+        swipe()
+        assertInShortsPlayer("s3")
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeDown() }
+        waitForText(NOT_LOADED)
+        catalog.away.clear()
+        compose.onNodeWithTag("shorts-retry").performClick()
+        assertInShortsPlayer("s2")
+        compose.onNodeWithTag("shorts-player").performKeyInput { pressKey(Key.DirectionDown) }
+        waitFor { player.currentMediaItem?.mediaId == "s3" }
+    }
+
+    @Test
+    fun aShortThatIsGoneHasNextAndBackOnATablet() {
+        catalog.away += "s1"
+        show(route = Routes.shorts("s1", "ch-1"), qualifiers = "en-ldltr-w1024dp-h800dp-land")
+        waitForText(NOT_LOADED)
+        waitFor { compose.onAllNodes(hasTestTag("short-next") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("short-next").performClick()
+        assertInShortsPlayer("s2")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForTag("home-shorts")
+    }
+
+    @Test
+    fun onlyBlockedChannelsStopTheSearchAndASwipeGoesOn() {
+        catalog.blockedPages = 7
+        show()
+        compose.runOnIdle { container.blockStore.blockChannel("ch-blocked", "Blocked") }
+        shortsTab().performClick()
+        waitForText(NOTHING_NEW)
+        val asked = catalog.asked.filter { it.startsWith("shorts b") }.toSet()
+        assertEquals("the first page and four more", (1..4).map { "shorts b$it" }.toSet(), asked)
+        swipe()
+        assertInShortsPlayer("s1")
+        assertTrue(isGone("shorts-notice"))
+    }
+
+    /** The answer for a Short the viewer has left. */
+    @Test
+    fun anAnswerThatComesLateDoesNothing() {
+        val answer = CompletableDeferred<Unit>()
+        catalog.late["s2"] = answer
+        show(route = Routes.shorts("s1", "ch-1"))
+        assertInShortsPlayer("s1")
+        swipe()
+        waitFor { "video s2" in catalog.asked }
+        swipe()
+        assertInShortsPlayer("s3")
+        answer.complete(Unit)
+        compose.waitForIdle()
+        assertInShortsPlayer("s3")
+        val second = CompletableDeferred<Unit>()
+        catalog.late["s4"] = second
+        go(Routes.shorts("s4", "ch-1"))
+        waitFor { catalog.asked.count { it == "video s4" } > 0 }
+        back()
+        waitFor { isGone("shorts-player") }
+        second.complete(Unit)
+        compose.waitForIdle()
+        assertFalse(player.playWhenReady)
+        assertTrue(player.currentMediaItem?.mediaId != "s4")
     }
 
     @Test
@@ -435,7 +518,7 @@ class ViewerShortsPlayerTest {
         tap("Short $LAST")
         assertInShortsPlayer("s$LAST")
         // The card is found again after others were swiped to
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeUp() }
         waitFor { player.currentMediaItem?.mediaId == "s1" }
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitForText("Short $LAST")
@@ -500,6 +583,13 @@ class ViewerShortsPlayerTest {
     private class ShortsCatalog : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
         val asked = mutableListOf<String>()
         var everyVideoIsShort = false
+
+        /** Shorts that cannot be read, and those whose answer is held back. */
+        val away = mutableSetOf<String>()
+        val late = mutableMapOf<String, CompletableDeferred<Unit>>()
+
+        /** How many pages of a blocked channel come before everyone's. */
+        var blockedPages = 0
         private val shorts = (1..LAST).map { sampleSafetyVideo("s$it", "ch-1", "One", "Short $it").copy(isShortFormat = true) }
         private val other = sampleSafetyVideo("o1", "ch-2", "Two", "Other Short").copy(isShortFormat = true)
         private val normal = sampleSafetyVideo("v1", "ch-2", "Two", "Normal video")
@@ -521,6 +611,9 @@ class ViewerShortsPlayerTest {
             DiscoveryPage(listOf(DiscoveryHit("video", "s1", entity(shorts.first()))))
 
         override suspend fun video(id: String): VideoDetail {
+            asked += "video $id"
+            late[id]?.await()
+            if (id in away) throw CoreError.NotFound(id)
             val video = (shorts + other + normal).firstOrNull { it.id == id } ?: sampleSafetyVideo(id, "ch-9", "Nine")
             val isShort = video.isShortFormat || everyVideoIsShort
             return sampleSafetyDetail(playUrl = "https://x.test/$id.m3u8").copy(summary = video, isShort = isShort)
@@ -528,6 +621,10 @@ class ViewerShortsPlayerTest {
 
         override suspend fun publicShorts(after: String?): VideoFeedPage {
             asked += "shorts $after"
+            val page0 = if (after == null) 0 else after.takeIf { it.startsWith("b") }?.drop(1)?.toInt()
+            if (page0 != null && page0 < blockedPages) {
+                return VideoFeedPage(listOf(sampleSafetyVideo("x$page0", "ch-blocked", "Blocked")), "b${page0 + 1}")
+            }
             val rest = (shorts + other).let { all -> all.drop(all.indexOfFirst { it.id == after } + 1) }
             val page = rest.take(PAGE)
             return VideoFeedPage(page, page.last().id.takeIf { rest.size > PAGE })
@@ -552,6 +649,8 @@ class ViewerShortsPlayerTest {
     private companion object {
         const val TIMEOUT_MS = 10_000L
         const val LAST = 20
+        const val NOT_LOADED = "This Short did not load. It may have been removed, or the connection was lost."
+        const val NOTHING_NEW = "Nothing new yet. Swipe up to keep looking."
         const val PAGE = 12
     }
 }
