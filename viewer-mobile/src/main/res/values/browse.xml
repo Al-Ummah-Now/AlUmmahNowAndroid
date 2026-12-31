@@ -17,4 +17,6 @@
     <string name="browse_studio">Studio</string>
     <string name="browse_channel_invites">Channel invitations (%1$s)</string>
     <string name="browse_nav_library">You</string>
+    <string name="browse_subscriptions_guest">Sign in to see new videos from the channels you subscribe to.</string>
+    <string name="browse_library_guest">Sign in to see your history, playlists and saved videos.</string>
 </resources>

@@ -275,8 +275,8 @@ internal fun TvApp(
                                     searchParent = TvScreen.Home
                                     screen = TvScreen.Search
                                 }
-                                TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
                                 TvAction(stringResource(ViewerR.string.collection_shorts)) { screen = TvScreen.Shorts }
+                                TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
                                 TvAction(stringResource(R.string.settings)) { screen = TvScreen.Settings }
                             }
                             if (accountContent != null) {
