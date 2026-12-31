@@ -98,6 +98,55 @@ class ShortsQueueTest {
         assertEquals(listOf("new", "c1", "c2", "c3", "c4", "c5", "c6", "p1", "p2"), queue.readToTheEnd())
     }
 
+    /** Pages of one Short each, `n1`, `n2`, …; all but [open] are of a blocked channel. */
+    private class Pages(private val open: Set<Int>, private val last: Int) :
+        CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
+        var reads = 0
+
+        override suspend fun publicShorts(after: String?): VideoFeedPage {
+            reads++
+            val at = (after?.drop(1)?.toInt() ?: 0) + 1
+            val short = sampleSafetyVideo("n$at", if (at in open) "ch" else "blocked", "Name")
+            return VideoFeedPage(listOf(short), "n$at".takeIf { at < last })
+        }
+    }
+
+    private val blocked: (String?, String?) -> Boolean = { id, _ -> id == "blocked" }
+
+    @Test
+    fun `five pages of blocked channels stop the search, and the next move goes on from there`() {
+        val catalog = Pages(open = setOf(1, 8), last = 20)
+        val queue = ShortsQueue(catalog, ShortsStart())
+        queue.loadMore(blocked)
+        assertFalse(queue.isPaused)
+        queue.loadMore(blocked)
+        assertEquals("the first page, then five", 6, catalog.reads)
+        assertTrue(queue.isPaused && queue.hasMore && !queue.hasFailed)
+        queue.loadMore(blocked)
+        assertEquals(8, catalog.reads)
+        assertFalse(queue.isPaused)
+        assertEquals(listOf("n1", "n8"), queue.shorts.filterNot { it.isBlocked(blocked) }.map { it.id })
+    }
+
+    @Test
+    fun `the end inside those pages is the end`() {
+        val queue = ShortsQueue(Pages(open = setOf(1), last = 4), ShortsStart())
+        queue.loadMore(blocked)
+        queue.loadMore(blocked)
+        assertFalse(queue.isPaused || queue.hasMore)
+    }
+
+    @Test
+    fun `an empty page is not the end`() {
+        val catalog = object : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
+            override suspend fun publicShorts(after: String?) = when (after) {
+                null -> VideoFeedPage(emptyList(), "a")
+                else -> VideoFeedPage(listOf(sampleSafetyVideo("p1", "ch", "Name")), null)
+            }
+        }
+        assertEquals(listOf("p1"), ShortsQueue(catalog, ShortsStart()).readToTheEnd())
+    }
+
     @Test
     fun `after a failure it goes on from the same place`() {
         val catalog = Shorts().apply { isAway = true }

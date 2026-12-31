@@ -51,6 +51,10 @@ internal class ShortsQueue(
     var hasMore by mutableStateOf(true)
         private set
 
+    /** Page after page held nothing to show: the search waits for the viewer, and [loadMore] goes on with it. */
+    var isPaused by mutableStateOf(false)
+        private set
+
     /** The Shorts of the channel or the playlist that stand before the one opened, until it is found. */
     private var before = emptyList<QueuedShort>()
     private var isStartFound = start.id == null
@@ -62,15 +66,24 @@ internal class ShortsQueue(
         if (first != null) details[first.id] = first
     }
 
-    /** Reads on until there are more Shorts or none are left. After a failure it goes on from the same place. */
-    fun loadMore() {
+    /**
+     * Reads on until there are more Shorts to show, none are left, or [MAX_EMPTY_PAGES] in a row held nothing but [blocked]
+     * channels. After a failure it goes on from the same place.
+     */
+    fun loadMore(blocked: (String?, String?) -> Boolean = { _, _ -> false }) {
         if (isLoading || !hasMore) return
         isLoading = true
         hasFailed = false
         viewModelScope.launch {
             try {
-                val had = shorts.size
-                while (hasMore && shorts.size == had) if (isOnOwnList) readOwnList() else readPublic()
+                val had = shorts.count { !it.isBlocked(blocked) }
+                var empty = 0
+                while (hasMore && empty < MAX_EMPTY_PAGES) {
+                    if (isOnOwnList) readOwnList() else readPublic()
+                    if (shorts.count { !it.isBlocked(blocked) } > had) break
+                    empty++
+                }
+                isPaused = hasMore && empty == MAX_EMPTY_PAGES
             } catch (_: CoreError) {
                 hasFailed = true
             } finally {
@@ -112,7 +125,8 @@ internal class ShortsQueue(
         val after = cursor ?: start.id.takeUnless { start.hasOwnList }
         val page = catalog.publicShorts(after)
         add(page.videos.map { it.queued() })
-        cursor = page.cursor?.takeUnless { it == after }
+        // The end is only where the server says so
+        cursor = page.cursor
         hasMore = cursor != null
     }
 
@@ -133,5 +147,9 @@ internal class ShortsQueue(
     /** Whose the Short is, for one opened by its id alone: blocking its channel then takes it out as well. */
     fun learn(video: VideoDetail) {
         shorts = shorts.map { if (it.id == video.id) video.summary.queued() else it }
+    }
+
+    private companion object {
+        const val MAX_EMPTY_PAGES = 5
     }
 }

@@ -362,9 +362,6 @@ internal fun BrowsingHeader(
     }
 }
 
-/** The Shorts player as the bar opens it: at the newest, without Back. */
-private val NavBackStackEntry.isNewestShorts get() = destination.route == Routes.SHORTS && arguments?.getString("start") == null
-
 /** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
 internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = when (link) {
     is AppLink.Video -> Routes.watch(link.id, startSeconds)
@@ -549,12 +546,7 @@ internal fun ViewerNavHost(
     val openTab: (BrowseTab) -> Unit = { tab ->
         when (tab) {
             BrowseTab.HOME -> openHome()
-            BrowseTab.SHORTS ->
-                if (nav.currentBackStackEntry?.isNewestShorts == true) {
-                    shortsRound++
-                } else {
-                    nav.navigate(Routes.shorts()) { launchSingleTop = true }
-                }
+            BrowseTab.SHORTS -> nav.navigate(Routes.shorts()) { launchSingleTop = true }
             BrowseTab.EXPLORE -> openExplore()
             BrowseTab.SUBSCRIPTIONS -> nav.navigate(Routes.SUBSCRIPTIONS) { launchSingleTop = true }
             BrowseTab.YOU -> nav.navigate(Routes.YOU) { launchSingleTop = true }
@@ -605,7 +597,15 @@ internal fun ViewerNavHost(
     // The Shorts player, for its own address and for every video opened by id that is a Short
     val shortsPage: @Composable (NavBackStackEntry, ShortsStart, VideoDetail?) -> Unit = { entry, start, first ->
         val player = playback.playerFor(entry)
-        BrowsingNavigation(BrowseTab.SHORTS, openTab, openMore) { modifier ->
+        // The newest takes the place of the Short that is open: Back does not lead to it again
+        val onTab: (BrowseTab) -> Unit = { tab ->
+            when {
+                tab != BrowseTab.SHORTS -> openTab(tab)
+                start.id == null -> shortsRound++
+                else -> nav.navigate(Routes.shorts()) { popUpTo(entry.destination.id) { inclusive = true } }
+            }
+        }
+        BrowsingNavigation(BrowseTab.SHORTS, onTab, openMore) { modifier ->
             Box(modifier) {
                 // Another start is another player: its first Short is on screen, not the page the last one was at
                 key(start) {

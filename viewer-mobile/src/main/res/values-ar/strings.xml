@@ -31,6 +31,10 @@
     <string name="shorts_share">مشاركة</string>
     <string name="shorts_next">المقطع القصير التالي</string>
     <string name="shorts_previous">المقطع القصير السابق</string>
+    <string name="shorts_not_loaded">لم يُحمَّل هذا المقطع القصير. ربما حُذف، أو انقطع الاتصال.</string>
+    <!-- Several pages in a row held only blocked channels. The second one is for a screen with the Next button. -->
+    <string name="shorts_nothing_new">لا جديد بعد. اسحب للأعلى لمتابعة البحث.</string>
+    <string name="shorts_nothing_new_buttons">لا جديد بعد. اضغط «التالي» لمتابعة البحث.</string>
     <!-- What a tap on a Short's title opens. -->
     <string name="shorts_details">الوصف</string>
     <string name="account_act_as">تتصرّف باسم</string>

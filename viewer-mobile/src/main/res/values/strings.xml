@@ -32,6 +32,10 @@
     <string name="shorts_share">Share</string>
     <string name="shorts_next">Next Short</string>
     <string name="shorts_previous">Previous Short</string>
+    <string name="shorts_not_loaded">This Short did not load. It may have been removed, or the connection was lost.</string>
+    <!-- Several pages in a row held only blocked channels. The second one is for a screen with the Next button. -->
+    <string name="shorts_nothing_new">Nothing new yet. Swipe up to keep looking.</string>
+    <string name="shorts_nothing_new_buttons">Nothing new yet. Press Next to keep looking.</string>
     <!-- What a tap on a Short's title opens. -->
     <string name="shorts_details">Description</string>
     <string name="account_act_as">Acting as</string>
