@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,8 +33,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -111,11 +116,13 @@ internal fun BrowsingNavigation(
                         )
                     }
                 }
-                content(Modifier.weight(1f).fillMaxHeight())
+                val railInsets = NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
+                content(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(railInsets))
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                content(Modifier.weight(1f))
+                val barInsets = NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)
+                content(Modifier.weight(1f).consumeWindowInsets(barInsets))
                 // The web tab bar's top rule: `box-shadow: 0 -1px 0` primary at 30%.
                 Box(Modifier.fillMaxWidth().height(1.dp).background(tabInk.rule))
                 NavigationBar(containerColor = tabInk.bar, tonalElevation = 0.dp) {

@@ -199,7 +199,7 @@ class ViewerCollabFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         show {
             ShortsReel(
                 catalog,
-                CreditFixture.four.id,
+                ShortsStart(CreditFixture.four.id),
                 PausedPlayer(CreditFixture.four.id, 20_000),
                 {},
                 {},
