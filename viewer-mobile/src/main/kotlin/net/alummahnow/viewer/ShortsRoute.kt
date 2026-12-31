@@ -12,6 +12,7 @@ import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.viewer.ViewerOwnership
+import net.alummahnow.feature.viewer.shorts.ShortsStart
 
 /** The Shorts player in the app: what it may do for this account, with the report sheet and the device's blocks. */
 @Composable

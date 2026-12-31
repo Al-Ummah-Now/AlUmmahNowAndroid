@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_block_channel_body">Videos and live streams from this channel will be hidden on this TV. You can unblock it any time in Settings.</string>
+    <string name="tv_blocked_channels">Blocked channels</string>
+    <string name="tv_blocked_none">No blocked channels.</string>
+    <string name="tv_unblock">Unblock %1$s</string>
+    <string name="tv_unblock_unnamed">Unblock a channel without a name</string>
+</resources>

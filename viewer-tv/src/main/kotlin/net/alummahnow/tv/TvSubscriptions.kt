@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.feature.home.rememberVideoFeed
 import net.alummahnow.feature.home.videoFeed
@@ -36,11 +37,14 @@ internal fun TvSubscriptions(
     onFindChannels: () -> Unit,
     onChannel: (String) -> Unit,
     onVideo: (String) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    blocks: ViewerBlockStore = remember { ViewerBlockStore() }
 ) {
     val feed = rememberVideoFeed(viewer, load = viewer::subscriptionFeed)
     val row = rememberSubscriptionRow(viewer, userId)
     val channels by row.state.collectAsStateWithLifecycle()
+    val blocked by blocks.entries.collectAsStateWithLifecycle()
+    val videos = remember(feed.videos, blocked) { blocks.filterVideos(feed.videos) }
     val returnTo = remember(row) { row.returnTo }
     LaunchedEffect(row) { row.opened = null }
     val actions = SubscriptionRowActions(
@@ -55,9 +59,9 @@ internal fun TvSubscriptions(
     TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = returnTo == null, onClick = onBack)
     Text(stringResource(R.string.tv_subscriptions), style = MaterialTheme.typography.headlineLarge)
     LazyColumn(modifier.testTag("subscriptions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item("channels") { SubscriptionRow(channels, actions, returnTo = returnTo) }
+        item("channels") { SubscriptionRow(channels, actions, returnTo = returnTo, isBlocked = blocks::isChannelBlocked) }
         if (channels.none && feed.isEmpty) item("none") { NoSubscriptions(onFindChannels) }
-        videoFeed(feed, feed.videos, title = null, onVideo, noVideosText(channels), columns = 3)
+        videoFeed(feed, videos, title = null, onVideo, noVideosText(channels), columns = 3)
     }
 }
 

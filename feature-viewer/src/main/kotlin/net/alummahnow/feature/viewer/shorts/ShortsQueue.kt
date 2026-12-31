@@ -1,4 +1,4 @@
-package net.alummahnow.viewer
+package net.alummahnow.feature.viewer.shorts
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,18 +15,18 @@ import net.alummahnow.core.bridge.model.anyBlocked
 import net.alummahnow.core.bridge.model.isBlockedBy
 
 /** Whether the video opens in the Shorts player: the one rule for every list, link and notification. */
-internal val VideoDetail.opensAsShort: Boolean get() = (isShort || summary.isShortFormat) && !isLive
+val VideoDetail.opensAsShort: Boolean get() = (isShort || summary.isShortFormat) && !isLive
 
 /**
  * Where the Shorts player was opened: at [id], on the channel [channelId] or in the public playlist [listId]. With none of
  * them it is the Shorts button's: the newest first, and [round] counts how often the button was pressed again.
  */
-internal data class ShortsStart(val id: String? = null, val channelId: String? = null, val listId: String? = null, val round: Int = 0) {
+data class ShortsStart(val id: String? = null, val channelId: String? = null, val listId: String? = null, val round: Int = 0) {
     val hasOwnList get() = channelId != null || listId != null
 }
 
 /** A Short in the line: its picture until it plays, and whose it is. */
-internal class QueuedShort(val id: String, val thumbnailUrl: String?, val isBlocked: ((String?, String?) -> Boolean) -> Boolean)
+class QueuedShort(val id: String, val thumbnailUrl: String?, val isBlocked: ((String?, String?) -> Boolean) -> Boolean)
 
 private fun VideoSummary.queued() = QueuedShort(id, thumbnailUrl) { isBlockedBy(it) }
 
@@ -37,7 +37,7 @@ private fun DiscoveryEntity.queued() = QueuedShort(id, thumbnailUrl) { anyBlocke
  * a playlist, that list's Shorts after it and those before it, then everyone's from the newest. Opened elsewhere,
  * everyone's go on after the one opened. It outlives the page's drawing, so Back from a channel finds the player where it was.
  */
-internal class ShortsQueue(
+class ShortsQueue(
     private val catalog: CatalogRepository,
     private val start: ShortsStart,
     first: VideoDetail? = null

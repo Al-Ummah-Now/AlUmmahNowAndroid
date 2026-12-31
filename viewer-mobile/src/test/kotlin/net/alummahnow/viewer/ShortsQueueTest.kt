@@ -13,6 +13,8 @@ import net.alummahnow.core.bridge.catalog.PublicChannelPage
 import net.alummahnow.core.bridge.catalog.PublicPlaylist
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.model.VideoFeedPage
+import net.alummahnow.feature.viewer.shorts.ShortsQueue
+import net.alummahnow.feature.viewer.shorts.ShortsStart
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

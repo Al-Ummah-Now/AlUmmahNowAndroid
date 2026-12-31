@@ -20,12 +20,11 @@ import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.viewer.ReportReason
-import net.alummahnow.core.bridge.viewer.ReportTarget
-import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.feature.viewer.comments.ReportSheet
 import net.alummahnow.feature.watch.R as WatchR
 import net.alummahnow.feature.watch.WatchActions
+import net.alummahnow.feature.watch.reportVideo
 
 /**
  * The watch page's Share, Download and Edit video for this app, as the website does them: copy to the clipboard, the
@@ -119,31 +118,14 @@ private suspend fun saveVideo(context: Context, repository: ViewerRepository, vi
  * you for your report…", "You have already reported this content." or the failure.
  */
 @Composable
-@Suppress("TooGenericExceptionCaught") // Any failure other than "already reported" gets the same "failed" note.
 internal fun VideoReportSheet(repository: ViewerRepository, video: VideoDetail, context: Context, onClose: () -> Unit) {
     // The sheet closes before the answer comes, so the request runs in the page's scope, not the sheet's.
     val scope = LocalLifecycleOwner.current.lifecycleScope
     ReportSheet(title = stringResource(WatchR.string.watch_report_video), onSend = { reason: ReportReason, details: String? ->
         onClose()
         scope.launch {
-            val message = try {
-                repository.report(ReportTarget.VIDEO, video.id, reason, details)
-                WatchR.string.watch_report_thanks
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ViewerRejected) {
-                if (e.status == HTTP_CONFLICT) {
-                    WatchR.string.watch_report_duplicate
-                } else {
-                    WatchR.string.watch_report_failed
-                }
-            } catch (e: Exception) {
-                AunLog.w("watch", "report failed", "error" to e.message)
-                WatchR.string.watch_report_failed
-            }
+            val message = reportVideo(repository, video.id, reason, details)
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }, onDismiss = onClose)
 }
-
-private const val HTTP_CONFLICT = 409

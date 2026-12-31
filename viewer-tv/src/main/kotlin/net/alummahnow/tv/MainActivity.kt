@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,8 +45,10 @@ import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.live.HttpLiveRepository
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.model.LocalizedText
+import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.telemetry.CoreTelemetryService
@@ -70,6 +73,8 @@ import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.hideChannelSubscription
 import net.alummahnow.feature.viewer.rememberCreatorNavigation
+import net.alummahnow.feature.viewer.shorts.ShortsStart
+import net.alummahnow.feature.viewer.shorts.opensAsShort
 
 class MainActivity : ComponentActivity() {
     /** The device's main language, or the one picked for the app in Android's settings. */
@@ -99,6 +104,7 @@ class MainActivity : ComponentActivity() {
             .onFailure { AunLog.w("tv-account", "account storage unavailable", "error" to it.javaClass.simpleName) }
             .getOrNull()
         signedIn = account
+        val blocks = ViewerBlockStore(applicationContext.getSharedPreferences(BLOCKS_NAME, Context.MODE_PRIVATE))
         setContent {
             var telemetryEnabled by rememberSaveable { mutableStateOf(initialEnabled) }
             LaunchedEffect(telemetryEnabled) {
@@ -113,6 +119,7 @@ class MainActivity : ComponentActivity() {
                 catalog = catalog,
                 account = account,
                 live = remember { HttpLiveRepository(BuildConfig.API_BASE_URL, accessToken = viewerToken) },
+                blocks = blocks,
                 onToggleTelemetry = {
                     val next = !telemetryEnabled
                     if (next) {
@@ -143,6 +150,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val PREFS_NAME = "aun_tv_prefs"
+        private const val BLOCKS_NAME = "aun_viewer_blocks"
         private const val KEY_TELEMETRY = "telemetry_enabled"
     }
 }
@@ -156,7 +164,8 @@ internal fun TvApp(
     onToggleTelemetry: (() -> Unit)? = null,
     catalog: CatalogRepository? = null,
     live: LiveRepository? = null,
-    account: TvViewerAccount? = null
+    account: TvViewerAccount? = null,
+    blocks: ViewerBlockStore = remember { ViewerBlockStore() }
 ) {
     var screen by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -166,7 +175,11 @@ internal fun TvApp(
     var signInOrigin by rememberSaveable { mutableStateOf(TvScreen.Settings) }
     var collectionParent by rememberSaveable { mutableStateOf(TvScreen.Home) }
     var collections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var homePlace by remember { mutableStateOf(TvHomePlace()) }
+    var shorts by remember { mutableStateOf<TvShortsSession?>(null) }
+    var opening by remember { mutableStateOf<ShortsStart?>(null) }
+    var videoRead by remember { mutableStateOf<VideoDetail?>(null) }
+    val blockedEntries by blocks.entries.collectAsStateWithLifecycle()
+    val isBlocked: (String?, String?) -> Boolean = remember(blocks, blockedEntries) { { id, name -> blocks.isChannelBlocked(id, name) } }
     var liveVideo by rememberSaveable { mutableStateOf(false) }
     var personalPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeAccount by (account?.active ?: remember { MutableStateFlow<StudioAccount?>(null) }).collectAsStateWithLifecycle()
@@ -200,6 +213,11 @@ internal fun TvApp(
     DisposableEffect(accountContent) {
         onDispose { accountContent?.close?.invoke() }
     }
+    DisposableEffect(shorts) {
+        val session = shorts
+        onDispose { session?.viewModelStore?.clear() }
+    }
+    LaunchedEffect(currentUser) { if (currentUser != null) shorts?.isSigningIn = false }
     LaunchedEffect(currentUser, screen) {
         if (currentUser != null && screen == TvScreen.SignIn) {
             screen = if (signInOrigin == TvScreen.Settings) TvScreen.Home else signInOrigin
@@ -227,15 +245,35 @@ internal fun TvApp(
         collections = ArrayList(collections.dropLast(1))
         if (collections.isEmpty()) screen = collectionParent
     }
-    fun playVideo(id: String, isLive: Boolean = false) {
+    fun showVideo(id: String, isLive: Boolean = false, read: VideoDetail? = null) {
         videoId = id
+        videoRead = read
         liveVideo = isLive
         parentScreen = screen
         screen = TvScreen.Video
     }
+    fun playVideo(id: String, isLive: Boolean = false, listId: String? = null) {
+        if (isLive) showVideo(id, isLive = true) else opening = ShortsStart(id, listId = listId)
+    }
+    fun openShort(id: String?, channelId: String? = null) {
+        shorts = TvShortsSession(ShortsStart(id, channelId))
+    }
+    // A list does not always say which video is a Short: the video itself does, whichever way it was opened
+    LaunchedEffect(opening) {
+        val start = opening ?: return@LaunchedEffect
+        val id = requireNotNull(start.id)
+        val video = try {
+            catalog?.video(id)
+        } catch (_: CoreError) {
+            null
+        }
+        if (video?.opensAsShort == true) shorts = TvShortsSession(start, video) else showVideo(id, read = video)
+        opening = null
+    }
     fun openItem(type: String, id: String) {
         when (type) {
-            "video", "short" -> playVideo(id)
+            "video" -> playVideo(id)
+            "short" -> openShort(id)
             "live" -> if (live != null) playVideo(id, isLive = true) else openSite("live", id)
             "channel", "playlist" -> openCollection(type, id)
             else -> openSite("post", id)
@@ -246,7 +284,7 @@ internal fun TvApp(
             backCollection()
         } else {
             screen = when (screen) {
-                TvScreen.Support -> TvScreen.Settings
+                TvScreen.Support, TvScreen.Blocked -> TvScreen.Settings
                 TvScreen.Video -> parentScreen
                 TvScreen.Search -> searchParent
                 TvScreen.SignIn -> signInOrigin
@@ -265,17 +303,15 @@ internal fun TvApp(
             ) {
                 when (screen) {
                     TvScreen.Home -> {
-                        // Back from a Short of the row, its card takes the focus
-                        val startsAtTop = remember { homePlace.shorts.openedId == null }
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                         if (catalog != null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TvAction(stringResource(R.string.tv_search), initialFocus = startsAtTop) {
+                                TvAction(stringResource(R.string.tv_search), initialFocus = true) {
                                     category = null
                                     searchParent = TvScreen.Home
                                     screen = TvScreen.Search
                                 }
-                                TvAction(stringResource(ViewerR.string.collection_shorts)) { screen = TvScreen.Shorts }
+                                TvAction(stringResource(ViewerR.string.collection_shorts)) { openShort(null) }
                                 TvAction(stringResource(ViewerR.string.explore_title)) { screen = TvScreen.Explore }
                                 TvAction(stringResource(R.string.settings)) { screen = TvScreen.Settings }
                             }
@@ -289,11 +325,13 @@ internal fun TvApp(
                                 }
                             }
                             if (live != null) {
-                                TvHomeFeed(catalog, Modifier.weight(1f), homePlace, onAllShorts = { screen = TvScreen.Shorts }) { id ->
-                                    // Only a Short is come back to: after another video Home starts at its top
-                                    if (homePlace.shorts.openedId == null) homePlace = TvHomePlace()
-                                    playVideo(id)
-                                }
+                                TvHomeFeed(
+                                    catalog,
+                                    Modifier.weight(1f),
+                                    blocks,
+                                    onAllShorts = { screen = TvScreen.Shorts },
+                                    onShort = { openShort(it) }
+                                ) { playVideo(it) }
                             }
                         } else {
                             TvAction(stringResource(R.string.settings), initialFocus = true) { screen = TvScreen.Settings }
@@ -305,6 +343,7 @@ internal fun TvApp(
                             Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)
                             TvAction(stringResource(R.string.support_links), initialFocus = true) { screen = TvScreen.Support }
                             TvLanguageRow()
+                            TvAction(stringResource(R.string.tv_blocked_channels)) { screen = TvScreen.Blocked }
                             if (onToggleTelemetry != null) {
                                 val stateText = stringResource(
                                     if (telemetryEnabled) DesignR.string.aun_diagnostics_on else DesignR.string.aun_diagnostics_off
@@ -344,6 +383,7 @@ internal fun TvApp(
                         }
                     }
                     TvScreen.Support -> TvSupportLinks()
+                    TvScreen.Blocked -> TvBlockedChannels(blocks, onBack = { screen = TvScreen.Settings }, Modifier.weight(1f))
                     TvScreen.Search -> if (catalog != null) {
                         TvSearch(
                             repository = catalog,
@@ -352,7 +392,8 @@ internal fun TvApp(
                             onOpen = ::openItem,
                             viewer = accountContent?.viewer,
                             onSignIn = discoverySignIn,
-                            isOwnChannel = hideSubscription
+                            isOwnChannel = hideSubscription,
+                            isBlocked = isBlocked
                         )
                     }
                     TvScreen.Explore -> if (catalog != null) {
@@ -375,7 +416,8 @@ internal fun TvApp(
                             onVideo = { openItem("video", it) },
                             onChannel = { openItem("channel", it) },
                             onLive = { openItem("live", it) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            isBlocked = isBlocked
                         )
                     }
                     TvScreen.Collection -> if (catalog != null) {
@@ -400,21 +442,30 @@ internal fun TvApp(
                                     viewer = accountContent?.viewer,
                                     onSignIn = discoverySignIn,
                                     isOwnChannel = hideSubscription,
-                                    live = live
+                                    live = live,
+                                    isBlocked = isBlocked,
+                                    onShort = { channelId, short -> openShort(short, channelId) }
                                 )
                             } else {
-                                PublicPlaylistScreen(catalog, id, onVideo = { playVideo(it) }, modifier = Modifier.weight(1f))
+                                PublicPlaylistScreen(
+                                    catalog,
+                                    id,
+                                    onVideo = { playVideo(it, listId = id) },
+                                    modifier = Modifier.weight(1f),
+                                    isBlocked = isBlocked
+                                )
                             }
                         }
                     }
                     TvScreen.Shorts -> if (catalog != null) {
                         val feed = rememberVideoFeed(catalog, load = catalog::publicShorts)
+                        val shown = remember(feed.videos, blockedEntries) { blocks.filterVideos(feed.videos) }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TvAction(stringResource(ViewerR.string.discovery_back), initialFocus = true) { screen = TvScreen.Home }
                             Text(stringResource(ViewerR.string.collection_shorts), style = MaterialTheme.typography.titleLarge)
                         }
                         LazyColumn(Modifier.weight(1f)) {
-                            videoFeed(feed, feed.videos, title = null, onVideo = { playVideo(it) }, columns = 5, isShorts = true)
+                            videoFeed(feed, shown, title = null, onVideo = { openShort(it) }, columns = 5, isShorts = true)
                         }
                     }
                     TvScreen.SignIn -> if (account != null) {
@@ -470,7 +521,8 @@ internal fun TvApp(
                             onFindChannels = { screen = TvScreen.Explore },
                             onChannel = { openCollection("channel", it) },
                             onVideo = { playVideo(it) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            blocks = blocks
                         )
                     }
                     TvScreen.AllSubscriptions -> if (accountContent != null) {
@@ -494,10 +546,28 @@ internal fun TvApp(
                     TvScreen.Video -> if (catalog != null) {
                         videoId?.let { id ->
                             val viewer = TvCreditViewer(accountContent?.viewer, currentUser, access?.channelIds.orEmpty(), discoverySignIn)
-                            TvSearchPlayback(catalog, id, live.takeIf { liveVideo }, viewer)
+                            TvSearchPlayback(catalog, id, live.takeIf { liveVideo }, viewer, videoRead)
                         }
                     }
                 }
+            }
+        }
+        val session = shorts
+        when {
+            opening != null -> TvFullScreen(onBack = { opening = null }) { CircularProgressIndicator() }
+            session != null && catalog != null && session.isSigningIn && account != null ->
+                TvFullScreen(onBack = { session.isSigningIn = false }) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.padding(horizontal = 48.dp, vertical = 32.dp),
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                        ) { TvDeviceSignIn(account) { session.isSigningIn = false } }
+                    }
+                }
+            session != null && catalog != null -> TvFullScreen(onBack = { shorts = null }) {
+                val signIn: (() -> Unit)? = if (account == null) null else ({ session.isSigningIn = true })
+                val viewer = TvCreditViewer(accountContent?.viewer, currentUser, access?.channelIds.orEmpty(), signIn)
+                TvShorts(catalog, session, viewer, blocks)
             }
         }
     }
@@ -507,6 +577,7 @@ private enum class TvScreen {
     Home,
     Settings,
     Support,
+    Blocked,
     Search,
     Explore,
     Collection,

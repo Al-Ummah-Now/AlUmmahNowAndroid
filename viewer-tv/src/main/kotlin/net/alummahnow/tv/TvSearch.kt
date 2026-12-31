@@ -40,6 +40,7 @@ import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.model.VideoCredit
+import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.credit
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.currentLocale
@@ -59,7 +60,8 @@ internal fun TvSearch(
     category: String? = null,
     viewer: ViewerRepository? = null,
     onSignIn: (() -> Unit)? = null,
-    isOwnChannel: (String, String?) -> Boolean
+    isOwnChannel: (String, String?) -> Boolean,
+    isBlocked: (String?, String?) -> Boolean = { _, _ -> false }
 ) {
     val context = LocalContext.current
     val locale = currentLocale()
@@ -95,7 +97,8 @@ internal fun TvSearch(
         onOpen = onOpen,
         viewer = viewer,
         onSignIn = onSignIn,
-        isOwnChannel = isOwnChannel
+        isOwnChannel = isOwnChannel,
+        isBlocked = isBlocked
     )
 }
 
@@ -121,7 +124,9 @@ internal fun TvSearchPlayback(
     repository: CatalogRepository,
     id: String,
     live: LiveRepository? = null,
-    viewer: TvCreditViewer = TvCreditViewer()
+    viewer: TvCreditViewer = TvCreditViewer(),
+    /** The video, when it is read already. */
+    first: VideoDetail? = null
 ) {
     val context = LocalContext.current
     val locale = currentLocale()
@@ -140,7 +145,7 @@ internal fun TvSearchPlayback(
         failed = false
         try {
             val item = if (live == null) {
-                val video = repository.video(id)
+                val video = first?.takeIf { it.id == id && attempt == 0 } ?: repository.video(id)
                 if (video.playUrl.isNullOrBlank()) throw CoreError.NotFound("playback")
                 credited = video.summary.credit(locale.language)?.let { video.summary.title.resolve(locale) to it }
                 MediaItems.playable(video, locale)

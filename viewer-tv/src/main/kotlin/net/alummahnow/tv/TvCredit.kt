@@ -5,10 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -16,15 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -42,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -55,7 +48,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -249,38 +241,13 @@ internal fun TvChannelsPanel(
     val colors = LocalFanous.current.colors
     val start = remember { FocusRequester() }
     val firstWithButton = credit.channels.firstOrNull { !credit.madeForKids && it.id != null && !isOwn(it.id.orEmpty()) }
-    LaunchedEffect(Unit) { start.requestFocus() }
-    Column(
-        modifier
-            .fillMaxHeight()
-            .fillMaxWidth(PANEL_SHARE)
-            .background(colors.surface.color)
-            // The remote stays in the list until Back.
-            .focusProperties { onExit = { cancelFocusChange() } }
-            .focusGroup()
-            .then(if (firstWithButton == null) Modifier.focusRequester(start).focusable() else Modifier)
-            .padding(horizontal = 24.dp, vertical = 28.dp)
-            .testTag("tv-credit-panel")
-    ) {
-        Text(
-            stringResource(ViewerR.string.credit_sheet_title),
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.textPrimary.color,
-            modifier = Modifier.padding(bottom = FanousTokens.Spacing.md).semantics { heading() }
-        )
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            credit.channels.forEachIndexed { index, channel ->
-                if (index > 0) HorizontalDivider(color = colors.divider.color)
-                val requester = Modifier.focusRequester(start).takeIf { channel == firstWithButton } ?: Modifier
-                TvChannelRow(channel, credit.madeForKids, state[channel.id] ?: CreditSubscription(), isOwn, requester) { onToggle(channel) }
-            }
+    LaunchedEffect(Unit) { if (firstWithButton != null) start.requestFocus() }
+    TvPanel(stringResource(ViewerR.string.credit_sheet_title), modifier.testTag("tv-credit-panel"), hasButtons = firstWithButton != null) {
+        credit.channels.forEachIndexed { index, channel ->
+            if (index > 0) HorizontalDivider(color = colors.divider.color)
+            val requester = Modifier.focusRequester(start).takeIf { channel == firstWithButton } ?: Modifier
+            TvChannelRow(channel, credit.madeForKids, state[channel.id] ?: CreditSubscription(), isOwn, requester) { onToggle(channel) }
         }
-        Text(
-            stringResource(R.string.tv_press_back),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textSecondary.color,
-            modifier = Modifier.padding(top = FanousTokens.Spacing.md)
-        )
     }
 }
 
@@ -331,10 +298,6 @@ private fun TvChannelRow(
     }
 }
 
-/** The ring of what the remote is on, with a gap, so it shows around a gold button too. The room is kept without it. */
-private fun Modifier.ring(focused: Boolean, color: Color): Modifier =
-    border(RING, if (focused) color else Color.Transparent, CircleShape).padding(RING_ROOM)
-
 private val PLAY_BUTTONS = listOf(
     Media3R.id.exo_play_pause,
     Media3R.id.exo_prev,
@@ -352,7 +315,3 @@ private val PILL_HEIGHT = 40.dp
 private val PILL_PICTURE = 28.dp
 private val TITLE_WIDTH = 560.dp
 private val NAME_WIDTH = 260.dp
-private val RING = 2.dp
-private val RING_ROOM = 4.dp
-private const val PANEL_SHARE = 0.42f
-private const val SCRIM = 0.55f

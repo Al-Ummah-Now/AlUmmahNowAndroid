@@ -1,5 +1,6 @@
 package net.alummahnow.feature.viewer.comments
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -103,7 +104,8 @@ private fun ReasonList(selected: ReportReason?, onSelect: (ReportReason) -> Unit
     }
 }
 
-private val ReportReason.label: Int get() = when (this) {
+@get:StringRes
+val ReportReason.label: Int get() = when (this) {
     ReportReason.CHILD_SAFETY -> R.string.viewer_report_child_safety
     ReportReason.INAPPROPRIATE -> R.string.viewer_report_inappropriate
     ReportReason.SPAM -> R.string.viewer_report_spam

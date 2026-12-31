@@ -173,8 +173,8 @@ internal fun Modifier.besidePicture(layout: ShortLayout) = offset(x = (layout.wi
 /** To the next and the previous Short, for TalkBack. */
 @Composable
 internal fun shortTurns(pages: ShortPages): List<CustomAccessibilityAction> {
-    val nextLabel = stringResource(R.string.shorts_next)
-    val previousLabel = stringResource(R.string.shorts_previous)
+    val nextLabel = stringResource(ViewerR.string.shorts_next)
+    val previousLabel = stringResource(ViewerR.string.shorts_previous)
     return listOfNotNull(
         CustomAccessibilityAction(nextLabel) {
             pages.pageBy(1)
@@ -191,8 +191,8 @@ internal fun shortTurns(pages: ShortPages): List<CustomAccessibilityAction> {
 @Composable
 internal fun ShortTurns(pages: ShortPages, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val previous = stringResource(R.string.shorts_previous)
-        val next = stringResource(R.string.shorts_next)
+        val previous = stringResource(ViewerR.string.shorts_previous)
+        val next = stringResource(ViewerR.string.shorts_next)
         ShortButton(Icons.Filled.KeyboardArrowUp, previous, { pages.pageBy(-1) }, Modifier.testTag("short-previous"), pages.hasPrevious)
         ShortButton(Icons.Filled.KeyboardArrowDown, next, { pages.pageBy(1) }, Modifier.testTag("short-next"), pages.hasNext)
     }
