@@ -7,19 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -71,20 +66,14 @@ enum class ShortsRowSize(pictureHeight: Dp, internal val gap: Dp, internal val h
     internal val cardWidth = pictureHeight * 9 / 16
 }
 
-/** Where the row was left, for a TV: the card that was opened has the focus again after Back. */
-class ShortsRowPlace(internal val row: LazyListState = LazyListState()) {
-    var openedId: String? = null
-}
-
 /** The row's place is after the first row of videos, or after the featured video when Home has no rows. */
 fun LazyListScope.homeShorts(
     shorts: HomeShorts,
     size: ShortsRowSize,
     onShort: (String) -> Unit,
-    onSeeAll: () -> Unit,
-    place: ShortsRowPlace? = null
+    onSeeAll: () -> Unit
 ) {
-    if (shorts.isShown) item(key = "home-shorts") { ShortsRow(shorts, size, onShort, onSeeAll, place) }
+    if (shorts.isShown) item(key = "home-shorts") { ShortsRow(shorts, size, onShort, onSeeAll) }
 }
 
 /** Reads the row again when its pictures are about to stop working, also after a long time away. */
@@ -105,13 +94,9 @@ private fun ShortsRow(
     shorts: HomeShorts,
     size: ShortsRowSize,
     onShort: (String) -> Unit,
-    onSeeAll: () -> Unit,
-    place: ShortsRowPlace?
+    onSeeAll: () -> Unit
 ) {
     val locale = currentLocale()
-    val opened = remember { FocusRequester() }
-    // A card that is no longer in the row leaves the focus to the first one
-    val returnTo = place?.openedId?.let { id -> (shorts.videos.find { it.id == id } ?: shorts.videos.firstOrNull())?.id }
     Column(Modifier.padding(vertical = FanousTokens.Spacing.sm).testTag("home-shorts")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionHeader(stringResource(R.string.home_shorts), Modifier.weight(1f), size = size.heading)
@@ -122,7 +107,6 @@ private fun ShortsRow(
         }
         LazyRow(
             Modifier.testTag("home-shorts-row"),
-            state = place?.row ?: rememberLazyListState(),
             contentPadding = PaddingValues(horizontal = FanousTokens.Spacing.lg),
             horizontalArrangement = Arrangement.spacedBy(size.gap),
             userScrollEnabled = !shorts.isWaiting
@@ -131,24 +115,13 @@ private fun ShortsRow(
                 items(HomeShorts.LEAST) { ShortCardPlaceholder(size.cardWidth, size.title) }
             } else {
                 items(shorts.videos.take(HomeShorts.MOST), key = { it.id }) { short ->
-                    val isOpened = short.id == returnTo
                     ShortCard(
                         short.toCard(locale),
-                        onClick = {
-                            place?.openedId = short.id
-                            onShort(short.id)
-                        },
-                        modifier = if (isOpened) Modifier.focusRequester(opened) else Modifier,
+                        onClick = { onShort(short.id) },
                         width = size.cardWidth,
                         saysChannel = true,
                         titleSize = size.title
                     )
-                    if (isOpened) {
-                        LaunchedEffect(Unit) {
-                            opened.requestFocus()
-                            place.openedId = null
-                        }
-                    }
                 }
             }
         }

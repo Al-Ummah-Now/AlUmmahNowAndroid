@@ -46,6 +46,7 @@ dependencies {
     implementation(project(":feature-duplicates"))
     implementation(project(":feature-home"))
     implementation(project(":feature-viewer"))
+    implementation(project(":feature-watch"))
     implementation(libs.media3.ui)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -135,6 +135,8 @@ import net.alummahnow.feature.viewer.notifications.EventsCalendarSheet
 import net.alummahnow.feature.viewer.notifications.NotificationsSheet
 import net.alummahnow.feature.viewer.rememberCreatorNavigation
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
+import net.alummahnow.feature.viewer.shorts.ShortsStart
+import net.alummahnow.feature.viewer.shorts.opensAsShort
 import net.alummahnow.feature.viewer.subscriptions.AllSubscriptions
 import net.alummahnow.feature.viewer.subscriptions.rememberSubscriptions
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore

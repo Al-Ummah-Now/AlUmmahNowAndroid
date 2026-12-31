@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_block_channel_body">ستُخفى مرئيات هذه القناة وبثوثها المباشرة على هذا التلفاز. يمكنك إلغاء الحظر في أي وقت من الإعدادات.</string>
+    <string name="tv_blocked_channels">القنوات المحظورة</string>
+    <string name="tv_blocked_none">لا توجد قنوات محظورة.</string>
+    <string name="tv_unblock">إلغاء حظر %1$s</string>
+    <string name="tv_unblock_unnamed">إلغاء حظر قناة بلا اسم</string>
+</resources>

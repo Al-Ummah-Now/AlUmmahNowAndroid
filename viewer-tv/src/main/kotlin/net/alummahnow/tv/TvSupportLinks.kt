@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -28,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -81,6 +84,7 @@ internal fun TvAction(
     modifier: Modifier = Modifier,
     initialFocus: Boolean = false,
     selected: Boolean? = null,
+    icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
     val requester = remember { FocusRequester() }
@@ -99,6 +103,7 @@ internal fun TvAction(
             contentColor = if (selected == true) colors.onSecondaryContainer else colors.onSurface
         )
     ) {
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
         Text(label, style = MaterialTheme.typography.titleLarge)
     }
     LaunchedEffect(initialFocus) {

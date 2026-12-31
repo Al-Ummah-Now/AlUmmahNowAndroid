@@ -30,11 +30,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -57,26 +55,23 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Player
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.isBlockedBy
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.VideoPoster
-import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.DarkHeaderBehindStatusBar
 import net.alummahnow.feature.viewer.R as ViewerR
-import net.alummahnow.player.MediaItems
-import net.alummahnow.player.TrackOptions
+import net.alummahnow.feature.viewer.shorts.ReadShortAhead
+import net.alummahnow.feature.viewer.shorts.ShortsQueue
+import net.alummahnow.feature.viewer.shorts.ShortsStart
+import net.alummahnow.feature.viewer.shorts.opensAsShort
+import net.alummahnow.feature.viewer.shorts.rememberShortClip
+import net.alummahnow.player.ui.PlayShort
 import net.alummahnow.player.ui.rememberPlayerUiState
 
 /**
@@ -108,32 +103,12 @@ internal fun ShortsReel(
     val pager = rememberPagerState(pageCount = { pagesNow.size + if (queue.isPaused) 2 else 0 })
     val id = shorts.getOrNull(pager.settledPage)?.id
     var attempt by remember(id) { mutableIntStateOf(0) }
-    var clip by remember(queue, id, attempt) { mutableStateOf(id?.let(queue::known)?.let { Result.success(it) }) }
-    LaunchedEffect(queue, id, attempt) {
-        if (id == null || clip != null) return@LaunchedEffect
-        clip = try {
-            Result.success(queue.read(id))
-        } catch (error: CoreError) {
-            Result.failure(error)
-        }
-    }
+    val clip = rememberShortClip(queue, id, attempt)
     // A Shorts address of a normal video opens the video's own page
     val other = clip?.getOrNull()?.takeIf { it.id == start.id && !start.hasOwnList && !it.opensAsShort && hooks.onOtherVideo != null }
     LaunchedEffect(other?.id) { if (other != null) hooks.onOtherVideo?.invoke(other.id) }
     val video = clip?.getOrNull()?.takeIf { other == null }
     val isProcessing = video?.isProcessing == true
-    // It plays here as soon as it is ready
-    LaunchedEffect(queue, id, isProcessing) {
-        while (isProcessing && id != null) {
-            delay(PROCESSING_POLL_MS)
-            queue.forget(id)
-            try {
-                clip = Result.success(queue.read(id))
-            } catch (_: CoreError) {
-                // Asked again after the next wait
-            }
-        }
-    }
     val active = video?.takeUnless { isProcessing || it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
     if (player != null) PlayShort(player, active, hooks.takeStart)
     if (active != null) hooks.record(active)
@@ -149,16 +124,7 @@ internal fun ShortsReel(
         }
     }
     // The next one is read while this one plays, so it starts at once
-    val next = shorts.getOrNull(pager.settledPage + 1)?.id
-    LaunchedEffect(queue, active?.id, next) {
-        if (active != null && next != null) {
-            try {
-                queue.read(next)
-            } catch (_: CoreError) {
-                // It is read again, with a Try again, when it is on screen
-            }
-        }
-    }
+    ReadShortAhead(queue, shorts.getOrNull(pager.settledPage + 1)?.id, isOn = active != null)
 
     DarkHeaderBehindStatusBar()
     BoxWithConstraints(
@@ -197,16 +163,16 @@ internal fun ShortsReel(
                             queue.isLoading -> CircularProgressIndicator()
                             queue.hasFailed -> TryAgain({ queue.loadMore(blocked) })
                             else -> ShortNotice(
-                                if (layout.isBeside) R.string.shorts_nothing_new_buttons else R.string.shorts_nothing_new,
+                                if (layout.isBeside) ViewerR.string.shorts_nothing_new_buttons else ViewerR.string.shorts_nothing_new,
                                 pages
                             )
                         }
                         page != pager.settledPage -> VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
                         isProcessing -> {
                             VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
-                            ShortNotice(R.string.shorts_processing, pages)
+                            ShortNotice(ViewerR.string.shorts_processing, pages)
                         }
-                        failed -> ShortNotice(R.string.shorts_not_loaded, pages, again)
+                        failed -> ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
                         video != null && active == null ->
                             Text(stringResource(ViewerR.string.collection_channel_hidden), color = Color.White)
                         player != null && active != null -> {
@@ -225,7 +191,7 @@ internal fun ShortsReel(
                                     }
                                 )
                             )
-                            if (rememberPlayerUiState(player).hasError) ShortNotice(R.string.shorts_not_loaded, pages, again)
+                            if (rememberPlayerUiState(player).hasError) ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
                         }
                         else -> {
                             VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
@@ -256,52 +222,6 @@ internal fun ShortsReel(
             if (onBack != null) ShortButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(ViewerR.string.discovery_back), onBack)
             Spacer(Modifier.weight(1f))
             ShortButton(Icons.Filled.Search, stringResource(ViewerR.string.discovery_search), onSearch)
-        }
-    }
-}
-
-private const val PROCESSING_POLL_MS = 15_000L
-
-/**
- * Plays [clip] over and over, from its start or, back from another page, from where it was left ([takeStart]), while it is
- * on screen; it waits while the app is in the background.
- */
-@Composable
-private fun PlayShort(player: Player, clip: VideoDetail?, takeStart: (String) -> Long?) {
-    val locale = currentLocale()
-    LaunchedEffect(player, clip) {
-        if (clip == null) return@LaunchedEffect
-        val startMs = takeStart(clip.id)
-        if (player.currentMediaItem?.mediaId != clip.id || player.playerError != null) {
-            player.trackSelectionParameters = TrackOptions.forNewVideo(player.trackSelectionParameters)
-            player.setMediaItem(MediaItems.playable(clip, locale), startMs ?: 0)
-            player.prepare()
-        }
-        player.repeatMode = Player.REPEAT_MODE_ONE
-        player.playWhenReady = true
-    }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(player, clip?.id, lifecycle) {
-        fun isPlayingThis() = clip != null && player.currentMediaItem?.mediaId == clip.id
-        var plays = false
-        val observer = LifecycleEventObserver { _, event ->
-            // On a Chromecast it goes on: the picture is not on this device
-            val isHere = player.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE
-            if (event == Lifecycle.Event.ON_STOP && isHere && isPlayingThis()) {
-                plays = player.playWhenReady
-                player.pause()
-            }
-            if (event == Lifecycle.Event.ON_START && plays && isPlayingThis()) {
-                plays = false
-                player.play()
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            if (isPlayingThis()) player.pause()
-            // Also when the page's video was cleared as it was left: nothing after it repeats
-            if (clip != null) player.repeatMode = Player.REPEAT_MODE_OFF
         }
     }
 }
