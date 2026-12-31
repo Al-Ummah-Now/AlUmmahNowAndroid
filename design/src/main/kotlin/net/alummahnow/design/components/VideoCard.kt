@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,11 +37,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import net.alummahnow.design.R
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.durationLabel
-import net.alummahnow.design.format.ownDirection
+import net.alummahnow.design.format.titleAtStart
 import net.alummahnow.design.format.videoCardMeta
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.LocalFanous
@@ -109,15 +107,7 @@ fun VideoCardText(
     credit: List<CreditChannel> = emptyList()
 ) {
     Column(modifier) {
-        val style = MaterialTheme.typography.titleSmall.ownDirection()
-        Text(
-            text = title,
-            style = style,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = TITLE_LINES,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.heightIn(min = roomFor(style, TITLE_LINES))
-        )
+        CardTitle(title)
         if (credit.size > 1) {
             val line = MaterialTheme.typography.bodySmall
             CardCredit(credit, line, MaterialTheme.colorScheme.onSurfaceVariant, minHeight = roomFor(line, lines = 1))
@@ -128,15 +118,29 @@ fun VideoCardText(
     }
 }
 
+/** A card's title: up to two lines, with the room of both kept. */
+@Composable
+internal fun CardTitle(title: String) {
+    val style = MaterialTheme.typography.titleSmall.titleAtStart()
+    Text(
+        text = title,
+        style = style,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = TITLE_LINES,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.heightIn(min = roomFor(style, TITLE_LINES))
+    )
+}
+
 /** One line under the title. With nothing to say it keeps its room, and a screen reader does not stop on it. */
 @Composable
-private fun CardLine(text: String) {
+internal fun CardLine(text: String, maxLines: Int = 1) {
     val style = MaterialTheme.typography.bodySmall
     Text(
         text = text,
         style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .heightIn(min = roomFor(style, lines = 1))
@@ -160,15 +164,16 @@ private fun roomFor(style: TextStyle, lines: Int): Dp {
 
 /**
  * A video's thumbnail with its duration. Until the image loads, or when the video has none (or it fails), a designed
- * placeholder shows: the theme's raised surface with a gold play glyph, never an empty gradient.
+ * placeholder shows: the theme's raised surface with a gold play glyph, never an empty gradient. A picture of another
+ * shape than the box ([ratio], width to height), such as a tall video's in a wide card, is shown whole ([FitImage]).
  */
 @Composable
-fun Thumbnail(url: String?, durationSeconds: Long?, modifier: Modifier = Modifier) {
+fun Thumbnail(url: String?, durationSeconds: Long?, modifier: Modifier = Modifier, ratio: Float = WIDE_RATIO) {
     val f = LocalFanous.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 9f)
+            .aspectRatio(ratio)
             .clip(MaterialTheme.shapes.medium)
             .background(Brush.verticalGradient(listOf(f.colors.surfaceRaised.color, f.colors.surface.color)))
             // A warm lantern tint, so the placeholder reads as a designed panel in Light too (not a blank white box).
@@ -188,7 +193,7 @@ fun Thumbnail(url: String?, durationSeconds: Long?, modifier: Modifier = Modifie
             Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = f.colors.onPrimary.color)
         }
         if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            FitImage(url, Modifier.fillMaxSize())
         }
         if (durationSeconds != null) {
             val label = durationLabel(durationSeconds)
@@ -209,14 +214,16 @@ fun Thumbnail(url: String?, durationSeconds: Long?, modifier: Modifier = Modifie
     }
 }
 
-/** A video's poster (its thumbnail, cropped to fill), shown before the player has a frame. Nothing when there is none. */
+/**
+ * A video's poster (its thumbnail), shown before the player has a frame. Nothing when there is none. In a player
+ * [hasBackdrop] is off: a tall picture stands on the player's black, as the video does.
+ */
 @Composable
-fun VideoPoster(url: String?, modifier: Modifier = Modifier) {
-    if (url != null) {
-        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.testTag("video-poster"))
-    }
+fun VideoPoster(url: String?, modifier: Modifier = Modifier, hasBackdrop: Boolean = true) {
+    if (url != null) FitImage(url, modifier.testTag("video-poster"), hasBackdrop)
 }
 
+private const val WIDE_RATIO = 16f / 9f
 private const val TITLE_LINES = 2
 private const val BOTH_SCRIPTS = "Hع"
 private val PLAY_GLYPH = 32.dp

@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.alummahnow.design.components.FanousMaterialKind
+import net.alummahnow.design.components.NeverCutHeads
 import net.alummahnow.design.components.VideoPoster
 import net.alummahnow.design.components.fanousMaterial
 import net.alummahnow.design.format.compactCount
@@ -116,7 +116,7 @@ private fun RecordingCard(state: LiveEndedState) {
             Icon(Icons.Outlined.Sensors, contentDescription = null, tint = siteLantern, modifier = Modifier.size(48.dp))
             // The site's own picture once there is one, until then the last one of the preview
             if (state.picture != null && state.thumbnailUrl == null) {
-                Image(state.picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Image(state.picture, contentDescription = null, contentScale = NeverCutHeads, modifier = Modifier.fillMaxSize())
             }
             VideoPoster(state.thumbnailUrl, Modifier.fillMaxSize())
         }

@@ -14,9 +14,9 @@ Baseline: Android `77a3bd24`. References: web `destinations.ts`, Search and Expl
 | About, Guidelines, Contact | No dedicated browsing entries | Add localized links in More |
 | Notifications | Signed-in Home header | Keep the native inbox and make it reachable from browsing |
 | Upload, Studio, Settings, Channel invites | Settings and account flows, with limited creator entry points | Preserve Settings and surface available creator and invite destinations using the API's permissions |
-| Channels | App links open the website | Native channel overview and configured video, Shorts, playlists, posts, and live sections |
+| Channels | Native channel page; the Shorts tab is a grid of tall 9:16 cards, two on a phone and up to five on wide screens | Configured video, Shorts, playlists, posts, and live sections |
 | Playlists | Saved collections in You, public links open the website | Native public playlist detail |
-| Shorts | Opens regular playback from app links | Native Shorts browsing and playback |
+| Shorts | A Short opened from any list, link or notification plays in the full-screen Shorts player: it repeats, a swipe goes to the next or previous one (a channel's own first when opened there), Back returns to the same place. In a playlist it keeps the playlist's player, in a tall frame | Same details and actions as the watch page |
 
 Keep phone navigation on one line. Put secondary destinations in More and use adaptive navigation on wider screens. Hide gated destinations using the public and account feature responses. Use the shared formatting helpers for Arabic-Indic digits and compact counts.
 

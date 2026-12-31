@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -66,9 +67,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.window.core.layout.WindowSizeClass
 import java.util.Locale
@@ -110,6 +111,7 @@ import net.alummahnow.design.format.joinWatchMeta
 import net.alummahnow.design.format.numberLabel
 import net.alummahnow.design.format.relativeTimeLabel
 import net.alummahnow.design.format.subscribersLabel
+import net.alummahnow.design.format.titleAtStart
 import net.alummahnow.design.format.viewerViewsLabel
 import net.alummahnow.design.format.viewsExactLabel
 import net.alummahnow.design.theme.FanousTokens
@@ -117,6 +119,7 @@ import net.alummahnow.design.theme.LocalFanous
 import net.alummahnow.design.theme.color
 import net.alummahnow.fanous.FanousThemeId
 import net.alummahnow.player.MediaItems
+import net.alummahnow.player.TrackOptions
 import net.alummahnow.player.UpNext
 import net.alummahnow.player.UpNextChoice
 import net.alummahnow.player.WatchedThisSession
@@ -407,14 +410,9 @@ private fun PlayVideoEffect(player: Player, video: VideoDetail, startPositionMs:
     val locale = currentLocale()
     LaunchedEffect(player, video.id) {
         if (player.currentMediaItem?.mediaId != video.id) {
-            // Only the API's default caption track starts on (the website's rule): no language preference from the app,
-            // no override or Off carried over from the last video.
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                .setPreferredTextLanguage(null)
-                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                .build()
+            player.trackSelectionParameters = TrackOptions.forNewVideo(player.trackSelectionParameters)
+            // The Shorts player repeats its Short; this page plays on
+            player.repeatMode = Player.REPEAT_MODE_OFF
             val item = MediaItems.playable(video, locale)
             if (startPositionMs > 0 && !video.isShort) player.setMediaItem(item, startPositionMs) else player.setMediaItem(item)
             player.prepare()
@@ -437,7 +435,7 @@ private fun PlayerArea(
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (player == null) {
             // Until the player is connected: the video's poster with the loader over it, not an empty black box.
-            VideoPoster(poster, Modifier.fillMaxSize())
+            VideoPoster(poster, Modifier.fillMaxSize(), hasBackdrop = false)
             LanternLoader()
         } else {
             AunVideoPlayer(
@@ -491,6 +489,8 @@ private fun WatchLayout(
     val page = WatchPage(state, locale, player, onChapter, seekSeconds, comments, hooks)
     // The comments sheet belongs to the page, not to the list's comments row, which is not drawn while scrolled away.
     hooks.engagement?.below?.invoke(state.video, WatchComments(commentsOpen, comments.onOpenChange, comments.onSeek, sheet = true))
+    // A Short watched in a playlist keeps this page, in a tall frame
+    val isTall = state.video.isShort || state.video.summary.isShortFormat
     val twoPane = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val playlistLoad = state.playlist.takeIf { hooks.playlist != null }
     // With nothing to hold (no playlist, nothing related) the side column goes and the player takes the width.
@@ -504,7 +504,7 @@ private fun WatchLayout(
             val sideWidth = (maxWidth * SIDE_COLUMN_FRACTION).coerceIn(SIDE_COLUMN_MIN, SIDE_COLUMN_MAX)
             Row(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.weight(1f).testTag("watch-list")) {
-                    item { playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
+                    item { playerBox(Modifier.playerFrame(isTall, this@BoxWithConstraints.maxHeight)) }
                     details(page)
                 }
                 if (side) {
@@ -531,15 +531,24 @@ private fun WatchLayout(
             }
         }
     } else {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
-            playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-            LazyColumn(Modifier.fillMaxSize().testTag("watch-list")) {
-                details(page, playlistBelow = playlistLoad)
-                related(state, locale, hooks)
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+            val pageHeight = maxHeight
+            Column(Modifier.fillMaxSize()) {
+                playerBox(Modifier.playerFrame(isTall, pageHeight))
+                LazyColumn(Modifier.fillMaxSize().testTag("watch-list")) {
+                    details(page, playlistBelow = playlistLoad)
+                    related(state, locale, hooks)
+                }
             }
         }
     }
 }
+
+/** The player across the page: 16:9, or for a Short most of the page's height, so its tall picture is not a stamp. */
+private fun Modifier.playerFrame(isTall: Boolean, pageHeight: Dp): Modifier =
+    if (isTall) fillMaxWidth().height(pageHeight * TALL_PLAYER) else fillMaxWidth().aspectRatio(16f / 9f)
+
+private const val TALL_PLAYER = 0.62f
 
 /** Everything the details column draws, gathered once per composition. */
 private class WatchPage(
@@ -707,7 +716,7 @@ private fun WatchChannelRow(
                 if (summary.channelVerified) VerifiedBadge(Modifier.padding(start = 4.dp))
             }
             val count = if (channelId != null) engagement?.subscriberCount?.invoke(video) else null
-            if (count != null) {
+            if (count != null && count > 0) {
                 Text(
                     subscribersLabel(count),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
@@ -1056,7 +1065,8 @@ internal fun RelatedVideoCard(
         Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 video.title.resolve(locale),
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                    .titleAtStart(),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

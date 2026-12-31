@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,6 +63,7 @@ import net.alummahnow.core.bridge.model.anyBlocked
 import net.alummahnow.design.components.Thumbnail
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.design.components.VideoRail
+import net.alummahnow.design.components.rememberKeptAnswer
 import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.countLabel
 import net.alummahnow.design.format.currentLocale
@@ -88,9 +88,9 @@ fun ExploreScreen(
     var language by rememberSaveable { mutableStateOf<String?>(null) }
     var trendingAttempt by rememberSaveable { mutableIntStateOf(0) }
     var exploreAttempt by rememberSaveable { mutableIntStateOf(0) }
-    val trending by exploreLoad(catalog, language, trendingAttempt) { catalog.exploreTrending(language) }
-    val explore by exploreLoad(catalog, language, exploreAttempt) { catalog.discoveryExplore(language) }
-    val streams by exploreLoad(live, null, 0) { live?.streams(LiveStatus.LIVE).orEmpty() }
+    val trending by exploreLoad("trending", catalog, language, trendingAttempt) { catalog.exploreTrending(language) }
+    val explore by exploreLoad("explore", catalog, language, exploreAttempt) { catalog.discoveryExplore(language) }
+    val streams by exploreLoad("explore-live", live, null, 0) { live?.streams(LiveStatus.LIVE).orEmpty() }
     val liveNow = streams?.getOrNull().orEmpty()
         .filterNot { anyBlocked(it.channelId, it.channelName, it.collaborators, isBlocked) }
 
@@ -167,10 +167,9 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun <T> exploreLoad(source: Any?, language: String?, attempt: Int, read: suspend () -> T) =
-    produceState<Result<T>?>(null, source, language, attempt) {
-        value = null
-        value = try {
+private fun <T> exploreLoad(name: String, source: Any?, language: String?, attempt: Int, read: suspend () -> T) =
+    rememberKeptAnswer(name, source, language, attempt) {
+        try {
             Result.success(read())
         } catch (error: CoreError) {
             Result.failure(error)

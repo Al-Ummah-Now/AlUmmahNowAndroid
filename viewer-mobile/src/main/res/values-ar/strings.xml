@@ -29,6 +29,10 @@
     <string name="pip_turned_off">ميزة «صورة داخل صورة» متوقفة لهذا التطبيق. يمكنك تشغيلها من إعدادات جهازك.</string>
     <string name="pip_unavailable">ميزة «صورة داخل صورة» غير متاحة الآن.</string>
     <string name="shorts_share">مشاركة</string>
+    <string name="shorts_next">المقطع القصير التالي</string>
+    <string name="shorts_previous">المقطع القصير السابق</string>
+    <!-- What a tap on a Short's title opens. -->
+    <string name="shorts_details">الوصف</string>
     <string name="account_act_as">تتصرّف باسم</string>
     <string name="account_identity_personal">حساب شخصي</string>
     <string name="account_identity_channel">قناة</string>

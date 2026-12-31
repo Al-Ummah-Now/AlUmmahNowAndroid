@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import net.alummahnow.core.bridge.catalog.DiscoveryEntity
+import net.alummahnow.design.components.FitImage
 import net.alummahnow.design.components.VideoCardText
 import net.alummahnow.design.format.avatarInitial
 import net.alummahnow.design.format.countLabel
@@ -38,6 +39,7 @@ import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.durationLabel
 import net.alummahnow.design.format.joinMeta
 import net.alummahnow.design.format.relativeTimeLabel
+import net.alummahnow.design.format.titleAtStart
 import net.alummahnow.design.format.videoCardMeta
 import net.alummahnow.design.format.viewerViewsLabel
 import net.alummahnow.feature.viewer.R
@@ -82,15 +84,14 @@ internal fun DiscoveryCard(
                                 .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.outlineVariant)
                         )
                     }
-                    AsyncImage(
-                        entity.thumbnailUrl ?: entity.cover?.thumbnailUrl,
-                        null,
+                    Box(
                         Modifier.matchParentSize().padding(top = if (playlist) 8.dp else 0.dp)
-                            .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentScale = ContentScale.Crop
-                    )
+                            .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        (entity.thumbnailUrl ?: entity.cover?.thumbnailUrl)?.let { FitImage(it, Modifier.fillMaxSize()) }
+                    }
                     val badge = when {
-                        playlist -> entity.videosCount?.let { countLabel(R.plurals.explore_video_count, it) }
+                        playlist -> entity.videosCount?.takeIf { it > 0 }?.let { countLabel(R.plurals.explore_video_count, it) }
                         type == "short" -> stringResource(R.string.discovery_shorts)
                         else -> entity.duration?.takeIf { it > 0 }?.let { durationLabel(it.toLong()) }
                     }
@@ -127,11 +128,16 @@ internal fun DiscoveryCard(
 @Composable
 private fun DiscoveryText(entity: DiscoveryEntity, type: String, title: String, channelName: String?) {
     Column {
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = if (type == "post") 4 else 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall.titleAtStart(),
+            maxLines = if (type == "post") 4 else 2,
+            overflow = TextOverflow.Ellipsis
+        )
         val details = if (type == "channel") {
             joinMeta(
                 entity.handle?.let { "@$it" },
-                entity.subscribersCount?.let {
+                entity.subscribersCount?.takeIf { it > 0 }?.let {
                     countLabel(R.plurals.collection_subscriber_count, it)
                 }
             )

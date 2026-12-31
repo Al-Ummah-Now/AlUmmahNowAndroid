@@ -85,9 +85,9 @@ fun SystemBarsFollowTheme(content: @Composable () -> Unit = {}) {
     CompositionLocalProvider(LocalDarkHeaders provides headers, content = content)
 }
 
-/** Says that a header that is dark in both modes stands behind the status bar, for as long as it is on screen. */
+/** Says that what stands behind the status bar is dark in both modes (a header, the Shorts player), while it is on screen. */
 @Composable
-internal fun DarkHeaderBehindStatusBar() {
+fun DarkHeaderBehindStatusBar() {
     val headers = LocalDarkHeaders.current ?: return
     DisposableEffect(headers) {
         headers.intValue++

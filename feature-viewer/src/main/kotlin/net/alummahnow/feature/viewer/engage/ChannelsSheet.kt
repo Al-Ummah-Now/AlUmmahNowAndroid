@@ -149,7 +149,7 @@ private fun ChannelName(channel: CreditedChannel, subscribers: Long?, onChannel:
             )
             if (channel.isVerified) VerifiedBadge(Modifier.padding(start = 4.dp))
         }
-        if (subscribers != null) {
+        if (subscribers != null && subscribers > 0) {
             Text(
                 subscribersLabel(subscribers),
                 style = MaterialTheme.typography.bodySmall,

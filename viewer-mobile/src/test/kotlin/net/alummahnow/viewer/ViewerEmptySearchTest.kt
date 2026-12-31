@@ -95,15 +95,16 @@ class ViewerEmptySearchTest {
         show(catalog)
         compose.onNodeWithText("Videos").performClick()
         search("zzqqxx")
-        val before = catalog.searches.last().parameters
+        assertEquals(mapOf("q" to "zzqqxx", "type" to "video"), catalog.searches.last().parameters)
         compose.onNodeWithText("Fiqh").performClick()
         compose.waitForIdle()
         val back = compose.activity.onBackPressedDispatcher
         assertEquals(true, back.hasEnabledCallbacks())
         compose.runOnUiThread { back.onBackPressed() }
         compose.waitForIdle()
-        assertEquals(before, catalog.searches.last().parameters)
-        compose.onNodeWithText("Nothing matches", substring = true).assertExists()
+        compose.onNodeWithText("Nothing matches “\u2066zzqqxx\u2069”", substring = true).assertExists()
+        assertEquals("the filter is on again", 1, count("Clear filters"))
+        assertEquals("what was read is not asked for again", listOf("video", "fiqh"), catalog.searches.last().parameters.values.toList())
         assertEquals("the next back leaves search", false, back.hasEnabledCallbacks())
     }
 
