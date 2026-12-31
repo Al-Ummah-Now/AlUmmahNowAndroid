@@ -25,6 +25,7 @@ import net.alummahnow.feature.viewer.terms.ViewerTermsStore
 import net.alummahnow.fixtures.BrandChannel
 import net.alummahnow.fixtures.FakeViewerRepository
 import net.alummahnow.fixtures.PausedPlayer
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,8 +42,8 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
 
     private val size get() = device.name.lowercase()
 
-    private fun show(userId: String? = null, isAway: Boolean = false) {
-        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-${device.qualifiers}")
+    private fun show(userId: String? = null, isAway: Boolean = false, qualifiers: String = device.qualifiers) {
+        RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-$qualifiers")
         val base = BrandCatalog(look.ar)
         val clips = BrandChannel.published.take(2)
         val catalog = object : CatalogRepository by base {
@@ -50,7 +51,8 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
             override suspend fun publicChannel(id: String, byHandle: Boolean) =
                 net.alummahnow.core.bridge.catalog.PublicChannel(DiscoveryFixture.channels.first(), emptyList(), "home", emptyList())
 
-            override suspend fun video(id: String) = if (isAway) throw CoreError.NotFound(id) else base.video(id).let {
+            override suspend fun video(id: String) = base.video(id).let {
+                if (isAway) throw CoreError.NotFound(id)
                 it.copy(
                     summary = it.summary.copy(
                         thumbnailUrl = "${FIXTURE_THUMBS}kahf-portrait.jpg",
@@ -109,6 +111,15 @@ class ViewerShortsFramesTest(private val look: ViewerEngagementFramesTest.Look, 
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("comments-list")).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/viewer_shorts_about_${look.file}_$size.png")
+    }
+
+    @Test
+    fun onItsSide() {
+        assumeTrue(device == DiscoveryFrameDevice.PHONE)
+        show(userId = "viewer", qualifiers = "w800dp-h360dp-land-xhdpi")
+        waitForFirst()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/screenshots/viewer_shorts_on_its_side_${look.file}.png")
     }
 
     @Test

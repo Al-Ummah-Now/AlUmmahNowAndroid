@@ -109,7 +109,9 @@ data class VideoDetail(
      * The website's `isWatchDownloadAvailable`: the creator allows downloads, the video is public (not unlisted, not
      * live) and its plain MP4 is ready. The `offlineDownloads` switch and sign-in are checked by the app.
      */
-    val downloadable: Boolean = false
+    val downloadable: Boolean = false,
+    /** Uploaded, and not ready to play yet. */
+    val isProcessing: Boolean = false
 ) {
     val id: String get() = summary.id
 }

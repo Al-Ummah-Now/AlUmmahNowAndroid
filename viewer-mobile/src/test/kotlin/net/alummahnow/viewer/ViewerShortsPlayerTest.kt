@@ -2,6 +2,8 @@ package net.alummahnow.viewer
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -412,6 +415,59 @@ class ViewerShortsPlayerTest {
         waitForTag("home-shorts")
     }
 
+    /** Next before the playlist is read stays where it is, and then goes on inside the playlist. */
+    @Test
+    fun aSwipeWhileThePlaylistLoadsStaysInThePlaylist() {
+        val answer = CompletableDeferred<Unit>()
+        catalog.late["p1"] = answer
+        show(route = Routes.watch("s1", list = "p1"))
+        assertInShortsPlayer("s1")
+        swipe()
+        swipe()
+        assertInShortsPlayer("s1")
+        assertTrue("everyone's are not asked for", catalog.asked.none { it == "shorts s1" })
+        answer.complete(Unit)
+        compose.waitForIdle()
+        swipe()
+        waitFor { player.currentMediaItem?.mediaId == "s5" }
+    }
+
+    @Test
+    fun aShortBeingProcessedSaysSoAndPlaysOnceItIsReady() {
+        catalog.processing += "s1"
+        show(route = Routes.watch("s1"))
+        waitForText("Processing, ready soon")
+        assertTrue("not the player's fault, nothing to try again", isGone("shorts-retry"))
+        shortsTab().assertIsSelected()
+        catalog.processing.clear()
+        compose.mainClock.advanceTimeBy(15_500)
+        assertInShortsPlayer("s1")
+    }
+
+    @Test
+    fun onItsSideNoButtonCoversAnother() = assertButtonsStandApart("w800dp-h360dp")
+
+    @Test
+    fun onItsSideOnASmallPhoneNoButtonCoversAnother() = assertButtonsStandApart("w640dp-h360dp")
+
+    @Test
+    fun onItsSideBesideTheRailNoButtonCoversAnother() = assertButtonsStandApart("w915dp-h411dp")
+
+    private fun assertButtonsStandApart(size: String) {
+        show(route = Routes.shorts("s1"), qualifiers = "en-ldltr-$size-land")
+        assertInShortsPlayer("s1")
+        val page = compose.onNodeWithTag("shorts-player").fetchSemanticsNode().boundsInRoot
+        val tags = listOf("short-like", "short-share", "short-more", "short-previous", "short-next", "short-title", "short-subscribe")
+        val named = tags.filterNot(::isGone).associateWith { compose.onNodeWithTag(it).fetchSemanticsNode() } +
+            listOf("Back", "Search").associateWith { compose.onNodeWithContentDescription(it).fetchSemanticsNode() }
+        assertTrue(size, named.keys.containsAll(listOf("short-like", "short-share", "short-more", "short-previous", "short-next")))
+        val places = named.mapValues { (_, node) -> Rect(node.positionInRoot, node.size.toSize()) }
+        for ((name, place) in places) {
+            assertTrue("$size: $name is on the page", page.contains(place.topLeft) && page.contains(place.bottomRight - Offset(1f, 1f)))
+            for ((other, there) in places) assertTrue("$size: $name and $other", name == other || !place.overlaps(there))
+        }
+    }
+
     @Test
     fun onlyBlockedChannelsStopTheSearchAndASwipeGoesOn() {
         catalog.blockedPages = 7
@@ -561,6 +617,8 @@ class ViewerShortsPlayerTest {
         compose.onNodeWithTag("short-comments").performClick()
         waitForTag("short-details")
         compose.onNodeWithText("Description").assertIsDisplayed()
+        // It repeats under the sheet: nothing moves on while someone reads or writes
+        assertEquals(Player.REPEAT_MODE_ONE, player.repeatMode)
         val watchLater = compose.onNodeWithTag("short-watch-later").fetchSemanticsNode().positionInRoot.y
         assertTrue(watchLater < compose.onNodeWithText("Newest").fetchSemanticsNode().positionInRoot.y)
     }
@@ -586,6 +644,7 @@ class ViewerShortsPlayerTest {
 
         /** Shorts that cannot be read, and those whose answer is held back. */
         val away = mutableSetOf<String>()
+        val processing = mutableSetOf<String>()
         val late = mutableMapOf<String, CompletableDeferred<Unit>>()
 
         /** How many pages of a blocked channel come before everyone's. */
@@ -616,7 +675,8 @@ class ViewerShortsPlayerTest {
             if (id in away) throw CoreError.NotFound(id)
             val video = (shorts + other + normal).firstOrNull { it.id == id } ?: sampleSafetyVideo(id, "ch-9", "Nine")
             val isShort = video.isShortFormat || everyVideoIsShort
-            return sampleSafetyDetail(playUrl = "https://x.test/$id.m3u8").copy(summary = video, isShort = isShort)
+            val detail = sampleSafetyDetail(playUrl = "https://x.test/$id.m3u8").copy(summary = video, isShort = isShort)
+            return if (id in processing) detail.copy(playUrl = null, isReady = false, isProcessing = true) else detail
         }
 
         override suspend fun publicShorts(after: String?): VideoFeedPage {
@@ -642,8 +702,10 @@ class ViewerShortsPlayerTest {
             return PublicChannelPage(shorts.map(::entity))
         }
 
-        override suspend fun publicPlaylist(id: String) =
-            PublicPlaylist(DiscoveryEntity(id, title = "List"), listOf(shorts.first(), normal, shorts[4]))
+        override suspend fun publicPlaylist(id: String): PublicPlaylist {
+            late[id]?.await()
+            return PublicPlaylist(DiscoveryEntity(id, title = "List"), listOf(shorts.first(), normal, shorts[4]))
+        }
     }
 
     private companion object {
