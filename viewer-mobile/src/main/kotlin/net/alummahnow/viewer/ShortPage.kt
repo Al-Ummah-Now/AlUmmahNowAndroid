@@ -208,9 +208,9 @@ internal fun BoxScope.ShortPage(
             hooks,
             Modifier.align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f))))
+                .background(SHADE)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 12.dp, top = 24.dp, end = 12.dp + overPicture, bottom = 12.dp)
+                .padding(start = 12.dp, top = 56.dp, end = 12.dp + overPicture, bottom = 12.dp)
                 .onSizeChanged { infoHeight = it.height }
         )
     }
@@ -505,7 +505,17 @@ private fun ShortMenu(clip: VideoDetail, player: Player, engagement: EngagementS
 private fun ShortAction(icon: ImageVector, label: String, caption: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         ShortButton(icon, label, onClick, modifier)
-        Text(caption, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            caption,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .background(Color.Black.copy(alpha = .60f), CircleShape)
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        )
     }
 }
 
@@ -522,3 +532,7 @@ internal fun ShortButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 }
 
 private val ACTIONS_WIDTH = 72.dp
+
+/** Dark enough from the title down for white words over a white picture. */
+private val SHADE =
+    Brush.verticalGradient(0f to Color.Transparent, .35f to Color.Black.copy(alpha = .6f), 1f to Color.Black.copy(alpha = .9f))
