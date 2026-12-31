@@ -9,9 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
@@ -414,7 +414,8 @@ class BackThenPlayAnotherTest {
         openAndPlay("v-1")
         open(Routes.channel("ch-v-1"))
         assertEquals("v-1", player.currentMediaItem?.mediaId)
-        compose.onNodeWithText("Home").performClick()
+        // The bar shows its icons alone where its labels do not fit
+        compose.onNode((hasText("Home") or hasContentDescription("Home")) and isSelectable()).performClick()
         compose.waitForIdle()
         assertSilent()
     }
