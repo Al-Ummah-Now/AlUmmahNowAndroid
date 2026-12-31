@@ -66,7 +66,8 @@ class TvHomeFeedFramesTest {
         val looks = "${locale.name.lowercase()}_${mode.name.lowercase()}"
         compose.onRoot().captureRoboImage("src/test/screenshots/tv_home_feed_$looks.png")
         // The row of Shorts after the first row, with a card in focus
-        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasTestTag("home-shorts"))).performScrollToNode(hasTestTag("home-shorts"))
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasTestTag("home-shorts")))
+            .performScrollToNode(hasTestTag("home-shorts"))
         compose.onNodeWithTag("home-shorts-row").onChildren().onFirst().requestFocus()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/screenshots/tv_home_shorts_$looks.png")

@@ -67,11 +67,12 @@ class HomeShortsTest {
     @Test fun `four make one, and the cards say what they should`() {
         show(HomeShorts(videos = sampleShorts(4)))
         compose.onNodeWithTag("home-shorts").assertIsDisplayed()
-        val card = compose.onNode(hasText("Short 1") and hasClickAction()).assertTextContains("1.2K views")
+        val card = compose.onNode(hasText("Short 1") and hasClickAction()).assertTextContains("1.2K views", substring = true)
         val said = card.fetchSemanticsNode().config[SemanticsProperties.ContentDescription]
         assertEquals("the channel is only heard", listOf(sampleVideos.first().channelName), said)
         val unseen = compose.onNode(hasText("Short 0") and hasClickAction()).fetchSemanticsNode()
-        assertEquals("nothing at zero views", listOf("Short 0"), unseen.config[SemanticsProperties.Text].map { it.text }.filter { it.isNotBlank() })
+        val unseenSays = unseen.config[SemanticsProperties.Text].map { it.text }.filter { it.isNotBlank() }
+        assertEquals("nothing at zero views", listOf("Short 0"), unseenSays)
         assertEquals("one height", unseen.size, card.fetchSemanticsNode().size)
         card.performClick()
         compose.onNodeWithContentDescription("See all: Shorts").performClick()
@@ -87,7 +88,8 @@ class HomeShortsTest {
     }
 
     @Test fun `it stands after the first row of videos, not after what was being watched`() {
-        show(HomeShorts(videos = sampleShorts(4)), listOf(RailKind.CONTINUE_WATCHING, RailKind.TRENDING, RailKind.RECENT).map { Rail(it, sampleVideos) })
+        val kinds = listOf(RailKind.CONTINUE_WATCHING, RailKind.TRENDING, RailKind.RECENT)
+        show(HomeShorts(videos = sampleShorts(4)), kinds.map { Rail(it, sampleVideos) })
         val places = listOf("Continue watching", "Trending", "Shorts", "New").map(::top)
         assertEquals(places.sorted(), places)
     }

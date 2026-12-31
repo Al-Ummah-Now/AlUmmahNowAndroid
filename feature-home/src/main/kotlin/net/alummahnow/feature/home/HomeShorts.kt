@@ -146,7 +146,7 @@ private fun ShortsRow(
                     if (isOpened) {
                         LaunchedEffect(Unit) {
                             opened.requestFocus()
-                            place?.openedId = null
+                            place.openedId = null
                         }
                     }
                 }
