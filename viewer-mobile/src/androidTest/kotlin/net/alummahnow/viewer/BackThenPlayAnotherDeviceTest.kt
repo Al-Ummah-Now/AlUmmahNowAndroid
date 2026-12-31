@@ -179,9 +179,9 @@ class BackThenPlayAnotherDeviceTest {
     fun fromOneShortToTheNextAndBack() {
         follow(Routes.shorts("red-short"))
         assertShortPlays("red")
-        swipe(from = .7f, to = .3f)
+        swipe(from = .75f, to = .15f)
         assertShortPlays("blue")
-        swipe(from = .3f, to = .7f)
+        swipe(from = .15f, to = .75f)
         assertShortPlays("red")
         val left = compose.runOnUiThread { session.currentPosition }
         follow(Routes.channel("ch-red"))
@@ -199,17 +199,21 @@ class BackThenPlayAnotherDeviceTest {
         open("blue")
     }
 
+    /** Past the middle: a slow emulator sees too few steps of a short one to tell its speed. */
     private fun swipe(from: Float, to: Float) {
         val screen = compose.activity.resources.displayMetrics
         val x = screen.widthPixels / 2
         val (start, end) = listOf(from, to).map { (screen.heightPixels * it).toInt() }
-        instrumentation.uiAutomation.executeShellCommand("input swipe $x $start $x $end 150").close()
+        instrumentation.uiAutomation.executeShellCommand("input swipe $x $start $x $end 400").close()
     }
 
     private fun assertShortPlays(colour: String) {
         val end = SystemClock.uptimeMillis() + WAIT_MS
         while (compose.runOnUiThread { !session.isPlaying || session.currentMediaItem?.mediaId != "$colour-short" }) {
-            check(SystemClock.uptimeMillis() < end) { "the $colour Short does not play" }
+            if (SystemClock.uptimeMillis() >= end) {
+                shot("no-$colour")
+                error("the $colour Short does not play")
+            }
             pass(50)
         }
         pass(2_500)
