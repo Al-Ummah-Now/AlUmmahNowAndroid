@@ -191,6 +191,14 @@ class ViewerShortsPlayerTest {
         compose.onNodeWithTag("all-shorts").performScrollToNode(hasText("Short $LAST"))
         tap("Short $LAST")
         assertInShortsPlayer("s$LAST")
+        // Back, also after a swipe, finds the card far down the list, with nothing read again
+        compose.onRoot().performTouchInput { swipeUp() }
+        waitFor { player.currentMediaItem?.mediaId == "o1" }
+        val reads = catalog.asked.size
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitForText("Short $LAST")
+        compose.onNodeWithText("Short $LAST").assertIsDisplayed()
+        assertEquals(reads, catalog.asked.size)
     }
 
     @Test
