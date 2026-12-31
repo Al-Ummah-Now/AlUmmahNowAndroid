@@ -11,6 +11,8 @@ import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.time.Instant
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.guava.await
@@ -21,6 +23,7 @@ import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.live.LiveChatPage
 import net.alummahnow.core.bridge.live.LiveEventType
 import net.alummahnow.core.bridge.live.LiveFeatures
+import net.alummahnow.core.bridge.live.LiveKind
 import net.alummahnow.core.bridge.live.LiveRepository
 import net.alummahnow.core.bridge.live.LiveState
 import net.alummahnow.core.bridge.live.LiveStatus
@@ -55,6 +58,7 @@ class BackThenPlayAnotherDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private lateinit var session: MediaController
+    private lateinit var stream: SlidingStream
 
     @Before
     fun setUp() {
@@ -63,9 +67,10 @@ class BackThenPlayAnotherDeviceTest {
         for (name in listOf("red.m3u8", "red.ts", "blue.m3u8", "blue.ts")) {
             instrumentation.context.assets.open(name).use { from -> File(folder, name).outputStream().use(from::copyTo) }
         }
+        stream = SlidingStream(folder)
         val container = object : ViewerContainer {
             override val catalog = Clips(folder)
-            override val live = NoStreams
+            override val live = OneStream(stream)
             override val displayPrefs = DisplayPrefsStore(context)
             override val blockStore = ViewerBlockStore()
         }
@@ -89,10 +94,45 @@ class BackThenPlayAnotherDeviceTest {
     }
 
     @After
-    fun tearDown() = compose.runOnUiThread {
-        session.stop()
-        session.clearMediaItems()
-        session.release()
+    fun tearDown() {
+        stream.end()
+        compose.runOnUiThread {
+            session.stop()
+            session.clearMediaItems()
+            session.release()
+        }
+    }
+
+    /** Longer on the channel's page than the stream can be wound back: the place it was left at is gone. */
+    @Test
+    fun backToAStreamAfterItsWindowHasPassed() {
+        follow(Routes.live("s-1"))
+        waitForPlay("the stream")
+        pass(3_000)
+        follow(Routes.channel("ch-1"))
+        pass(1_000)
+        stream.skip(20)
+        pass(10_000) // the player reads the list again while it waits
+        back()
+        waitForPlay("the stream again")
+        pass(3_000)
+        shot("live-again")
+        compose.runOnUiThread {
+            assertNull(session.playerError)
+            assertEquals("still playing", true, session.isPlaying)
+        }
+    }
+
+    private fun follow(route: String) = compose.runOnUiThread { links.tryEmit(route) }
+
+    private fun waitForPlay(what: String) {
+        val end = SystemClock.uptimeMillis() + WAIT_MS
+        while (compose.runOnUiThread { !session.isPlaying }) {
+            check(SystemClock.uptimeMillis() < end) {
+                "$what does not play: " + compose.runOnUiThread { "state ${session.playbackState}, ${session.playerError?.errorCodeName}" }
+            }
+            pass(50)
+        }
     }
 
     @Test
@@ -208,11 +248,80 @@ class BackThenPlayAnotherDeviceTest {
         override suspend fun search(query: String, limit: Int) = emptyList<VideoSummary>()
     }
 
-    private object NoStreams : LiveRepository {
+    /** A live playlist on the device: the red clip over and over, five parts of four seconds at a time. */
+    private class SlidingStream(private val folder: File) {
+        val url: String get() = file.toURI().toString()
+        private val file = File(folder, "live.m3u8")
+        private val parts = File(folder, "red.m3u8").readLines().filter { it.startsWith("#EXT-X-BYTERANGE") }
+        private val began = SystemClock.elapsedRealtime()
+
+        @Volatile private var skipped = 0
+
+        @Volatile private var ended = false
+
+        init {
+            write()
+            thread {
+                while (!ended) {
+                    Thread.sleep(500)
+                    write()
+                }
+            }
+        }
+
+        fun skip(count: Int) {
+            skipped += count
+            write()
+        }
+
+        fun end() {
+            ended = true
+        }
+
+        @Synchronized
+        private fun write() {
+            val first = ((SystemClock.elapsedRealtime() - began) / PART_MS).toInt() + skipped
+            val text = buildString {
+                appendLine("#EXTM3U")
+                appendLine("#EXT-X-VERSION:4")
+                appendLine("#EXT-X-TARGETDURATION:4")
+                appendLine("#EXT-X-MEDIA-SEQUENCE:$first")
+                // Each time the clip starts over its clock does too
+                appendLine("#EXT-X-DISCONTINUITY-SEQUENCE:${if (first == 0) 0 else (first - 1) / parts.size}")
+                for (part in first until first + WINDOW) {
+                    if (part > 0 && part % parts.size == 0) appendLine("#EXT-X-DISCONTINUITY")
+                    appendLine("#EXTINF:4.0,")
+                    appendLine(parts[part % parts.size])
+                    appendLine("red.ts")
+                }
+            }
+            // In one step, so that a half-written list is never read
+            File(folder, "live.tmp").apply { writeText(text) }.renameTo(file)
+        }
+
+        private companion object {
+            const val PART_MS = 4_000L
+            const val WINDOW = 5
+        }
+    }
+
+    private class OneStream(private val sliding: SlidingStream) : LiveRepository {
         override suspend fun features() = LiveFeatures(chat = false, premieres = false, events = false)
         override suspend fun streams(status: LiveStatus, event: LiveEventType?) = emptyList<LiveStream>()
-        override suspend fun stream(id: String): LiveStream = throw CoreError.NotFound(id)
-        override suspend fun state(id: String): LiveState = throw CoreError.NotFound(id)
+        override suspend fun stream(id: String) = LiveStream(
+            id = id,
+            title = "Live",
+            description = null,
+            channelId = "ch-1",
+            channelName = "Channel",
+            thumbnailUrl = null,
+            kind = LiveKind.LIVE,
+            status = LiveStatus.LIVE,
+            eventType = null,
+            scheduledStart = Instant.EPOCH,
+            viewers = 1L
+        )
+        override suspend fun state(id: String) = LiveState(LiveStatus.LIVE, playbackUrl = sliding.url, chatEnabled = false)
         override suspend fun chat(id: String) = LiveChatPage(emptyList())
         override suspend fun chatReplay(id: String, fromMs: Long, toMs: Long) = LiveChatPage(emptyList())
         override suspend fun beat(id: String, viewerId: String, leaving: Boolean): Long? = null

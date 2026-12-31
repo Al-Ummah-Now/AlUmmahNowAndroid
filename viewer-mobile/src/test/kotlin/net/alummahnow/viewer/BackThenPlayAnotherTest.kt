@@ -11,9 +11,12 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
@@ -362,6 +365,80 @@ class BackThenPlayAnotherTest {
         assertEquals(listOf("v-1", "v-2"), player.loaded)
     }
 
+    /** The phone takes over what the TV played, with nobody watching it here. */
+    @Test
+    fun theCastEndsOnHomeAndThePhoneStaysSilent() {
+        show()
+        player.casting = true
+        openAndPlay("v-1")
+        back()
+        compose.waitForIdle()
+        compose.runOnUiThread { player.casting = false }
+        compose.waitForIdle()
+        assertSilent()
+    }
+
+    @Test
+    fun theCastEndsUnderAChannelPageAndThePhoneStaysSilent() {
+        show()
+        player.casting = true
+        openAndPlay("v-1")
+        open(Routes.channel("ch-v-1"))
+        assertEquals("v-1", player.sounding)
+        compose.runOnUiThread { player.casting = false }
+        compose.waitForIdle()
+        assertNull(player.sounding)
+        assertEquals("kept for the way back", "v-1", player.currentMediaItem?.mediaId)
+    }
+
+    @Test
+    fun theCastEndsOnItsOwnPageAndThePhoneGoesOn() {
+        show()
+        player.casting = true
+        openAndPlay("v-1")
+        compose.runOnUiThread { player.casting = false }
+        compose.waitForIdle()
+        assertEquals("v-1", player.sounding)
+    }
+
+    /** Else the media notification or a headset's button plays it over Home. */
+    @Test
+    fun homeFromTheChannelPageLetsGoOfTheVideo() {
+        show()
+        openAndPlay("v-1")
+        open(Routes.channel("ch-v-1"))
+        assertEquals("v-1", player.currentMediaItem?.mediaId)
+        compose.onNodeWithText("Home").performClick()
+        compose.waitForIdle()
+        assertSilent()
+    }
+
+    @Test
+    fun backToAShortWaitsForItsOwnPicture() {
+        show()
+        openAndPlay("v-3", Routes.shorts("v-3"))
+        open(Routes.channel("ch-v-3"))
+        val details = catalog.hold("v-3")
+        back()
+        compose.waitForIdle()
+        assertNull("sound before the reel shows the clip", player.sounding)
+        details.complete(Unit)
+        waitFor("v-3 plays") { player.sounding == "v-3" }
+    }
+
+    @Test
+    fun backToAStreamGoesToItsNewestMoment() {
+        show()
+        open(Routes.live("s-1"))
+        waitFor("the stream plays") { player.sounding != null }
+        open(Routes.channel("ch-9"))
+        compose.runOnUiThread { player.windowMovesOn() }
+        back()
+        compose.waitForIdle()
+        assertTrue(player.atLiveEdge)
+        assertTrue("the stream stays on its error", player.sounding != null)
+    }
+
     private class SlowCatalog(private val videos: List<VideoSummary>) : CatalogRepository {
         private val held = mutableMapOf<String, CompletableDeferred<Unit>>()
         fun hold(id: String) = CompletableDeferred<Unit>().also { held[id] = it }
@@ -405,6 +482,24 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
             invalidateState()
         }
     var casting = false
+        set(value) {
+            field = value
+            invalidateState()
+        }
+
+    /** Last sent to the newest moment of a stream, not to a position. */
+    var atLiveEdge = false
+        private set
+    private var error: PlaybackException? = null
+
+    /** A stream left for longer than it can be wound back: what it was at is gone. */
+    fun windowMovesOn() {
+        settle()
+        atLiveEdge = false
+        prepared = false
+        error = PlaybackException("behind", null, PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)
+        invalidateState()
+    }
 
     private var item: MediaItem? = null
     private var wanted = false
@@ -432,11 +527,14 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
             .setPlaylist(
                 listOfNotNull(item).map {
-                    MediaItemData.Builder(it.mediaId).setMediaItem(it).setDurationUs(LENGTH_MS * 1_000).setIsSeekable(true).build()
+                    MediaItemData.Builder(it.mediaId).setMediaItem(it).setDurationUs(LENGTH_MS * 1_000).setIsSeekable(true)
+                        .apply { if (it.mediaId.startsWith("live:")) setIsDynamic(true).setLiveConfiguration(it.liveConfiguration) }
+                        .build()
                 }
             )
             .setDeviceInfo(DeviceInfo.Builder(if (casting) DeviceInfo.PLAYBACK_TYPE_REMOTE else DeviceInfo.PLAYBACK_TYPE_LOCAL).build())
             .setPlayWhenReady(wanted, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlayerError(error)
             .setPlaybackState(
                 when {
                     !prepared -> STATE_IDLE
@@ -463,9 +561,18 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) = done { wanted = playWhenReady }
-    override fun handlePrepare() = done { prepared = true }
+    override fun handlePrepare() = done {
+        // Without a newer place it is behind again at once
+        if (error == null || atLiveEdge) {
+            prepared = true
+            error = null
+        }
+    }
     override fun handleStop() = done { prepared = false }
-    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int) = done { from = positionMs.coerceAtLeast(0) }
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int) = done {
+        atLiveEdge = positionMs == C.TIME_UNSET
+        from = positionMs.coerceAtLeast(0)
+    }
     override fun handleSetTrackSelectionParameters(trackSelectionParameters: androidx.media3.common.TrackSelectionParameters) = done()
     override fun handleSetVideoOutput(videoOutput: Any) = done()
     override fun handleClearVideoOutput(videoOutput: Any?) = done()
