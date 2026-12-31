@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.media3.cast.MediaRouteButton
 import androidx.media3.cast.rememberMediaRouteButtonState
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
@@ -267,8 +268,8 @@ fun AunVideoPlayer(
         when {
             ui.hasError -> PlayerErrorScreen(
                 onRetry = {
-                    // The place a stream stopped at may be gone from it: the same error would come again.
-                    if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
+                    // The place it stopped at is gone from the stream: the same error would come again.
+                    if (player.playerError?.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) player.seekToDefaultPosition()
                     player.prepare()
                     player.play()
                 },

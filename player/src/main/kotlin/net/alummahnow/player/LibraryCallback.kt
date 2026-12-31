@@ -1,12 +1,17 @@
 package net.alummahnow.player
 
 import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
@@ -73,16 +78,31 @@ internal class LibraryCallback(
 
     /**
      * One video closes and the next one opens: the media notification goes and comes back. Android's System UI can
-     * handle the going late, and then stops the session, which plays the new video by now. While something plays its
-     * media card cannot be dismissed, so a stop from there is not the user's.
+     * handle the going late, and then stops the session, which plays the new video by now. While something plays (or
+     * loads to play) its media card cannot be dismissed, so a stop from there is not the user's. Once the card shows
+     * Play it can: after the end, an error, or while a call has the sound.
      */
     @Suppress("OVERRIDE_DEPRECATION") // The commands on offer cannot tell a late stop from one that is meant.
     override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
         // Media3 names System UI as the app's own notification while that is up, and as itself before.
         val isMediaCard = session.isMediaNotificationController(controller) || controller.packageName == SYSTEM_UI
-        if (!isMediaCard || playerCommand != Player.COMMAND_STOP || !session.player.playWhenReady) return SessionResult.RESULT_SUCCESS
+        if (!isMediaCard || playerCommand != Player.COMMAND_STOP || Util.shouldShowPlayButton(session.player)) {
+            return SessionResult.RESULT_SUCCESS
+        }
         AunLog.i("player", "late stop refused", "from" to controller.packageName)
         return SessionError.ERROR_INVALID_STATE
+    }
+
+    /**
+     * The Stop key of a headset, a car kit or a keyboard. Media3 would ask for it in the name of the media notification,
+     * where [onPlayerCommandRequest] cannot tell it from a late stop. A dismissed notification comes as this key too.
+     */
+    override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+        val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+        val isPressed = key?.keyCode == KeyEvent.KEYCODE_MEDIA_STOP && key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0
+        if (!isPressed || intent.getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)) return false
+        session.player.stop()
+        return true
     }
 
     override fun onGetLibraryRoot(

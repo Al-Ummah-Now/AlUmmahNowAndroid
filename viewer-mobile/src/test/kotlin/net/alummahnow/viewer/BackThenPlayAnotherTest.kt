@@ -427,6 +427,19 @@ class BackThenPlayAnotherTest {
     }
 
     @Test
+    fun backToAStreamKeepsAPlaceItStillHas() {
+        show()
+        open(Routes.live("s-1"))
+        waitFor("the stream plays") { player.sounding != null }
+        compose.runOnUiThread { player.seekTo(20_000) }
+        open(Routes.channel("ch-9"))
+        back()
+        waitFor("the stream plays on") { player.sounding != null }
+        assertFalse(player.atLiveEdge)
+        assertEquals(20_000.0, player.currentPosition.toDouble(), 2_000.0)
+    }
+
+    @Test
     fun backToAStreamGoesToItsNewestMoment() {
         show()
         open(Routes.live("s-1"))
@@ -495,8 +508,11 @@ internal class TapePlayer(private val now: () -> Long) : SimpleBasePlayer(Looper
 
     /** A stream left for longer than it can be wound back: what it was at is gone. */
     fun windowMovesOn() {
+        settle()
         atLiveEdge = false
         behind = true
+        from = -5_000
+        invalidateState()
     }
 
     private var item: MediaItem? = null
