@@ -15,11 +15,39 @@ SERVER_PORT=9402
 mkdir -p "$OUT"
 pids=()
 stop_all() { for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done; pids=(); }
-trap stop_all EXIT
+finish() { stop_all; adb shell settings delete global captive_portal_mode > /dev/null 2>&1 || true; }
+trap finish EXIT
 
 adb install -r studio-mobile/build/outputs/apk/qa/debug/studio-mobile-qa-debug.apk
 adb install -r studio-mobile/build/outputs/apk/androidTest/qa/debug/studio-mobile-qa-debug-androidTest.apk
 adb reverse "tcp:$LINE_PORT" "tcp:$LINE_PORT"
+
+# The app uploads only on a network that Android calls validated, and Android decides that by reaching Google. Now and then
+# an emulator starts without a working name server: then nothing is validated, and the app rightly waits for the internet
+# for ever. The line here needs no internet, so Android is told not to ask Google. It reads that as a network comes up.
+validated() {
+  local all id
+  all=$(adb shell dumpsys connectivity | tr -d '\r') || return 1
+  id=$(sed -n 's/^Active default network: \([0-9][0-9]*\)$/\1/p' <<< "$all" | head -1)
+  [ -n "$id" ] && grep -E "NetworkAgentInfo\{network\{$id\}.*&VALIDATED" <<< "$all" > /dev/null
+}
+network_without_google() {
+  local deadline=$((SECONDS + 90))
+  adb shell settings put global captive_portal_mode 0
+  adb shell cmd connectivity airplane-mode enable
+  sleep 3
+  adb shell cmd connectivity airplane-mode disable
+  until validated; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      adb shell dumpsys connectivity | grep -E "Active default network|NetworkAgentInfo\{" || true
+      echo "::error::the emulator has no network that Android calls validated, so the app would not upload"
+      return 1
+    fi
+    sleep 1
+  done
+  echo "The emulator's network is up after $((SECONDS - deadline + 90)) s"
+}
+network_without_google
 
 # Now and then the emulator's adb connection drops ("device offline"). That ends the running step without a result,
 # and the connection comes back without the port mapping. Nothing the app does removes the mapping, so a missing one
@@ -54,7 +82,11 @@ run_over() {
   echo "$name, app killed: $state"
   jq -e '.stored > 0 and .stored < .size' <<< "$state" > /dev/null || {
     cat "$log-1.txt"
-    echo "::error::$name: the app was not killed part way"
+    if jq -e '.initiates == 0' <<< "$state" > /dev/null; then
+      echo "::error::$name: the upload never started; the line: $(curl -sf "$CONTROL/stats")"
+    else
+      echo "::error::$name: the app was not killed part way"
+    fi
     return 1
   }
   step goOn "$bytes" "$log-2.txt"
