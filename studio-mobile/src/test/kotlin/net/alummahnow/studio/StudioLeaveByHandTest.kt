@@ -153,7 +153,13 @@ class StudioLeaveByHandTest {
     @Test
     fun theChannelOfAnInvitation() {
         teams.received = listOf(
-            ChannelInvitation("i1", ChannelRole.EDITOR, StudioChannel("cz", "Lessons"), "2099-01-01T00:00:00Z", "Amina")
+            ChannelInvitation(
+                "i1",
+                ChannelRole.EDITOR,
+                StudioChannel("cz", "Lessons", capabilities = CAN),
+                "2099-01-01T00:00:00Z",
+                "Amina"
+            )
         )
         show()
         fillInTheUploadForm()
