@@ -68,7 +68,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
-import kotlinx.coroutines.delay
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
@@ -89,6 +88,7 @@ import net.alummahnow.feature.viewer.shorts.rememberShortClip
 import net.alummahnow.player.R as PlayerR
 import net.alummahnow.player.ui.PlayShort
 import net.alummahnow.player.ui.ShortVideoSurface
+import net.alummahnow.player.ui.StopLeftAlone
 import net.alummahnow.player.ui.rememberPlayerUiState
 
 /** An open Shorts player: where it was opened, the Short on screen, and its view models, which end with it. */
@@ -174,10 +174,7 @@ internal fun TvShorts(
     RenewShortOnce(queue, active?.id, hasError) { attempt++ }
     // A Short repeats for ever: left alone it stops, so the TV's screen saver can come
     var presses by remember { mutableIntStateOf(0) }
-    LaunchedEffect(presses) {
-        delay(LEFT_ALONE_MS)
-        player.pause()
-    }
+    StopLeftAlone(player, presses)
     ReadShortAhead(queue, line.next?.id, isOn = active != null)
     KeepScreenOn(ui.isPlaying)
 
@@ -454,6 +451,3 @@ private val INFO_TEXT = 70.sp
 private val BUTTONS_WIDTH = 96.dp
 private val BUTTONS_GAP = 12.dp
 private const val SHORT_RATIO = 9f / 16f
-
-/** One hour without a press on the remote. */
-internal const val LEFT_ALONE_MS = 60 * 60 * 1000L

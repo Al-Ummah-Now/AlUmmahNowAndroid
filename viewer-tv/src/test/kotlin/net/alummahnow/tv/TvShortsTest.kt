@@ -57,6 +57,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.viewer.shorts.ShortsStart
 import net.alummahnow.fixtures.FakeViewerRepository
 import net.alummahnow.fixtures.PausedPlayer
+import net.alummahnow.player.ui.LEFT_ALONE_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
