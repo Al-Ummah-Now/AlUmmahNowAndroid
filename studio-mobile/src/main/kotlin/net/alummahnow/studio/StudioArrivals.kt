@@ -34,7 +34,7 @@ internal fun Intent.studioHandOff(): StudioHandOff? {
     return StudioHandOff(url, getStringExtra(StudioHandOff.EXTRA_ACCOUNT), getBooleanExtra(StudioHandOff.EXTRA_UPLOAD, false))
 }
 
-/** Changes on the open page that are not saved yet: what a link opens waits for the answer to "Discard changes?". */
+/** Work that is not saved yet: a link, or the person, that would close it waits for the answer to "Discard changes?". */
 internal enum class UnsavedWork(val title: Int, val body: Int, val discard: Int) {
     VIDEO(StudioR.string.studio_discard_title, StudioR.string.studio_discard_body, StudioR.string.studio_discard),
     COLLABORATION_SETTINGS(
@@ -80,9 +80,12 @@ internal fun TellUnsaved(work: UnsavedWork?, tell: (UnsavedWork?) -> Unit) {
     }
 }
 
+/** The person chose something that closes the channel, and would lose [work] by it: [go] does it. */
+internal class Leaving(val work: List<UnsavedWork>, val go: () -> Unit)
+
 /** Says everything that would be lost. */
 @Composable
-internal fun LinkDiscardDialog(work: List<UnsavedWork>, onDiscard: () -> Unit, onStay: () -> Unit) = ConfirmDialog(
+internal fun DiscardWorkDialog(work: List<UnsavedWork>, onDiscard: () -> Unit, onStay: () -> Unit) = ConfirmDialog(
     title = stringResource(work.first().title),
     message = work.map { stringResource(it.body) }.joinToString("\n"),
     confirmLabel = stringResource(work.first().discard),
