@@ -499,7 +499,8 @@ fun StudioApp(
         invitationsWanted = false
     }
     val unsavedWork = unsaved
-    if (unsavedWork != null && (pendingLink != null || handOff != null || invitationsWanted)) {
+    val hasArrived = pendingLink != null || handOff != null || invitationsWanted
+    if (unsavedWork != null && hasArrived) {
         LinkDiscardDialog(
             unsavedWork,
             onDiscard = {
