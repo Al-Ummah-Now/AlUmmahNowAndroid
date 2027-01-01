@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -150,109 +151,120 @@ internal fun ShortsReel(
     // The next one is read while this one plays, so it starts at once
     ReadShortAhead(queue, shorts.getOrNull(at + 1)?.id, isOn = active != null)
 
-    if (hooks.window.isOpen && player != null && active != null) {
-        ShortVideoSurface(
-            player,
-            active.summary.thumbnailUrl,
-            Modifier.fillMaxSize(),
-            credits = hooks.credits,
-            pip = hooks.window.pip,
-            isInPictureInPicture = true
-        )
+    // The page's open sheet, and the comment that is being written in it, wait while the small window is there
+    val pageState = rememberSaveableStateHolder()
+    if (hooks.window.isOpen && player != null) {
+        if (active != null) {
+            ShortVideoSurface(
+                player,
+                active.summary.thumbnailUrl,
+                Modifier.fillMaxSize(),
+                credits = hooks.credits,
+                pip = hooks.window.pip,
+                isInPictureInPicture = true
+            )
+        } else {
+            // It is read, or gets a new address: nothing of the page shows meanwhile
+            Box(Modifier.fillMaxSize().background(Color.Black).testTag("short-window-waits")) {
+                VideoPoster(shorts.getOrNull(at)?.thumbnailUrl, Modifier.fillMaxSize(), hasBackdrop = false)
+            }
+        }
         return
     }
 
     DarkHeaderBehindStatusBar()
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .pagesWithKeys(pager, attempt)
-            .testTag("shorts-player")
-    ) {
-        val layout = shortLayout(maxWidth, maxHeight)
-        val pages = ShortPages(pager.settledPage > 0, pager.settledPage < pager.pageCount - 1, rememberPageBy(pager))
-        if (shorts.isEmpty() && !queue.isPaused) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when {
-                    queue.hasFailed -> TryAgain({ queue.loadMore(blocked) })
-                    queue.isLoading || queue.hasMore -> CircularProgressIndicator()
-                    else -> Text(stringResource(ViewerR.string.discovery_empty), color = Color.White)
-                }
-            }
-        } else {
-            VerticalPager(
-                state = pager,
-                modifier = Modifier.fillMaxSize(),
-                key = { pagesNow.getOrNull(it)?.id ?: (it - pagesNow.size) }
-            ) { page ->
+    pageState.SaveableStateProvider("page") {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .pagesWithKeys(pager, attempt)
+                .testTag("shorts-player")
+        ) {
+            val layout = shortLayout(maxWidth, maxHeight)
+            val pages = ShortPages(pager.settledPage > 0, pager.settledPage < pager.pageCount - 1, rememberPageBy(pager))
+            if (shorts.isEmpty() && !queue.isPaused) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    val failed = clip?.isFailure == true || (video != null && video.playUrl.isNullOrBlank())
-                    val again = {
-                        id?.let(queue::forget)
-                        attempt++
-                        Unit
-                    }
                     when {
-                        page >= shorts.size -> when {
-                            queue.isLoading -> CircularProgressIndicator()
-                            queue.hasFailed -> TryAgain({ queue.loadMore(blocked) })
-                            else -> ShortNotice(
-                                if (layout.isBeside) ViewerR.string.shorts_nothing_new_buttons else ViewerR.string.shorts_nothing_new,
-                                pages
-                            )
+                        queue.hasFailed -> TryAgain({ queue.loadMore(blocked) })
+                        queue.isLoading || queue.hasMore -> CircularProgressIndicator()
+                        else -> Text(stringResource(ViewerR.string.discovery_empty), color = Color.White)
+                    }
+                }
+            } else {
+                VerticalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxSize(),
+                    key = { pagesNow.getOrNull(it)?.id ?: (it - pagesNow.size) }
+                ) { page ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        val failed = clip?.isFailure == true || (video != null && video.playUrl.isNullOrBlank())
+                        val again = {
+                            id?.let(queue::forget)
+                            attempt++
+                            Unit
                         }
-                        page != at -> VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
-                        isProcessing -> {
-                            VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
-                            ShortNotice(ViewerR.string.shorts_processing, pages)
-                        }
-                        failed -> ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
-                        video != null && active == null ->
-                            Text(stringResource(ViewerR.string.collection_channel_hidden), color = Color.White)
-                        player != null && active != null -> {
-                            ShortPage(
-                                clip = active,
-                                player = player,
-                                layout = layout,
-                                pages = pages,
-                                people = ShortPeople(viewer, userId, community, onSignIn, onChannel),
-                                hooks = hooks.copy(
-                                    onBlock = hooks.onBlock?.let { block ->
-                                        { blockedVideo ->
-                                            queue.learn(blockedVideo)
-                                            block(blockedVideo)
-                                        }
-                                    }
+                        when {
+                            page >= shorts.size -> when {
+                                queue.isLoading -> CircularProgressIndicator()
+                                queue.hasFailed -> TryAgain({ queue.loadMore(blocked) })
+                                else -> ShortNotice(
+                                    if (layout.isBeside) ViewerR.string.shorts_nothing_new_buttons else ViewerR.string.shorts_nothing_new,
+                                    pages
                                 )
-                            )
-                            if (hasError) ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
-                        }
-                        else -> {
-                            VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
-                            CircularProgressIndicator()
+                            }
+                            page != at -> VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
+                            isProcessing -> {
+                                VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
+                                ShortNotice(ViewerR.string.shorts_processing, pages)
+                            }
+                            failed -> ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
+                            video != null && active == null ->
+                                Text(stringResource(ViewerR.string.collection_channel_hidden), color = Color.White)
+                            player != null && active != null -> {
+                                ShortPage(
+                                    clip = active,
+                                    player = player,
+                                    layout = layout,
+                                    pages = pages,
+                                    people = ShortPeople(viewer, userId, community, onSignIn, onChannel),
+                                    hooks = hooks.copy(
+                                        onBlock = hooks.onBlock?.let { block ->
+                                            { blockedVideo ->
+                                                queue.learn(blockedVideo)
+                                                block(blockedVideo)
+                                            }
+                                        }
+                                    )
+                                )
+                                if (hasError) ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
+                            }
+                            else -> {
+                                VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
+                                CircularProgressIndicator()
+                            }
                         }
                     }
                 }
+                // In one place, whatever the page shows
+                if (layout.isBeside) {
+                    val place = Modifier.align(Alignment.TopCenter).besidePicture(layout)
+                    ShortTurns(pages, place.windowInsetsPadding(WindowInsets.safeDrawing).padding(top = TURNS_TOP))
+                }
+                // The next ones did not come: this Short plays on, and the way to them stays
+                if (queue.hasFailed && !queue.isPaused && at == shorts.lastIndex) {
+                    TryAgain(
+                        { queue.loadMore(blocked) },
+                        Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp)
+                    )
+                }
             }
-            // In one place, whatever the page shows
-            if (layout.isBeside) {
-                val place = Modifier.align(Alignment.TopCenter).besidePicture(layout)
-                ShortTurns(pages, place.windowInsetsPadding(WindowInsets.safeDrawing).padding(top = TURNS_TOP))
+            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
+                if (onBack != null) ShortButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(ViewerR.string.discovery_back), onBack)
+                Spacer(Modifier.weight(1f))
+                ShortButton(Icons.Filled.Search, stringResource(ViewerR.string.discovery_search), onSearch)
             }
-            // The next ones did not come: this Short plays on, and the way to them stays
-            if (queue.hasFailed && !queue.isPaused && at == shorts.lastIndex) {
-                TryAgain(
-                    { queue.loadMore(blocked) },
-                    Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp)
-                )
-            }
-        }
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
-            if (onBack != null) ShortButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(ViewerR.string.discovery_back), onBack)
-            Spacer(Modifier.weight(1f))
-            ShortButton(Icons.Filled.Search, stringResource(ViewerR.string.discovery_search), onSearch)
         }
     }
 }

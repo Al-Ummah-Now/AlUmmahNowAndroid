@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -224,7 +225,8 @@ fun CommentsContent(
     identity: ComposerIdentity? = null,
     about: (@Composable () -> Unit)? = null
 ) {
-    var replyTo by remember { mutableStateOf<ViewerComment?>(null) }
+    // Kept with the text that is being written: without it a reply would be posted as a comment
+    var replyTo by rememberSaveable(stateSaver = ReplyTarget.Saver) { mutableStateOf<ReplyTarget?>(null) }
     var reportFor by remember { mutableStateOf<ViewerComment?>(null) }
     reportFor?.let { target ->
         ReportForm(
@@ -261,7 +263,7 @@ fun CommentsContent(
                     isBlocked,
                     actions,
                     top.takeIf { about != null },
-                    onReply = { replyTo = it },
+                    onReply = { replyTo = ReplyTarget(it.id, it.author.displayName) },
                     onReport = { if (state.signedIn) reportFor = it else actions.onSignIn() }
                 )
             }
@@ -433,7 +435,7 @@ private fun CommentRow(
     changed: Boolean = false
 ) {
     var menu by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val name = comment.author.displayName
@@ -665,10 +667,19 @@ private fun InlineEdit(text: String, onSave: (String) -> Unit, onDone: () -> Uni
     }
 }
 
+/** The comment that is being answered. */
+private data class ReplyTarget(val id: String, val name: String) {
+    companion object {
+        val Saver = listSaver<ReplyTarget?, String>({ target -> target?.let { listOf(it.id, it.name) }.orEmpty() }) { saved ->
+            if (saved.isEmpty()) null else ReplyTarget(saved[0], saved[1])
+        }
+    }
+}
+
 @Composable
 private fun Composer(
     state: CommentsState,
-    replyTo: ViewerComment?,
+    replyTo: ReplyTarget?,
     identity: ComposerIdentity?,
     onCancelReply: () -> Unit,
     actions: CommentsActions,
@@ -698,7 +709,7 @@ private fun Composer(
                 if (replyTo != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            aunString(R.string.viewer_replying_to, isolate(replyTo.author.displayName)),
+                            aunString(R.string.viewer_replying_to, isolate(replyTo.name)),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
