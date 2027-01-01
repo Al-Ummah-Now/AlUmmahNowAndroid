@@ -116,7 +116,8 @@ OUTSIDE_TYPES = [("PSL_LOGIN_WITH_OUTSIDE_APP_ID", "Out of app identification (e
 ACCOUNTS = {
     "net.alummahnow.app": ("PSL_ACM_USER_ID_PASSWORD", None),     # optional sign-in; sign-up on the Auth page
     "net.alummahnow.studio": ("PSL_ACM_USER_ID_PASSWORD", None),
-    "net.alummahnow.tv": ("PSL_ACM_NONE", None),                   # guest only, no sign-in
+    # optional sign-in with a code entered on a phone or computer; no account is made in the TV app
+    "net.alummahnow.tv": ("PSL_ACM_NONE", "PSL_LOGIN_WITH_OUTSIDE_APP_ID"),
     "net.alummahnow.admin": ("PSL_ACM_NONE", "PSL_LOGIN_THROUGH_EMPLOYMENT_OR_ENTERPRISE_ACCOUNT"),  # staff accounts
 }
 
@@ -166,8 +167,7 @@ def form(package: str, collected: dict[str, dict]) -> str:
     rows += [["PSL_ACM_SPECIFY", "", "", "MAYBE_REQUIRED", "Describe the method of account creation that your app supports"],
              ["PSL_ACCOUNT_DELETION_URL", "", ACCOUNT_DELETION_URL if has_accounts else "", "MAYBE_REQUIRED",
               "Add a link that users can use to request that their account and associated data is deleted"]]
-    # Anyone with an account (made in the app or outside it) can ask for their data to be deleted; TV has no
-    # accounts and its only data is an opt-in crash report that is not linked to anyone
+    # Anyone with an account (made in the app or outside it) can ask for their data to be deleted
     deletion = "DATA_DELETION_YES" if USER_CAN_REQUEST_DELETION and (has_accounts or outside) else "DATA_DELETION_NO"
     question = "Do you provide a way for users to request that their data is deleted? / "
     rows += [["PSL_SUPPORT_DATA_DELETION_BY_USER", rid, TRUE if rid == deletion else "", "SINGLE_CHOICE", question + name]

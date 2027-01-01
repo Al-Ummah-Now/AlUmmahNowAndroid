@@ -1,6 +1,6 @@
 # Play data safety answers
 
-Drawn from what the code really sends off the device (audited 2026-11-25). The machine-readable copy is
+Drawn from what the code really sends off the device (audited 2026-11-25; TV 2027-01-01). The machine-readable copy is
 [`data-safety.csv`](data-safety.csv): one row per data type, with the source file for each answer.
 `./gradlew checkStoreListings` fails if a cited source file disappears, so a refactor flags this page for review.
 
@@ -13,11 +13,12 @@ with Play's question ids, in `store/play/data-safety/<package>.csv` (CI checks t
 
 | Question | Answer | Why (source) |
 |---|---|---|
-| Does your app collect or share any of the required user data types? | **Yes** for every app. TV collects only the opt-in crash logs and diagnostics | tables below |
+| Does your app collect or share any of the required user data types? | **Yes** for every app | tables below |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** | every base URL is `https://` (`build-logic/convention/src/main/kotlin/AndroidApplicationConventionPlugin.kt`); Admin traffic refuses plain HTTP on every hop (`core-bridge/.../admin/PrivateHttp.kt`) |
-| Do you provide a way for users to request that their data is deleted? | **Yes**: `https://profile.auth.alummahnow.net/delete-account` (AlUmmahNowAuth#532) and, in Studio and the viewer, Account sheet → Delete account (`DELETE /api/privacy/data`, then `DELETE /account`, #62; the viewer runs the same flow from `:feature-account`) | `core-bridge/.../studio/deletion/`, `feature-account/.../deletion/` |
+| Do you provide a way for users to request that their data is deleted? | **Yes**: `https://profile.auth.alummahnow.net/delete-account` (AlUmmahNowAuth#532) and, in Studio and the viewer, Account sheet → Delete account (`DELETE /api/privacy/data`, then `DELETE /account`, #62; the viewer runs the same flow from `:feature-account`). TV has no Delete account of its own: the person uses either web page | `core-bridge/.../studio/deletion/`, `feature-account/.../deletion/` |
 | Account creation (Studio, viewer) | **Username and password** and **Username and other authentication** (passkeys, sign-in links: the Auth web page the app opens) | `CoreAccountSession.kt` |
-| Delete account URL | `https://profile.auth.alummahnow.net/delete-account` | AlUmmahNowAuth |
+| Account creation (TV) | **My app does not allow users to create an account**, and people sign in with an account made outside the app (out of app identification) | the TV shows a code and an address to open on a phone or computer (`TvDeviceSignIn.kt`); there is no sign-up in the app |
+| Delete account URL | `https://profile.auth.alummahnow.net/delete-account`. Not asked for TV, where no account is made in the app | AlUmmahNowAuth |
 | Delete data without deleting the account (URL) | `https://videos.alummahnow.net/en/settings/privacy` (export, erase data, consent; the same page the viewer's Privacy & data links to) | AlUmmahNow `apps/web` settings/privacy |
 | Data shared with third parties? | **No** for every type. Bunny / Cloudflare store and deliver media for us (service providers, which Play does not count as sharing) | — |
 | Crash logs, diagnostics, analytics, advertising ID | Crash logs and diagnostics **only after the person opts in**, in every app (Diagnostics & crash reports, off by default; the rows in each table). No advertising ID and no ads or third-party analytics SDK in any app | `CoreTelemetryService.kt` |
@@ -25,12 +26,21 @@ with Play's question ids, in `store/play/data-safety/<package>.csv` (CI checks t
 
 ## TV (`net.alummahnow.tv`)
 
-No account and nothing shared. The only data collected is opt-in:
+Signing in is optional and nothing is shared. A guest sends only the opt-in crash logs and diagnostics. Signing in came
+with the TV app's device sign-in (December 18, 2026), and the full-screen Shorts player added likes, saves and reports:
 
 | Category → type | Collected | Shared | Ephemeral | Required? | Purposes | When / what (source) |
 |---|---|---|---|---|---|---|
+| Personal info → User IDs | Yes | No | No | Optional | App functionality, Account management | only after the person signs in: signed-in calls carry the account's access token (`TvViewerAccount.kt`, `CoreAccountSession.kt`). The TV shows a code and an address (`TvDeviceSignIn.kt`); the email and password are typed on the phone or computer, never on the TV |
+| Personal info → Name | Yes | No | No | Optional | App functionality, Account management | signed in only, when the account has no profile yet: the display name typed when the app asks for one (`ProfilePrompt.kt`) |
+| App activity → App interactions | Yes | No | No | Optional | App functionality, Personalization | signed in only: likes of Shorts, subscriptions, Watch later and playlist saves, and removing duplicates from playlists (`TvShortButtons.kt`, `TvCredit.kt`, `TvManagePlaylists.kt`) |
+| App activity → Other user-generated content | Yes | No | No | Optional | App functionality | signed in only: reports about a Short, a reason picked from a list with no free text (`TvShortButtons.kt`, `VideoReport.kt`). A guest gets the address of the website's report page instead |
 | App info and performance → Crash logs | Yes | No | No | Optional | Analytics | only after the person turns on Diagnostics & crash reports (in TV Settings; off by default): a scrubbed crash report, kept on the device until sent; turning it off deletes what is waiting (`viewer-tv/.../MainActivity.kt`, `CoreTelemetryService.kt`) |
 | App info and performance → Diagnostics | Yes | No | No | Optional | Analytics | the same switch: basic usage and playback metrics with no personal data or viewing history (`CoreTelemetryService.kt`) |
+
+Not on TV today: watch history, comments, live chat, the live viewer ID, notifications, profile photos and Play
+Integrity. The list of blocked channels stays on the TV (`ViewerBlockStore.kt`). A feature that adds one of these adds
+its row here first.
 
 ## Viewer (`net.alummahnow.app`)
 

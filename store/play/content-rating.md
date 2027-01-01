@@ -9,7 +9,7 @@ testing only and has no public rating.
 | Question | Viewer, TV | Studio | Why |
 |---|---|---|---|
 | Content rating (IARC) | Entertainment: video streaming | Utility: content creation | One questionnaire per app. Expected result: Teen / PEGI 12; keep what IARC returns |
-| Users interact or exchange content | Viewer: **Yes**. TV: No | Yes | The signed-in viewer writes comments, replies (on videos and community posts) and live chat messages, as on the website: Terms and Community Guidelines accepted before the first one (`ViewerTermsStore.kt`), report and block in the app (`CommentsSheet.kt`). TV stays guest. Studio publishes uploads |
+| Users interact or exchange content | Viewer: **Yes**. TV: No | Yes | The signed-in viewer writes comments, replies (on videos and community posts) and live chat messages, as on the website: Terms and Community Guidelines accepted before the first one (`ViewerTermsStore.kt`), report and block in the app (`CommentsSheet.kt`). On TV a signed-in person can like, save, subscribe and report, but not write. Studio publishes uploads |
 | Shares location, digital purchases, unrestricted internet, gambling, ads | No | No | No such permission, SDK or screen |
 | Violence, controlled substances | Infrequent; references | None | Creators' talks and news can touch them. Videos above that are age-restricted (signed-in 18+) |
 | Target audience | 13–15, 16–17, 18 and over | Same | Any group under 13 would put the whole app under the Families policy |
