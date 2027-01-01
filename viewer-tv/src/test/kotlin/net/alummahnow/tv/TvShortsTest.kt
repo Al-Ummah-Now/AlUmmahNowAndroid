@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -528,7 +529,8 @@ class TvShortsTest {
         catalog.late = answer
         val asked = catalog.videosRead.size
         choose(card)
-        compose.waitUntil(10_000) { catalog.videosRead.size > asked }
+        wait(isDialog())
+        assertTrue("it is asked for", catalog.videosRead.size > asked)
         back()
         answer.complete(Unit)
         compose.waitForIdle()
