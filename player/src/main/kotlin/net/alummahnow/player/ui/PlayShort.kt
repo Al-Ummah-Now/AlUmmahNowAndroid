@@ -1,5 +1,6 @@
 package net.alummahnow.player.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Player
@@ -54,7 +56,8 @@ fun PlayShort(
         player.playWhenReady = plays
     }
     val inWindow by rememberUpdatedState(isInWindow)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // The app's, not the page's: a page that another one covers is stopped before it is noted whether its Short played
+    val lifecycle = (LocalActivity.current as? LifecycleOwner ?: LocalLifecycleOwner.current).lifecycle
     DisposableEffect(player, clip?.id, lifecycle) {
         fun isPlayingThis() = clip != null && player.currentMediaItem?.mediaId == clip.id
         var plays = false
