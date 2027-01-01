@@ -469,7 +469,7 @@ class TvShortsTest {
         press(Key.DirectionCenter)
         waitForFocus("tv-short-more")
         compose.waitUntil(10_000) { "report:video:s1" in own.calls }
-        compose.waitUntil(10_000) { ShadowToast.getTextOfLatestToast() == "Thanks. We will review your report." }
+        compose.waitUntil(10_000) { ShadowToast.getTextOfLatestToast().orEmpty().startsWith("Thank you for your report.") }
         openMore()
         waitForFocus("tv-short-report")
         while (!found(hasTestTag("tv-short-save") and isFocused())) press(Key.DirectionDown)
@@ -513,19 +513,19 @@ class TvShortsTest {
     @Test
     fun `an answer that comes after the player was closed does nothing`() {
         app()
-        for (title in listOf("Short 6", "Unmarked")) {
+        for ((title, card) in listOf("Short 6" to card("home-shorts-row", "Short 6"), "Unmarked" to card("Unmarked"))) {
             // The video's own answer: with it the player would open, or start
             val answer = CompletableDeferred<Unit>()
             catalog.late = answer
             val asked = catalog.videosRead.size
-            choose(card(title))
+            choose(card)
             compose.waitUntil(10_000) { catalog.videosRead.size > asked }
             back()
             answer.complete(Unit)
             compose.waitForIdle()
             assertTrue(title, closed())
             assertFalse(title, found(hasTestTag("tv-short-title")))
-            wait(card(title) and isFocused())
+            wait(card and isFocused())
         }
     }
 

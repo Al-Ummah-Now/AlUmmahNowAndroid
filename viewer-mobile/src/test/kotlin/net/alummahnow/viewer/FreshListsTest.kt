@@ -263,16 +263,16 @@ class FreshListsTest {
         private var latest = 0
         private val contents = mutableMapOf<String, Int>()
 
-        private fun video(title: String, channel: String = "ch-1") = sampleSafetyVideo(title, channel, "Channel $channel", title)
+        private fun clip(title: String, channel: String = "ch-1") = sampleSafetyVideo(title, channel, "Channel $channel", title)
 
         override suspend fun rankedHomeRails(language: String) = homeRails()
-        override suspend fun homeRails() = listOf(Rail(RailKind.RECENT, listOf(video("In a row"))))
+        override suspend fun homeRails() = listOf(Rail(RailKind.RECENT, listOf(clip("In a row"))))
         override suspend fun exploreTrending(language: String?) = ExploreTrending(emptyList(), null)
 
         override suspend fun newestVideos(cursor: String?): VideoFeedPage {
             if (isAway) throw CoreError.Network(IOException("away"))
             latest++
-            return VideoFeedPage(listOf(video("Latest $latest"), video("Short among them").copy(isShortFormat = true)))
+            return VideoFeedPage(listOf(clip("Latest $latest"), clip("Short among them").copy(isShortFormat = true)))
         }
 
         /** Seven pages of a blocked channel, then one of another. */
@@ -281,7 +281,7 @@ class FreshListsTest {
             shorts++
             val channel = if (shorts < 8) "blocked" else "ch-1"
             val title = if (shorts < 8) "Hidden $shorts" else "An open Short"
-            return VideoFeedPage(listOf(video(title, channel).copy(isShortFormat = true)), "p$shorts".takeIf { shorts < 8 })
+            return VideoFeedPage(listOf(clip(title, channel).copy(isShortFormat = true)), "p$shorts".takeIf { shorts < 8 })
         }
 
         override suspend fun publicChannel(id: String, byHandle: Boolean) =
@@ -296,7 +296,7 @@ class FreshListsTest {
         override suspend fun publicPlaylist(id: String): PublicPlaylist {
             playlists++
             if (isAway) throw CoreError.Network(IOException("away"))
-            return PublicPlaylist(DiscoveryEntity(id, title = "List"), listOf(video("In the list $playlists")))
+            return PublicPlaylist(DiscoveryEntity(id, title = "List"), listOf(clip("In the list $playlists")))
         }
     }
 
