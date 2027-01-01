@@ -1,8 +1,10 @@
 package net.alummahnow.tv
 
+import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -19,8 +21,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.requestFocus
+import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,6 +40,7 @@ import net.alummahnow.core.bridge.catalog.ExploreTrending
 import net.alummahnow.core.bridge.catalog.PublicChannelPage
 import net.alummahnow.core.bridge.catalog.PublicPlaylist
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
+import net.alummahnow.core.bridge.duplicates.DemoDuplicatesRepository
 import net.alummahnow.core.bridge.live.HttpLiveRepository
 import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
@@ -44,10 +50,12 @@ import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
 import net.alummahnow.core.bridge.studio.StudioAccount
+import net.alummahnow.core.bridge.studio.UserFeatures
 import net.alummahnow.core.bridge.studio.core.DeviceSignInPrompt
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.viewer.shorts.ShortsStart
 import net.alummahnow.fixtures.FakeViewerRepository
+import net.alummahnow.fixtures.PausedPlayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,6 +64,7 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
@@ -88,10 +97,10 @@ class TvShortsTest {
     private fun player(
         start: ShortsStart = ShortsStart(),
         locale: StoreLocale = StoreLocale.EN,
-        viewer: TvCreditViewer = TvCreditViewer()
+        viewer: TvCreditViewer = TvCreditViewer(),
+        player: Player = Unloaded(ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build())
     ): Player {
         language(locale)
-        val player = Unloaded(ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build())
         val session = TvShortsSession(start)
         compose.setContent { AunTheme { TvShorts(catalog, session, viewer, blocks, player) } }
         return player
@@ -191,6 +200,9 @@ class TvShortsTest {
         waitForShort("Short 3")
         back()
         wait(card("Short 3") and isFocused())
+        // And Back from the list is on See all again
+        backOnThePage()
+        waitForFocus("home-shorts-all")
     }
 
     @Test
@@ -200,6 +212,24 @@ class TvShortsTest {
         waitForShort("Unmarked")
         back()
         wait(card("Unmarked") and isFocused())
+    }
+
+    @Test
+    fun `a Short whose first reading failed opens the Shorts player on Try again`() {
+        catalog.away += "unmarked"
+        app()
+        choose(card("Unmarked"))
+        val retry = hasText(compose.activity.getString(R.string.tv_retry_video)) and hasClickAction()
+        wait(retry)
+        assertTrue(closed())
+        catalog.away -= "unmarked"
+        choose(retry)
+        waitForShort("Unmarked")
+        press(Key.DirectionDown)
+        waitForShort("Short 1")
+        back()
+        assertTrue(closed())
+        wait(hasTestTag("home-shorts-row"))
     }
 
     @Test
@@ -253,6 +283,67 @@ class TvShortsTest {
         press(Key.MediaNext)
         waitForShort("Short 2")
         assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun `two presses before the first is drawn go two Shorts on`() {
+        player()
+        waitForShort("Short 1")
+        compose.waitUntil(10_000) { catalog.pagesRead > 0 }
+        compose.runOnIdle {
+            val next = picture().config[SemanticsActions.CustomActions].first { it.label == "Next Short" }
+            next.action()
+            next.action()
+        }
+        waitForShort("Short 3")
+    }
+
+    private fun picture() = compose.onNodeWithTag("tv-short").fetchSemanticsNode()
+
+    @Test
+    fun `after an hour without a press the Short stops, and select goes on`() {
+        val player = player()
+        waitForShort("Short 1")
+        waitForFocus("tv-short")
+        val almost = LEFT_ALONE_MS - 60_000
+        compose.mainClock.advanceTimeBy(almost, ignoreFrameDuration = true)
+        assertTrue(player.playWhenReady)
+        press(Key.DirectionRight)
+        compose.mainClock.advanceTimeBy(almost, ignoreFrameDuration = true)
+        assertTrue("a press starts the hour again", player.playWhenReady)
+        compose.mainClock.advanceTimeBy(120_000, ignoreFrameDuration = true)
+        assertFalse("the screen saver can come", player.playWhenReady)
+        press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun `an address that ended is asked for again once`() {
+        val player = PausedPlayer("none", 40_000, videoSize = VideoSize(1080, 1920), plays = true)
+        player(player = player)
+        waitForShort("Short 1")
+        compose.runOnIdle { player.fail() }
+        compose.waitUntil(10_000) { catalog.videosRead.count { it == "s1" } == 2 }
+        waitForShort("Short 1")
+        assertFalse(found(hasTestTag("tv-short-notice")))
+        compose.runOnIdle { player.fail() }
+        waitForNotice("This Short did not load")
+        assertEquals(2, catalog.videosRead.count { it == "s1" })
+    }
+
+    /** As the phone's player: it takes the sound from other apps, and gives it up when another one takes it. */
+    @Test
+    fun `the TV's players ask for the sound`() {
+        val player = tvExoPlayer(compose.activity)
+        assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
+        assertEquals(C.AUDIO_CONTENT_TYPE_SPEECH, player.audioAttributes.contentType)
+        val sound = shadowOf(compose.activity.getSystemService(AudioManager::class.java))
+        player.setMediaItem(MediaItem.fromUri("https://example.test/a.m3u8"))
+        player.prepare()
+        player.play()
+        compose.waitUntil(10_000) { sound.lastAudioFocusRequest != null }
+        player.release()
     }
 
     @Test
@@ -368,16 +459,24 @@ class TvShortsTest {
 
     @Test
     fun `an account reports with a reason, and saves`() {
-        player(viewer = TvCreditViewer(FakeViewerRepository(), "u-salma"))
+        val own = FakeViewerRepository()
+        player(viewer = TvCreditViewer(own, "u-salma"))
         waitForShort("Short 1")
         openMore()
         waitForFocus("tv-short-report")
-        assertTrue(found(hasTestTag("tv-short-save")))
         press(Key.DirectionCenter)
         waitForFocus("tv-report-child_safety")
         press(Key.DirectionCenter)
         waitForFocus("tv-short-more")
-        compose.waitUntil(10_000) { ShadowToast.getLatestToast() != null }
+        compose.waitUntil(10_000) { "report:video:s1" in own.calls }
+        compose.waitUntil(10_000) { ShadowToast.getTextOfLatestToast() == "Thanks. We will review your report." }
+        openMore()
+        waitForFocus("tv-short-report")
+        while (!found(hasTestTag("tv-short-save") and isFocused())) press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        wait(hasTestTag("tv-save-p2"))
+        choose(hasTestTag("tv-save-p2"))
+        compose.waitUntil(10_000) { "playlist:p2:true" in own.calls }
     }
 
     @Test
@@ -413,19 +512,47 @@ class TvShortsTest {
 
     @Test
     fun `an answer that comes after the player was closed does nothing`() {
-        catalog.holds = CompletableDeferred()
         app()
-        choose(card("home-shorts-row", "Short 6"))
-        waitForShort("Short 6")
-        back()
-        catalog.holds?.complete(Unit)
-        compose.waitForIdle()
-        assertTrue(closed())
+        for (title in listOf("Short 6", "Unmarked")) {
+            // The video's own answer: with it the player would open, or start
+            val answer = CompletableDeferred<Unit>()
+            catalog.late = answer
+            val asked = catalog.videosRead.size
+            choose(card(title))
+            compose.waitUntil(10_000) { catalog.videosRead.size > asked }
+            back()
+            answer.complete(Unit)
+            compose.waitForIdle()
+            assertTrue(title, closed())
+            assertFalse(title, found(hasTestTag("tv-short-title")))
+            wait(card(title) and isFocused())
+        }
     }
 
     @Test
     fun `a guest who likes is taken to sign in, and Back finds the Short`() {
-        app(Guest)
+        toSignIn(Guest())
+        back()
+        waitForShort("Short 2")
+        waitForFocus("tv-short")
+    }
+
+    @Test
+    fun `signing in leads back to the Short, and the like is the account's`() {
+        val guest = Guest()
+        toSignIn(guest)
+        compose.runOnIdle { guest.active.value = StudioAccount("u-salma", "Salma", null, null, null, needsReauth = false) }
+        waitForShort("Short 2")
+        waitForFocus("tv-short")
+        press(Key.DirectionRight)
+        waitForFocus("tv-short-like")
+        press(Key.DirectionCenter)
+        compose.waitUntil(10_000) { "like:true" in guest.own.calls }
+        assertTrue("s2" in guest.own.likedIds)
+    }
+
+    private fun toSignIn(guest: Guest) {
+        app(guest)
         choose(hasText("Shorts") and hasClickAction())
         waitForShort("Short 1")
         press(Key.DirectionDown)
@@ -435,9 +562,6 @@ class TvShortsTest {
         press(Key.DirectionCenter)
         wait(hasText("Sign in"))
         compose.waitUntil(10_000) { closed() }
-        back()
-        waitForShort("Short 2")
-        waitForFocus("tv-short")
     }
 
     @Test
@@ -452,19 +576,25 @@ class TvShortsTest {
         override fun prepare() = Unit
     }
 
-    /** Signing in never gets an answer. */
-    private object Guest : TvViewerAccount {
+    /** Signing in has no answer of its own; the account is there once [active] is set, as after the real one. */
+    private class Guest : TvViewerAccount {
+        val own = FakeViewerRepository()
         override val active = MutableStateFlow<StudioAccount?>(null)
         override suspend fun begin(): DeviceSignInPrompt = awaitCancellation()
         override suspend fun complete(prompt: DeviceSignInPrompt) = Unit
         override suspend fun signOut(userId: String) = Unit
-        override fun open(userId: String): TvAccountContent = error("not signed in")
+        override fun open(userId: String) =
+            TvAccountContent(own, DemoDuplicatesRepository(), features = { UserFeatures.NONE })
     }
 
     /** Ten public Shorts in pages of eight, the odd ones of one channel; a channel and a playlist with two of their own. */
     private class Shorts : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
         val away = mutableSetOf<String>()
         var holds: CompletableDeferred<Unit>? = null
+
+        /** Holds the next answer for a video. */
+        var late: CompletableDeferred<Unit>? = null
+        val videosRead = mutableListOf<String>()
         var blockedPages = 0
         var pagesRead = 0
 
@@ -510,12 +640,14 @@ class TvShortsTest {
         override suspend fun publicPlaylist(id: String) = PublicPlaylist(DiscoveryEntity(id, title = "List"), own + normal)
 
         override suspend fun video(id: String): VideoDetail {
+            videosRead += id
+            late.also { late = null }?.await()
             if (id in away) throw CoreError.NotFound(id)
             val summary = (all + own + unmarked + normal).first { it.id == id }
             return VideoDetail(
                 summary = summary,
                 description = LocalizedText.of(""),
-                playUrl = "https://example.test/$id.m3u8",
+                playUrl = "https://example.test/$id.m3u8?read=${videosRead.size}",
                 availableResolutions = emptyList(),
                 chapters = emptyList(),
                 subtitles = emptyList(),
