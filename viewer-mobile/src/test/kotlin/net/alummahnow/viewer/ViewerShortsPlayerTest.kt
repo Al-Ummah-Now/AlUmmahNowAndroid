@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeDown
@@ -731,6 +733,27 @@ class ViewerShortsPlayerTest {
         compose.runOnIdle { inPip = false }
         assertInShortsPlayer("s1")
         assertEquals("the same one", listOf("s1"), loaded())
+    }
+
+    /** After Home and back: what was being written, and the comment it answers. */
+    @Test
+    fun aCommentBeingWrittenIsThereAfterTheSmallWindow() {
+        show(signedIn = true, route = Routes.shorts("s1"))
+        assertInShortsPlayer("s1")
+        compose.onNodeWithTag("short-comments").performClick()
+        waitForTag("comment-reply-c1")
+        compose.onNodeWithTag("comments-list").performScrollToNode(hasTestTag("comment-reply-c1"))
+        compose.onNodeWithTag("comment-reply-c1").performClick()
+        waitForTag("comment-field")
+        compose.onNodeWithTag("comment-field").performTextInput("Half a thought")
+        compose.onNode(hasText("Replying to", substring = true)).assertExists()
+        compose.runOnIdle { inPip = true }
+        compose.waitForIdle()
+        assertTrue("the picture alone", isGone("comment-field"))
+        compose.runOnIdle { inPip = false }
+        waitForTag("comment-field")
+        compose.onNodeWithTag("comment-field").assertTextContains("Half a thought")
+        compose.onNode(hasText("Replying to", substring = true)).assertExists()
     }
 
     @Test

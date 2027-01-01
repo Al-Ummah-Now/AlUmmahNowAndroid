@@ -26,6 +26,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.media3.common.VideoSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
@@ -227,6 +228,26 @@ class ShortsReelTest {
     }
 
     @Test
+    fun `the small window shows nothing of the page while the address is asked for again`() {
+        compose.setContent { page() }
+        waitForShort("A1")
+        compose.runOnIdle { window = ShortWindow(isOpen = true) }
+        compose.waitForIdle()
+        val answer = CompletableDeferred<Unit>()
+        catalog.hold = answer
+        compose.runOnIdle { player.fail() }
+        waitFor { catalog.read.count { it == "A1" } == 2 }
+        compose.waitForIdle()
+        assertFalse("the page with its Back", isThere("shorts-player"))
+        assertTrue(isThere("short-window-waits"))
+        answer.complete(Unit)
+        waitFor { player.loaded.last().endsWith("A1.m3u8?read=2") }
+        compose.waitForIdle()
+        assertTrue(isThere("short-video"))
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
     fun `the small window shows the picture alone, and the Short goes on in it`() {
         compose.setContent { page() }
         waitForShort("A1")
@@ -274,11 +295,15 @@ class ShortsReelTest {
         private val all = ids.map { sampleSafetyVideo(it, it.take(1), "Channel ${it.take(1)}").copy(isShortFormat = true) }
         val read = mutableListOf<String>()
 
+        /** Holds the answers back. */
+        var hold: CompletableDeferred<Unit>? = null
+
         override suspend fun publicShorts(after: String?) = VideoFeedPage(all.drop(all.indexOfFirst { it.id == after } + 1))
 
         override suspend fun video(id: String): VideoDetail {
             read += id
             val number = read.count { it == id }
+            hold?.await()
             return sampleSafetyDetail(playUrl = "https://x.test/$id.m3u8?read=$number")
                 .copy(summary = all.first { it.id == id }, isShort = true)
         }

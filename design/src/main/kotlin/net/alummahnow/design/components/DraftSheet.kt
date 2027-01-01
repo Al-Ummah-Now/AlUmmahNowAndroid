@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -57,6 +58,8 @@ fun DraftSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val drafts = remember { SheetDrafts() }
+    // The sheet is a window with a memory of its own, which ends with it. What is typed is the page's: kept with that.
+    val saved = LocalSaveableStateRegistry.current
     val asked = rememberSaveable { mutableStateOf(false) }
     var isAsked by asked
     val mayChange = remember(drafts, asked) {
@@ -85,7 +88,7 @@ fun DraftSheet(
         SheetStatusBarFollowsHeader(sheetState)
         // Before the sheet's own Back, which would leave it drawn smaller after a refusal
         BackHandler(enabled = drafts.count > 0) { isAsked = true }
-        CompositionLocalProvider(LocalSheetDrafts provides drafts) { content() }
+        CompositionLocalProvider(LocalSheetDrafts provides drafts, LocalSaveableStateRegistry provides saved) { content() }
     }
     if (isAsked) {
         ConfirmDialog(
