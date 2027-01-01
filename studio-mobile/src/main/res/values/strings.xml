@@ -9,4 +9,6 @@
     <string name="studio_switch_title">Switch to %1$s?</string>
     <string name="studio_switch_body">Another app asks to open Studio with this account. Here you are signed in as %1$s.</string>
     <string name="studio_switch">Switch</string>
+    <string name="studio_discard_upload">The upload you have not started will be lost: the videos you chose and what you filled in.</string>
+    <string name="studio_discard_editor">The edit that is open in the video editor will be lost.</string>
 </resources>
