@@ -209,10 +209,11 @@ internal fun TvShorts(
     }
     val stage = remember { FocusRequester() }
     val buttons = remember { FocusRequester() }
-    LaunchedEffect(Unit) { stage.requestFocus() }
-    // The buttons are gone with the Short they were for, and the focus with them
-    LaunchedEffect(active == null) { if (active == null) stage.requestFocus() }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).mediaKeys(player, line::step).testTag("tv-shorts")) {
+        // In here, where the picture's place is there to take it
+        LaunchedEffect(Unit) { stage.requestFocus() }
+        // The buttons are gone with the Short they were for, and the focus with them
+        LaunchedEffect(active == null) { if (active == null) stage.requestFocus() }
         // Text can grow: the picture leaves it its room
         val infoHeight = with(LocalDensity.current) { INFO_TEXT.toDp() }
         val height = maxHeight - SAFE_EDGE * 2 - INFO_GAP - infoHeight
@@ -239,7 +240,7 @@ internal fun TvShorts(
             if (active != null) {
                 ShortVideoSurface(player, active.summary.thumbnailUrl, Modifier.fillMaxSize())
             } else {
-                if (!isBetween) VideoPoster(line.shown?.thumbnailUrl, Modifier.fillMaxSize(), hasBackdrop = false)
+                if (!isBetween) VideoPoster(line.shown.thumbnailUrl, Modifier.fillMaxSize(), hasBackdrop = false)
                 if (notice == null) CircularProgressIndicator()
             }
         }

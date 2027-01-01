@@ -96,8 +96,10 @@ class TvShortsTest {
 
     private fun language(locale: StoreLocale) = RuntimeEnvironment.setQualifiers("${locale.qualifier}-${StoreDevice.TV.qualifiers}")
 
-    private fun found(matcher: SemanticsMatcher) =
-        compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    /** A card is found whole, and the words in the picture's place by themselves. */
+    private fun found(matcher: SemanticsMatcher) = listOf(false, true).any { isUnmerged ->
+        compose.onAllNodes(matcher, useUnmergedTree = isUnmerged).fetchSemanticsNodes().isNotEmpty()
+    }
 
     private fun wait(matcher: SemanticsMatcher) = compose.waitUntil(10_000) { found(matcher) }
 
@@ -486,7 +488,9 @@ class TvShortsTest {
             pagesRead++
             if (after != null && !after.startsWith("blocked")) holds?.await()
             val page = if (after == null) 0 else after.removePrefix("blocked").toIntOrNull()
-            if (page != null && page < blockedPages) return VideoFeedPage(listOf(summary("b$page", "Blocked", "blocked")), "blocked${page + 1}")
+            if (page != null && page < blockedPages) {
+                return VideoFeedPage(listOf(summary("b$page", "Blocked", "blocked")), "blocked${page + 1}")
+            }
             val rest = all.drop(all.indexOfFirst { it.id == after } + 1).take(8)
             return VideoFeedPage(rest, rest.lastOrNull()?.id?.takeUnless { it == all.last().id })
         }

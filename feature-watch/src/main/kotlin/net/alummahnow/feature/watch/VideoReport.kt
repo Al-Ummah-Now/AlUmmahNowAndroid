@@ -1,6 +1,5 @@
 package net.alummahnow.feature.watch
 
-import androidx.annotation.StringRes
 import kotlin.coroutines.cancellation.CancellationException
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.viewer.ReportReason
@@ -8,9 +7,8 @@ import net.alummahnow.core.bridge.viewer.ReportTarget
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 
-/** Sends the report of a video and gives what to say about it: thanks, already reported, or that it did not go. */
+/** Sends the report of a video and gives the text that says what came of it: thanks, already reported, or that it did not go. */
 @Suppress("TooGenericExceptionCaught") // Any failure other than "already reported" gets the same "failed" note.
-@StringRes
 suspend fun reportVideo(repository: ViewerRepository, videoId: String, reason: ReportReason, details: String?): Int = try {
     repository.report(ReportTarget.VIDEO, videoId, reason, details)
     R.string.watch_report_thanks
