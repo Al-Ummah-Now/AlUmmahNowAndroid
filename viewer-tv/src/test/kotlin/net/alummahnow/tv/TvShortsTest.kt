@@ -185,7 +185,8 @@ class TvShortsTest {
         app()
         choose(hasTestTag("home-shorts-all"))
         compose.waitUntil(10_000) { !found(hasTestTag("home-shorts-row")) }
-        wait(card("Short 3"))
+        // The list opens at its first row, not at its end
+        wait(card("Short 1"))
         choose(card("Short 3"))
         waitForShort("Short 3")
         back()

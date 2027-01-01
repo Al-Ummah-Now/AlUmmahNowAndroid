@@ -110,7 +110,9 @@ fun LazyListScope.videoFeed(
             repeat(columns - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
         }
     }
-    item("timeline-status") {
+    // A list stays at the row it shows first, found by its key. Before the first videos that row is this one: under the same
+    // key afterwards, the list would stay here, at its end, with the videos above the edge.
+    item(if (videos.isEmpty()) "timeline-start" else "timeline-status") {
         when {
             feed.loading -> CircularProgressIndicator(Modifier.padding(16.dp))
             feed.failed -> Button(feed::retry, Modifier.padding(16.dp)) { Text(stringResource(DesignR.string.aun_retry)) }
