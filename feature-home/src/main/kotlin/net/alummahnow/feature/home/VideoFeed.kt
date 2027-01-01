@@ -101,10 +101,10 @@ fun rememberVideoFeed(source: Any?, isKept: Boolean = false, load: suspend (Stri
         } catch (_: ViewerRejected) {
             // A list of the person's own that the server refuses, for example while its database is away
             state.failedOn(asked)
-        } finally {
-            state.loading = false
-            state.isRefreshing = false
         }
+        // Not when this was ended by the next request, as More is by a refresh: the spinner is that one's then
+        state.loading = false
+        state.isRefreshing = false
     }
     return state
 }
