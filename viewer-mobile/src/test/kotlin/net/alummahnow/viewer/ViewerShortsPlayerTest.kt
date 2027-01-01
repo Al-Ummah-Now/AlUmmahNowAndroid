@@ -109,23 +109,7 @@ class ViewerShortsPlayerTest {
     private fun show(signedIn: Boolean = false, route: String? = null, qualifiers: String = "en-ldltr-w411dp-h900dp-port") {
         RuntimeEnvironment.setQualifiers(qualifiers)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val session = FakeAccountSession().apply { if (signedIn) sign(FakeAccountSession.SALMA) }
-        val account = SignInContainer(context, session, viewer = own)
-        val catalog = catalog
-        container = if (signedIn) {
-            object : ViewerContainer by account {
-                override val catalog = catalog
-                override fun viewerFor(userId: String?, channelId: String?): ViewerRepository? =
-                    account.viewerFor(userId, channelId)?.let { SubscribedToShorts(it) }
-            }
-        } else {
-            object : ViewerContainer {
-                override val catalog = catalog
-                override val live = NoLive()
-                override val displayPrefs = DisplayPrefsStore(context)
-                override val blockStore = ViewerBlockStore()
-            }
-        }
+        container = shortsContainer(context, catalog, own, signedIn)
         compose.setContent {
             AunTheme(mode = ThemeMode.DARK) {
                 ViewerNavHost(
@@ -779,11 +763,6 @@ class ViewerShortsPlayerTest {
         assertTrue("a guest has no Watch later", isGone("short-watch-later"))
     }
 
-    private class SubscribedToShorts(own: ViewerRepository) : ViewerRepository by own {
-        override suspend fun subscriptionFeed(cursor: String?) =
-            VideoFeedPage(listOf(sampleSafetyVideo("s1", "ch-1", "One", "Short 1").copy(isShortFormat = true)))
-    }
-
     /** Shorts of one channel (s1, s2, …), one of another (o1) and a normal video (v1). */
     private class ShortsCatalog : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
         val asked = mutableListOf<String>()
@@ -867,4 +846,27 @@ class ViewerShortsPlayerTest {
         const val NOTHING_NEW = "Nothing new yet. Swipe up to keep looking."
         const val PAGE = 12
     }
+}
+
+/** An app with these Shorts: a guest's, or that of an account which follows their channel. */
+private fun shortsContainer(context: Context, shorts: CatalogRepository, own: FakeViewerRepository, signedIn: Boolean): ViewerContainer {
+    if (!signedIn) {
+        return object : ViewerContainer {
+            override val catalog = shorts
+            override val live = NoLive()
+            override val displayPrefs = DisplayPrefsStore(context)
+            override val blockStore = ViewerBlockStore()
+        }
+    }
+    val account = SignInContainer(context, FakeAccountSession().apply { sign(FakeAccountSession.SALMA) }, viewer = own)
+    return object : ViewerContainer by account {
+        override val catalog = shorts
+        override fun viewerFor(userId: String?, channelId: String?): ViewerRepository? =
+            account.viewerFor(userId, channelId)?.let { SubscribedToShorts(it) }
+    }
+}
+
+private class SubscribedToShorts(own: ViewerRepository) : ViewerRepository by own {
+    override suspend fun subscriptionFeed(cursor: String?) =
+        VideoFeedPage(listOf(sampleSafetyVideo("s1", "ch-1", "One", "Short 1").copy(isShortFormat = true)))
 }
