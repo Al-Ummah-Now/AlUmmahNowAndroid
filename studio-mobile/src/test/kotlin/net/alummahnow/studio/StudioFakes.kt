@@ -80,7 +80,9 @@ class FakeSession(vararg ids: String) : AccountSession {
         authTime = 1_000_000L - 5
         return active.value!!
     }
+    var switchError: Exception? = null
     override fun switchTo(userId: String) {
+        switchError?.let { throw it }
         active.value = accounts.value.first { it.userId == userId }
     }
     override fun setActiveChannel(channelId: String?) = Unit

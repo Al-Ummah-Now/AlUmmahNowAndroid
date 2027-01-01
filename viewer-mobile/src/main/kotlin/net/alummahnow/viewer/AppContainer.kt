@@ -163,6 +163,7 @@ class AppContainer(context: Context) : ViewerContainer {
         appContext,
         BuildConfig.STUDIO_APP_ID,
         SiteAppCertificates(BuildConfig.WEB_BASE_URL),
+        appContext.getSharedPreferences("aun_app_certificates", Context.MODE_PRIVATE),
         BuildConfig.STUDIO_PUBLISHED
     )
     val auth: AuthBridge = SessionAuthBridge(coreSession, scope)

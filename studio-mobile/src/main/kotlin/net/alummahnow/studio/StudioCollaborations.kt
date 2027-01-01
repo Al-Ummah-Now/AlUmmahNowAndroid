@@ -68,11 +68,14 @@ internal fun StudioCollaborationSettingsPage(
     channelId: String,
     userId: String,
     pages: TeamPages,
-    storeOwner: ViewModelStoreOwner
+    storeOwner: ViewModelStoreOwner,
+    onUnsaved: (UnsavedWork?) -> Unit
 ) {
     val model: CollaborationSettingsViewModel =
         viewModel(viewModelStoreOwner = storeOwner, key = "collaboration-settings-$userId-$channelId-${pages.visit}") {
             CollaborationSettingsViewModel(repository, channelId)
         }
+    val state by model.state.collectAsStateWithLifecycle()
+    TellUnsaved(UnsavedWork.COLLABORATION_SETTINGS.takeIf { state.isDirty }, onUnsaved)
     CollaborationSettingsRoute(model, onBack = pages::close)
 }

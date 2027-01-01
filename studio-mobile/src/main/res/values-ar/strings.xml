@@ -5,4 +5,7 @@
     <string name="studio_upload_refused_terms">رُفض رفع أحد المرئيات: افتح «رفع مرئي» من «إنشاء» للموافقة على الشروط.</string>
     <string name="studio_export_gone">لم يعد المرئي المُصدَّر على هذا الجهاز. صدِّره مرة أخرى من المحرر.</string>
     <string name="studio_other_account">تستخدم حسابًا آخر في تطبيق المرئيات. وأنت هنا مسجّل الدخول باسم %1$s.</string>
+    <string name="studio_switch_title">التبديل إلى %1$s؟</string>
+    <string name="studio_switch_body">يطلب تطبيق آخر فتح الاستوديو بهذا الحساب. وأنت هنا مسجّل الدخول باسم %1$s.</string>
+    <string name="studio_switch">تبديل</string>
 </resources>

@@ -38,7 +38,11 @@ class ViewerStudioLinkTest {
         override var isInstalled = false
         override var storeUrl: String? = null
         val opened = mutableListOf<StudioHandOff>()
-        override suspend fun open(page: StudioHandOff) = isInstalled.also { if (it) opened += page }
+        var prepared = 0
+        override suspend fun prepare() {
+            prepared++
+        }
+        override fun open(page: StudioHandOff) = isInstalled.also { if (it) opened += page }
     }
     private val site = "${BuildConfig.WEB_BASE_URL}/en"
 
@@ -107,6 +111,7 @@ class ViewerStudioLinkTest {
     fun theAppOpensOnTheSameAccountAndChannel() {
         studio.isInstalled = true
         show()
+        assertEquals("asked before anyone taps", 1, studio.prepared)
         tapUpload()
         actAsTheChannel()
         compose.onNodeWithTag("account-studio").performScrollTo().performClick()

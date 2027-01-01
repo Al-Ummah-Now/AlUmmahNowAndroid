@@ -14,8 +14,8 @@ import okhttp3.Request
 
 /** The certificates the brand's site says an app of ours is signed with, as lower-case SHA-256 hex. */
 fun interface AppCertificates {
-    /** Empty when the site names none, or could not be read. */
-    suspend fun of(packageName: String): Set<String>
+    /** Empty when the site names none; null when it could not be read. */
+    suspend fun of(packageName: String): Set<String>?
 }
 
 /**
@@ -26,14 +26,14 @@ class SiteAppCertificates(
     private val webBaseUrl: String,
     private val client: OkHttpClient = OkHttpClient.Builder().callTimeout(TIMEOUT_S, TimeUnit.SECONDS).build()
 ) : AppCertificates {
-    override suspend fun of(packageName: String): Set<String> = withContext(Dispatchers.IO) {
+    override suspend fun of(packageName: String): Set<String>? = withContext(Dispatchers.IO) {
         try {
             client.newCall(Request.Builder().url("$webBaseUrl/.well-known/assetlinks.json").build()).execute().use { answer ->
-                if (answer.isSuccessful) parse(answer.body.string(), packageName) else emptySet()
+                if (answer.isSuccessful) parse(answer.body.string(), packageName) else null
             }
         } catch (error: IOException) {
             AunLog.w("links", "app certificates not read", "error" to error.message)
-            emptySet()
+            null
         }
     }
 
@@ -41,13 +41,14 @@ class SiteAppCertificates(
         private const val TIMEOUT_S = 3L
         private val SHA256 = Regex("[0-9a-f]{64}")
 
-        internal fun parse(json: String, packageName: String): Set<String> {
+        internal fun parse(json: String, packageName: String): Set<String>? {
             val statements = try {
                 Json.parseToJsonElement(json) as? JsonArray
             } catch (_: IllegalArgumentException) {
                 null
             }
-            return statements.orEmpty()
+            if (statements == null) return null
+            return statements
                 .mapNotNull { (it as? JsonObject)?.get("target") as? JsonObject }
                 .filter { it.text("namespace") == "android_app" && it.text("package_name") == packageName }
                 .flatMap { (it["sha256_cert_fingerprints"] as? JsonArray).orEmpty() }
