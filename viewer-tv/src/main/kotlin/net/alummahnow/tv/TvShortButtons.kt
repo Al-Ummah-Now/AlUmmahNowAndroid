@@ -70,8 +70,6 @@ import net.alummahnow.design.format.aunString
 import net.alummahnow.design.format.compactCount
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
-import net.alummahnow.design.theme.LocalFanous
-import net.alummahnow.design.theme.color
 import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.ViewerNotice
 import net.alummahnow.feature.viewer.comments.label
@@ -220,7 +218,7 @@ private fun RoundButton(button: ShortButton, focus: Modifier) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             focus
-                .ring(isFocused, LocalFanous.current.colors.focusRing.color)
+                .ring(isFocused, ON_BLACK)
                 .size(48.dp)
                 .background(Color.White.copy(alpha = .16f), CircleShape)
                 .clickable(interaction, indication = null, role = Role.Button, onClick = button.act)
@@ -232,7 +230,7 @@ private fun RoundButton(button: ShortButton, focus: Modifier) {
             Text(
                 button.caption,
                 color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
