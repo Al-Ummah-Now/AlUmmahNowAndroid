@@ -197,6 +197,22 @@ class ShortsReelTest {
     }
 
     @Test
+    fun `the Short after one that failed has its own new address`() {
+        compose.setContent { page() }
+        waitForShort("A1")
+        compose.runOnIdle { player.fail() }
+        waitFor { player.loaded.last().endsWith("A1.m3u8?read=2") }
+        compose.runOnIdle { player.fail() }
+        waitFor { isThere("shorts-notice") }
+        swipeTo("B1")
+        assertEquals("the first one's error is not its own", 1, catalog.read.count { it == "B1" })
+        compose.runOnIdle { player.fail() }
+        waitFor { player.loaded.last().endsWith("B1.m3u8?read=2") }
+        compose.waitForIdle()
+        assertFalse(isThere("shorts-notice"))
+    }
+
+    @Test
     fun `the small window shows the picture alone, and the Short goes on in it`() {
         compose.setContent { page() }
         waitForShort("A1")
@@ -248,7 +264,8 @@ class ShortsReelTest {
 
         override suspend fun video(id: String): VideoDetail {
             read += id
-            return sampleSafetyDetail(playUrl = "https://x.test/$id.m3u8?read=${read.count { it == id }}")
+            val number = read.count { it == id }
+            return sampleSafetyDetail(playUrl = "https://x.test/$id.m3u8?read=$number")
                 .copy(summary = all.first { it.id == id }, isShort = true)
         }
     }

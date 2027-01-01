@@ -333,6 +333,26 @@ class TvShortsTest {
         assertEquals(2, catalog.videosRead.count { it == "s1" })
     }
 
+    @Test
+    fun `the Short after one that failed has its own new address`() {
+        val player = PausedPlayer("none", 40_000, videoSize = VideoSize(1080, 1920), plays = true)
+        player(player = player)
+        waitForShort("Short 1")
+        compose.runOnIdle { player.fail() }
+        compose.waitUntil(10_000) { catalog.videosRead.count { it == "s1" } == 2 }
+        waitForShort("Short 1")
+        compose.runOnIdle { player.fail() }
+        waitForNotice("This Short did not load")
+        press(Key.DirectionDown)
+        waitForShort("Short 2")
+        compose.waitForIdle()
+        assertEquals("the first one's error is not its own", 1, catalog.videosRead.count { it == "s2" })
+        compose.runOnIdle { player.fail() }
+        compose.waitUntil(10_000) { catalog.videosRead.count { it == "s2" } == 2 }
+        waitForShort("Short 2")
+        assertFalse(found(hasTestTag("tv-short-notice")))
+    }
+
     /** As the phone's player: it takes the sound from other apps, and gives it up when another one takes it. */
     @Test
     fun `the TV's players ask for the sound`() {

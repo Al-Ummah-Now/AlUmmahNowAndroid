@@ -18,6 +18,7 @@ import net.alummahnow.player.PictureInPictureRules
 class PlayerUiState internal constructor(private val player: Player) {
     var isPlaying by mutableStateOf(player.isPlaying)
         internal set
+
     var isBuffering by mutableStateOf(player.playbackState == Player.STATE_BUFFERING)
         internal set
     var positionMs by mutableStateOf(player.currentPosition)
@@ -35,6 +36,10 @@ class PlayerUiState internal constructor(private val player: Player) {
     var cues by mutableStateOf<List<Cue>>(if (player.isCommandAvailable(Player.COMMAND_GET_TEXT)) player.currentCues.cues else emptyList())
         internal set
     var hasError by mutableStateOf(player.playerError != null)
+        internal set
+
+    /** The video that [hasError] is about. The player shows the last one for a moment after the page has gone on to the next. */
+    var failedId by mutableStateOf(player.failedItem())
         internal set
     var hasEnded by mutableStateOf(player.playbackState == Player.STATE_ENDED)
         internal set
@@ -56,6 +61,7 @@ class PlayerUiState internal constructor(private val player: Player) {
         speed = player.playbackParameters.speed
         params = player.trackSelectionParameters
         hasError = player.playerError != null
+        failedId = player.failedItem()
         hasEnded = player.playbackState == Player.STATE_ENDED
         playingHeight = player.videoSize.height.takeIf { it > 0 }
         hasPicture = PictureInPictureRules.hasPicture(player)
@@ -71,6 +77,8 @@ class PlayerUiState internal constructor(private val player: Player) {
         }
     }
 }
+
+private fun Player.failedItem(): String? = currentMediaItem?.mediaId?.takeIf { playerError != null }
 
 @Composable
 fun rememberPlayerUiState(player: Player): PlayerUiState {

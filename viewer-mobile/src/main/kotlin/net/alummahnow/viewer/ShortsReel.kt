@@ -129,9 +129,11 @@ internal fun ShortsReel(
     val video = clip?.getOrNull()?.takeIf { other == null }
     val isProcessing = video?.isProcessing == true
     val active = video?.takeUnless { isProcessing || it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
+    val ui = if (player == null) null else rememberPlayerUiState(player)
+    val hasError = active != null && ui?.failedId == active.id
     if (player != null) {
         PlayShort(player, active, hooks.takePlace, isInWindow = hooks.window.decidesPlayback)
-        RenewShortOnce(queue, active?.id, rememberPlayerUiState(player).hasError) { attempt++ }
+        RenewShortOnce(queue, active?.id, hasError) { attempt++ }
     }
     if (active != null) hooks.record(active)
 
@@ -225,7 +227,7 @@ internal fun ShortsReel(
                                     }
                                 )
                             )
-                            if (rememberPlayerUiState(player).hasError) ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
+                            if (hasError) ShortNotice(ViewerR.string.shorts_not_loaded, pages, again)
                         }
                         else -> {
                             VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
