@@ -48,7 +48,7 @@ data class HomeShorts(
 ) {
     /** Tall placeholders stand in only for the first answer: a refresh keeps the row. */
     internal val isWaiting get() = isLoading && videos.isEmpty()
-    internal val isShown get() = isWaiting || videos.size >= LEAST
+    val isShown get() = isWaiting || videos.size >= LEAST
 
     companion object {
         /** Counted after blocked channels are taken out. */
@@ -66,14 +66,19 @@ enum class ShortsRowSize(pictureHeight: Dp, internal val gap: Dp, internal val h
     internal val cardWidth = pictureHeight * 9 / 16
 }
 
+/** The row's key in Home's list. */
+const val HOME_SHORTS = "home-shorts"
+
 /** The row's place is after the first row of videos, or after the featured video when Home has no rows. */
 fun LazyListScope.homeShorts(
     shorts: HomeShorts,
     size: ShortsRowSize,
     onShort: (String) -> Unit,
+    /** For the button of all the Shorts. */
+    seeAll: Modifier = Modifier,
     onSeeAll: () -> Unit
 ) {
-    if (shorts.isShown) item(key = "home-shorts") { ShortsRow(shorts, size, onShort, onSeeAll) }
+    if (shorts.isShown) item(key = HOME_SHORTS) { ShortsRow(shorts, size, onShort, seeAll, onSeeAll) }
 }
 
 /** Reads the row again when its pictures are about to stop working, also after a long time away. */
@@ -94,6 +99,7 @@ private fun ShortsRow(
     shorts: HomeShorts,
     size: ShortsRowSize,
     onShort: (String) -> Unit,
+    seeAll: Modifier,
     onSeeAll: () -> Unit
 ) {
     val locale = currentLocale()
@@ -101,7 +107,7 @@ private fun ShortsRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionHeader(stringResource(R.string.home_shorts), Modifier.weight(1f), size = size.heading)
             val said = stringResource(R.string.home_shorts_all_cd)
-            TextButton(onSeeAll, Modifier.padding(end = FanousTokens.Spacing.xs).testTag("home-shorts-all")) {
+            TextButton(onSeeAll, seeAll.padding(end = FanousTokens.Spacing.xs).testTag("home-shorts-all")) {
                 Text(stringResource(R.string.home_shorts_all), Modifier.semantics { contentDescription = said })
             }
         }

@@ -1,5 +1,6 @@
 package net.alummahnow.feature.home
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -19,17 +20,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.viewer.ViewerRejected
 import net.alummahnow.design.R as DesignR
+import net.alummahnow.design.components.KeptReading
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.design.components.ShortCard
 import net.alummahnow.design.components.VideoCard
 import net.alummahnow.design.components.rememberKept
 import net.alummahnow.design.format.currentLocale
 
-class VideoFeedState internal constructor() {
+class VideoFeedState internal constructor() : KeptReading {
     var videos by mutableStateOf(emptyList<VideoSummary>())
         internal set
     var loading by mutableStateOf(true)
@@ -39,10 +42,23 @@ class VideoFeedState internal constructor() {
     var cursor by mutableStateOf<String?>(null)
         internal set
 
+    /** The first page is read again, as [refresh] asked; what is shown stays until the answer. */
+    var isRefreshing by mutableStateOf(false)
+        internal set
+
+    override var readAtMs: Long? = null
+        internal set
+
     /** Read to the end, and nothing in it. */
     val isEmpty: Boolean get() = !loading && !failed && cursor == null && videos.isEmpty()
     internal var requestCursor by mutableStateOf<String?>(null)
     internal var retry by mutableIntStateOf(0)
+
+    /** A refresh that fails leaves the list as it was. */
+    internal fun failedOn(asked: Pair<String?, Int>) {
+        failed = asked.first != null || videos.isEmpty()
+        answered = asked
+    }
 
     /** The request that has its answer: coming back to a kept feed asks nothing again. */
     internal var answered: Pair<String?, Int>? = null
@@ -52,6 +68,12 @@ class VideoFeedState internal constructor() {
     }
 
     fun retry() {
+        retry++
+    }
+
+    fun refresh() {
+        isRefreshing = true
+        requestCursor = null
         retry++
     }
 }
@@ -64,26 +86,35 @@ fun rememberVideoFeed(source: Any?, isKept: Boolean = false, load: suspend (Stri
     LaunchedEffect(state, state.requestCursor, state.retry) {
         val asked = state.requestCursor to state.retry
         if (state.answered == asked) return@LaunchedEffect
-        state.loading = true
+        // A refresh that was left before its answer goes on as one: it must not show a loader, nor put the new first page last
+        val isFirst = state.requestCursor == null
+        state.loading = !(isFirst && state.videos.isNotEmpty())
         state.failed = false
         try {
             val page = query(state.requestCursor)
-            state.videos = (state.videos + page.videos).distinctBy { it.id }
+            state.videos = ((if (isFirst) emptyList() else state.videos) + page.videos).distinctBy { it.id }
             state.cursor = page.cursor.takeUnless { it == state.requestCursor }
             state.answered = asked
+            if (isFirst) state.readAtMs = SystemClock.elapsedRealtime()
         } catch (_: CoreError) {
-            state.failed = true
-            state.answered = asked
+            state.failedOn(asked)
         } catch (_: ViewerRejected) {
             // A list of the person's own that the server refuses, for example while its database is away
-            state.failed = true
-            state.answered = asked
+            state.failedOn(asked)
         } finally {
             state.loading = false
+            state.isRefreshing = false
         }
     }
     return state
 }
+
+/** Home's "Latest": the newest videos, without the Shorts, which stand in their own row (also when the server sends them). */
+@Composable
+fun rememberLatest(catalog: CatalogRepository, isKept: Boolean = false): VideoFeedState =
+    rememberVideoFeed(catalog, isKept) { cursor ->
+        catalog.newestVideos(cursor).let { page -> page.copy(videos = page.videos.filterNot { it.isShortFormat }) }
+    }
 
 fun LazyListScope.videoFeed(
     feed: VideoFeedState,

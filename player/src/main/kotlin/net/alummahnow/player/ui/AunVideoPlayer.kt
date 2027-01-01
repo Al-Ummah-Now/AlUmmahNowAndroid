@@ -388,7 +388,8 @@ private fun rememberCaptionCues(ui: PlayerUiState, plain: Boolean, credits: Bool
 
 /**
  * The Shorts player's picture with its captions: a tap pauses and plays. [captionRoom] is what the page's own words and
- * buttons take from the caption; [actions] are more things TalkBack offers on it (the next and the previous Short).
+ * buttons take from the caption; [actions] are more things TalkBack offers on it (the next and the previous Short). [pip]
+ * learns where the picture is; in the small window itself ([isInPictureInPicture]) only the video and its captions show.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -398,15 +399,18 @@ fun ShortVideoSurface(
     modifier: Modifier = Modifier,
     captionRoom: PaddingValues = PaddingValues(16.dp),
     credits: Boolean = true,
-    actions: List<CustomAccessibilityAction> = emptyList()
+    actions: List<CustomAccessibilityAction> = emptyList(),
+    pip: PlayerPictureInPicture? = null,
+    isInPictureInPicture: Boolean = false
 ) {
     val ui = rememberPlayerUiState(player)
     val captionStyle = rememberCaptionStyleState()
     // While it still loads it is on its way to play, and a tap stops that as well
     val plays = ui.isPlaying || player.playWhenReady
     val label = stringResource(if (plays) R.string.aun_player_pause else R.string.aun_player_play)
-    Box(
+    BoxWithConstraints(
         modifier
+            .reportBounds(pip)
             .background(Color.Black)
             .clickable(interactionSource = null, indication = null, onClickLabel = label, role = Role.Button) {
                 if (player.playWhenReady) player.pause() else player.play()
@@ -416,7 +420,7 @@ fun ShortVideoSurface(
         contentAlignment = Alignment.Center
     ) {
         ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
-        if (!plays && !ui.hasError) {
+        if (!plays && !ui.hasError && !isInPictureInPicture) {
             Icon(
                 Icons.Filled.PlayArrow,
                 contentDescription = null,
@@ -424,17 +428,21 @@ fun ShortVideoSurface(
                 modifier = Modifier.size(PLAY_BUTTON).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(12.dp)
             )
         }
-        val cues = rememberCaptionCues(ui, plain = false, credits = credits)
-        CueOverlay(
-            cues = cues,
-            linkCredits = cues.any { it.credit.credited },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(captionRoom),
-            bottomPadding = 0.dp,
-            sidePadding = 0.dp,
-            maxHeight = null,
-            onOpenCredit = ::openQuranCredit,
-            style = captionStyle.style
-        )
+        val cues = rememberCaptionCues(ui, plain = isInPictureInPicture, credits = credits)
+        val density = LocalDensity.current
+        val scale = if (isInPictureInPicture) (maxWidth / FULL_CAPTION_WIDTH).coerceIn(MIN_CAPTION_SCALE, 1f) else 1f
+        CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
+            CueOverlay(
+                cues = cues,
+                linkCredits = cues.any { it.credit.credited },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(captionRoom),
+                bottomPadding = 0.dp,
+                sidePadding = 0.dp,
+                maxHeight = null,
+                onOpenCredit = ::openQuranCredit,
+                style = captionStyle.style
+            )
+        }
     }
 }
 

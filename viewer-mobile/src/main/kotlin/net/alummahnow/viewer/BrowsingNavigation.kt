@@ -41,7 +41,10 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -89,8 +92,13 @@ internal fun BrowsingNavigation(
     current: BrowseTab?,
     onTab: (BrowseTab) -> Unit,
     onMore: (MoreMenu) -> Unit,
+    /** The small window shows the page alone. */
+    isBare: Boolean = false,
     content: @Composable (Modifier) -> Unit
 ) {
+    // The page goes on as it is when the bar gives way to the rail, or to nothing
+    val shown by rememberUpdatedState(content)
+    val page = remember { movableContentOf<Modifier> { shown(it) } }
     // The web's phone tab bar colours (drawer bg/text/active text), so the selected label reads in every theme.
     val tabInk = fanousTabBarInk(LocalFanous.current)
     val barColors = fanousNavigationBarItemColors(tabInk)
@@ -103,7 +111,9 @@ internal fun BrowsingNavigation(
                 onMore(MoreMenu(hasExplore = !isWide, current = R.string.browse_explore.takeIf { current == BrowseTab.EXPLORE }))
             }
         val hasLabels = labelsFit(items.map { stringResource(it.label) }, if (isWide) RAIL_LABEL else maxWidth / items.size - BAR_GAP)
-        if (isWide) {
+        if (isBare) {
+            page(Modifier.fillMaxSize())
+        } else if (isWide) {
             Row(Modifier.fillMaxSize()) {
                 NavigationRail(containerColor = tabInk.bar) {
                     items.forEach { item ->
@@ -117,12 +127,12 @@ internal fun BrowsingNavigation(
                     }
                 }
                 val railInsets = NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
-                content(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(railInsets))
+                page(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(railInsets))
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 val barInsets = NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)
-                content(Modifier.weight(1f).consumeWindowInsets(barInsets))
+                page(Modifier.weight(1f).consumeWindowInsets(barInsets))
                 // The web tab bar's top rule: `box-shadow: 0 -1px 0` primary at 30%.
                 Box(Modifier.fillMaxWidth().height(1.dp).background(tabInk.rule))
                 NavigationBar(containerColor = tabInk.bar, tonalElevation = 0.dp) {

@@ -64,6 +64,9 @@ internal class ViewerPictureInPicture(
     /** The window went away and the activity has not come back yet: closed if it stops, expanded if it resumes. */
     private var leaving = false
 
+    /** The window is there, or is just being closed or expanded: what stops the player then is decided here. */
+    val decidesPlayback: Boolean get() = isActive || leaving
+
     private val controls = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val player = page?.player ?: return

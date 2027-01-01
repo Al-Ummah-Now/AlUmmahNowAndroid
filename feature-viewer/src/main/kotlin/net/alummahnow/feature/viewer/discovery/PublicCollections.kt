@@ -33,7 +33,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,7 +73,7 @@ import net.alummahnow.design.components.ShortCard
 import net.alummahnow.design.components.ShortsColumns
 import net.alummahnow.design.components.VideoCardData
 import net.alummahnow.design.components.VideoRail
-import net.alummahnow.design.components.rememberKept
+import net.alummahnow.design.components.rememberForget
 import net.alummahnow.design.components.rememberKeptAnswer
 import net.alummahnow.design.format.AunFormat
 import net.alummahnow.design.format.LocalNowMs
@@ -106,16 +105,11 @@ fun PublicChannelScreen(
     /** Opens a Short among this channel's (channel id, Short id); without it [onOpen] gets it as a "short". */
     onShort: ((String, String) -> Unit)? = null
 ) {
-    var attempt by remember(id, byHandle) { mutableIntStateOf(0) }
-    var state by rememberKept("channel", repository, id, byHandle) { mutableStateOf<Result<PublicChannel>?>(null) }
-
-    // A page that is there stays when it is read again and that fails
-    suspend fun read() {
-        val answer = readPublic { repository.publicChannel(id, byHandle) }
-        if (answer.isSuccess || state?.isSuccess != true) state = answer
+    // Read again on every way back: what is live and the counts change
+    val answer = rememberKeptAnswer("channel", repository, id, byHandle, freshMs = 0) {
+        readPublic { repository.publicChannel(id, byHandle) }
     }
-    LaunchedEffect(repository, id, byHandle, attempt) { read() }
-    val channel = state?.getOrNull()
+    val channel = answer.result?.getOrNull()
     if (channel != null && viewer != null) {
         // The person sees the channel's videos: they are not "new" in the list of subscriptions any more
         LaunchedEffect(viewer, channel.channel.id) { viewer.visited(channel.channel.id) }
@@ -126,16 +120,13 @@ fun PublicChannelScreen(
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when {
-            state == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-            channel == null -> CollectionRetry {
-                state = null
-                attempt++
-            }
+            answer.result == null -> CircularProgressIndicator(Modifier.padding(16.dp))
+            channel == null -> CollectionRetry(answer::retry)
             isBlocked(channel.channel.id, channel.channel.name) -> Text(
                 stringResource(R.string.collection_channel_hidden),
                 Modifier.padding(16.dp)
             )
-            else -> ChannelBody(channel, repository, open, isBlocked, viewer, onSignIn, isOwnChannel, live) { read() }
+            else -> ChannelBody(channel, repository, open, isBlocked, viewer, onSignIn, isOwnChannel, live, answer::refresh)
         }
     }
 }
@@ -181,7 +172,7 @@ private fun ChannelBody(
     val tabs = channel.tabs.filter { it.id != "live" || live?.isEmpty == false }
     var selection by rememberSaveable(header.id) { mutableStateOf(channel.defaultTab) }
     val active = selection.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id ?: "home"
-    var refreshes by remember(header.id) { mutableIntStateOf(0) }
+    val forget = rememberForget()
     var refreshing by remember(header.id) { mutableStateOf(false) }
     ChannelIdentity(header, viewer, onSignIn, showSubscribe = !isOwnChannel(header.id, header.userId))
     ChannelTabs(tabs, active, language, keep = "live".takeIf { live?.onAir?.isNotEmpty() == true }, choose = { selection = it })
@@ -222,7 +213,8 @@ private fun ChannelBody(
                     launch { reload() }
                     launch { live?.load() }
                 }
-                refreshes++
+                // Every tab, also those not on screen
+                forget(CHANNEL_TAB)
                 refreshing = false
             }
         },
@@ -258,7 +250,7 @@ private fun ChannelBody(
                 if (lead != null) item(key = "live-now", span = { GridItemSpan(maxLineSpan) }) { lead() }
                 channelLiveItems(live, onOpen = { onOpen("live", it) }, onMore = { scope.launch { live.loadMorePast() } })
             }
-            else -> ChannelTabContent(repository, header.id, active, refreshes, onOpen, isBlocked, lead)
+            else -> ChannelTabContent(repository, header.id, active, onOpen, isBlocked, lead)
         }
     }
 }
@@ -362,12 +354,11 @@ private fun ChannelTabContent(
     repository: CatalogRepository,
     id: String,
     tab: String,
-    refreshes: Int,
     onOpen: (String, String) -> Unit,
     isBlocked: (String?, String?) -> Boolean,
     lead: (@Composable () -> Unit)?
 ) {
-    val list = rememberPagedItems<DiscoveryEntity>("channel-tab", repository, id, tab, refreshes, key = { it.id }) { cursor ->
+    val list = rememberPagedItems<DiscoveryEntity>(CHANNEL_TAB, repository, id, tab, key = { it.id }) { cursor ->
         repository.publicChannelContent(id, tab, cursor).let { it.items to it.cursor }
     }
     val type = when (tab) {
@@ -533,9 +524,8 @@ fun PublicPlaylistScreen(
     modifier: Modifier = Modifier,
     isBlocked: (String?, String?) -> Boolean = { _, _ -> false }
 ) {
-    var attempt by remember(id) { mutableIntStateOf(0) }
     val language = currentLocale().language
-    val result by rememberKeptAnswer("playlist", repository, id, attempt) { readPublic { repository.publicPlaylist(id) } }
+    val answer = rememberKeptAnswer("playlist", repository, id) { readPublic { repository.publicPlaylist(id) } }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(240.dp),
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -543,10 +533,10 @@ fun PublicPlaylistScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val data = result?.getOrNull()
+        val data = answer.result?.getOrNull()
         if (data == null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                if (result == null) CircularProgressIndicator(Modifier.padding(16.dp)) else CollectionRetry { attempt++ }
+                if (answer.result == null) CircularProgressIndicator(Modifier.padding(16.dp)) else CollectionRetry(answer::retry)
             }
         } else {
             val videos = data.videos.filterNot { it.isBlockedBy(isBlocked) }
@@ -651,5 +641,6 @@ private fun sectionTitle(section: PublicChannelSection): Int = when (section.typ
     else -> R.string.discovery_videos
 }
 
+private const val CHANNEL_TAB = "channel-tab"
 private const val COLLABORATIONS_SECTION = "collaborations"
 private val GENERIC_SECTION = Regex("[a-z_]+ section")

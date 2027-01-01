@@ -33,7 +33,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.util.Locale
 import net.alummahnow.core.bridge.CoreError
@@ -45,10 +44,10 @@ import net.alummahnow.core.bridge.model.credit
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.feature.viewer.search.ViewerSearchScreen
+import net.alummahnow.feature.viewer.shorts.opensAsShort
 import net.alummahnow.player.MediaItems
 import net.alummahnow.player.TrackOptions
 import net.alummahnow.player.captions.StockViewCaptions
-import net.alummahnow.player.captions.captionedMediaSources
 import net.alummahnow.player.ui.CaptionSettingsDialog
 import net.alummahnow.player.ui.rememberCaptionStyleState
 
@@ -126,11 +125,13 @@ internal fun TvSearchPlayback(
     live: LiveRepository? = null,
     viewer: TvCreditViewer = TvCreditViewer(),
     /** The video, when it is read already. */
-    first: VideoDetail? = null
+    first: VideoDetail? = null,
+    /** It was not known before that the video is a Short: it opens in the Shorts player instead. */
+    onShort: (VideoDetail) -> Unit = {}
 ) {
     val context = LocalContext.current
     val locale = currentLocale()
-    val player = remember(id) { ExoPlayer.Builder(context).setMediaSourceFactory(captionedMediaSources(context)).build() }
+    val player = remember(id) { tvExoPlayer(context) }
     val captionStyle = rememberCaptionStyleState()
     var captionsOpen by remember(id) { mutableStateOf(false) }
     var failed by remember(id) { mutableStateOf(false) }
@@ -146,6 +147,10 @@ internal fun TvSearchPlayback(
         try {
             val item = if (live == null) {
                 val video = first?.takeIf { it.id == id && attempt == 0 } ?: repository.video(id)
+                if (first == null && video.opensAsShort) {
+                    onShort(video)
+                    return@LaunchedEffect
+                }
                 if (video.playUrl.isNullOrBlank()) throw CoreError.NotFound("playback")
                 credited = video.summary.credit(locale.language)?.let { video.summary.title.resolve(locale) to it }
                 MediaItems.playable(video, locale)

@@ -68,7 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.delay
 import net.alummahnow.core.bridge.catalog.CatalogRepository
 import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoSummary
@@ -82,11 +82,11 @@ import net.alummahnow.design.format.currentLocale
 import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.shorts.QueuedShort
 import net.alummahnow.feature.viewer.shorts.ReadShortAhead
+import net.alummahnow.feature.viewer.shorts.RenewShortOnce
 import net.alummahnow.feature.viewer.shorts.ShortsQueue
 import net.alummahnow.feature.viewer.shorts.ShortsStart
 import net.alummahnow.feature.viewer.shorts.rememberShortClip
 import net.alummahnow.player.R as PlayerR
-import net.alummahnow.player.captions.captionedMediaSources
 import net.alummahnow.player.ui.PlayShort
 import net.alummahnow.player.ui.ShortVideoSurface
 import net.alummahnow.player.ui.rememberPlayerUiState
@@ -116,10 +116,11 @@ private class TvShortsLine(
     private val session: TvShortsSession,
     private val blocked: (String?, String?) -> Boolean
 ) {
-    val shorts: List<QueuedShort> = queue.shorts.filterNot { it.isBlocked(blocked) }
-    val at = shorts.indexOfFirst { it.id == session.shownId }.coerceAtLeast(0)
-    val shown = shorts.getOrNull(at)
-    val next = shorts.getOrNull(at + 1)
+    // Looked up each time: a second press can come before the first one is drawn
+    val shorts: List<QueuedShort> get() = queue.shorts.filterNot { it.isBlocked(blocked) }
+    val at get() = shorts.indexOfFirst { it.id == session.shownId }.coerceAtLeast(0)
+    val shown get() = shorts.getOrNull(at)
+    val next get() = shorts.getOrNull(at + 1)
     val hasPrevious get() = session.isPastLast || at > 0
     val hasNext get() = next != null || queue.hasMore
 
@@ -140,8 +141,7 @@ private class TvShortsLine(
 
     /** Leaves the Short on screen, whose channel is [blocked] now, for the one after it, or the one before. */
     fun leave(blocked: (String?, String?) -> Boolean) {
-        val near = (shorts.drop(at + 1) + shorts.take(at).asReversed()).firstOrNull { !it.isBlocked(blocked) }
-        session.shownId = near?.id
+        session.shownId = queue.near(shown?.id, blocked)
     }
 }
 
@@ -170,6 +170,13 @@ internal fun TvShorts(
     val active = video?.takeUnless { it.isProcessing || it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
     val ui = rememberPlayerUiState(player)
     PlayShort(player, active, goesOn = false)
+    RenewShortOnce(queue, active?.id, ui.hasError) { attempt++ }
+    // A Short repeats for ever: left alone it stops, so the TV's screen saver can come
+    var presses by remember { mutableIntStateOf(0) }
+    LaunchedEffect(presses) {
+        delay(LEFT_ALONE_MS)
+        player.pause()
+    }
     ReadShortAhead(queue, line.next?.id, isOn = active != null)
     KeepScreenOn(ui.isPlaying)
 
@@ -207,7 +214,16 @@ internal fun TvShorts(
     }
     val stage = remember { FocusRequester() }
     val buttons = remember { FocusRequester() }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).mediaKeys(player, line::step).testTag("tv-shorts")) {
+    val page = Modifier
+        .fillMaxSize()
+        .background(Color.Black)
+        .onPreviewKeyEvent {
+            presses++
+            false
+        }
+        .mediaKeys(player, line::step)
+        .testTag("tv-shorts")
+    BoxWithConstraints(page) {
         // In here, where the picture's place is there to take it
         LaunchedEffect(Unit) { stage.requestFocus() }
         // The buttons are gone with the Short they were for, and the focus with them
@@ -238,7 +254,7 @@ internal fun TvShorts(
             if (active != null) {
                 ShortVideoSurface(player, active.summary.thumbnailUrl, Modifier.fillMaxSize())
             } else {
-                if (!isBetween) VideoPoster(line.shown.thumbnailUrl, Modifier.fillMaxSize(), hasBackdrop = false)
+                if (!isBetween) VideoPoster(line.shown?.thumbnailUrl, Modifier.fillMaxSize(), hasBackdrop = false)
                 if (notice == null) CircularProgressIndicator()
             }
         }
@@ -404,11 +420,10 @@ private fun Modifier.mediaKeys(player: Player, step: (Int) -> Unit) = onKeyEvent
     true
 }
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun rememberTvShortsPlayer(): Player {
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).setMediaSourceFactory(captionedMediaSources(context)).build() }
+    val player = remember { tvExoPlayer(context) }
     DisposableEffect(player) { onDispose { player.release() } }
     return player
 }
@@ -438,3 +453,6 @@ private val INFO_TEXT = 70.sp
 private val BUTTONS_WIDTH = 96.dp
 private val BUTTONS_GAP = 12.dp
 private const val SHORT_RATIO = 9f / 16f
+
+/** One hour without a press on the remote. */
+internal const val LEFT_ALONE_MS = 60 * 60 * 1000L

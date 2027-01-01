@@ -16,6 +16,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import net.alummahnow.player.MediaItems
 import net.alummahnow.player.ResumeRules
+import net.alummahnow.player.ui.ShortPlace
 
 /**
  * Whose the app's one player is: the page on top, as the navigation names it, and no other page's. While one page fades
@@ -69,13 +70,19 @@ internal class PagePlayback : ViewModel() {
         return left[page.key]?.takeIf { it.mediaId == page.mediaId }?.startMs
     }
 
+    /** The pages whose link named a time (`?t=`) that was gone to already. */
+    private val timed = mutableSetOf<String>()
+
     /**
-     * Where the Shorts player of [entry] was left, for the way back to the same Short ([mediaId]). Said once: a Short that
-     * is swiped away and back starts again.
+     * How the Shorts player of [entry] was left, for the way back to the same Short ([mediaId]), or the time its link
+     * names. Said once: a Short that is swiped away and back starts again.
      */
-    fun takeStart(entry: NavBackStackEntry, mediaId: String): Long? {
+    fun takePlace(entry: NavBackStackEntry, mediaId: String): ShortPlace? {
         val page = pageOf(entry) ?: return null
-        return left.remove(page.key)?.takeIf { it.mediaId == mediaId }?.startMs
+        val startMs = (entry.arguments?.getLong("t") ?: 0) * MILLIS
+        val isFirst = timed.add(page.key)
+        left.remove(page.key)?.let { mine -> return ShortPlace(mine.startMs, mine.playing).takeIf { mine.mediaId == mediaId } }
+        return ShortPlace(startMs).takeIf { isFirst && startMs > 0 && page.mediaId == mediaId }
     }
 
     /** The navigation moved: [under] is the entry below the one on top. Called before the new page is drawn. */
@@ -99,7 +106,10 @@ internal class PagePlayback : ViewModel() {
                 close(player)
             }
         }
-        if (before != null && !isHeld) left -= before.key
+        if (before != null && !isHeld) {
+            left -= before.key
+            timed -= before.key
+        }
     }
 
     /** Home from the page over it: the video under it goes too, and nothing is left to play from the notification. */
@@ -194,6 +204,8 @@ internal class PagePlayback : ViewModel() {
         return Page("${entry.id}/$id/$from", entry.id, id, isShort = route == Routes.SHORTS)
     }
 }
+
+private const val MILLIS = 1_000L
 
 /** The page [nav] shows on top has the player that [rememberPlayer] connects. */
 @Composable

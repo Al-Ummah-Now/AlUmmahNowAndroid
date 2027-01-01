@@ -102,6 +102,12 @@ fun HomeScreen(
     exploreLink: (@Composable () -> Unit)? = null,
     onOpenUpload: (() -> Unit)? = null
 ) {
+    // All of Home, also the videos under the rows
+    val refresh = {
+        onRetry()
+        timeline?.refresh()
+        Unit
+    }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             HomeUiState.Loading -> {
@@ -114,15 +120,16 @@ fun HomeScreen(
                     }
                 }
             }
-            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), onRetry, onOpenSettings, accountControl, onOpenSearch)
-            is HomeUiState.Content -> PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = onRetry) {
+            is HomeUiState.Error -> HomeError(stringResource(state.kind.message), refresh, onOpenSettings, accountControl, onOpenSearch)
+            is HomeUiState.Content -> PullToRefreshBox(state.isRefreshing || timeline?.isRefreshing == true, refresh) {
                 val locale = currentLocale()
                 val cardWidth = railCardWidth()
                 BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
                     val columns = if (maxWidth >= 600.dp) (maxWidth / 360.dp).toInt().coerceAtLeast(2) else 1
                     val firstRow = state.rails.firstRowOfVideos()
                     val shortsRow: LazyListScope.() -> Unit = {
-                        homeShorts(shorts, if (columns > 1) ShortsRowSize.TABLET else ShortsRowSize.PHONE, onShort, onAllShorts)
+                        val size = if (columns > 1) ShortsRowSize.TABLET else ShortsRowSize.PHONE
+                        homeShorts(shorts, size, onShort, onSeeAll = onAllShorts)
                     }
                     LazyColumn(Modifier.fillMaxSize()) {
                         item(key = "header") {

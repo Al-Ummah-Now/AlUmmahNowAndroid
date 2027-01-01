@@ -34,7 +34,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,12 +85,15 @@ fun ExploreScreen(
 ) {
     val locale = currentLocale()
     var language by rememberSaveable { mutableStateOf<String?>(null) }
-    var trendingAttempt by rememberSaveable { mutableIntStateOf(0) }
-    var exploreAttempt by rememberSaveable { mutableIntStateOf(0) }
-    val trending by exploreLoad("trending", catalog, language, trendingAttempt) { catalog.exploreTrending(language) }
-    val explore by exploreLoad("explore", catalog, language, exploreAttempt) { catalog.discoveryExplore(language) }
-    val streams by exploreLoad("explore-live", live, null, 0) { live?.streams(LiveStatus.LIVE).orEmpty() }
-    val liveNow = streams?.getOrNull().orEmpty()
+    val trendingAnswer = rememberKeptAnswer("trending", catalog, language) { readExplore { catalog.exploreTrending(language) } }
+    val exploreAnswer = rememberKeptAnswer("explore", catalog, language) { readExplore { catalog.discoveryExplore(language) } }
+    val trending = trendingAnswer.result
+    val explore = exploreAnswer.result
+    // Live ends and begins: what is shown stands only until it is asked for again
+    val streams = rememberKeptAnswer("explore-live", live, freshMs = LIVE_FRESH_MS) {
+        readExplore { live?.streams(LiveStatus.LIVE).orEmpty() }
+    }
+    val liveNow = streams.result?.getOrNull().orEmpty()
         .filterNot { anyBlocked(it.channelId, it.channelName, it.collaborators, isBlocked) }
 
     LazyColumn(
@@ -112,7 +114,7 @@ fun ExploreScreen(
         item {
             when {
                 trending == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-                trending?.isFailure == true -> ExploreRetry { trendingAttempt++ }
+                trending?.isFailure == true -> ExploreRetry(trendingAnswer::retry)
                 else -> {
                     val rail = trending?.getOrNull()
                     val videos = rail?.videos.orEmpty().filterNot { it.isBlockedBy(isBlocked) }
@@ -124,7 +126,7 @@ fun ExploreScreen(
         }
         val data = explore?.getOrNull()
         if (explore == null) item { CircularProgressIndicator(Modifier.padding(16.dp)) }
-        if (explore?.isFailure == true) item { ExploreRetry { exploreAttempt++ } }
+        if (explore?.isFailure == true) item { ExploreRetry(exploreAnswer::retry) }
         val categories = data?.categories.orEmpty().filter { it.count > 0 }
         if (categories.isNotEmpty()) {
             exploreSection(R.string.explore_categories) { ExploreTopics(categories, locale.language, onCategory) }
@@ -166,15 +168,13 @@ fun ExploreScreen(
     }
 }
 
-@Composable
-private fun <T> exploreLoad(name: String, source: Any?, language: String?, attempt: Int, read: suspend () -> T) =
-    rememberKeptAnswer(name, source, language, attempt) {
-        try {
-            Result.success(read())
-        } catch (error: CoreError) {
-            Result.failure(error)
-        }
-    }
+private suspend fun <T> readExplore(read: suspend () -> T): Result<T> = try {
+    Result.success(read())
+} catch (error: CoreError) {
+    Result.failure(error)
+}
+
+private const val LIVE_FRESH_MS = 60_000L
 
 /** A titled part of Explore; the empty search shows the same ones ([net.alummahnow.feature.viewer.search.EmptySearch]). */
 internal fun LazyListScope.exploreSection(title: Int, content: @Composable () -> Unit) {

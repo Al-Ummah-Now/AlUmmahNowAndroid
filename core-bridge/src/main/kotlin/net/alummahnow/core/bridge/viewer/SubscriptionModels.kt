@@ -1,8 +1,12 @@
 package net.alummahnow.core.bridge.viewer
 
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** A channel the account is subscribed to. [names]: its name in other languages; [latestVideoAt]: null without a public video. */
 data class SubscribedChannel(
@@ -84,7 +88,13 @@ object SubscriptionChanges {
     private val flow = MutableSharedFlow<SubscriptionChange>(extraBufferCapacity = 16)
     val changes: SharedFlow<SubscriptionChange> = flow.asSharedFlow()
 
+    private val changed = MutableStateFlow(0)
+
+    /** Goes up with every channel that comes or goes: a list of their videos read under another number is out of date. */
+    val round: StateFlow<Int> = changed.asStateFlow()
+
     fun tell(change: SubscriptionChange) {
+        if (change !is SubscriptionChange.Visited) changed.update { it + 1 }
         flow.tryEmit(change)
     }
 }

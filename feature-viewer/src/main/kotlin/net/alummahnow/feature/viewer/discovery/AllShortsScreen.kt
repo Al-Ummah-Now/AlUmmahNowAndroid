@@ -49,8 +49,9 @@ fun AllShortsScreen(
     val isEndNear by remember {
         derivedStateOf { grid.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - NEAR_THE_END } }
     }
-    LaunchedEffect(isEndNear, list.items.size, list.isLoading) {
-        val isIdle = !list.isLoading && !list.hasFailed
+    LaunchedEffect(isEndNear, list.items.size, shown.size, list.isLoading) {
+        list.shows(shown.size)
+        val isIdle = !list.isLoading && !list.hasFailed && !list.isPaused
         if (isEndNear && list.hasMore && isIdle) list.more()
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -67,6 +68,9 @@ fun AllShortsScreen(
                 when {
                     list.isLoading -> CircularProgressIndicator(Modifier.padding(16.dp))
                     list.hasFailed -> Button(list::retry, Modifier.padding(16.dp)) { Text(stringResource(R.string.discovery_retry)) }
+                    list.isPaused -> Button(list::goOn, Modifier.padding(16.dp).testTag("all-shorts-more")) {
+                        Text(stringResource(R.string.discovery_more))
+                    }
                     shown.isEmpty() && !list.hasMore -> Text(stringResource(R.string.discovery_empty), Modifier.padding(16.dp))
                 }
             }

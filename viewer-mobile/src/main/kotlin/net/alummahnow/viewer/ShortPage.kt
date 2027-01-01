@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -109,7 +110,9 @@ import net.alummahnow.feature.watch.R as WatchR
 import net.alummahnow.feature.watch.WatchComments
 import net.alummahnow.player.R as PlayerR
 import net.alummahnow.player.ui.PlayerExtras
+import net.alummahnow.player.ui.PlayerPictureInPicture
 import net.alummahnow.player.ui.PlayerSettingsSheet
+import net.alummahnow.player.ui.ShortPlace
 import net.alummahnow.player.ui.ShortVideoSurface
 import net.alummahnow.player.ui.rememberCaptionStyleState
 import net.alummahnow.player.ui.rememberCaptionsSwitch
@@ -128,10 +131,18 @@ internal data class ShortsHooks(
     val onOpenUrl: ((String) -> Unit)? = null,
     /** The address was a normal video's. */
     val onOtherVideo: ((String) -> Unit)? = null,
-    /** Where this Short was left when another page opened over the player, said once. */
-    val takeStart: (String) -> Long? = { null },
+    /** How this Short was left when another page opened over the player, said once. */
+    val takePlace: (String) -> ShortPlace? = { null },
+    val window: ShortWindow = ShortWindow(),
     /** Keeps the watch history while the Short is on screen. */
     val record: @Composable (VideoDetail) -> Unit = {}
+)
+
+/** The small window: whether the app is in it, what it learns from the player, and whether it says now if that plays. */
+internal class ShortWindow(
+    val isOpen: Boolean = false,
+    val pip: PlayerPictureInPicture? = null,
+    val decidesPlayback: () -> Boolean = { isOpen }
 )
 
 /** Who watches, and what they can do with the channel and the comments. */
@@ -148,12 +159,11 @@ internal class ShortPages(val hasPrevious: Boolean, val hasNext: Boolean, val pa
 
 /**
  * The picture is [width] wide with [side] free on each side: the buttons stand [isBeside] it, and the title [isUnder] it,
- * where there is room, else over it. On a phone on its side ([isLow]) the title stands before the picture and the buttons,
- * two in a row, after it.
+ * where there is room, else over it. In a low window, such as a phone on its side ([isLow]), the buttons stand in a row at
+ * the top, without their counts, and the title before the picture where there is room for it ([isTitleBefore]).
  */
-internal class ShortLayout(val width: Dp, private val side: Dp, val isBeside: Boolean, val isUnder: Boolean) {
-    val isLow = isBeside && !isUnder && side >= LOW_ACTIONS_WIDTH + ACTIONS_WIDTH
-    val end get() = side + width
+internal class ShortLayout(val width: Dp, private val side: Dp, val isBeside: Boolean, val isUnder: Boolean, val isLow: Boolean) {
+    val isTitleBefore = isLow && side >= TITLE_WIDTH
     val before = Modifier.width(side)
     val picture = Modifier.width(width).fillMaxHeight().padding(bottom = if (isUnder) INFO_HEIGHT else 0.dp)
 }
@@ -165,7 +175,7 @@ internal fun shortLayout(room: Dp, height: Dp): ShortLayout {
     val low = widthIn(height - INFO_HEIGHT)
     val isUnder = height >= TALL && isBeside(low)
     val width = if (isUnder) low else widthIn(height)
-    return ShortLayout(width, (room - width) / 2, isBeside(width), isUnder)
+    return ShortLayout(width, (room - width) / 2, isBeside(width), isUnder, isLow = height < LOW)
 }
 
 internal fun Modifier.besidePicture(layout: ShortLayout) = offset(x = (layout.width + ACTIONS_WIDTH) / 2)
@@ -218,7 +228,7 @@ internal fun BoxScope.ShortPage(
     var aboutOpen by rememberSaveable(clip.id) { mutableStateOf(false) }
     var infoHeight by remember { mutableIntStateOf(0) }
     val turns = shortTurns(pages)
-    val overPicture = if (layout.isBeside) 0.dp else ACTIONS_WIDTH
+    val overPicture = if (layout.isBeside || layout.isLow) 0.dp else ACTIONS_WIDTH
     val surface: @Composable (Modifier, Dp) -> Unit = { modifier, underCaptions ->
         ShortVideoSurface(
             player,
@@ -226,7 +236,8 @@ internal fun BoxScope.ShortPage(
             modifier,
             captionRoom = PaddingValues(start = 16.dp, end = 16.dp + overPicture, bottom = underCaptions + 8.dp),
             credits = hooks.credits,
-            actions = turns
+            actions = turns,
+            pip = hooks.window.pip
         )
     }
     val info: @Composable (Modifier) -> Unit = { modifier ->
@@ -242,7 +253,7 @@ internal fun BoxScope.ShortPage(
                     .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 12.dp)
             )
         }
-    } else if (layout.isLow) {
+    } else if (layout.isTitleBefore) {
         surface(layout.picture.semantics { paneTitle = title }, 0.dp)
         info(
             layout.before.align(Alignment.BottomStart)
@@ -262,7 +273,7 @@ internal fun BoxScope.ShortPage(
             )
         }
     }
-    ShortButtons(layout) { ShortActions(clip, player, engagement, vm, people, hooks) { aboutOpen = true } }
+    ShortButtons(layout) { ShortActions(clip, player, engagement, vm, people, hooks, hasCounts = !layout.isLow) { aboutOpen = true } }
     ShortSheet(clip, player, people, aboutOpen, { aboutOpen = it }) {
         ShortAbout(clip, title, engagement, vm::toggleWatchLater, hooks)
     }
@@ -270,21 +281,17 @@ internal fun BoxScope.ShortPage(
 }
 
 /** Where the buttons stand. What does not fit, as with large text, scrolls. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BoxScope.ShortButtons(layout: ShortLayout, buttons: @Composable () -> Unit) {
     if (layout.isLow) {
-        FlowRow(
-            Modifier.align(Alignment.BottomStart)
-                .offset(x = layout.end)
+        // Between Back and Search, and at Search's side
+        Row(
+            Modifier.align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(bottom = 12.dp)
-                .width(LOW_ACTIONS_WIDTH)
-                .verticalScroll(rememberScrollState())
+                .padding(start = TURNS_TOP, top = 8.dp, end = TURNS_TOP)
+                .horizontalScroll(rememberScrollState())
                 .testTag("short-actions"),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            maxItemsInEachRow = 2
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) { buttons() }
         return
     }
@@ -477,6 +484,7 @@ private fun ShortActions(
     vm: EngagementViewModel,
     people: ShortPeople,
     hooks: ShortsHooks,
+    hasCounts: Boolean,
     onComments: () -> Unit
 ) {
     val context = LocalContext.current
@@ -484,7 +492,7 @@ private fun ShortActions(
     ShortAction(
         if (engagement.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
         stringResource(if (engagement.liked) ViewerR.string.viewer_unlike else ViewerR.string.viewer_like),
-        compactCount(engagement.likes),
+        compactCount(engagement.likes).takeIf { hasCounts },
         vm::toggleLike,
         Modifier.testTag("short-like")
     )
@@ -495,12 +503,12 @@ private fun ShortActions(
         VideoComments(people.viewer, people.userId, thread, people.community, people.onSignIn, control) { count, open ->
             val label = stringResource(ViewerR.string.viewer_comments)
             val caption = count?.takeIf { it > 0 }?.let { compactCount(it.toLong()) } ?: label
-            ShortAction(Icons.AutoMirrored.Outlined.Comment, label, caption, open, Modifier.testTag("short-comments"))
+            ShortAction(Icons.AutoMirrored.Outlined.Comment, label, caption.takeIf { hasCounts }, open, Modifier.testTag("short-comments"))
         }
     }
     val shareLabel = stringResource(R.string.shorts_share)
     val shares = clip.sharesCount?.takeIf { it > 0 }?.let { compactCount(it) } ?: shareLabel
-    ShortAction(Icons.Outlined.Share, shareLabel, shares, {
+    ShortAction(Icons.Outlined.Share, shareLabel, shares.takeIf { hasCounts }, {
         val url = "${BuildConfig.WEB_BASE_URL.trimEnd('/')}/$language/shorts/${Uri.encode(clip.id)}"
         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
         context.startActivity(Intent.createChooser(share, null))
@@ -593,20 +601,22 @@ private fun ShortMenu(clip: VideoDetail, player: Player, engagement: EngagementS
 }
 
 @Composable
-private fun ShortAction(icon: ImageVector, label: String, caption: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ShortAction(icon: ImageVector, label: String, caption: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         ShortButton(icon, label, onClick, modifier)
-        Text(
-            caption,
-            color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .background(Color.Black.copy(alpha = .60f), CircleShape)
-                .padding(horizontal = 6.dp, vertical = 1.dp)
-        )
+        if (caption != null) {
+            Text(
+                caption,
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .background(Color.Black.copy(alpha = .60f), CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            )
+        }
     }
 }
 
@@ -623,7 +633,9 @@ internal fun ShortButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 }
 
 private val ACTIONS_WIDTH = 72.dp
-internal val LOW_ACTIONS_WIDTH = 144.dp
+
+/** The title and the channel with Subscribe, before the picture. */
+private val TITLE_WIDTH = 216.dp
 
 /** Under Back and Search. */
 internal val TURNS_TOP = 64.dp
@@ -634,6 +646,9 @@ private val INFO_HEIGHT = 132.dp
 
 /** Lower pages, such as a phone on its side, have no room for the title under the picture. */
 private val TALL = 600.dp
+
+/** Phones on their side, and the halves of a split screen: the column of buttons does not fit. */
+private val LOW = 480.dp
 private const val SHORT_RATIO = 9f / 16f
 private const val MILLIS = 1_000L
 private const val FEW_LINES = 3
