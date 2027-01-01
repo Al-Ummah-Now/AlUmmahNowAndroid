@@ -67,7 +67,8 @@ internal fun ChannelDrafts.unsavedWork(): List<UnsavedWork> {
 @Composable
 private fun <T> isTrue(state: StateFlow<T>, test: (T) -> Boolean): Boolean = key(state) {
     val answers = remember { state.map(test).distinctUntilChanged() }
-    answers.collectAsStateWithLifecycle(test(state.value)).value
+    val now = remember { test(state.value) }
+    answers.collectAsStateWithLifecycle(now).value
 }
 
 /** The page says with this whether it has such [work], for as long as it is open. */
