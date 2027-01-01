@@ -440,7 +440,8 @@ fun StudioApp(
         id != selected?.id && (channelsState as? ChannelsUiState.Content)?.channels.orEmpty().any { it.id == id }
     }
     val isLeavingChannel = accountToOpen != null || channelToOpen != null
-    val lost = listOfNotNull(unsaved) + drafts?.unsavedWork().orEmpty().filter { isLeavingChannel }
+    val drafted = drafts?.unsavedWork().orEmpty()
+    val lost = listOfNotNull(unsaved) + drafted.filter { isLeavingChannel }
     // Nor over changes that are not saved
     val linkToOpen = arrivedLink.takeIf { lost.isEmpty() }
     // Whose channel it is for is asked at once: that closes nothing
@@ -521,6 +522,13 @@ fun StudioApp(
             stayOnThisAccount()
         }
     }
+    var leaving by remember(current.userId, selected?.id) { mutableStateOf<Leaving?>(null) }
+
+    /** What the person chose closes this channel, with its upload form and its editor: [go] waits for the answer when they hold work. */
+    fun leaveChannel(go: () -> Unit) {
+        val work = listOfNotNull(unsaved) + drafted
+        if (work.isEmpty()) go() else leaving = Leaving(work, go)
+    }
     // A video's or an invitation's link is known to go somewhere only once its channel is found
     val isLinkReady = pendingLink?.let { it.channelId != null || (it.videoId ?: it.collaborationId) == null } == true
     val hasArrived = isLinkReady || handOff != null || invitationsWanted
@@ -533,7 +541,7 @@ fun StudioApp(
             onStay = ::dropArrived
         )
     } else if (lost.isNotEmpty() && hasArrived) {
-        LinkDiscardDialog(
+        DiscardWorkDialog(
             lost,
             onDiscard = {
                 // The page closes, with the channel where it is for another one, and what waited goes on
@@ -545,6 +553,17 @@ fun StudioApp(
             },
             onStay = ::dropArrived
         )
+    } else {
+        leaving?.let { asked ->
+            DiscardWorkDialog(
+                asked.work,
+                onDiscard = {
+                    leaving = null
+                    asked.go()
+                },
+                onStay = { leaving = null }
+            )
+        }
     }
 
     // The stream belongs to the app: this only says which page is open, on air it opens by itself with the app.
@@ -823,8 +842,10 @@ fun StudioApp(
                 invitations,
                 channels = (channelsState as? ChannelsUiState.Content)?.channels.orEmpty(),
                 onOpenChannel = { id ->
-                    teamPages.invitations = false
-                    channels.select(id)
+                    leaveChannel {
+                        teamPages.invitations = false
+                        channels.select(id)
+                    }
                 },
                 onBack = { teamPages.invitations = false }
             )
@@ -1169,6 +1190,23 @@ fun StudioApp(
         }
     }
 
+    fun signOut(userId: String) {
+        // Signing out the last account removes this screen: the rest must still run.
+        container.appScope.launch {
+            // Their stream ends first, and the server is told while the account's token still works.
+            live?.leave(userId)
+            // While the account's token still works: the server row goes and the install id rotates.
+            if (userId == current.userId) push?.unregisterBeforeSignOut()
+            attempt("auth", "sign-out") { session.signOut(userId) }.fold(
+                onSuccess = { logoutUrl ->
+                    container.forget(userId)
+                    // End the browser session too, so the next sign-in asks for credentials.
+                    openInBrowser(logoutUrl)
+                },
+                onFailure = { snackbar.showSnackbar(resources.studioText(it.studioMessage())) }
+            )
+        }
+    }
     if (sheetOpen) {
         AccountSheet(
             accounts = accounts,
@@ -1176,33 +1214,23 @@ fun StudioApp(
             channel = selected,
             onSwitchAccount = {
                 sheetOpen = false
-                runCatching { session.switchTo(it) }.onFailure { e -> AunLog.e("auth", "switch failed", e) }
+                leaveChannel {
+                    runCatching { session.switchTo(it) }.onFailure { e -> AunLog.e("auth", "switch failed", e) }
+                }
             },
             onAddAccount = {
                 sheetOpen = false
-                startSignIn(SignInMode.ADD_ACCOUNT)
+                // Studio goes to the added account as soon as it is signed in
+                leaveChannel { startSignIn(SignInMode.ADD_ACCOUNT) }
             },
             onSignOut = { userId ->
                 sheetOpen = false
-                // Signing out the last account removes this screen: the rest must still run.
-                container.appScope.launch {
-                    // Their stream ends first, and the server is told while the account's token still works.
-                    live?.leave(userId)
-                    // While the account's token still works: the server row goes and the install id rotates.
-                    if (userId == current.userId) push?.unregisterBeforeSignOut()
-                    attempt("auth", "sign-out") { session.signOut(userId) }.fold(
-                        onSuccess = { logoutUrl ->
-                            container.forget(userId)
-                            // End the browser session too, so the next sign-in asks for credentials.
-                            openInBrowser(logoutUrl)
-                        },
-                        onFailure = { snackbar.showSnackbar(resources.studioText(it.studioMessage())) }
-                    )
-                }
+                // Another account's sign-out closes nothing here
+                if (userId == current.userId) leaveChannel { signOut(userId) } else signOut(userId)
             },
             onSwitchChannel = {
                 sheetOpen = false
-                channels.clearSelection()
+                leaveChannel(channels::clearSelection)
             },
             onDismiss = { sheetOpen = false },
             onAddPasskey = if (authenticator.isSupported && current.userId !in passkeyAddHidden) {
@@ -1244,7 +1272,7 @@ fun StudioApp(
                 val hasCollaborationSettings = collaborations != null && collaborationsOf != null
                 TeamRows(
                     onPermissions = if (hasTeam && selected?.showsPermissions == true) closing(teamPages::openPermissions) else null,
-                    onLeave = if (hasTeam && selected?.canLeave == true) closing { teamPages.leaving = true } else null,
+                    onLeave = if (hasTeam && selected?.canLeave == true) closing { leaveChannel { teamPages.leaving = true } } else null,
                     invitations = invitationsState?.count ?: 0,
                     onInvitations = closing { teamPages.invitations = true },
                     onCollaborations = closing(teamPages::openCollaborations).takeIf { hasCollaborationSettings }
