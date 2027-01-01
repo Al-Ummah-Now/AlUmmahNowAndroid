@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -20,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.alummahnow.core.bridge.model.VideoSummary
+import net.alummahnow.core.bridge.viewer.SubscriptionChanges
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.SectionHeader
 import net.alummahnow.feature.home.rememberVideoFeed
@@ -32,6 +35,7 @@ import net.alummahnow.feature.viewer.subscriptions.noVideosText
 import net.alummahnow.feature.viewer.subscriptions.rememberSubscriptionRow
 
 /** The newest videos of the subscribed channels, under those channels. The two load, fail and are empty on their own. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SubscriptionFeed(
     repository: ViewerRepository,
@@ -44,7 +48,9 @@ internal fun SubscriptionFeed(
     channelBlocked: (String?, String?) -> Boolean,
     header: @Composable () -> Unit
 ) {
-    val feed = rememberVideoFeed(userId, isKept = true, repository::subscriptionFeed)
+    // Another account or channel of it, or a channel that came or went: another list
+    val round by SubscriptionChanges.round.collectAsStateWithLifecycle()
+    val feed = rememberVideoFeed(Triple(userId, repository.actingChannelId, round), isKept = true, repository::subscriptionFeed)
     val row = rememberSubscriptionRow(repository, userId)
     val channels by row.state.collectAsStateWithLifecycle()
     val videos = filter(feed.videos)
@@ -53,16 +59,24 @@ internal fun SubscriptionFeed(
             header()
             BoxWithConstraints {
                 val columns = (maxWidth / 300.dp).toInt().coerceAtLeast(1)
-                LazyColumn(Modifier.fillMaxSize().testTag("subscriptions")) {
-                    item("channels") {
-                        SubscriptionRow(
-                            channels,
-                            SubscriptionRowActions({ onChannel(it.id) }, onAllSubscriptions, row::refresh, row::loadMore),
-                            isBlocked = channelBlocked
-                        )
+                PullToRefreshBox(
+                    isRefreshing = feed.isRefreshing,
+                    onRefresh = {
+                        feed.refresh()
+                        row.refresh()
                     }
-                    if (channels.none && feed.isEmpty) item("none") { NoSubscriptions(onFindChannels) }
-                    videoFeed(feed, videos, title = null, onVideo, noVideosText(channels), columns)
+                ) {
+                    LazyColumn(Modifier.fillMaxSize().testTag("subscriptions")) {
+                        item("channels") {
+                            SubscriptionRow(
+                                channels,
+                                SubscriptionRowActions({ onChannel(it.id) }, onAllSubscriptions, row::refresh, row::loadMore),
+                                isBlocked = channelBlocked
+                            )
+                        }
+                        if (channels.none && feed.isEmpty) item("none") { NoSubscriptions(onFindChannels) }
+                        videoFeed(feed, videos, title = null, onVideo, noVideosText(channels), columns)
+                    }
                 }
             }
         }

@@ -54,4 +54,13 @@ fun ReadShortAhead(queue: ShortsQueue, id: String?, isOn: Boolean) {
     }
 }
 
+/**
+ * The Short's address stopped working, as it does after some hours: the first time [hasError] is true a new one is asked
+ * for by itself, and [onAgain] reads it. The next time the viewer is told.
+ */
+@Composable
+fun RenewShortOnce(queue: ShortsQueue, id: String?, hasError: Boolean, onAgain: () -> Unit) {
+    LaunchedEffect(queue, id, hasError) { if (id != null && hasError && queue.renew(id)) onAgain() }
+}
+
 private const val PROCESSING_POLL_MS = 15_000L

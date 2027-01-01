@@ -110,7 +110,7 @@ import net.alummahnow.feature.home.HomeScreen
 import net.alummahnow.feature.home.HomeUiState
 import net.alummahnow.feature.home.HomeViewModel
 import net.alummahnow.feature.home.KeepShortsFresh
-import net.alummahnow.feature.home.rememberVideoFeed
+import net.alummahnow.feature.home.rememberLatest
 import net.alummahnow.feature.home.toCard
 import net.alummahnow.feature.live.LiveListScreen
 import net.alummahnow.feature.live.LiveListUiState
@@ -305,12 +305,19 @@ object Routes {
     const val EXPLORE = "explore"
     const val SUBSCRIPTIONS = "subscriptions"
     const val ALL_SUBSCRIPTIONS = "subscriptions/all"
-    const val SHORTS = "shorts?start={start}&channel={channel}"
+    const val SHORTS = "shorts?start={start}&channel={channel}&t={t}"
     const val ALL_SHORTS = "all-shorts"
 
-    /** The Shorts player at [id]. Opened on a channel's page ([channelId]), it goes on with that channel's Shorts. */
-    fun shorts(id: String? = null, channelId: String? = null): String {
-        val query = listOfNotNull(id?.let { "start=${Uri.encode(it)}" }, channelId?.let { "channel=${Uri.encode(it)}" })
+    /**
+     * The Shorts player at [id]. Opened on a channel's page ([channelId]), it goes on with that channel's Shorts.
+     * [startSeconds] is a link's `?t=`.
+     */
+    fun shorts(id: String? = null, channelId: String? = null, startSeconds: Long? = null): String {
+        val query = listOfNotNull(
+            id?.let { "start=${Uri.encode(it)}" },
+            channelId?.let { "channel=${Uri.encode(it)}" },
+            startSeconds?.takeIf { it > 0 }?.let { "t=$it" }
+        )
         return "shorts" + if (query.isEmpty()) "" else "?" + query.joinToString("&")
     }
     const val CHANNEL = "channel/{id}?handle={handle}"
@@ -372,7 +379,7 @@ internal fun BrowsingHeader(
 /** The in-app route for a parsed link, or null when the viewer has no screen for it (it opens on the site). */
 internal fun linkRoute(link: AppLink, startSeconds: Long? = null): String? = when (link) {
     is AppLink.Video -> Routes.watch(link.id, startSeconds)
-    is AppLink.Short -> Routes.shorts(link.id)
+    is AppLink.Short -> Routes.shorts(link.id, startSeconds = startSeconds)
     is AppLink.Live -> Routes.live(link.id)
     is AppLink.Post -> Routes.post(link.id)
     is AppLink.Playlist -> Routes.playlist(link.id)
@@ -625,7 +632,7 @@ internal fun ViewerNavHost(
                 else -> nav.navigate(Routes.shorts()) { popUpTo(entry.destination.id) { inclusive = true } }
             }
         }
-        BrowsingNavigation(BrowseTab.SHORTS, onTab, openMore) { modifier ->
+        BrowsingNavigation(BrowseTab.SHORTS, onTab, openMore, isBare = inPip) { modifier ->
             Box(modifier) {
                 // Another start is another player: its first Short is on screen, not the page the last one was at
                 key(start) {
@@ -641,8 +648,11 @@ internal fun ViewerNavHost(
                         hooks = ShortsHooks(
                             credits = playerCredits,
                             // A guest's report is the website's page; with an account it is a sheet here
-                            onReport = { openPage("$siteRoot/report") },
-                            takeStart = { playback.takeStart(entry, it) },
+                            onReport = { openPage(ViewerReportUrls.videoUrl(it.id, locale.language, BuildConfig.WEB_HOST)) },
+                            takePlace = { playback.takePlace(entry, it) },
+                            window = ShortWindow(inPip, rememberPlayerPictureInPicture(pip, player)) {
+                                pip?.decidesPlayback ?: inPip
+                            },
                             onOpenUrl = { url ->
                                 val link = AppLinkParser.parseInvocation(url, BuildConfig.WEB_HOST)
                                 val route = link?.let { linkRoute(it.link, it.startSeconds) }
@@ -776,6 +786,9 @@ internal fun ViewerNavHost(
                     nullable = true
                     defaultValue = null
                 }
+            } + navArgument("t") {
+                type = NavType.LongType
+                defaultValue = 0L
             }
         ) { entry ->
             val id = entry.arguments?.getString("start")
@@ -796,7 +809,7 @@ internal fun ViewerNavHost(
         }
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.catalog, locale.language))
-            val timeline = rememberVideoFeed(container.catalog, isKept = true, container.catalog::newestVideos)
+            val timeline = rememberLatest(container.catalog, isKept = true)
             val timelineVideos = remember(timeline.videos, blockedEntries) { container.blockStore.filterVideos(timeline.videos) }
             val state by vm.state.collectAsStateWithLifecycle()
             val shorts by vm.shorts.collectAsStateWithLifecycle()

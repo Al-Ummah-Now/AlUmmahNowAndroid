@@ -73,6 +73,7 @@ import net.alummahnow.feature.viewer.discovery.PublicPlaylistScreen
 import net.alummahnow.feature.viewer.explore.ExploreScreen
 import net.alummahnow.feature.viewer.hideChannelSubscription
 import net.alummahnow.feature.viewer.rememberCreatorNavigation
+import net.alummahnow.feature.viewer.shorts.ReadVideo
 import net.alummahnow.feature.viewer.shorts.ShortsStart
 import net.alummahnow.feature.viewer.shorts.opensAsShort
 
@@ -177,7 +178,11 @@ internal fun TvApp(
     var collections by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var shorts by remember { mutableStateOf<TvShortsSession?>(null) }
     var opening by remember { mutableStateOf<ShortsStart?>(null) }
-    var videoRead by remember { mutableStateOf<VideoDetail?>(null) }
+    var videoRead by remember { mutableStateOf<ReadVideo?>(null) }
+    var listId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Back from all the Shorts: the remote is on See all again
+    var isFromAllShorts by remember { mutableStateOf(false) }
     val blockedEntries by blocks.entries.collectAsStateWithLifecycle()
     val isBlocked: (String?, String?) -> Boolean = remember(blocks, blockedEntries) { { id, name -> blocks.isChannelBlocked(id, name) } }
     var liveVideo by rememberSaveable { mutableStateOf(false) }
@@ -217,6 +222,7 @@ internal fun TvApp(
         val session = shorts
         onDispose { session?.viewModelStore?.clear() }
     }
+    LaunchedEffect(screen) { if (screen != TvScreen.Home) isFromAllShorts = screen == TvScreen.Shorts }
     LaunchedEffect(currentUser) { if (currentUser != null) shorts?.isSigningIn = false }
     LaunchedEffect(currentUser, screen) {
         if (currentUser != null && screen == TvScreen.SignIn) {
@@ -245,9 +251,10 @@ internal fun TvApp(
         collections = ArrayList(collections.dropLast(1))
         if (collections.isEmpty()) screen = collectionParent
     }
-    fun showVideo(id: String, isLive: Boolean = false, read: VideoDetail? = null) {
+    fun showVideo(id: String, isLive: Boolean = false, read: VideoDetail? = null, fromList: String? = null) {
         videoId = id
-        videoRead = read
+        videoRead = read?.let(::ReadVideo)
+        listId = fromList
         liveVideo = isLive
         parentScreen = screen
         screen = TvScreen.Video
@@ -267,7 +274,7 @@ internal fun TvApp(
         } catch (_: CoreError) {
             null
         }
-        if (video?.opensAsShort == true) shorts = TvShortsSession(start, video) else showVideo(id, read = video)
+        if (video?.opensAsShort == true) shorts = TvShortsSession(start, video) else showVideo(id, read = video, fromList = start.listId)
         opening = null
     }
     fun openItem(type: String, id: String) {
@@ -306,7 +313,7 @@ internal fun TvApp(
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                         if (catalog != null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TvAction(stringResource(R.string.tv_search), initialFocus = true) {
+                                TvAction(stringResource(R.string.tv_search), initialFocus = !isFromAllShorts) {
                                     category = null
                                     searchParent = TvScreen.Home
                                     screen = TvScreen.Search
@@ -330,7 +337,9 @@ internal fun TvApp(
                                     Modifier.weight(1f),
                                     blocks,
                                     onAllShorts = { screen = TvScreen.Shorts },
-                                    onShort = { openShort(it) }
+                                    onShort = { openShort(it) },
+                                    isOnAllShorts = isFromAllShorts,
+                                    onNoShorts = { isFromAllShorts = false }
                                 ) { playVideo(it) }
                             }
                         } else {
@@ -546,7 +555,10 @@ internal fun TvApp(
                     TvScreen.Video -> if (catalog != null) {
                         videoId?.let { id ->
                             val viewer = TvCreditViewer(accountContent?.viewer, currentUser, access?.channelIds.orEmpty(), discoverySignIn)
-                            TvSearchPlayback(catalog, id, live.takeIf { liveVideo }, viewer, videoRead)
+                            TvSearchPlayback(catalog, id, live.takeIf { liveVideo }, viewer, videoRead?.whileGood()) { video ->
+                                screen = parentScreen
+                                shorts = TvShortsSession(ShortsStart(id, listId = listId), video)
+                            }
                         }
                     }
                 }

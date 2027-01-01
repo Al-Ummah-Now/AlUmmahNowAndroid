@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -31,12 +28,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -66,18 +67,21 @@ import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.VideoPoster
 import net.alummahnow.design.theme.DarkHeaderBehindStatusBar
 import net.alummahnow.feature.viewer.R as ViewerR
+import net.alummahnow.feature.viewer.shorts.QueuedShort
 import net.alummahnow.feature.viewer.shorts.ReadShortAhead
+import net.alummahnow.feature.viewer.shorts.RenewShortOnce
 import net.alummahnow.feature.viewer.shorts.ShortsQueue
 import net.alummahnow.feature.viewer.shorts.ShortsStart
 import net.alummahnow.feature.viewer.shorts.opensAsShort
 import net.alummahnow.feature.viewer.shorts.rememberShortClip
 import net.alummahnow.player.ui.PlayShort
+import net.alummahnow.player.ui.ShortVideoSurface
 import net.alummahnow.player.ui.rememberPlayerUiState
 
 /**
  * The Shorts player: one Short fills the page, starts at once and repeats; a swipe goes to the next or the previous
- * one ([ShortsQueue] says which). A tap pauses. It never leaves for a normal video by itself and has no small window.
- * [first] is the Short opened, when it is read already. Without [onBack] it is a place of the app's bar.
+ * one ([ShortsQueue] says which). A tap pauses. It never leaves for a normal video by itself. In the small window the
+ * picture shows alone. [first] is the Short opened, when it is read already. Without [onBack] it is a place of the app's bar.
  */
 @Composable
 internal fun ShortsReel(
@@ -95,13 +99,28 @@ internal fun ShortsReel(
     first: VideoDetail? = null,
     hooks: ShortsHooks = ShortsHooks()
 ) {
-    val queue = viewModel(key = "shorts-$start") { ShortsQueue(repository, start, first) }
+    // Kept when the system ends the app in the background: it opens again on the Short that was swiped to
+    var savedId by rememberSaveable(start) { mutableStateOf(start.id) }
+    val queue = viewModel(key = "shorts-$start") {
+        ShortsQueue(repository, start.copy(id = savedId), first?.takeIf { it.id == savedId })
+    }
+    SideEffect { savedId = queue.shownId }
     val shorts = queue.shorts.filterNot { it.isBlocked(blocked) }
     // The pager asks for its count and its keys at different moments: both come from the same list
     val pagesNow by rememberUpdatedState(shorts)
     // While the search waits, a page after the last Short says so, and a move past that one goes on with it
-    val pager = rememberPagerState(pageCount = { pagesNow.size + if (queue.isPaused) 2 else 0 })
-    val id = shorts.getOrNull(pager.settledPage)?.id
+    val pager = remember(queue) {
+        val near = queue.near(queue.shownId, blocked)
+        PagerState(shorts.indexOfFirst { it.id == near }.coerceAtLeast(0)) { pagesNow.size + if (queue.isPaused) 2 else 0 }
+    }
+    FollowPages(queue, pager, shorts, blocked)
+    // By its id, not by its place: that moves when a channel before it is blocked
+    val near = queue.near(queue.shownId, blocked)
+    val at = when {
+        pager.settledPage >= shorts.size -> pager.settledPage
+        else -> shorts.indexOfFirst { it.id == near }.takeIf { it >= 0 } ?: pager.settledPage
+    }
+    val id = shorts.getOrNull(at)?.id
     var attempt by remember(id) { mutableIntStateOf(0) }
     val clip = rememberShortClip(queue, id, attempt)
     // A Shorts address of a normal video opens the video's own page
@@ -110,11 +129,14 @@ internal fun ShortsReel(
     val video = clip?.getOrNull()?.takeIf { other == null }
     val isProcessing = video?.isProcessing == true
     val active = video?.takeUnless { isProcessing || it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
-    if (player != null) PlayShort(player, active, hooks.takeStart)
+    if (player != null) {
+        PlayShort(player, active, hooks.takePlace, isInWindow = hooks.window.decidesPlayback)
+        RenewShortOnce(queue, active?.id, rememberPlayerUiState(player).hasError) { attempt++ }
+    }
     if (active != null) hooks.record(active)
 
-    LaunchedEffect(pager.settledPage, shorts.size, queue.isLoading, queue.hasFailed) {
-        if (pager.settledPage >= shorts.size - 2 && !queue.hasFailed && !queue.isPaused) queue.loadMore(blocked)
+    LaunchedEffect(at, shorts.size, queue.isLoading, queue.hasFailed) {
+        if (at >= shorts.size - 2 && !queue.hasFailed && !queue.isPaused) queue.loadMore(blocked)
     }
     LaunchedEffect(queue.isPaused, pager.settledPage) {
         if (queue.isPaused && pager.settledPage > pagesNow.size) {
@@ -124,7 +146,19 @@ internal fun ShortsReel(
         }
     }
     // The next one is read while this one plays, so it starts at once
-    ReadShortAhead(queue, shorts.getOrNull(pager.settledPage + 1)?.id, isOn = active != null)
+    ReadShortAhead(queue, shorts.getOrNull(at + 1)?.id, isOn = active != null)
+
+    if (hooks.window.isOpen && player != null && active != null) {
+        ShortVideoSurface(
+            player,
+            active.summary.thumbnailUrl,
+            Modifier.fillMaxSize(),
+            credits = hooks.credits,
+            pip = hooks.window.pip,
+            isInPictureInPicture = true
+        )
+        return
+    }
 
     DarkHeaderBehindStatusBar()
     BoxWithConstraints(
@@ -167,7 +201,7 @@ internal fun ShortsReel(
                                 pages
                             )
                         }
-                        page != pager.settledPage -> VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
+                        page != at -> VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
                         isProcessing -> {
                             VideoPoster(shorts.getOrNull(page)?.thumbnailUrl, layout.picture, hasBackdrop = false)
                             ShortNotice(ViewerR.string.shorts_processing, pages)
@@ -202,16 +236,11 @@ internal fun ShortsReel(
             }
             // In one place, whatever the page shows
             if (layout.isBeside) {
-                val place = if (layout.isLow) {
-                    Modifier.align(Alignment.BottomStart).offset(x = layout.end + LOW_ACTIONS_WIDTH)
-                } else {
-                    Modifier.align(Alignment.TopCenter).besidePicture(layout)
-                }
-                val clear = if (layout.isLow) PaddingValues(start = 12.dp, bottom = 12.dp) else PaddingValues(top = TURNS_TOP)
-                ShortTurns(pages, place.windowInsetsPadding(WindowInsets.safeDrawing).padding(clear))
+                val place = Modifier.align(Alignment.TopCenter).besidePicture(layout)
+                ShortTurns(pages, place.windowInsetsPadding(WindowInsets.safeDrawing).padding(top = TURNS_TOP))
             }
             // The next ones did not come: this Short plays on, and the way to them stays
-            if (queue.hasFailed && !queue.isPaused && pager.settledPage == shorts.lastIndex) {
+            if (queue.hasFailed && !queue.isPaused && at == shorts.lastIndex) {
                 TryAgain(
                     { queue.loadMore(blocked) },
                     Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp)
@@ -226,11 +255,39 @@ internal fun ShortsReel(
     }
 }
 
+/**
+ * The Short on screen ([ShortsQueue.shownId]) follows the pages as the viewer turns them. When a channel is blocked, here or
+ * on another page, the pages follow it instead: it stays, or the one after it comes when it is gone itself.
+ */
+@Composable
+private fun FollowPages(queue: ShortsQueue, pager: PagerState, shorts: List<QueuedShort>, blocked: (String?, String?) -> Boolean) {
+    val listNow by rememberUpdatedState(shorts)
+    val blockedNow by rememberUpdatedState(blocked)
+    LaunchedEffect(queue, pager) {
+        var before = emptyList<String>()
+        var pageBefore = pager.settledPage
+        snapshotFlow { listNow.map { it.id } to pager.settledPage }.collect { (ids, page) ->
+            val isGrown = ids.take(before.size) == before
+            val wasPastLast = pageBefore >= before.size
+            before = ids
+            pageBefore = page
+            val stays = if (isGrown || wasPastLast) -1 else ids.indexOf(queue.near(queue.shownId, blockedNow))
+            if (stays >= 0) {
+                queue.shownId = ids[stays]
+                pageBefore = stays
+                if (stays != page) pager.scrollToPage(stays)
+            } else if (page < ids.size) {
+                queue.shownId = ids[page]
+            }
+        }
+    }
+}
+
 @Composable
 private fun rememberPageBy(pager: PagerState): (Int) -> Unit {
     val scope = rememberCoroutineScope()
     return remember(pager, scope) {
-        { step -> scope.launch { pager.animateScrollToPage((pager.settledPage + step).coerceIn(0, maxOf(pager.pageCount - 1, 0))) } }
+        { step -> scope.launch { pager.animateScrollToPage((pager.targetPage + step).coerceIn(0, maxOf(pager.pageCount - 1, 0))) } }
     }
 }
 
