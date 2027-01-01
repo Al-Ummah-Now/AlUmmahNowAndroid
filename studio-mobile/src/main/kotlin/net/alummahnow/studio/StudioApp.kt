@@ -84,6 +84,7 @@ import net.alummahnow.core.bridge.studio.ContentQuery
 import net.alummahnow.core.bridge.studio.ContentStatus
 import net.alummahnow.core.bridge.studio.LiveStreamStatus
 import net.alummahnow.core.bridge.studio.SignInMode
+import net.alummahnow.core.bridge.studio.StudioAccount
 import net.alummahnow.core.bridge.studio.StudioChannel
 import net.alummahnow.core.bridge.studio.StudioLiveRepository
 import net.alummahnow.core.bridge.studio.StudioPlaylist
@@ -272,6 +273,8 @@ fun StudioApp(
     var handOff by remember { mutableStateOf<StudioHandOff?>(null) }
     var uploadWanted by remember { mutableStateOf(false) }
     var isOtherAccount by remember { mutableStateOf(false) }
+    var isSwitchAgreed by remember { mutableStateOf(false) }
+    // Of the open page, which closes whatever arrives
     var unsaved by remember { mutableStateOf<UnsavedWork?>(null) }
     LaunchedEffect(links) {
         links.collect {
@@ -285,6 +288,7 @@ fun StudioApp(
         handOffs.collect {
             handOff = it
             uploadWanted = it.upload
+            isSwitchAgreed = false
             isOtherAccount = false
             latestOpenTarget(it.url)
         }
@@ -427,10 +431,21 @@ fun StudioApp(
         if (handOff == null || unsaved != null || accountToOpen != null) return@LaunchedEffect
         if (accountAsked == null) handOff = null else stayOnThisAccount()
     }
-    // Not before Studio is on the account it is for, nor over changes that are not saved
-    val linkToOpen = pendingLink.takeIf { handOff == null && unsaved == null }
-    LaunchedEffect(linkToOpen, pinnedRepo) {
-        val link = linkToOpen ?: return@LaunchedEffect
+    val channelStoreOwner = selected?.let { rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${it.id}") }
+    val drafts = channelStoreOwner?.let { owner -> viewModel(viewModelStoreOwner = owner, key = "drafts") { ChannelDrafts() } }
+    // Not before Studio is on the account it is for
+    val arrivedLink = pendingLink.takeIf { handOff == null }
+    // A link for another of this account's channels closes the one that is open, with its upload form and its editor
+    val channelToOpen = arrivedLink?.channelId?.takeIf { id ->
+        id != selected?.id && (channelsState as? ChannelsUiState.Content)?.channels.orEmpty().any { it.id == id }
+    }
+    val isLeavingChannel = accountToOpen != null || channelToOpen != null
+    val lost = listOfNotNull(unsaved) + drafts?.unsavedWork().orEmpty().filter { isLeavingChannel }
+    // Nor over changes that are not saved
+    val linkToOpen = arrivedLink.takeIf { lost.isEmpty() }
+    // Whose channel it is for is asked at once: that closes nothing
+    LaunchedEffect(arrivedLink, pinnedRepo) {
+        val link = arrivedLink ?: return@LaunchedEffect
         val video = link.videoId ?: return@LaunchedEffect
         if (link.channelId != null) return@LaunchedEffect
         try {
@@ -449,8 +464,8 @@ fun StudioApp(
         }
     }
     // An invitation's link doesn't name the channel it is for.
-    LaunchedEffect(linkToOpen, collaborations) {
-        val link = linkToOpen ?: return@LaunchedEffect
+    LaunchedEffect(arrivedLink, collaborations) {
+        val link = arrivedLink ?: return@LaunchedEffect
         val id = link.collaborationId?.takeIf { link.channelId == null } ?: return@LaunchedEffect
         val found = collaborations?.let { attempt("collaborations", "linked invitation") { it.collaboration(id) }.getOrNull() }
         pendingLink = found?.let { link.copy(channelId = it.channel.id) }
@@ -498,29 +513,35 @@ fun StudioApp(
         uploadWanted = false
         invitationsWanted = false
     }
-    val unsavedWork = unsaved
-    val hasArrived = pendingLink != null || handOff != null || invitationsWanted
-    if (unsavedWork != null && hasArrived) {
-        LinkDiscardDialog(
-            unsavedWork,
-            onDiscard = {
-                // The page closes, and what waited goes on
-                editing = null
-                teamPages.close()
-                unsaved = null
-            },
-            onStay = ::dropArrived
-        )
-    } else if (accountToOpen != null) {
+
+    fun switchTo(account: StudioAccount) {
+        // It can fail, as when the other account's keys cannot be read: Studio stays, and says on whose account
+        runCatching { session.switchTo(account.userId) }.onFailure { e ->
+            AunLog.e("auth", "switch failed", e)
+            stayOnThisAccount()
+        }
+    }
+    // A video's or an invitation's link is known to go somewhere only once its channel is found
+    val isLinkReady = pendingLink?.let { it.channelId != null || (it.videoId ?: it.collaborationId) == null } == true
+    val hasArrived = isLinkReady || handOff != null || invitationsWanted
+    if (accountToOpen != null && !isSwitchAgreed) {
+        // Before what would be lost by it: who stays on this account loses nothing
         SwitchAccountDialog(
             from = current,
             to = accountToOpen,
-            onSwitch = {
-                // It can fail, as when the other account's keys cannot be read: Studio stays, and says on whose account
-                runCatching { session.switchTo(accountToOpen.userId) }.onFailure { e ->
-                    AunLog.e("auth", "switch failed", e)
-                    stayOnThisAccount()
-                }
+            onSwitch = { if (lost.isEmpty()) switchTo(accountToOpen) else isSwitchAgreed = true },
+            onStay = ::dropArrived
+        )
+    } else if (lost.isNotEmpty() && hasArrived) {
+        LinkDiscardDialog(
+            lost,
+            onDiscard = {
+                // The page closes, with the channel where it is for another one, and what waited goes on
+                accountToOpen?.let(::switchTo)
+                channelToOpen?.let(channels::select)
+                editing = null
+                teamPages.close()
+                unsaved = null
             },
             onStay = ::dropArrived
         )
@@ -543,8 +564,7 @@ fun StudioApp(
     var choosingStream by remember(current.userId, selected?.id) { mutableStateOf<String?>(null) }
     var linkedCollaboration by remember(current.userId, selected?.id) { mutableStateOf<LinkedCollaborations?>(null) }
     var linkedRange by remember(current.userId, selected?.id) { mutableStateOf<AnalyticsRange?>(null) }
-    val channelScope = if (selected != null) {
-        val channelStoreOwner = rememberRetainedScopeOwner(scopeStore, SCOPE_CHANNEL, "${current.userId}:${selected.id}")
+    val channelScope = if (selected != null && channelStoreOwner != null) {
         val key = "${current.userId}-${selected.id}"
         val canUpload = selected.can(StudioChannel.VIDEO_UPLOAD)
         val canEdit = selected.can(StudioChannel.VIDEO_EDIT)
@@ -1046,6 +1066,7 @@ fun StudioApp(
                                 val upload: UploadViewModel =
                                     viewModel(viewModelStoreOwner = channelScope.storeOwner, key = "upload-$channelKey") {
                                         UploadViewModel(container.uploads, pinnedRepo, activeChannel.id, channelDisplayName)
+                                            .also { drafts?.upload = it }
                                     }
                                 val mine = current.userId to activeChannel.id
                                 LaunchedEffect(mine, mine in exportsWaiting) {
@@ -1098,12 +1119,13 @@ fun StudioApp(
                                         RetrieverDurationProbe(appContext),
                                         TransformerExport(appContext),
                                         exportDir = { container.exports.dir(current.userId) }
-                                    )
+                                    ).also { drafts?.editor = it }
                                 }
                             // The same view model the upload page uses, so the export joins its queue.
                             val upload: UploadViewModel =
                                 viewModel(viewModelStoreOwner = channelScope.storeOwner, key = "upload-$channelKey") {
                                     UploadViewModel(container.uploads, pinnedRepo, activeChannel.id, channelDisplayName)
+                                        .also { drafts?.upload = it }
                                 }
                             // Until the Terms are accepted, an export waits for this account and channel.
                             val send: ((String, String, Long) -> Unit)? = if (channelScope.hasUpload) {

@@ -8,4 +8,6 @@
     <string name="studio_switch_title">التبديل إلى %1$s؟</string>
     <string name="studio_switch_body">يطلب تطبيق آخر فتح الاستوديو بهذا الحساب. وأنت هنا مسجّل الدخول باسم %1$s.</string>
     <string name="studio_switch">تبديل</string>
+    <string name="studio_discard_upload">ستفقد الرفع الذي لم تبدأه بعد: المرئيات التي اخترتها وما كتبته.</string>
+    <string name="studio_discard_editor">ستفقد التعديل المفتوح في محرر المرئيات.</string>
 </resources>

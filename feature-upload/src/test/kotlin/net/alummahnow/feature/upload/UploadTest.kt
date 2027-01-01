@@ -38,6 +38,7 @@ import net.alummahnow.core.bridge.studio.Visibility
 import net.alummahnow.fixtures.CollabFixture
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -163,6 +164,11 @@ class UploadTest {
         assertNull(d[0].scheduleAtIso)
         assertEquals(2, vm.state.value.queuedCount)
         assertEquals(0, vm.state.value.files.size)
+        // What the next batch begins with was sent already
+        assertEquals("fiqh", vm.state.value.form.category)
+        assertFalse(vm.state.value.hasUnsent)
+        vm.updateForm { it.copy(description = "For the next one") }
+        assertTrue(vm.state.value.hasUnsent)
     }
 
     @Test

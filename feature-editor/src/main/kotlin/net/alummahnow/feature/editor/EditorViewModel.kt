@@ -31,6 +31,8 @@ data class EditorUiState(
     val exportedPath: String? = null,
     val exportFailed: Boolean = false
 ) {
+    /** There is an edit, which only this page has. An exported one counts too: it can still be changed here, and nowhere else. */
+    val hasEdit: Boolean get() = list.clips.isNotEmpty()
     val selectedIndex: Int get() = list.clips.indexOfFirst { it.id == selectedId }
 }
 

@@ -58,6 +58,8 @@ data class SetForAll(
 data class UploadUiState(
     val files: List<PickedFile> = emptyList(),
     val form: SetForAll = SetForAll(),
+    /** What the form began with: nothing, or what the batch before it was sent with. */
+    val formBefore: SetForAll = SetForAll(),
     val playlists: List<StudioPlaylist> = emptyList(),
     val queue: List<UploadItem> = emptyList(),
     /** Uploads whose file was gone, and another one was chosen for them. */
@@ -72,7 +74,10 @@ data class UploadUiState(
     val queuedCount: Int = 0,
     /** The batch was refused: the device has no room for the copies its videos need. */
     val noRoom: NoRoom? = null
-)
+) {
+    /** Videos were chosen or the form was filled in, and it is not in the queue yet. */
+    val hasUnsent: Boolean get() = files.isNotEmpty() || form != formBefore
+}
 
 /** [videos] picked videos need [shortfall]'s bytes free (with the margin) and the device has less. */
 data class NoRoom(val shortfall: SpaceShortfall, val videos: Int)
@@ -233,9 +238,11 @@ class UploadViewModel(
                 onSuccess = {
                     AunLog.i("upload", "batch queued", "count" to drafts.size)
                     mutableState.update {
+                        // An invitation goes to other people: the next batch starts without any.
+                        val next = it.form.copy(scheduleAt = null, collaborators = CollaboratorsInput())
                         UploadUiState(
-                            // An invitation goes to other people: the next batch starts without any.
-                            form = it.form.copy(scheduleAt = null, collaborators = CollaboratorsInput()),
+                            form = next,
+                            formBefore = next,
                             playlists = it.playlists,
                             queue = it.queue,
                             videoStatus = it.videoStatus,
