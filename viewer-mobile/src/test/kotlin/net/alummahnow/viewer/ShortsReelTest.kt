@@ -186,6 +186,7 @@ class ShortsReelTest {
         compose.waitForIdle()
         assertFalse(isThere("shorts-notice"))
         assertEquals(4_000L, player.startsMs.last())
+        assertTrue("it played, so it plays on", player.playWhenReady)
         compose.runOnIdle { player.fail() }
         waitFor { isThere("shorts-notice") }
         compose.waitForIdle()
@@ -210,6 +211,19 @@ class ShortsReelTest {
         waitFor { player.loaded.last().endsWith("B1.m3u8?read=2") }
         compose.waitForIdle()
         assertFalse(isThere("shorts-notice"))
+    }
+
+    @Test
+    fun `a paused Short stays paused with its new address`() {
+        compose.setContent { page() }
+        waitForShort("A1")
+        pause()
+        compose.runOnIdle { player.fail() }
+        waitFor { player.loaded.last().endsWith("A1.m3u8?read=2") }
+        compose.waitForIdle()
+        assertFalse(player.playWhenReady)
+        swipeTo("B1")
+        assertTrue("the next one plays", player.playWhenReady)
     }
 
     @Test

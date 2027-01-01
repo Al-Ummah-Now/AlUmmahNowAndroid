@@ -27,7 +27,7 @@ class ShortPlace(val startMs: Long, val plays: Boolean = true)
  * Plays [clip] over and over, from its start or, back from another page, as it was left ([takePlace]), while it is on
  * screen; it waits while the app is in the background, and with [goesOn] plays again after it. In the small window
  * ([isInWindow]) it goes on: that window stops the player itself when it is closed. A Short the viewer paused stays paused
- * when the activity is made anew (another language or text size).
+ * when the activity is made anew (another language or text size), and when it gets a new address.
  */
 @Composable
 fun PlayShort(
@@ -78,7 +78,11 @@ fun PlayShort(
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            if (isPlayingThis()) player.pause()
+            if (isPlayingThis()) {
+                // It may come back with a new address: paused, if the viewer had paused it
+                if (!player.playWhenReady && !plays) pausedId = clip?.id
+                player.pause()
+            }
             // Also when the page's video was cleared as it was left: nothing after it repeats
             if (clip != null) player.repeatMode = Player.REPEAT_MODE_OFF
         }
