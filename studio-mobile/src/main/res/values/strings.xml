@@ -6,4 +6,7 @@
     <string name="studio_upload_refused_terms">An upload was refused: open Upload in Create to agree to the Terms.</string>
     <string name="studio_export_gone">The exported video is no longer on this device. Export it again from the editor.</string>
     <string name="studio_other_account">You use another account in the video app. Here you are signed in as %1$s.</string>
+    <string name="studio_switch_title">Switch to %1$s?</string>
+    <string name="studio_switch_body">Another app asks to open Studio with this account. Here you are signed in as %1$s.</string>
+    <string name="studio_switch">Switch</string>
 </resources>

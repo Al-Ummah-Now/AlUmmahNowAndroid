@@ -25,11 +25,20 @@ class AppCertificatesTest {
         }
     }
 
+    /** "It names none" and "nobody knows" are not the same: the second must not throw away what was read before. */
+    @Test
+    fun aSiteThatIsAwayIsNotOneThatNamesNone() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse(code = 503))
+            assertEquals(null, SiteAppCertificates(server.url("/").toString().trimEnd('/')).of("a.studio"))
+        }
+    }
+
     @Test
     fun anUnknownAppOrAnAnswerThatCannotBeReadHasNone() {
         assertEquals(emptySet<String>(), SiteAppCertificates.parse(answer, "a.other"))
-        for (json in listOf("", "<html>", "{}", "[1, {\"target\": 2}]")) {
-            assertEquals(json, emptySet<String>(), SiteAppCertificates.parse(json, "a.studio"))
-        }
+        assertEquals(emptySet<String>(), SiteAppCertificates.parse("[1, {\"target\": 2}]", "a.studio"))
+        for (json in listOf("", "<html>", "{}")) assertEquals(json, null, SiteAppCertificates.parse(json, "a.studio"))
     }
 }

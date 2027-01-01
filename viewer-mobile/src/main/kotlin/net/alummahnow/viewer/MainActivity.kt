@@ -53,6 +53,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -533,12 +535,12 @@ internal fun ViewerNavHost(
         val page = "$siteRoot/studio" + channel?.let { "/$it" }.orEmpty()
         // Without a channel the website offers to create one, or says who may
         val studio = container.studioApp?.takeIf { channels.isNotEmpty() }
-        scope.launch {
-            if (studio?.open(StudioHandOff(page, userId, upload)) != true) {
-                openPage(if (upload) "$siteRoot/upload" + channel?.let { "?channel=$it" }.orEmpty() else page)
-            }
+        if (studio?.open(StudioHandOff(page, userId, upload)) != true) {
+            openPage(if (upload) "$siteRoot/upload" + channel?.let { "?channel=$it" }.orEmpty() else page)
         }
     }
+    // Also when Studio was installed a moment ago, in the store
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.studioApp?.let { scope.launch { it.prepare() } } }
     val openDiscoveryItem: (String, String) -> Unit = { type, id ->
         val route = when (type) {
             "video" -> Routes.watch(Uri.encode(id))

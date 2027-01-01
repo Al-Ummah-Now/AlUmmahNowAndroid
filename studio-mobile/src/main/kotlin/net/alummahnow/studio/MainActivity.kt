@@ -87,8 +87,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent.hasExtra(StudioHandOff.EXTRA_UPLOAD)) {
-            val upload = intent.getBooleanExtra(StudioHandOff.EXTRA_UPLOAD, false)
-            handOffs.trySend(StudioHandOff(data.toString(), intent.getStringExtra(StudioHandOff.EXTRA_ACCOUNT), upload))
+            intent.studioHandOff()?.let(handOffs::trySend)
             return
         }
         links.trySend(studioNotificationTarget(data.toString(), intent.getStringExtra("key")))

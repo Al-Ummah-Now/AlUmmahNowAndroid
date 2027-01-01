@@ -272,6 +272,7 @@ fun StudioApp(
     var handOff by remember { mutableStateOf<StudioHandOff?>(null) }
     var uploadWanted by remember { mutableStateOf(false) }
     var isOtherAccount by remember { mutableStateOf(false) }
+    var unsaved by remember { mutableStateOf<UnsavedWork?>(null) }
     LaunchedEffect(links) {
         links.collect {
             handOff = null
@@ -413,23 +414,21 @@ fun StudioApp(
         snackbar.showSnackbar(noticeText, withDismissAction = true, duration = SnackbarDuration.Indefinite)
         deletion.noticeShown()
     }
-    LaunchedEffect(handOff, current.userId) {
-        val wanted = handOff?.accountId
-        when {
-            wanted == null -> handOff = null
-            wanted != current.userId && accounts.any { it.userId == wanted } -> session.switchTo(wanted)
-            else -> {
-                handOff = null
-                isOtherAccount = wanted != current.userId
-                if (isOtherAccount) {
-                    val text = resources.aunString(R.string.studio_other_account, isolate(current.label))
-                    scope.launch { snackbar.showSnackbar(text, withDismissAction = true, duration = SnackbarDuration.Long) }
-                }
-            }
-        }
+    val accountAsked = handOff?.accountId?.takeIf { it != current.userId }
+    val accountToOpen = accounts.firstOrNull { it.userId == accountAsked }
+
+    fun stayOnThisAccount() {
+        handOff = null
+        isOtherAccount = true
+        val text = resources.aunString(R.string.studio_other_account, isolate(current.label))
+        scope.launch { snackbar.showSnackbar(text, withDismissAction = true, duration = SnackbarDuration.Long) }
     }
-    // Not before Studio is on the account it is for
-    val linkToOpen = pendingLink.takeIf { handOff == null }
+    LaunchedEffect(handOff, accountAsked, accountToOpen, unsaved) {
+        if (handOff == null || unsaved != null || accountToOpen != null) return@LaunchedEffect
+        if (accountAsked == null) handOff = null else stayOnThisAccount()
+    }
+    // Not before Studio is on the account it is for, nor over changes that are not saved
+    val linkToOpen = pendingLink.takeIf { handOff == null && unsaved == null }
     LaunchedEffect(linkToOpen, pinnedRepo) {
         val link = linkToOpen ?: return@LaunchedEffect
         val video = link.videoId ?: return@LaunchedEffect
@@ -479,7 +478,8 @@ fun StudioApp(
     var editing by rememberSaveable(current.userId, selected?.id) { mutableStateOf<String?>(null) }
     var createPage by rememberSaveable(current.userId, selected?.id) { mutableStateOf(CreatePage.HOME) }
     val teamPages = rememberTeamPages(current.userId, selected?.id)
-    LaunchedEffect(invitationsWanted) {
+    LaunchedEffect(invitationsWanted, unsaved) {
+        if (unsaved != null) return@LaunchedEffect
         if (invitationsWanted) {
             inbox.open = false
             sheetOpen = false
@@ -490,6 +490,39 @@ fun StudioApp(
     fun openUpload() {
         createPage = CreatePage.UPLOAD
         tab = StudioTab.CREATE
+    }
+
+    fun dropArrived() {
+        pendingLink = null
+        handOff = null
+        uploadWanted = false
+        invitationsWanted = false
+    }
+    val unsavedWork = unsaved
+    if (unsavedWork != null && (pendingLink != null || handOff != null || invitationsWanted)) {
+        LinkDiscardDialog(
+            unsavedWork,
+            onDiscard = {
+                // The page closes, and what waited goes on
+                editing = null
+                teamPages.close()
+                unsaved = null
+            },
+            onStay = ::dropArrived
+        )
+    } else if (accountToOpen != null) {
+        SwitchAccountDialog(
+            from = current,
+            to = accountToOpen,
+            onSwitch = {
+                // It can fail, as when the other account's keys cannot be read: Studio stays, and says on whose account
+                runCatching { session.switchTo(accountToOpen.userId) }.onFailure { e ->
+                    AunLog.e("auth", "switch failed", e)
+                    stayOnThisAccount()
+                }
+            },
+            onStay = ::dropArrived
+        )
     }
 
     // The stream belongs to the app: this only says which page is open, on air it opens by itself with the app.
@@ -761,7 +794,8 @@ fun StudioApp(
                 collaborationsOf.channel.id,
                 current.userId,
                 teamPages,
-                collaborationsOf.storeOwner
+                collaborationsOf.storeOwner,
+                onUnsaved = { unsaved = it }
             )
         } else if (invitations != null && teamPages.invitations) {
             InvitationsRoute(
@@ -880,6 +914,7 @@ fun StudioApp(
                 val canCollaborate = collaborations != null && channelScope.features.collaborations
                 LaunchedEffect(edit, canCollaborate) { edit.showCollaborators(canCollaborate) }
                 val editState by edit.state.collectAsStateWithLifecycle()
+                TellUnsaved(UnsavedWork.VIDEO.takeIf { editState.hasUnsent }, tell = { unsaved = it })
                 var agreeing by rememberSaveable(editKey, openVideo) { mutableStateOf(false) }
                 if (agreeing) {
                     // The server refused to schedule or publish before the Terms are accepted; then it is asked again.

@@ -65,7 +65,8 @@ class ViewerCreatorNavigationFramesTest(private val look: ViewerEngagementFrames
             override val studioApp = object : StudioApp {
                 override val isInstalled = false
                 override val storeUrl = "https://play.google.com/store/apps/details?id=studio".takeIf { channels.isNotEmpty() }
-                override suspend fun open(page: StudioHandOff) = false
+                override suspend fun prepare() = Unit
+                override fun open(page: StudioHandOff) = false
             }
             override fun viewerFor(userId: String?, channelId: String?) = viewer
             override val events = object : EventsRepository {
