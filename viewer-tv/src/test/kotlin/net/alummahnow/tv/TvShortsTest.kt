@@ -3,6 +3,7 @@ package net.alummahnow.tv
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -10,11 +11,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.requestFocus
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
@@ -101,7 +104,12 @@ class TvShortsTest {
         compose.onAllNodes(matcher, useUnmergedTree = isUnmerged).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun wait(matcher: SemanticsMatcher) = compose.waitUntil(10_000) { found(matcher) }
+    private fun wait(matcher: SemanticsMatcher) = try {
+        compose.waitUntil(10_000) { found(matcher) }
+    } catch (error: ComposeTimeoutException) {
+        val shown = compose.onAllNodes(isRoot()).printToString(maxDepth = 40)
+        throw AssertionError("no ${matcher.description} in\n$shown", error)
+    }
 
     private fun waitForShort(title: String) = wait(hasTestTag("tv-short-title") and hasText(title))
 

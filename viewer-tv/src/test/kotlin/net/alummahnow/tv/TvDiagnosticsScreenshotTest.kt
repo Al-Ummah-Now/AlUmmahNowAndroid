@@ -52,7 +52,8 @@ class TvDiagnosticsScreenshotTest {
         compose.setContent { TvApp(mode = mode, telemetryEnabled = enabled, onToggleTelemetry = {}) }
         compose.onNodeWithText(app.getString(R.string.settings)).assertIsFocused().performClick()
         compose.onNodeWithText(app.getString(R.string.support_links)).assertIsFocused().performKeyInput {
-            // The language's choices, then the diagnostics.
+            // The language's choices, the blocked channels, then the diagnostics.
+            pressKey(Key.DirectionDown)
             pressKey(Key.DirectionDown)
             pressKey(Key.DirectionDown)
         }

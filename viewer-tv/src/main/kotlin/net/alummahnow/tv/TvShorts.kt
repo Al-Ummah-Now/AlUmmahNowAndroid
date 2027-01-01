@@ -79,8 +79,6 @@ import net.alummahnow.design.R as DesignR
 import net.alummahnow.design.components.VideoPoster
 import net.alummahnow.design.format.creditText
 import net.alummahnow.design.format.currentLocale
-import net.alummahnow.design.theme.LocalFanous
-import net.alummahnow.design.theme.color
 import net.alummahnow.feature.viewer.R as ViewerR
 import net.alummahnow.feature.viewer.shorts.QueuedShort
 import net.alummahnow.feature.viewer.shorts.ReadShortAhead
@@ -282,7 +280,6 @@ private fun Stage(
     picture: @Composable () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val ring = LocalFanous.current.colors.focusRing.color
     val toButtons = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionLeft else Key.DirectionRight
     val words = notice?.let { stringResource(it) }
     val again = stringResource(DesignR.string.aun_retry)
@@ -295,7 +292,7 @@ private fun Stage(
     val previousLabel = stringResource(ViewerR.string.shorts_previous)
     Box(
         modifier
-            .ring(isFocused, ring, RectangleShape)
+            .ring(isFocused, ON_BLACK, RectangleShape)
             .then(focus)
             .onFocusChanged { isFocused = it.isFocused }
             .onPreviewKeyEvent { event ->
@@ -425,6 +422,9 @@ private fun KeepScreenOn(isOn: Boolean) {
         onDispose { view.keepScreenOn = false }
     }
 }
+
+/** The focus ring here: the player is black in both themes, and the light theme's ring is too dark for it. */
+internal val ON_BLACK = Color.White
 
 private val DIRECTIONS = setOf(Key.DirectionDown, Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight)
 
