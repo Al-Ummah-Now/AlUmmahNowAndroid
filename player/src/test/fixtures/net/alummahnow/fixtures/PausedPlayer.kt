@@ -42,7 +42,7 @@ internal class PausedPlayer(
     /** A stream on air. */
     live: Boolean = false,
     private val errorCode: Int = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-    /** It plays instead (still at [positionMs]), and says it plays whatever it was given last: the Shorts player's frames. */
+    /** It plays until it is paused (still at [positionMs]), and says it plays whatever it was given last: the Shorts player's frames. */
     private val plays: Boolean = false
 ) :
     SimpleBasePlayer(Looper.getMainLooper()) {
@@ -51,6 +51,9 @@ internal class PausedPlayer(
 
     var playPauseRequests = 0
         private set
+
+    /** One that [plays] can be paused. */
+    private var wanted = plays
 
     private var cueGroup = CueGroup.EMPTY_TIME_ZERO
 
@@ -62,6 +65,9 @@ internal class PausedPlayer(
 
     /** The addresses it was given, in order. */
     val loaded = mutableListOf<String>()
+
+    /** And where each was to start. */
+    val startsMs = mutableListOf<Long>()
 
     /** What it plays stops with an error; the next item starts well. */
     fun fail() {
@@ -126,13 +132,14 @@ internal class PausedPlayer(
             }
         )
         .setPlayerError(if (failed) PlaybackException("fixture", null, errorCode) else null)
-        .setPlayWhenReady(plays, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        .setPlayWhenReady(wanted, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         .setContentPositionMs(positionMs)
         .setContentBufferedPositionMs { bufferedMs }
         .build()
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         playPauseRequests++
+        if (plays) wanted = playWhenReady
         return done()
     }
 
@@ -140,6 +147,7 @@ internal class PausedPlayer(
 
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
         mediaItems.mapNotNullTo(loaded) { it.localConfiguration?.uri?.toString() }
+        startsMs += startPositionMs
         failed = false
         if (plays) mediaItems.firstOrNull()?.let { item = item.buildUpon().setUid(it.mediaId).setMediaItem(it).build() }
         return done()

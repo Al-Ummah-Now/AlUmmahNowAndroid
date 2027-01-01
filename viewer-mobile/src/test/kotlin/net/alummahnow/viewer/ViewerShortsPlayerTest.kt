@@ -2,12 +2,18 @@ package net.alummahnow.viewer
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -19,8 +25,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -54,12 +62,15 @@ import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.core.bridge.model.VideoSummary
 import net.alummahnow.core.bridge.safety.ViewerBlockStore
+import net.alummahnow.core.bridge.safety.ViewerReportUrls
 import net.alummahnow.core.bridge.viewer.ViewerRepository
 import net.alummahnow.design.components.VIDEO_CARD_TAG
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.feature.viewer.library.LibraryList
+import net.alummahnow.fixtures.BrandChannel
+import net.alummahnow.fixtures.FakeViewerRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,9 +90,13 @@ class ViewerShortsPlayerTest {
 
     private val catalog = ShortsCatalog()
     private val opened = mutableListOf<String>()
+    private var inPip by mutableStateOf(false)
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private lateinit var player: RecordingPlayer
     private lateinit var container: ViewerContainer
+
+    /** What the signed-in account has and did. */
+    private val own = FakeViewerRepository()
 
     @Before fun setUp() {
         player = RecordingPlayer(ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build())
@@ -93,7 +108,7 @@ class ViewerShortsPlayerTest {
         RuntimeEnvironment.setQualifiers(qualifiers)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val session = FakeAccountSession().apply { if (signedIn) sign(FakeAccountSession.SALMA) }
-        val account = SignInContainer(context, session)
+        val account = SignInContainer(context, session, viewer = own)
         val catalog = catalog
         container = if (signedIn) {
             object : ViewerContainer by account {
@@ -113,7 +128,7 @@ class ViewerShortsPlayerTest {
             AunTheme(mode = ThemeMode.DARK) {
                 ViewerNavHost(
                     container,
-                    inPip = false,
+                    inPip = inPip,
                     links = links,
                     onFullscreen = {},
                     openInBrowser = { opened.add(it) },
@@ -179,7 +194,9 @@ class ViewerShortsPlayerTest {
     /** The server may still put a Short in a rail: on Home it stands in the row only. */
     @Test
     fun homeShowsAShortOnlyInTheRow() {
+        catalog.sendsShortsInLatest = true
         show()
+        waitForText("Newest video")
         waitForText("Short 1")
         assertEquals(1, compose.onAllNodes(hasText("Short 1")).fetchSemanticsNodes().size)
         compose.onNodeWithText("Normal video").assertIsDisplayed()
@@ -249,8 +266,9 @@ class ViewerShortsPlayerTest {
     @Test
     fun fromHistoryLikedAndWatchLater() {
         catalog.everyVideoIsShort = true
+        own.likedIds += BrandChannel.fiqh.id
         show(signedIn = true)
-        for (list in listOf(LibraryList.HISTORY, LibraryList.WATCH_LATER)) {
+        for (list in listOf(LibraryList.HISTORY, LibraryList.LIKED, LibraryList.WATCH_LATER)) {
             go(Routes.youList(list))
             waitFor { compose.onAllNodes(hasTestTag("library-video") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodes(hasTestTag("library-video") and hasClickAction()).onFirst().performClick()
@@ -453,14 +471,41 @@ class ViewerShortsPlayerTest {
     @Test
     fun onItsSideBesideTheRailNoButtonCoversAnother() = assertButtonsStandApart("w915dp-h411dp")
 
+    /** The upper half of a split screen. */
+    @Test
+    fun inHalfAScreenNoButtonCoversAnother() = assertInOneRow("en-ldltr-w411dp-h420dp-port")
+
+    @Test
+    fun inArabicOnItsSideTheButtonsStandInARow() = assertInOneRow("ar-ldrtl-w800dp-h360dp-land")
+
+    /** Like, Comments, Share and More in a row at the top beside Search, without their counts (SH25). */
+    private fun assertInOneRow(qualifiers: String) {
+        show(signedIn = true, route = Routes.shorts("s1"), qualifiers = qualifiers)
+        assertInShortsPlayer("s1")
+        val tags = listOf("short-like", "short-comments", "short-share", "short-more")
+        val search = if (qualifiers.startsWith("ar")) "بحث" else "Search"
+        val buttons = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot } +
+            compose.onNodeWithContentDescription(search).fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (button in buttons) {
+            assertEquals("one row", buttons.last().top, button.top, 1f)
+            assertTrue("whole on the screen", button.left >= 0 && button.right <= root.right && button.width >= 48)
+        }
+        val inOrder = if (qualifiers.startsWith("ar")) buttons.reversed() else buttons
+        inOrder.zipWithNext { one, next -> assertTrue("they stand apart", one.right <= next.left) }
+        val words = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(hasTestTag("short-actions"))
+        assertTrue("no count", compose.onAllNodes(words, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
     private fun assertButtonsStandApart(size: String) {
-        show(route = Routes.shorts("s1"), qualifiers = "en-ldltr-$size-land")
+        show(signedIn = true, route = Routes.shorts("s1"), qualifiers = "en-ldltr-$size-land")
         assertInShortsPlayer("s1")
         val page = compose.onNodeWithTag("shorts-player").fetchSemanticsNode().boundsInRoot
-        val tags = listOf("short-like", "short-share", "short-more", "short-previous", "short-next", "short-title", "short-subscribe")
+        val always = listOf("short-like", "short-comments", "short-share", "short-more", "short-previous", "short-next")
+        val tags = always + listOf("short-title", "short-subscribe")
         val named = tags.filterNot(::isGone).associateWith { compose.onNodeWithTag(it).fetchSemanticsNode() } +
             listOf("Back", "Search").associateWith { compose.onNodeWithContentDescription(it).fetchSemanticsNode() }
-        assertTrue(size, named.keys.containsAll(listOf("short-like", "short-share", "short-more", "short-previous", "short-next")))
+        assertTrue(size, named.keys.containsAll(always))
         val places = named.mapValues { (_, node) -> Rect(node.positionInRoot, node.size.toSize()) }
         for ((name, place) in places) {
             assertTrue("$size: $name is on the page", page.contains(place.topLeft) && page.contains(place.bottomRight - Offset(1f, 1f)))
@@ -526,7 +571,8 @@ class ViewerShortsPlayerTest {
         waitForTag("short-report")
         compose.onNodeWithTag("short-report").performClick()
         waitFor { opened.isNotEmpty() }
-        assertEquals("${BuildConfig.WEB_BASE_URL}/en/report", opened.single())
+        assertEquals(ViewerReportUrls.videoUrl("s1", "en", BuildConfig.WEB_HOST), opened.single())
+        assertTrue("the form knows the Short", "id=s1" in opened.single())
     }
 
     @Test
@@ -596,7 +642,20 @@ class ViewerShortsPlayerTest {
         compose.onNodeWithTag("confirm-ok").performClick()
         waitFor { player.currentMediaItem?.mediaId == "o1" }
         assertTrue(container.blockStore.isChannelBlocked("ch-1", null))
+        // Nothing of the channel is left in the line, before or after
+        assertInShortsPlayer("o1")
+        assertEquals("none of the channel's were played on the way", listOf("s1", "o1"), loaded())
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        swipe()
+        assertInShortsPlayer("o1")
+        assertEquals(emptyList<String>(), turns().map { it.label })
+        back()
+        waitForText("Normal video")
+        assertTrue("nor in Home's row", isGone("home-shorts"))
     }
+
+    private fun loaded() = player.calls.filter { it.startsWith("setMediaItem ") }.map { it.removePrefix("setMediaItem ") }
 
     @Test
     fun anAccountSavesAndReports() {
@@ -607,6 +666,71 @@ class ViewerShortsPlayerTest {
         compose.onNodeWithTag("short-save").assertExists()
         compose.onNodeWithTag("short-quality").assertExists()
         assertTrue("a Short without captions has no such entry", isGone("short-captions"))
+        compose.onNodeWithTag("short-report").performClick()
+        waitForTag("report-send")
+        compose.onNodeWithTag("report-spam").performScrollTo().performClick()
+        compose.onNodeWithTag("report-send").performClick()
+        waitFor { "report:video:s1" in own.calls }
+        waitFor { isGone("report-send") }
+        assertTrue("an account reports in the app", opened.isEmpty())
+        compose.onNodeWithTag("short-more").performClick()
+        waitForTag("short-save")
+        compose.onNodeWithTag("short-save").performClick()
+        waitForTag("save-playlist-p2")
+        compose.onNodeWithTag("save-playlist-p2").performClick()
+        waitFor { "playlist:p2:true" in own.calls }
+    }
+
+    @Test
+    fun aPausedShortIsStillPausedAfterBack() {
+        show(route = Routes.shorts("s1", "ch-1"))
+        assertInShortsPlayer("s1")
+        compose.onNodeWithTag("short-video").performClick()
+        compose.runOnIdle { assertFalse(player.playWhenReady) }
+        go(Routes.channel("ch-1"))
+        back()
+        waitForTag("short-title")
+        compose.waitForIdle()
+        assertEquals("s1", player.currentMediaItem?.mediaId)
+        assertFalse(player.playWhenReady)
+        swipe()
+        assertInShortsPlayer("s2")
+        // One that played goes on
+        go(Routes.channel("ch-1"))
+        back()
+        assertInShortsPlayer("s2")
+    }
+
+    @Test
+    fun aLinksTimeIsWhereItStartsOnce() {
+        show()
+        val address = "https://${BuildConfig.WEB_HOST}/en/shorts/s1?t=12"
+        val link = checkNotNull(AppLinkParser.parseInvocation(address, BuildConfig.WEB_HOST))
+        go(checkNotNull(linkRoute(link.link, link.startSeconds)))
+        assertInShortsPlayer("s1")
+        assertEquals("start 12000", player.calls.last { it.startsWith("start ") })
+        swipe()
+        assertInShortsPlayer("s2")
+        assertEquals("start 0", player.calls.last { it.startsWith("start ") })
+        compose.onNodeWithTag("shorts-player").performTouchInput { swipeDown() }
+        assertInShortsPlayer("s1")
+        assertEquals("start 0", player.calls.last { it.startsWith("start ") })
+    }
+
+    /** What the phone sees of the small window: no bar, and the picture alone. */
+    @Test
+    fun theSmallWindowHasNoBar() {
+        show(route = Routes.shorts("s1"))
+        assertInShortsPlayer("s1")
+        compose.runOnIdle { inPip = true }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(isSelectable()).fetchSemanticsNodes().isEmpty())
+        assertTrue(isGone("short-title"))
+        compose.onNodeWithTag("short-video").assertIsDisplayed()
+        assertTrue("it goes on", player.playWhenReady)
+        compose.runOnIdle { inPip = false }
+        assertInShortsPlayer("s1")
+        assertEquals("the same one", listOf("s1"), loaded())
     }
 
     @Test
@@ -642,6 +766,9 @@ class ViewerShortsPlayerTest {
         val asked = mutableListOf<String>()
         var everyVideoIsShort = false
 
+        /** An older server does not know the question for normal videos only. */
+        var sendsShortsInLatest = false
+
         /** Shorts that cannot be read, and those whose answer is held back. */
         val away = mutableSetOf<String>()
         val processing = mutableSetOf<String>()
@@ -663,7 +790,9 @@ class ViewerShortsPlayerTest {
 
         override suspend fun homeRails() = listOf(Rail(RailKind.RECENT, listOf(shorts.first(), normal)))
         override suspend fun rankedHomeRails(language: String) = homeRails()
-        override suspend fun newestVideos(cursor: String?) = VideoFeedPage(emptyList())
+        override suspend fun newestVideos(cursor: String?) = VideoFeedPage(
+            if (sendsShortsInLatest) listOf(shorts.first(), sampleSafetyVideo("v2", "ch-2", "Two", "Newest video")) else emptyList()
+        )
         override suspend fun exploreTrending(language: String?) = ExploreTrending(listOf(shorts.first(), normal).map(::entity), null)
         override suspend fun related(video: VideoDetail, limit: Int) = listOf(normal, shorts.first())
         override suspend fun discoverySearch(query: DiscoveryQuery, cursor: String?) =

@@ -1,8 +1,11 @@
 package net.alummahnow.viewer
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -12,6 +15,7 @@ import net.alummahnow.core.bridge.catalog.DiscoveryEntity
 import net.alummahnow.core.bridge.catalog.PublicChannelPage
 import net.alummahnow.core.bridge.catalog.PublicPlaylist
 import net.alummahnow.core.bridge.catalog.TemporaryCatalogRepository
+import net.alummahnow.core.bridge.model.VideoDetail
 import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.feature.viewer.shorts.ShortsQueue
 import net.alummahnow.feature.viewer.shorts.ShortsStart
@@ -23,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** Which Short comes next: the channel's after the one opened, the channel's before it, then everyone's. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -98,6 +103,118 @@ class ShortsQueueTest {
     fun `a Short that is not in the channel's list still has the list after it`() {
         val queue = ShortsQueue(Shorts(), ShortsStart("new", channelId = "ch"))
         assertEquals(listOf("new", "c1", "c2", "c3", "c4", "c5", "c6", "p1", "p2"), queue.readToTheEnd())
+    }
+
+    /** A channel of 150 Shorts, 24 a page as on the server; then everyone's. [failure] is its answer while it is there. */
+    private class LongChannel(private val last: Int = 150) : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
+        var failure: CoreError? = null
+        var reads = 0
+
+        override suspend fun publicChannelContent(channelId: String, tab: String, cursor: String?): PublicChannelPage {
+            failure?.let { throw it }
+            reads++
+            val from = cursor?.toInt() ?: 1
+            val ids = from..minOf(from + 23, last)
+            return PublicChannelPage(
+                ids.map { DiscoveryEntity("c$it", title = "c$it", channelId = channelId) },
+                (from + 24).takeIf { it <= last }?.toString()
+            )
+        }
+
+        override suspend fun publicPlaylist(id: String): PublicPlaylist {
+            failure?.let { throw it }
+            return PublicPlaylist(DiscoveryEntity(id, title = "List"), listOf("l1", "l2").map(::short))
+        }
+
+        override suspend fun publicShorts(after: String?) = VideoFeedPage(listOf(short("p1")))
+
+        private fun short(id: String) = sampleSafetyVideo(id, "other", "Other").copy(isShortFormat = true)
+    }
+
+    private fun ShortsQueue.after(id: String) = shorts.map { it.id }.let { it.getOrNull(it.indexOf(id) + 1) }
+
+    @Test
+    fun `the 130th Short of a channel has the 131st after it, at the first go`() {
+        val queue = ShortsQueue(LongChannel(), ShortsStart("c130", channelId = "ch"))
+        queue.loadMore(blocked)
+        assertFalse(queue.isPaused || queue.hasFailed)
+        assertEquals("c131", queue.after("c130"))
+    }
+
+    @Test
+    fun `forty pages are enough for one go, and the next one goes on from there`() {
+        val catalog = LongChannel(last = 24 * 50)
+        val queue = ShortsQueue(catalog, ShortsStart("c${24 * 45 + 1}", channelId = "ch"))
+        queue.loadMore(blocked)
+        assertEquals(40, catalog.reads)
+        assertTrue("Try again shows", queue.hasFailed && queue.hasMore && !queue.isPaused)
+        queue.loadMore(blocked)
+        assertEquals(46, catalog.reads)
+        assertFalse(queue.hasFailed)
+        assertEquals("c${24 * 45 + 2}", queue.after("c${24 * 45 + 1}"))
+    }
+
+    @Test
+    fun `a playlist or a channel that is gone or closed gives way to everyone's`() {
+        val gone = listOf(CoreError.NotFound("list"), CoreError.Http(403), CoreError.Http(410))
+        for (error in gone) {
+            for (start in listOf(ShortsStart("x", listId = "list"), ShortsStart("x", channelId = "ch"))) {
+                val queue = ShortsQueue(LongChannel().apply { failure = error }, start)
+                queue.loadMore(blocked)
+                assertFalse("$error", queue.hasFailed)
+                assertEquals("$error", listOf("x", "p1"), queue.shorts.map { it.id })
+            }
+        }
+    }
+
+    @Test
+    fun `a playlist or a channel that did not answer is asked again, and is not left for everyone's`() {
+        for (error in listOf(CoreError.Network(IOException("away")), CoreError.Http(503))) {
+            for ((start, next) in listOf(ShortsStart("l1", listId = "list") to "l2", ShortsStart("c1", channelId = "ch") to "c2")) {
+                val catalog = LongChannel().apply { failure = error }
+                val queue = ShortsQueue(catalog, start)
+                queue.loadMore(blocked)
+                assertTrue("$error", queue.hasFailed)
+                assertEquals("$error", 1, queue.shorts.size)
+                catalog.failure = null
+                queue.loadMore(blocked)
+                assertEquals(next, queue.after(requireNotNull(start.id)))
+            }
+        }
+    }
+
+    @Test
+    fun `near is the Short itself, else the next one that may be shown, else the one before`() {
+        val catalog = object : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
+            override suspend fun publicShorts(after: String?) =
+                VideoFeedPage(listOf("A1", "B1", "A2", "C1").map { sampleSafetyVideo(it, it.take(1), it.take(1)) })
+        }
+        val queue = ShortsQueue(catalog, ShortsStart()).apply { loadMore() }
+        fun near(id: String, vararg channels: String) = queue.near(id) { channel, _ -> channel in channels }
+        assertEquals("A2", near("A2", "B"))
+        assertEquals("C1", near("A2", "A"))
+        assertEquals("B1", near("A2", "A", "C"))
+        assertEquals(null, near("A2", "A", "B", "C"))
+    }
+
+    @Test
+    fun `an address of five hours ago is asked for again`() = runBlocking {
+        val reads = mutableListOf<String>()
+        val catalog = object : CatalogRepository by TemporaryCatalogRepository("https://example.test/") {
+            override suspend fun video(id: String): VideoDetail {
+                reads += id
+                return sampleSafetyDetail()
+            }
+        }
+        val queue = ShortsQueue(catalog, ShortsStart("x"))
+        queue.read("x")
+        ShadowSystemClock.advanceBy(Duration.ofHours(4))
+        queue.read("x")
+        assertEquals(1, reads.size)
+        ShadowSystemClock.advanceBy(Duration.ofHours(2))
+        assertEquals(null, queue.known("x"))
+        queue.read("x")
+        assertEquals(2, reads.size)
     }
 
     /** Pages of one Short each, `n1`, `n2`, …; all but [open] are of a blocked channel. */
