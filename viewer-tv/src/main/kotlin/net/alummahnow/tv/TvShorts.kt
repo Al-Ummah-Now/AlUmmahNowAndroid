@@ -170,7 +170,8 @@ internal fun TvShorts(
     val active = video?.takeUnless { it.isProcessing || it.playUrl.isNullOrBlank() || it.summary.isBlockedBy(blocked) }
     val ui = rememberPlayerUiState(player)
     PlayShort(player, active, goesOn = false)
-    RenewShortOnce(queue, active?.id, ui.hasError) { attempt++ }
+    val hasError = active != null && ui.failedId == active.id
+    RenewShortOnce(queue, active?.id, hasError) { attempt++ }
     // A Short repeats for ever: left alone it stops, so the TV's screen saver can come
     var presses by remember { mutableIntStateOf(0) }
     LaunchedEffect(presses) {
@@ -199,7 +200,7 @@ internal fun TvShorts(
             else -> ViewerR.string.discovery_empty
         }
         video?.isProcessing == true -> ViewerR.string.shorts_processing
-        clip?.isFailure == true || (video != null && video.playUrl.isNullOrBlank()) || (active != null && ui.hasError) ->
+        clip?.isFailure == true || (video != null && video.playUrl.isNullOrBlank()) || hasError ->
             ViewerR.string.shorts_not_loaded
         video != null && active == null -> ViewerR.string.collection_channel_hidden
         else -> null
