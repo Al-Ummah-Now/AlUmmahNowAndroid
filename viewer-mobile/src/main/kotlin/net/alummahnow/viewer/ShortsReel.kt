@@ -77,6 +77,7 @@ import net.alummahnow.feature.viewer.shorts.opensAsShort
 import net.alummahnow.feature.viewer.shorts.rememberShortClip
 import net.alummahnow.player.ui.PlayShort
 import net.alummahnow.player.ui.ShortVideoSurface
+import net.alummahnow.player.ui.StopLeftAlone
 import net.alummahnow.player.ui.rememberPlayerUiState
 
 /**
@@ -135,6 +136,8 @@ internal fun ShortsReel(
     if (player != null) {
         PlayShort(player, active, hooks.takePlace, isInWindow = hooks.window.decidesPlayback)
         RenewShortOnce(queue, active?.id, hasError) { attempt++ }
+        // It goes on behind a locked screen, where nobody sees it
+        if (hooks.window.isOpen) StopLeftAlone(player, ui?.playWhenReady)
     }
     if (active != null) hooks.record(active)
 

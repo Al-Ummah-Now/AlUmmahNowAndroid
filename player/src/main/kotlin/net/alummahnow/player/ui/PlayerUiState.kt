@@ -19,6 +19,9 @@ class PlayerUiState internal constructor(private val player: Player) {
     var isPlaying by mutableStateOf(player.isPlaying)
         internal set
 
+    /** It plays, or goes on by itself once it has loaded: false only where someone paused it. */
+    var playWhenReady by mutableStateOf(player.playWhenReady)
+        internal set
     var isBuffering by mutableStateOf(player.playbackState == Player.STATE_BUFFERING)
         internal set
     var positionMs by mutableStateOf(player.currentPosition)
@@ -54,6 +57,7 @@ class PlayerUiState internal constructor(private val player: Player) {
 
     internal fun refresh() {
         isPlaying = player.isPlaying
+        playWhenReady = player.playWhenReady
         isBuffering = player.playbackState == Player.STATE_BUFFERING
         positionMs = player.currentPosition
         durationMs = player.duration.coerceAtLeast(0)

@@ -34,6 +34,7 @@ import net.alummahnow.core.bridge.model.VideoFeedPage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.feature.viewer.shorts.ShortsStart
 import net.alummahnow.fixtures.PausedPlayer
+import net.alummahnow.player.ui.LEFT_ALONE_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -245,6 +246,25 @@ class ShortsReelTest {
         compose.waitForIdle()
         assertTrue(isThere("short-video"))
         assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun `after an hour in the small window the Short stops, and playing it starts the hour again`() {
+        compose.setContent { page() }
+        waitForShort("A1")
+        compose.runOnIdle { window = ShortWindow(isOpen = true) }
+        compose.waitForIdle()
+        val almost = LEFT_ALONE_MS - 60_000
+        compose.mainClock.advanceTimeBy(almost, ignoreFrameDuration = true)
+        assertTrue(player.playWhenReady)
+        compose.runOnIdle { player.pause() }
+        compose.waitForIdle()
+        compose.runOnIdle { player.play() }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(almost, ignoreFrameDuration = true)
+        assertTrue("someone was there", player.playWhenReady)
+        compose.mainClock.advanceTimeBy(120_000, ignoreFrameDuration = true)
+        assertFalse("nobody sees it behind a locked screen", player.playWhenReady)
     }
 
     @Test
