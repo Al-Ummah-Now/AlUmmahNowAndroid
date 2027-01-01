@@ -513,20 +513,28 @@ class TvShortsTest {
     @Test
     fun `an answer that comes after the player was closed does nothing`() {
         app()
-        for ((title, card) in listOf("Short 6" to card("home-shorts-row", "Short 6"), "Unmarked" to card("Unmarked"))) {
-            // The video's own answer: with it the player would open, or start
-            val answer = CompletableDeferred<Unit>()
-            catalog.late = answer
-            val asked = catalog.videosRead.size
-            choose(card)
-            compose.waitUntil(10_000) { catalog.videosRead.size > asked }
-            back()
-            answer.complete(Unit)
-            compose.waitForIdle()
-            assertTrue(title, closed())
-            assertFalse(title, found(hasTestTag("tv-short-title")))
-            wait(card and isFocused())
-        }
+        assertClosedForGood(card("home-shorts-row", "Short 6"))
+    }
+
+    /** The video itself was to say whether it is a Short. */
+    @Test
+    fun `nor does one that was to choose the player`() {
+        app()
+        assertClosedForGood(card("Unmarked"))
+    }
+
+    private fun assertClosedForGood(card: SemanticsMatcher) {
+        val answer = CompletableDeferred<Unit>()
+        catalog.late = answer
+        val asked = catalog.videosRead.size
+        choose(card)
+        compose.waitUntil(10_000) { catalog.videosRead.size > asked }
+        back()
+        answer.complete(Unit)
+        compose.waitForIdle()
+        assertTrue(closed())
+        assertFalse(found(hasTestTag("tv-short-title")))
+        wait(card and isFocused())
     }
 
     @Test

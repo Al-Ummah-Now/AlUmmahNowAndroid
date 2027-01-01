@@ -101,8 +101,8 @@ class FreshListsTest {
     }
 
     /** To another page for [time], and back. */
-    private fun away(time: Duration = Duration.ofMinutes(1), change: () -> Unit = {}) {
-        go(Routes.channel("other"))
+    private fun away(time: Duration = Duration.ofMinutes(1), to: String = Routes.channel("other"), change: () -> Unit = {}) {
+        go(to)
         compose.runOnIdle {
             change()
             ShadowSystemClock.advanceBy(time)
@@ -187,7 +187,8 @@ class FreshListsTest {
         waitFor("On ch-1, 1")
         pullDown("On ch-1, 1")
         waitFor("On ch-1, 2")
-        away()
+        // A link to another channel would take this one's place
+        away(to = Routes.playlist("p1"))
         waitFor("On ch-1, 2")
         assertTrue(!isThere("On ch-1, 1"))
     }
@@ -216,16 +217,19 @@ class FreshListsTest {
 
     @Test
     fun `what is live on Explore is read again after a minute away, and after a failure`() {
+        show()
+        // Home asks too
+        val before = live.reads
         live.isAway = true
-        show(Routes.EXPLORE)
-        compose.waitUntil(TIMEOUT_MS) { live.reads == 1 }
+        go(Routes.EXPLORE)
+        compose.waitUntil(TIMEOUT_MS) { live.reads == before + 1 }
         away(Duration.ofSeconds(1)) { live.isAway = false }
-        waitFor("On air 2")
+        waitFor("On air ${before + 2}")
         away(Duration.ofSeconds(20))
-        waitFor("On air 2")
-        assertEquals(2, live.reads)
+        waitFor("On air ${before + 2}")
+        assertEquals(before + 2, live.reads)
         away(Duration.ofSeconds(61))
-        waitFor("On air 3")
+        waitFor("On air ${before + 3}")
     }
 
     @Test

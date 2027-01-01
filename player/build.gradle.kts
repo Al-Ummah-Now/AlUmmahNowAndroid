@@ -20,6 +20,7 @@ dependencies {
     implementation(libs.cast.framework)
     implementation(libs.androidx.mediarouter)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.lifecycle.runtime.compose)
