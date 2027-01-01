@@ -69,6 +69,8 @@ class InstalledStudioAppTest {
 
     @Test
     fun notInstalledTheWebsiteOpens() = runTest {
+        assertTrue("not looked yet: it is not offered", studio.isInstalled)
+        studio.prepare()
         assertFalse(studio.isInstalled)
         assertFalse(studio.open(page))
         assertNull(started())
@@ -78,8 +80,8 @@ class InstalledStudioAppTest {
     fun anAppWithItsNameFromSomeoneElseIsNotOpened() = runTest {
         install(STUDIO, key)
         named = setOf("00".repeat(32))
-        assertTrue(studio.isInstalled)
         studio.prepare()
+        assertTrue(studio.isInstalled)
         assertFalse(studio.open(page))
         assertNull(started())
     }
@@ -142,6 +144,25 @@ class InstalledStudioAppTest {
         assertFalse(InstalledStudioApp(gone, STUDIO, { named }, known, isPublished = false).open(page))
         assertTrue("it was there at first", looks > 2)
         assertNull(started())
+    }
+
+    /** The account menu asks at every redraw. */
+    @Test
+    fun askingWhetherItIsInstalledDoesNotAskThePackageManager() = runTest {
+        var looks = 0
+        val counted = object : ContextWrapper(context) {
+            override fun getPackageManager(): PackageManager = context.packageManager.also { looks++ }
+        }
+        val studio = InstalledStudioApp(counted, STUDIO, { named }, known, isPublished = true)
+        repeat(3) { studio.isInstalled }
+        assertEquals(0, looks)
+        studio.prepare()
+        val before = looks
+        repeat(3) { assertFalse(studio.isInstalled) }
+        assertEquals(before, looks)
+        install(STUDIO, key)
+        studio.prepare()
+        assertTrue("installed meanwhile, and back in front", studio.isInstalled)
     }
 
     @Test

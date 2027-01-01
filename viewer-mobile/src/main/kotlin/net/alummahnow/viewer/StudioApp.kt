@@ -7,20 +7,26 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.links.AppCertificates
 import net.alummahnow.core.bridge.links.StudioHandOff
 
 /** The brand's Studio app on this device. */
 interface StudioApp {
+    /** As [prepare] found it last, so a page can ask at every redraw. Until then it counts as installed: nothing is offered yet. */
     val isInstalled: Boolean
 
     /** Studio's store page, once it is published there; null while it is not. */
     val storeUrl: String?
 
-    /** Finds out whether the app is ours, where that takes the network, before anyone taps: [open] answers at once. */
+    /** Finds out whether the app is here and ours, where that takes the network, before anyone taps: [open] answers at once. */
     suspend fun prepare()
 
     /** Opens Studio there. False when it is not installed, or is not known to be ours: the website opens then. */
@@ -41,12 +47,14 @@ class InstalledStudioApp(
 ) : StudioApp {
     private val packages get() = context.packageManager
 
-    override val isInstalled: Boolean
-        get() = try {
-            packages.getApplicationInfo(packageName, 0).enabled
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
+    override var isInstalled by mutableStateOf(true)
+        private set
+
+    private fun isHere() = try {
+        packages.getApplicationInfo(packageName, 0).enabled
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
 
     override val storeUrl = if (isPublished) "https://play.google.com/store/apps/details?id=$packageName" else null
 
@@ -54,15 +62,18 @@ class InstalledStudioApp(
     private var asked: String? = null
 
     override suspend fun prepare() {
-        if (!isInstalled || isSignedAsWeAre()) return
-        val certificate = certificate()?.takeIf { it != asked } ?: return
+        // The package manager answers from another process: never on the main thread
+        val certificate = withContext(Dispatchers.IO) {
+            isInstalled = isHere()
+            if (!isInstalled || isSignedAsWeAre()) null else certificate()
+        }?.takeIf { it != asked } ?: return
         val named = certificates.of(packageName) ?: return
         asked = certificate
         known.edit { putStringSet(packageName, named) }
     }
 
     override fun open(page: StudioHandOff): Boolean {
-        if (!isInstalled) return false
+        if (!isHere()) return false
         if (!isSignedAsWeAre() && !isNamed()) {
             AunLog.w("links", "an app with studio's name is not known to be ours")
             return false
