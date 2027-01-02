@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -58,12 +61,17 @@ class ViewerAdsTest {
     private val opened = mutableListOf<String>()
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private var hasFocus by mutableStateOf(true)
-    private val video get() = BrandChannel.published.first().id
-    private val otherVideo get() = BrandChannel.published[1].id
+    private val video get() = BrandChannel.patience.id
+    private val otherVideo get() = BrandChannel.khutbah.id
 
     @Before fun setUp() {
         RuntimeEnvironment.setQualifiers("en-ldltr-w411dp-h891dp-port-xhdpi")
         Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+    }
+
+    private fun tablet() {
+        RuntimeEnvironment.setQualifiers("en-ldltr-w1024dp-h640dp-land-xhdpi")
+        compose.activityRule.scenario.recreate()
     }
 
     private fun show(hasAds: Boolean = true, videosAllow: Boolean = true) {
@@ -171,11 +179,14 @@ class ViewerAdsTest {
     }
 
     @Test fun aCardNeverComesWhileItsPlaceIsInView() {
+        // The video page's place is on the first screen here, and nobody waits for an answer that is not about them
+        fake.featureGate = CompletableDeferred()
         show()
-        // The video page's place is on the first screen here: nothing moves until the person scrolls
-        fake.asked.clear()
         openVideo()
-        compose.waitUntil(TIMEOUT_MS) { fake.asked == listOf("watch en") }
+        assertEquals(1, count("comments-entry"))
+        fake.featureGate?.complete(Unit)
+        compose.waitUntil(TIMEOUT_MS) { "watch en" in fake.asked }
+        fake.asked.clear()
         compose.waitForIdle()
         assertEquals(0, count("ad-card"))
         findCard("watch-list")
@@ -184,7 +195,134 @@ class ViewerAdsTest {
         openVideo(otherVideo)
         scrollToAd("watch-list")
         compose.onNodeWithTag("ad-card").assertIsDisplayed()
-        assertEquals(listOf("watch en"), fake.asked)
+        assertEquals(emptyList<String>(), fake.asked)
+    }
+
+    /** The first video of a visit has its card as it opens, without scrolling: a fast answer comes with the rest. */
+    private fun fastAnswer() {
+        show()
+        fake.gate = CompletableDeferred()
+        holdVideo()
+        fake.gate?.complete(Unit)
+        frames()
+        assertEquals(1, videoCards())
+        // On the wide page the comments then stand below the screen
+        if (count("comments-entry") == 0) compose.onNodeWithTag("watch-list").performScrollToKey("below")
+        frames()
+        assertEquals(1, count("comments-entry"))
+        assertTrue(top("comments-entry") > top("ad-card"))
+    }
+
+    /** After a second the page goes on without it, and a late card moves nothing. */
+    private fun slowAnswer() {
+        show()
+        fake.gate = CompletableDeferred()
+        holdVideo()
+        compose.mainClock.advanceTimeBy(1_100)
+        frames()
+        assertEquals(1, count("comments-entry"))
+        val before = top("comments-entry")
+        fake.gate?.complete(Unit)
+        frames()
+        assertEquals(0, videoCards())
+        assertEquals(before, top("comments-entry"))
+    }
+
+    /** No ad: the rest comes with that answer, not after the second. */
+    private fun noAnswer() {
+        fake.list = emptyList()
+        show()
+        fake.gate = CompletableDeferred()
+        holdVideo()
+        fake.gate?.complete(Unit)
+        frames()
+        assertEquals(0, videoCards())
+        assertEquals(1, count("comments-entry"))
+    }
+
+    /** Opens the video with the clock in hand, up to where only what stands below the ad's place is missing. */
+    private fun holdVideo() {
+        compose.mainClock.autoAdvance = false
+        links.tryEmit(Routes.watch(video))
+        repeat(MAX_FRAMES) { if (count("watch-list") == 0) frames(1) }
+        frames()
+        assertEquals(1, count("watch-list"))
+        assertEquals(0, count("comments-entry"))
+        assertEquals(0, videoCards())
+    }
+
+    private fun frames(number: Int = 5) = repeat(number) {
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+    }
+
+    /** Not the one of Home, which is still on its way out. */
+    private fun onVideoPage(tag: String) = hasTestTag(tag) and hasAnyAncestor(hasTestTag("watch-list"))
+
+    private fun videoCards() = compose.onAllNodes(onVideoPage("ad-card")).fetchSemanticsNodes().size
+
+    private fun top(tag: String) = compose.onNode(onVideoPage(tag)).fetchSemanticsNode().boundsInRoot.top
+
+    @Test fun firstVideoFastAnswerPhone() = fastAnswer()
+
+    @Test fun firstVideoSlowAnswerPhone() {
+        slowAnswer()
+        compose.mainClock.autoAdvance = true
+        findCard("watch-list")
+    }
+
+    @Test fun firstVideoNoAnswerPhone() = noAnswer()
+
+    @Test fun firstVideoFastAnswerTablet() {
+        tablet()
+        fastAnswer()
+    }
+
+    @Test fun firstVideoSlowAnswerTablet() {
+        tablet()
+        slowAnswer()
+    }
+
+    @Test fun firstVideoNoAnswerTablet() {
+        tablet()
+        noAnswer()
+    }
+
+    /** Not for a member, and not beside a video without ads. */
+    @Test fun nobodyElseWaits() {
+        fake.feature = false
+        show()
+        compose.mainClock.autoAdvance = false
+        for (id in listOf(video, BrandChannel.kahf.id)) {
+            links.tryEmit(Routes.watch(id))
+            repeat(MAX_FRAMES) { if (count("watch-list") == 0) frames(1) }
+            // The first frame with the page has all of it
+            assertEquals(1, count("comments-entry"))
+            fake.feature = true
+            fake.gate = CompletableDeferred()
+            compose.mainClock.autoAdvance = true
+            back()
+            compose.mainClock.autoAdvance = false
+        }
+    }
+
+    /** However long the domain and however large the text: all of it, its end too. */
+    @Test fun aLongDomainIsWhole() {
+        val domain = "a-very-long-name-of-a-trust-that-digs-wells-in-many-villages.charity.example"
+        RuntimeEnvironment.setFontScale(2f)
+        compose.activityRule.scenario.recreate()
+        fake.list = listOf(sampleAd().copy(linkDomain = domain))
+        show()
+        findCard("home-list")
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(
+            domain,
+            substring = true,
+            useUnmergedTree = true
+        ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            it(layouts)
+        }
+        assertEquals(false, layouts.single().hasVisualOverflow)
     }
 
     @Test fun theLinkOpensAsItCameAndIsCountedOnce() {
@@ -428,5 +566,6 @@ class ViewerAdsTest {
 
         /** Both pages have more rows than this here, and the ad's place is before it. */
         const val LAST_ROW = 6
+        const val MAX_FRAMES = 120
     }
 }

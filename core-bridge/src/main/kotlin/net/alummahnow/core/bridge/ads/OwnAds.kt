@@ -50,7 +50,14 @@ class OwnAds(
 
     private val answers = mutableMapOf<Pair<AdSurface, AdLanguage>, Answer>()
 
+    /** The last answer about whether someone gets ads, and who that was. */
+    @Volatile
+    private var lastOn: Pair<AdViewer, Boolean>? = null
+
     val viewer: AdViewer get() = host.viewer
+
+    /** This person gets ads, as far as this visit knows. Asks nobody. */
+    val isKnownOn: Boolean get() = lastOn == (host.viewer to true) && host.isOnline
 
     /** An ad from an answer of the last minutes, for a page that is only now being drawn. Asks nobody. */
     fun fromMemory(surface: AdSurface, language: AdLanguage): AdPick? {
@@ -60,9 +67,11 @@ class OwnAds(
     }
 
     /** Asks whether this person gets ads and, only then, for the ads of this place. */
-    suspend fun ask(surface: AdSurface, language: AdLanguage): AdPick? {
-        val viewer = host.viewer
-        if (!isOn()) {
+    suspend fun ask(surface: AdSurface, language: AdLanguage): AdPick? = ask(surface, language, host.viewer, isOn())
+
+    /** [ask], when [isOn] was just answered for [viewer]. */
+    suspend fun ask(surface: AdSurface, language: AdLanguage, viewer: AdViewer, isOn: Boolean): AdPick? {
+        if (!isOn || viewer != host.viewer) {
             forget()
             return null
         }
@@ -79,7 +88,9 @@ class OwnAds(
         val viewer = host.viewer
         if (viewer == AdViewer.Unknown || !host.isOnline) return false
         val token = if (viewer is AdViewer.Account) token() ?: return false else null
-        return host.adsFeature(token) == true && host.viewer == viewer
+        val isOn = host.adsFeature(token) == true && host.viewer == viewer
+        lastOn = viewer to isOn
+        return isOn
     }
 
     private suspend fun token(): String? = try {
@@ -103,7 +114,10 @@ class OwnAds(
     fun isFresh(pick: AdPick): Boolean = clock() - pick.askedAtMs < FRESH_MS
 
     /** What was answered no longer counts: the app was left, and the person may have become a member since. */
-    fun forget() = synchronized(answers) { answers.clear() }
+    fun forget() {
+        lastOn = null
+        synchronized(answers) { answers.clear() }
+    }
 
     fun hide(id: String) = hidden.hide(id)
 

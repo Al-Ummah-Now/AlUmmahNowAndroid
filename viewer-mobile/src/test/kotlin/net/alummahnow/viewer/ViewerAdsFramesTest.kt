@@ -71,22 +71,18 @@ class ViewerAdsFramesTest(private val look: ViewerEngagementFramesTest.Look, pri
         compose.onNodeWithTag(list).performScrollToIndex(PAST_THE_AD.coerceAtMost(rows - 1))
         compose.waitForIdle()
         compose.onNodeWithTag(list).performScrollToKey(list.replace("list", "ad"))
-        // The wide video page ends just below the card: it is whole only at the end
-        if (!tablet || list == "home-list") {
-            val before = compose.onNodeWithTag(list).fetchSemanticsNode().size.height / 4f
-            compose.onNodeWithTag(list).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -before) }
-        }
+        val before = compose.onNodeWithTag(list).fetchSemanticsNode().size.height / 4f
+        compose.onNodeWithTag(list).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -before) }
         compose.waitForIdle()
         compose.onNodeWithTag("ad-card").assertIsDisplayed()
     }
 
-    /** The second video of a visit: beside the wide page's few rows the first one's place never leaves the screen. */
-    private fun openVideos() {
-        for (video in listOf(BrandChannel.tafsir, BrandChannel.kahf)) {
-            compose.waitForIdle()
-            links.tryEmit(Routes.watch(video.id))
-            waitForTag("watch-list")
-        }
+    /** The first video of a visit, as it opens: a phone shows its card without scrolling, a tablet the top of it. */
+    private fun openVideo() {
+        compose.waitForIdle()
+        links.tryEmit(Routes.watch(BrandChannel.patience.id))
+        waitForTag("ad-card")
+        if (tablet) compose.onNodeWithTag("watch-list").performScrollToKey("watch-ad")
     }
 
     private fun capture(name: String) {
@@ -102,8 +98,7 @@ class ViewerAdsFramesTest(private val look: ViewerEngagementFramesTest.Look, pri
 
     @Test fun watch() {
         show()
-        openVideos()
-        showCard("watch-list")
+        openVideo()
         capture("viewer_ad_watch")
     }
 
