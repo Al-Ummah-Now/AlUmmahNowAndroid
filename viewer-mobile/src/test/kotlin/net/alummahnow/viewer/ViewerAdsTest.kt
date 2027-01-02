@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,6 +40,7 @@ import net.alummahnow.core.bridge.ads.OwnAds
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.BrandChannel
+import net.alummahnow.viewer.ads.endThatFits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -306,23 +308,37 @@ class ViewerAdsTest {
         }
     }
 
-    /** However long the domain and however large the text: all of it, its end too. */
-    @Test fun aLongDomainIsWhole() {
-        val domain = "a-very-long-name-of-a-trust-that-digs-wells-in-many-villages.charity.example"
-        RuntimeEnvironment.setFontScale(2f)
+    /** A domain too long for two lines loses its front, never its end. TalkBack says all of it. */
+    private fun longDomain(fontScale: Float) {
+        val domain = "a-very-long-name-of-a-trust-that-digs-wells-in-many-villages.dalw-water-trust.example"
+        RuntimeEnvironment.setFontScale(fontScale)
         compose.activityRule.scenario.recreate()
         fake.list = listOf(sampleAd().copy(linkDomain = domain))
         show()
         findCard("home-list")
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(
-            domain,
+            "Open",
             substring = true,
             useUnmergedTree = true
         ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
             it(layouts)
         }
-        assertEquals(false, layouts.single().hasVisualOverflow)
+        val layout = layouts.single()
+        val end = layout.layoutInput.text.text.substringAfter("…").trimEnd('\u2069')
+        assertTrue(end.endsWith("trust.example") && domain.endsWith(end) && end != domain)
+        assertEquals(2, layout.lineCount)
+        assertEquals(false, layout.hasVisualOverflow)
+        compose.onNodeWithContentDescription(domain, substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun aLongDomainKeepsItsEnd() = longDomain(fontScale = 1f)
+
+    @Test fun aLongDomainKeepsItsEndInLargeText() = longDomain(fontScale = 2f)
+
+    @Test fun onlyWhatDoesNotFitIsCut() {
+        assertEquals("dalw.example", endThatFits("dalw.example") { it.length <= 12 })
+        assertEquals("…w.example", endThatFits("dalw.example") { it.length <= 10 })
     }
 
     @Test fun theLinkOpensAsItCameAndIsCountedOnce() {

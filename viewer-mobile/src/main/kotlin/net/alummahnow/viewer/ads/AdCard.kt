@@ -60,7 +60,9 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -287,16 +289,41 @@ private fun OpenLink(domain: String, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            aunString(R.string.ad_open, "\u2066$domain\u2069"),
-            Modifier.weight(1f, fill = false),
-            color = ink,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            style = MaterialTheme.typography.labelLarge
-        )
+        BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+            val style = MaterialTheme.typography.labelLarge.copy(color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            val measurer = rememberTextMeasurer()
+            val whole = linkLabel(domain)
+            val label = remember(whole, style, constraints.maxWidth, measurer) {
+                val room = Constraints(maxWidth = constraints.maxWidth)
+                endThatFits(domain) { end ->
+                    !measurer.measure(whole.replace(domain, end), style, maxLines = LINK_LINES, constraints = room).hasVisualOverflow
+                }
+            }
+            Text(
+                whole.replace(domain, label),
+                // Cut only for the eye: TalkBack says all of it
+                if (label == domain) Modifier else Modifier.semantics { contentDescription = whole },
+                style = style,
+                maxLines = LINK_LINES
+            )
+        }
         Icon(Icons.AutoMirrored.Filled.CallMade, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
     }
+}
+
+@Composable
+private fun linkLabel(domain: String): String = aunString(R.string.ad_open, "\u2066$domain\u2069")
+
+/** The end of a domain says whose page it is, so a long one loses its front: "…dalw-water-trust.example". */
+internal fun endThatFits(domain: String, fits: (String) -> Boolean): String {
+    if (fits(domain)) return domain
+    var cut = 1
+    var most = domain.length - 1
+    while (cut < most) {
+        val middle = (cut + most) / 2
+        if (fits("…" + domain.drop(middle))) most = middle else cut = middle + 1
+    }
+    return "…" + domain.drop(cut)
 }
 
 @Composable
@@ -360,6 +387,7 @@ private fun Modifier.onceSeen(onSeen: () -> Unit): Modifier {
 }
 
 private const val CARD_TAG = "ad-card"
+private const val LINK_LINES = 2
 private const val SEEN_MS = 1000L
 private const val SEEN_SHARE = 0.5f
 private const val LARGE_TEXT = 1.5f
