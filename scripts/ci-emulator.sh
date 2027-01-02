@@ -6,6 +6,8 @@
 set -euo pipefail
 source "$(dirname "$0")/qa-deployed-tests.sh"
 "$(dirname "$0")/emulator-ready.sh"
+"$(dirname "$0")/emulator-launcher-watch.sh" &
+trap 'kill %1 2>/dev/null || true' EXIT
 ./gradlew :viewer-mobile:connectedQaDebugAndroidTest :studio-mobile:connectedQaDebugAndroidTest :admin-mobile:connectedQaDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.notClass="$QA_DEPLOYED_TESTS" --continue
 "$(dirname "$0")/ci-slow-upload.sh"
