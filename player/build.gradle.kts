@@ -6,6 +6,8 @@ plugins {
 android {
     namespace = "net.alummahnow.player"
     sourceSets.getByName("test").kotlin.directories.add("src/test/fixtures")
+    // The red and the blue clip of the emulator test
+    sourceSets.getByName("test").resources.directories.add("../viewer-mobile/src/androidTest/assets")
 }
 
 dependencies {
@@ -32,4 +34,5 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.media3.test.utils)
+    testImplementation(libs.media3.test.utils.robolectric)
 }

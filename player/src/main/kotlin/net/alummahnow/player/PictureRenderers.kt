@@ -3,11 +3,15 @@ package net.alummahnow.player
 import android.content.Context
 import android.os.Handler
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.SampleStream.FLAG_OMIT_SAMPLE_DATA
+import androidx.media3.exoplayer.source.SampleStream.FLAG_PEEK
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
@@ -44,6 +48,24 @@ internal class PictureRenderers(context: Context) : DefaultRenderersFactory(cont
  */
 @OptIn(UnstableApi::class)
 internal class PictureRenderer(builder: Builder) : MediaCodecVideoRenderer(builder) {
+    private val end = DecoderInputBuffer.newNoDataInstance()
+
     public override fun shouldInitCodec(codecInfo: MediaCodecInfo): Boolean =
         surface?.isValid == true && super.shouldInitCodec(codecInfo)
+
+    /**
+     * Without a decoder Media3 passes over what is played but only looks at the end of the stream, never reads it. The player
+     * waits for that before it ends the video or goes on to the next, so with nothing on the screen it would play silence.
+     */
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        super.render(positionUs, elapsedRealtimeUs)
+        if (codec != null || hasReadStreamToEnd()) return
+        end.clear()
+        val format = formatHolder
+        // A look takes a new format along with it, so it must be passed on
+        when {
+            readSource(format, end, FLAG_PEEK or FLAG_OMIT_SAMPLE_DATA) == C.RESULT_FORMAT_READ -> onInputFormatChanged(format)
+            end.isEndOfStream -> readSource(format, end, FLAG_OMIT_SAMPLE_DATA)
+        }
+    }
 }

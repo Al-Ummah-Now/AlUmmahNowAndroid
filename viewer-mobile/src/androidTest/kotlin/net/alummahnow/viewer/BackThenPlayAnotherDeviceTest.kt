@@ -6,6 +6,9 @@ import android.os.SystemClock
 import android.view.SurfaceView
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -203,6 +206,107 @@ class BackThenPlayAnotherDeviceTest {
             }
             pass(500)
         }
+    }
+
+    /** No page shows them: the first video ends, the next one starts, and that one ends too. */
+    @Test
+    fun videosEndWithNothingOnTheScreen() {
+        val clips = Clips(File(compose.activity.filesDir, "clips"))
+        val items = runBlocking { listOf("red", "blue").map { MediaItems.playable(clips.video(it)) } }
+        compose.runOnUiThread {
+            compose.activity.setContentView(SurfaceView(compose.activity))
+            session.setMediaItems(items)
+            session.prepare()
+            session.play()
+        }
+        waitForPlay("the first video")
+        pass(2_000)
+        compose.runOnUiThread { session.seekTo(NEAR_THE_END_MS) }
+        waitUntil("the next video does not start") {
+            session.currentMediaItemIndex == 1 && session.isPlaying && session.currentPosition > 500
+        }
+        compose.runOnUiThread { session.seekTo(NEAR_THE_END_MS) }
+        waitUntil("the last video does not end") { session.playbackState == Player.STATE_ENDED }
+        compose.runOnUiThread { assertNull(session.playerError) }
+    }
+
+    /** The app is left while a video loads, while it is seen, and while it is started again from the notification. */
+    @Test
+    fun thePictureIsThereWhenTheAppIsBack() {
+        val clip = runBlocking { Clips(File(compose.activity.filesDir, "clips")).video("red") }
+        repeat(4) { time ->
+            lateinit var view: SurfaceView
+            fun start() = compose.runOnUiThread {
+                session.setMediaItem(MediaItems.playable(clip))
+                session.prepare()
+                session.play()
+            }
+            compose.runOnUiThread {
+                view = SurfaceView(compose.activity)
+                compose.activity.setContentView(view)
+                session.setVideoSurfaceView(view)
+            }
+            start()
+            leaveAndComeBack("while it loads, time ${time + 1}") { }
+            leaveAndComeBack("while it is seen, time ${time + 1}") { }
+            leaveAndComeBack("started again, time ${time + 1}") {
+                compose.runOnUiThread { session.stop() }
+                start()
+            }
+            compose.runOnUiThread {
+                session.clearVideoSurfaceView(view)
+                session.stop()
+                session.clearMediaItems()
+            }
+        }
+    }
+
+    private fun leaveAndComeBack(whenLeft: String, meanwhile: () -> Unit) {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        meanwhile()
+        waitForPlay("the clip, left $whenLeft,")
+        pass(1_000)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        pass(2_500)
+        val seen = seen(atHeight = .5f)
+        shot("back-in-the-app")
+        assertEquals("the picture, left $whenLeft", "red", seen)
+        compose.runOnUiThread { assertEquals("playing, left $whenLeft", true, session.isPlaying) }
+    }
+
+    private fun waitUntil(otherwise: String, isSo: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + WAIT_MS
+        while (!compose.runOnUiThread { isSo() }) {
+            check(SystemClock.uptimeMillis() < end) {
+                val error = compose.runOnUiThread { session.playerError?.errorCodeName }
+                "$otherwise: at ${compose.runOnUiThread { session.currentPosition }}, $error"
+            }
+            pass(50)
+        }
+    }
+
+    /** Started with no page to show it, and for longer than what a live list holds; then a page comes. */
+    @Test
+    fun aStreamGoesOnWithNothingOnTheScreen() {
+        lateinit var view: SurfaceView
+        compose.runOnUiThread {
+            view = SurfaceView(compose.activity)
+            compose.activity.setContentView(view)
+            session.setMediaItem(MediaItem.Builder().setMediaId("s-1").setUri(stream.url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+            session.prepare()
+            session.play()
+        }
+        waitForPlay("the stream")
+        repeat(25) {
+            pass(1_000)
+            compose.runOnUiThread { assertEquals("playing after ${it + 1} s", true, session.isPlaying) }
+        }
+        compose.runOnUiThread { session.setVideoSurfaceView(view) }
+        pass(2_500)
+        val seen = seen(atHeight = .5f)
+        shot("late-stream")
+        assertEquals("the picture of the stream", "red", seen)
+        compose.runOnUiThread { session.clearVideoSurfaceView(view) }
     }
 
     /** By a finger: to the next Short, to the one before, out to a channel and back, and Home. */
@@ -431,5 +535,8 @@ class BackThenPlayAnotherDeviceTest {
     private companion object {
         const val WAIT_MS = 20_000L
         const val FRAME_MS = 16L
+
+        /** Of the clips' 40 seconds. */
+        const val NEAR_THE_END_MS = 35_000L
     }
 }
