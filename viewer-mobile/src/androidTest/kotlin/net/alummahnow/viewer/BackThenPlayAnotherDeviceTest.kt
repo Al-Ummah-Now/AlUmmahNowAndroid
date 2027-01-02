@@ -3,6 +3,7 @@ package net.alummahnow.viewer
 import android.content.ComponentName
 import android.graphics.Color
 import android.os.SystemClock
+import android.view.SurfaceView
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.media3.common.Player
@@ -39,6 +40,7 @@ import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.DisplayPrefsStore
 import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.player.AunPlaybackService
+import net.alummahnow.player.MediaItems
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -172,6 +174,35 @@ class BackThenPlayAnotherDeviceTest {
         back()
         pass(1_500)
         open("red")
+    }
+
+    /** The place for the picture comes after the video has begun, as on a busy phone: again and again, for it is a matter of luck. */
+    @Test
+    fun thePictureComesWhenItsPlaceIsLate() {
+        val clip = runBlocking { Clips(File(compose.activity.filesDir, "clips")).video("red") }
+        repeat(5) { time ->
+            lateinit var view: SurfaceView
+            compose.runOnUiThread {
+                view = SurfaceView(compose.activity)
+                compose.activity.setContentView(view)
+                session.setMediaItem(MediaItems.playable(clip))
+                session.prepare()
+                session.play()
+            }
+            waitForPlay("the clip")
+            pass(600)
+            compose.runOnUiThread { session.setVideoSurfaceView(view) }
+            pass(2_500)
+            val seen = seen(atHeight = .5f)
+            shot("late-place-$time")
+            assertEquals("the picture, time ${time + 1}", "red", seen)
+            compose.runOnUiThread {
+                session.clearVideoSurfaceView(view)
+                session.stop()
+                session.clearMediaItems()
+            }
+            pass(500)
+        }
     }
 
     /** By a finger: to the next Short, to the one before, out to a channel and back, and Home. */
