@@ -9,6 +9,7 @@ android { namespace = "net.alummahnow.feature.editor" }
 dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":design"))
+    implementation(project(":picture"))
     implementation(libs.media3.transformer)
     implementation(libs.media3.effect)
     implementation(libs.media3.common)

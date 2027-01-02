@@ -41,6 +41,7 @@ dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":feature-account"))
     implementation(project(":design"))
+    implementation(project(":picture"))
     implementation(project(":player"))
     implementation(project(":feature-tv"))
     implementation(project(":feature-duplicates"))

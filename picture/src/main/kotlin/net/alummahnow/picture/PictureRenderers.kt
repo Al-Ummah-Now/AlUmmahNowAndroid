@@ -1,4 +1,4 @@
-package net.alummahnow.player
+package net.alummahnow.picture
 
 import android.content.Context
 import android.os.Handler
@@ -15,9 +15,9 @@ import androidx.media3.exoplayer.source.SampleStream.FLAG_PEEK
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
-/** Media3's own renderers, with [PictureRenderer] for the picture. */
+/** Media3's own renderers, with [PictureRenderer] for the picture: for every ExoPlayer that shows one. */
 @OptIn(UnstableApi::class)
-internal class PictureRenderers(context: Context) : DefaultRenderersFactory(context) {
+class PictureRenderers(context: Context) : DefaultRenderersFactory(context) {
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,
@@ -50,7 +50,7 @@ internal class PictureRenderers(context: Context) : DefaultRenderersFactory(cont
  * renderer cannot see how far loading has got. With sound, the sound holds the clock.
  */
 @OptIn(UnstableApi::class)
-internal class PictureRenderer(builder: Builder) : MediaCodecVideoRenderer(builder) {
+class PictureRenderer(builder: Builder) : MediaCodecVideoRenderer(builder) {
     private val end = DecoderInputBuffer.newNoDataInstance()
 
     public override fun shouldInitCodec(codecInfo: MediaCodecInfo): Boolean =

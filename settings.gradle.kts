@@ -31,6 +31,7 @@ rootProject.name = "AlUmmahNowAndroid"
 // Shared libraries
 include(":core-bridge")
 include(":design")
+include(":picture")
 include(":player")
 include(":integrity-play")
 include(":push")

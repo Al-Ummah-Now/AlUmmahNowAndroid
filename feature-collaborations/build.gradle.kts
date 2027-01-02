@@ -15,6 +15,7 @@ android {
 dependencies {
     api(project(":core-bridge"))
     implementation(project(":design"))
+    implementation(project(":picture"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

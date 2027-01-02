@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.media.EditClip
 import net.alummahnow.core.bridge.media.EditDecisionList
+import net.alummahnow.picture.PictureRenderers
 
 /** Reads a picked video's length with the platform retriever, off the main thread. */
 class RetrieverDurationProbe(private val context: Context) : DurationProbe {
@@ -84,7 +85,7 @@ fun EditorRoute(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember { ExoPlayer.Builder(context, PictureRenderers(context)).build() }
     var playing by remember { mutableStateOf(false) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {

@@ -25,6 +25,7 @@ android {
 dependencies {
     implementation(project(":core-bridge"))
     implementation(project(":design"))
+    implementation(project(":picture"))
     implementation(project(":player"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -33,6 +34,8 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui.compose)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.junit)
 }
 
 tasks.register("checkInstantSize") {

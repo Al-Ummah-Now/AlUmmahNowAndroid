@@ -12,6 +12,7 @@ android {
 
 dependencies {
     api(project(":core-bridge"))
+    implementation(project(":picture"))
     implementation(project(":design"))
     api(libs.media3.exoplayer)
     api(libs.media3.session)

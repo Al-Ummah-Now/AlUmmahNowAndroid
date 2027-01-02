@@ -19,6 +19,8 @@ import androidx.media3.test.utils.robolectric.TestPlayerRunHelper.advance
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import net.alummahnow.picture.PictureRenderer
+import net.alummahnow.picture.PictureRenderers
 import net.alummahnow.player.captions.captionedMediaSources
 import org.junit.After
 import org.junit.Assert.assertEquals

@@ -26,6 +26,7 @@ import androidx.media3.ui.PlayerView
 import net.alummahnow.core.bridge.studio.CollaborationPreview
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.format.isolate
+import net.alummahnow.picture.PictureRenderers
 
 /**
  * Plays an invitation's video with the platform player's own controls. It counts no view and keeps no watch progress:
@@ -38,10 +39,14 @@ fun PreviewPlayer(preview: CollaborationPreview, captions: Map<String, String>, 
     val language = currentLocale().language
     val player = remember(preview) {
         val audio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
-        ExoPlayer.Builder(context).setAudioAttributes(audio, true).setHandleAudioBecomingNoisy(true).build().apply {
-            setMediaItem(mediaItem(preview, captions, language))
-            prepare()
-        }
+        ExoPlayer.Builder(context, PictureRenderers(context))
+            .setAudioAttributes(audio, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+            .apply {
+                setMediaItem(mediaItem(preview, captions, language))
+                prepare()
+            }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
     DisposableEffect(player) { onDispose { player.release() } }

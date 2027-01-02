@@ -50,6 +50,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import java.util.Locale
 import net.alummahnow.core.bridge.CoreError
@@ -70,6 +71,7 @@ import net.alummahnow.design.language.AppLanguage
 import net.alummahnow.design.theme.AunTheme
 import net.alummahnow.design.theme.FanousTokens
 import net.alummahnow.design.theme.enableThemedEdgeToEdge
+import net.alummahnow.picture.PictureRenderers
 import net.alummahnow.player.MediaItems
 import net.alummahnow.player.captions.captionedMediaSources
 import net.alummahnow.player.ui.AunVideoPlayer
@@ -239,12 +241,16 @@ private fun CenteredMessage(text: String) {
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun instantPlayer(context: Context): ExoPlayer =
+    ExoPlayer.Builder(context, PictureRenderers(context)).setMediaSourceFactory(captionedMediaSources(context)).build()
+
 @Composable
 private fun PlayableVideo(video: VideoDetail, startSeconds: Long?, onInstallFullApp: () -> Unit, onFullscreen: (Boolean) -> Unit) {
     val context = LocalContext.current
     val locale = currentLocale()
     val player = remember(video.id) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(captionedMediaSources(context)).build().apply {
+        instantPlayer(context).apply {
             val item = MediaItems.playable(video, locale)
             val startMs = startSeconds?.takeIf { it > 0 && !video.isShort }?.times(MS_PER_SECOND)
             if (startMs != null) setMediaItem(item, startMs) else setMediaItem(item)

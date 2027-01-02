@@ -101,6 +101,7 @@ build-logic/                convention plugins (aun.android.library, aun.android
 gradle/libs.versions.toml   versions, including aunCore
 core-bridge/                Kotlin interfaces in front of every aun-core call; AunLog; support links
 design/                     Fanous theme (vendored registry), components, format/ (AunFormat, aunString, aunPlural)
+picture/                    PictureRenderers, which every ExoPlayer of the apps is built with
 player/                     Media3: AunPlaybackService (MediaLibraryService), CastPlayer, controller helpers
 integrity-play/             Play Integrity token source
 push/                       E22 push (FCM token, foreground notifications) for the viewer and Studio

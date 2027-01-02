@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.CoreError
 import net.alummahnow.core.bridge.admin.PrivateHttp
+import net.alummahnow.picture.PictureRenderers
 
 /** The signed-in person's token now; null when nobody is signed in. */
 typealias StaffToken = suspend () -> String?
@@ -52,7 +53,7 @@ object PrivateMedia {
     }
 
     /** With a [token] the player is only for the server's own addresses, never for another host's. */
-    fun newPlayer(context: Context, token: StaffToken? = null): ExoPlayer = ExoPlayer.Builder(context)
+    fun newPlayer(context: Context, token: StaffToken? = null): ExoPlayer = ExoPlayer.Builder(context, PictureRenderers(context))
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory(token)))
         .build()
 
