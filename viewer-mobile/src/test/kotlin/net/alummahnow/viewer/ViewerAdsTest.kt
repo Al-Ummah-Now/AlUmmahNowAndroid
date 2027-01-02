@@ -2,6 +2,7 @@ package net.alummahnow.viewer
 
 import android.content.Context
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -41,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -334,6 +337,58 @@ class ViewerAdsTest {
         assertEquals(setOf("adc_new"), fake.hidden.ids)
     }
 
+    /** In its place below the screen, but never drawn: too old at that moment, so asked for again. */
+    @Test fun anAnswerThatGrewOldBeforeItWasDrawnIsNotDrawn() {
+        fake.gate = CompletableDeferred()
+        show()
+        compose.onNodeWithTag("home-list").performScrollToIndex(LAST_ROW)
+        fake.gate?.complete(Unit)
+        compose.waitForIdle()
+        fake.list = listOf(sampleAd(id = "adc_new"))
+        fake.clock = OwnAds.FRESH_MS
+        scrollToAd("home-list")
+        compose.waitForIdle()
+        assertEquals(0, count("ad-card"))
+        assertEquals(listOf("home en", "home en"), fake.asked)
+        findCard("home-list")
+    }
+
+    @Test fun anAdThatEndedBeforeItWasDrawnIsNotDrawn() {
+        fake.gate = CompletableDeferred()
+        show()
+        compose.onNodeWithTag("home-list").performScrollToIndex(LAST_ROW)
+        fake.gate?.complete(Unit)
+        compose.waitForIdle()
+        fake.now = sampleAd().endsAt
+        scrollToAd("home-list")
+        compose.waitForIdle()
+        assertNoCard("home-list")
+    }
+
+    @Test fun aCardOnceDrawnStays() {
+        show()
+        findCard("home-list")
+        fake.clock = OwnAds.FRESH_MS * 3
+        scrollPast("home-list")
+        scrollToAd("home-list")
+        compose.onNodeWithTag("ad-card").assertIsDisplayed()
+        assertEquals(listOf("home en"), fake.asked)
+    }
+
+    /** TalkBack goes on with what stands after the card, inside the page. */
+    @Test fun hideMovesTalkBackToThePage() {
+        val manager = compose.activity.getSystemService(AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        shadowOf(manager).setTouchExplorationEnabled(true)
+        show()
+        findCard("home-list")
+        compose.onNodeWithTag("ad-menu").performClick()
+        compose.onNodeWithTag("ad-hide").performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue(hasTalkBackFocus("Popular"))
+    }
+
     @Test fun backInTheAppReadsAgainWhetherThePersonGetsAds() {
         show()
         findCard("home-list")
@@ -354,6 +409,12 @@ class ViewerAdsTest {
         compose.waitUntil(TIMEOUT_MS) { fake.asked == listOf("home en") }
         assertEquals(0, count("ad-card") + count("ad-room"))
         findCard("home-list")
+    }
+
+    private fun hasTalkBackFocus(text: String): Boolean {
+        val node = compose.onNodeWithText(text).fetchSemanticsNode()
+        val provider = (node.root as ViewRootForTest).view.accessibilityNodeProvider
+        return provider.createAccessibilityNodeInfo(node.id)?.isAccessibilityFocused == true
     }
 
     private fun leaveAndComeBack() {

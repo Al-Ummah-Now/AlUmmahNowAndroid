@@ -1,5 +1,6 @@
 package net.alummahnow.core.bridge.ads
 
+import java.time.Duration
 import java.time.Instant
 import kotlin.random.Random
 import net.alummahnow.core.bridge.AunLog
@@ -92,6 +93,12 @@ class OwnAds(
 
     /** False once the answer is older than five minutes, or the ad has ended or was hidden: ask again, or show none. */
     fun mayShow(pick: AdPick): Boolean = isFresh(pick) && pick.ad.isOn(now()) && pick.ad.id !in hidden.ids
+
+    /** How long [mayShow] can stay true from now on. */
+    fun goodForMs(pick: AdPick): Long {
+        val untilOld = FRESH_MS - (clock() - pick.askedAtMs)
+        return minOf(untilOld, Duration.between(now(), pick.ad.endsAt).toMillis()).coerceAtLeast(0)
+    }
 
     fun isFresh(pick: AdPick): Boolean = clock() - pick.askedAtMs < FRESH_MS
 
