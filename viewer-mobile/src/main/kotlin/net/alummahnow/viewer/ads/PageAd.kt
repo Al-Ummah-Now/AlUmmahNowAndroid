@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +24,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,6 +44,9 @@ import net.alummahnow.core.bridge.auth.AuthState
  * The one ad of a page opening: picked once, and the same until the page is left. It is asked for after the page's own
  * content, so its card comes only while its place is out of view: nothing the person is looking at moves. A page drawn
  * within minutes of the last answer has its ad from the start. Without an ad there is no card and no gap.
+ *
+ * On the video page the place is in view from the start. For a person known to get ads, what stands below it waits up to a
+ * second for the answer ([isHolding]) and comes together with the card, or without one. Nobody else waits.
  *
  * It outlives a turned device; [leave] ends the opening when the person goes to another page.
  */
@@ -63,6 +70,10 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
     var isRoomKept by mutableStateOf(false)
         private set
 
+    /** What stands below the ad's place is not drawn yet. */
+    var isHolding by mutableStateOf(false)
+        private set
+
     /** Goes up when the page has to ask again. */
     var round by mutableIntStateOf(0)
         private set
@@ -75,10 +86,14 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
     private var isDone = false
     private var wasAway = false
     private var asking: Job? = null
+    private var checking: Deferred<Boolean>? = null
     private val counted = mutableSetOf<AdCountEvent>()
 
-    /** Called while the page is being drawn, so an ad already known is in its place from the first frame. */
-    fun open(next: Opening, allowed: Boolean) {
+    /**
+     * Called while the page is being drawn, so an ad already known is in its place from the first frame. [isFirstDraw]:
+     * the page's own content is drawn for the first time, so nothing of it is on the screen that could move.
+     */
+    fun open(next: Opening, allowed: Boolean, isFirstDraw: Boolean) {
         if (next == opening && allowed == isAllowed) return
         if (next != opening) {
             takeAway(keepRoom = opening != null)
@@ -91,7 +106,30 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
             takeAway(keepRoom = true)
         } else if (shown == null && !isDone) {
             ads.fromMemory(surface, next.language)?.let(::show)
+            if (shown == null && isFirstDraw && getsAdsInView()) {
+                isRoomKept = false
+                isHolding = true
+            }
         }
+    }
+
+    /** The place is in view as the page opens, and this person is known to get ads. */
+    private fun getsAdsInView() = surface == AdSurface.WATCH && ads.isKnownOn
+
+    fun stopHolding() {
+        isHolding = false
+    }
+
+    /** Beside the video's own loading: whether this person gets ads, so that it is known once the video is there. */
+    fun check() {
+        if (surface == AdSurface.WATCH) checking = viewModelScope.async { ads.isOn() }
+    }
+
+    /** The answer of [check] once, if it was about [viewer]; after that a new one. */
+    private suspend fun isOn(viewer: AdViewer): Boolean {
+        val checked = checking?.await()
+        checking = null
+        return if (checked != null && viewer == ads.viewer) checked else ads.isOn()
     }
 
     /** The page's own content is there. An ad that was known already is checked, a missing one is asked for. */
@@ -101,12 +139,13 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
         if (!isAllowed || isSettled || asking?.isActive == true) return
         asking = viewModelScope.launch {
             if (shown != null) {
-                if (!ads.isOn() && asked == opening) takeAway(keepRoom = true)
+                if (!isOn(asked.viewer) && asked == opening) takeAway(keepRoom = true)
             } else {
-                val pick = ads.ask(surface, asked.language)
+                val pick = ads.ask(surface, asked.language, asked.viewer, isOn(asked.viewer))
                 if (asked == opening && isAllowed) {
-                    waiting = pick
                     isDone = pick == null
+                    if (isHolding && pick != null) show(pick) else waiting = pick
+                    isHolding = false
                 }
             }
         }
@@ -150,6 +189,7 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
     private fun takeAway(keepRoom: Boolean) {
         asking?.cancel()
         waiting = null
+        isHolding = false
         isRoomKept = keepRoom && (shown != null || isRoomKept)
         shown = null
         shownPick = null
@@ -217,8 +257,18 @@ internal fun rememberPageAd(
     val ad = viewModel(key = "ad-${surface.key}") { PageAd(ads, surface, sending) }
     val opening = PageAd.Opening(page, language, remember(ads, account) { ads.viewer })
     // While drawing, so that an ad already known is in the first frame. The same opening again changes nothing
-    ad.open(opening, allowed)
+    // Coming back to a page under another one is not its first draw: its place in the list must hold
+    var wasDrawn by rememberSaveable(page) { mutableStateOf(false) }
+    ad.open(opening, allowed, isFirstDraw = ready && !wasDrawn)
+    LaunchedEffect(page, ready) { if (ready) wasDrawn = true }
+    LaunchedEffect(ad, opening) { ad.check() }
     LaunchedEffect(ad, opening, allowed, ready, ad.round) { if (allowed && ready) ad.ask() }
+    LaunchedEffect(ad, ad.isHolding) {
+        if (ad.isHolding) {
+            delay(HOLD_MS)
+            ad.stopHolding()
+        }
+    }
     val activity = LocalContext.current.activity()
     // The app's own coming and going, not the page's: a page under another one has stopped too
     val app = activity as? LifecycleOwner ?: LocalLifecycleOwner.current
@@ -227,6 +277,8 @@ internal fun rememberPageAd(
     DisposableEffect(ad) { onDispose { if (activity?.isChangingConfigurations != true) ad.leave() } }
     return ad
 }
+
+private const val HOLD_MS = 1000L
 
 /** Draws nothing. Waits until the item [key] of [list] is out of view whenever the ad's place has to change its height. */
 @Composable

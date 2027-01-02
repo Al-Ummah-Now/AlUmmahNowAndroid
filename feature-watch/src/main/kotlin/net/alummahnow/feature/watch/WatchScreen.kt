@@ -231,6 +231,8 @@ fun WatchScreen(
     onRetryRelated: () -> Unit = {},
     /** One of our own ads, below the details and above the comments. Gets the page's list and the row's key in it. */
     ad: (@Composable (list: LazyListState, key: Any) -> (@Composable () -> Unit))? = null,
+    /** The ad is about to be known: what stands below its place comes together with it. */
+    belowAdWaits: Boolean = false,
     /** The picture-in-picture button; null leaves it out (the device has none). */
     pip: PlayerPictureInPicture? = null
 ) {
@@ -294,7 +296,17 @@ fun WatchScreen(
                                 state.copy(related = upNext.ordered),
                                 player,
                                 playerBox,
-                                WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated, ad)
+                                WatchLayoutHooks(
+                                    onVideoClick,
+                                    safety,
+                                    engagement,
+                                    onChannelClick,
+                                    actions,
+                                    playlist,
+                                    onRetryRelated,
+                                    ad,
+                                    belowAdWaits
+                                )
                             )
                         }
                     }
@@ -466,7 +478,8 @@ private class WatchLayoutHooks(
     val actions: WatchActions?,
     val playlist: WatchPlaylist?,
     val onRetryRelated: () -> Unit,
-    val ad: (@Composable (LazyListState, Any) -> (@Composable () -> Unit))?
+    val ad: (@Composable (LazyListState, Any) -> (@Composable () -> Unit))?,
+    val belowAdWaits: Boolean
 )
 
 @Composable
@@ -543,7 +556,7 @@ private fun WatchLayout(
                 playerBox(Modifier.playerFrame(isTall, pageHeight))
                 LazyColumn(Modifier.fillMaxSize().testTag("watch-list"), list) {
                     details(page, playlistBelow = playlistLoad)
-                    related(state, locale, hooks)
+                    if (!hooks.belowAdWaits) related(state, locale, hooks)
                 }
             }
         }
@@ -617,7 +630,7 @@ private fun LazyListScope.details(page: WatchPage, playlistBelow: PlaylistLoad? 
     }
     page.ad?.let { item(key = WATCH_AD) { it() } }
     val engagement = page.hooks.engagement
-    if (engagement != null) {
+    if (engagement != null && !page.hooks.belowAdWaits) {
         item(key = "below") {
             Box(Modifier.padding(horizontal = FanousTokens.Spacing.lg).padding(top = FanousTokens.Spacing.md)) {
                 engagement.below(video, page.comments)

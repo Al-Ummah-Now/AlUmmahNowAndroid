@@ -19,6 +19,7 @@ import net.alummahnow.core.bridge.model.LocalizedText
 import net.alummahnow.core.bridge.model.Rail
 import net.alummahnow.core.bridge.model.RailKind
 import net.alummahnow.core.bridge.model.VideoDetail
+import net.alummahnow.fixtures.BrandChannel
 
 /** The ad of the design, by an invented sponsor. */
 internal fun sampleAd(
@@ -56,6 +57,9 @@ internal class FakeAds(var list: List<AdItem>) :
     /** The server's answer waits for it. */
     var gate: CompletableDeferred<Unit>? = null
     var feature: Boolean? = true
+
+    /** The answer about the person waits for it. */
+    var featureGate: CompletableDeferred<Unit>? = null
     var token: String? = "token-1"
     override var viewer: AdViewer = AdViewer.Guest
     override var isOnline = true
@@ -77,19 +81,20 @@ internal class FakeAds(var list: List<AdItem>) :
 
     override suspend fun adsFeature(token: String?): Boolean? {
         askedWithToken += token
+        featureGate?.await()
         return feature
     }
 }
 
-/** [base] with ads; every video may have one beside it unless [videosAllow] is false. */
+/** [base] with ads; every video but the recitation may have one beside it unless [videosAllow] is false. */
 internal class AdsContainer(private val base: ViewerContainer, fake: FakeAds, videosAllow: Boolean = true) : ViewerContainer by base {
     override val ads: OwnAds = fake.own
     override val appScope = CoroutineScope(Dispatchers.Unconfined)
     override val catalog: CatalogRepository = object : CatalogRepository by base.catalog {
         // More than one screen of rows, as the real Home has: the ad's place can be scrolled out of view
         override suspend fun homeRails(): List<Rail> {
-            val rails = base.catalog.homeRails()
-            val topics = listOf("Recitation" to "تلاوة", "Fiqh" to "فقه", "Family" to "الأسرة", "Seerah" to "السيرة")
+            val rails = base.catalog.homeRails().map { it.copy(videos = it.videos.filter { video -> video.id != BrandChannel.kahf.id }) }
+            val topics = listOf("Reminders" to "تذكير", "Fiqh" to "فقه", "Family" to "الأسرة", "Seerah" to "السيرة")
             return rails + topics.map { (en, ar) ->
                 Rail(RailKind.CATEGORY, rails.first().videos, key = en, categoryLabel = LocalizedText(en, mapOf("ar" to ar)))
             }
@@ -97,6 +102,12 @@ internal class AdsContainer(private val base: ViewerContainer, fake: FakeAds, vi
 
         override suspend fun rankedHomeRails(language: String) = homeRails()
 
-        override suspend fun video(id: String): VideoDetail = base.catalog.video(id).copy(adsAllowed = videosAllow)
+        override suspend fun related(video: VideoDetail, limit: Int) =
+            base.catalog.related(video, limit).filter { it.id != BrandChannel.kahf.id }
+
+        override suspend fun video(id: String): VideoDetail = base.catalog.video(id).copy(
+            adsAllowed =
+            videosAllow && id != BrandChannel.kahf.id
+        )
     }
 }

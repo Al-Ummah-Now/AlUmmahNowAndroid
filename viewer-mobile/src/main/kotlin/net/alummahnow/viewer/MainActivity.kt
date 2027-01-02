@@ -142,7 +142,6 @@ import net.alummahnow.feature.viewer.shorts.opensAsShort
 import net.alummahnow.feature.viewer.subscriptions.AllSubscriptions
 import net.alummahnow.feature.viewer.subscriptions.rememberSubscriptions
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
-import net.alummahnow.feature.watch.RelatedStatus
 import net.alummahnow.feature.watch.WatchPlayback
 import net.alummahnow.feature.watch.WatchPlaylist
 import net.alummahnow.feature.watch.WatchSafetyActions
@@ -946,7 +945,7 @@ internal fun ViewerNavHost(
                 accountState,
                 container.appScope,
                 allowed = currentVideo?.adsAllowed == true && !isChannelBlocked,
-                ready = (filteredState as? WatchUiState.Content)?.relatedStatus != RelatedStatus.LOADING,
+                ready = currentVideo != null,
                 page = id
             )
             val player = playback.playerFor(entry)
@@ -1045,6 +1044,7 @@ internal fun ViewerNavHost(
                 },
                 onRetryRelated = vm::retryRelated,
                 ad = adRow(ad, openPage),
+                belowAdWaits = ad?.isHolding == true,
                 pip = rememberPlayerPictureInPicture(pip, player)
             )
         }
