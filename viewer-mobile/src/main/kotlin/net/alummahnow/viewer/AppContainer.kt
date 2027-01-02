@@ -15,6 +15,9 @@ import net.alummahnow.core.Tenant
 import net.alummahnow.core.bridge.AunClient
 import net.alummahnow.core.bridge.BuildBrand
 import net.alummahnow.core.bridge.CoreError
+import net.alummahnow.core.bridge.ads.HiddenAds
+import net.alummahnow.core.bridge.ads.HttpAdsApi
+import net.alummahnow.core.bridge.ads.OwnAds
 import net.alummahnow.core.bridge.attestation.HttpAttestationApi
 import net.alummahnow.core.bridge.attestation.PlayIntegrityProofProvider
 import net.alummahnow.core.bridge.auth.AuthBridge
@@ -70,6 +73,8 @@ import net.alummahnow.player.offline.DownloadSyncRunner
 import net.alummahnow.player.offline.OfflineDownloadStore
 import net.alummahnow.player.offline.PlaybackResumeStore
 import net.alummahnow.push.FirebasePushTokens
+import net.alummahnow.viewer.ads.ViewerAdsHost
+import net.alummahnow.viewer.ads.adClock
 
 /** What the app's screens need. [AppContainer] is the real one; tests hand in fakes. */
 interface ViewerContainer {
@@ -117,6 +122,9 @@ interface ViewerContainer {
     suspend fun accessibleChannels(): List<StudioChannel> = emptyList()
 
     val session: AccountSession? get() = null
+
+    /** Our own ads on Home and the video page. Null in tests: there are none. */
+    val ads: OwnAds? get() = null
 
     /** Studio on this device. Null in tests: the website's Studio opens. */
     val studioApp: StudioApp? get() = null
@@ -167,6 +175,19 @@ class AppContainer(context: Context) : ViewerContainer {
         BuildConfig.STUDIO_PUBLISHED
     )
     val auth: AuthBridge = SessionAuthBridge(coreSession, scope)
+    override val ads = OwnAds(
+        HttpAdsApi(BuildConfig.API_BASE_URL),
+        ViewerAdsHost(
+            appContext,
+            catalog,
+            active = coreSession.active::value,
+            accounts = coreSession.accounts::value,
+            isReadable = coreSession::isReadable,
+            token = auth::accessToken
+        ),
+        HiddenAds(appContext.getSharedPreferences("aun_viewer_ads", Context.MODE_PRIVATE)),
+        clock = ::adClock
+    )
     override val notifications: NotificationsRepository =
         HttpNotificationsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)
     override val events: EventsRepository = HttpEventsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)

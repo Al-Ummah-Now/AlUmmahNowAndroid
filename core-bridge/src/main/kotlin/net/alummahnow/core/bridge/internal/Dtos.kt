@@ -50,7 +50,9 @@ internal data class VideoDto(
     val allowDownloads: Boolean? = null,
     val contentUrl: String? = null,
     @Serializable(ServerRowsSerializer::class) val collaborators: List<VideoCollaborator> = emptyList(),
-    val madeForKids: Boolean? = null
+    val madeForKids: Boolean? = null,
+    /** Read by hand: a strange value means no ads, never a video that does not open. */
+    val adsAllowed: JsonElement? = null
 )
 
 @Serializable

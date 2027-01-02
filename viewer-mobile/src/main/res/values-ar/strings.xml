@@ -38,4 +38,22 @@
     <string name="post_edit">تعديل المنشور</string>
     <string name="post_delete">حذف هذا المنشور؟</string>
     <string name="studio_posts">منشورات الاستوديو</string>
+    <!-- Our own ads (docs/ADS.md). %1$s is the sponsor. -->
+    <string name="ad_label">إعلان</string>
+    <string name="ad_from">إعلان من %1$s</string>
+    <string name="ad_open">فتح %1$s</string>
+    <string name="ad_open_browser">الفتح في المتصفح</string>
+    <string name="ad_menu">خيارات هذا الإعلان</string>
+    <string name="ad_about">عن هذا الإعلان</string>
+    <string name="ad_report">الإبلاغ عن هذا الإعلان</string>
+    <string name="ad_hide">إخفاء هذا الإعلان</string>
+    <string name="ad_close">إغلاق</string>
+    <string name="ad_about_from">صاحب الإعلان</string>
+    <string name="ad_about_paid">%1$s، وهي الجهة التي دفعت ثمنه.</string>
+    <string name="ad_about_paid_by">%1$s. والجهة التي دفعت ثمنه: %2$s.</string>
+    <string name="ad_about_own">%1$s. وهو إعلان خاص بنا.</string>
+    <string name="ad_about_why">لماذا يظهر لك</string>
+    <string name="ad_about_not_used">ما لا نستخدمه</string>
+    <string name="ad_about_not_used_body">حسابك وسجل مشاهدتك وعمليات بحثك وموقعك.</string>
+    <string name="ad_about_totals">لا يصل إلى %1$s إلا المجموع: كم مرة ظهر الإعلان وكم مرة فُتح.</string>
 </resources>

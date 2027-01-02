@@ -23,6 +23,7 @@ of aun-core) · `design` (Fanous theme) · `player` (Media3) · `widget-parts` (
 `viewer-tv` (store flavours google/amazon), `studio-mobile`, `admin-mobile` (staff-only Admin app: Play internal
 testing only, never a public APK; owner media rule: nothing cached or downloaded, FLAG_SECURE everywhere). Every app has `env` flavours `qa` / `prod`.
 `brands/`: what each brand (tenant) changes. Al Ummah Now is the default; `-Paun.brand=<id>` builds another (`docs/BRANDS.md`).
+Our own ads: viewer app only, rules and the store answers to change before the first release with them in `docs/ADS.md`.
 
 ## Rules
 

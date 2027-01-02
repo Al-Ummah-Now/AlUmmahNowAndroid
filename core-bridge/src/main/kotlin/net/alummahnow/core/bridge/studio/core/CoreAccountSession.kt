@@ -67,6 +67,11 @@ class CoreAccountSession(
     override val accounts: StateFlow<List<StudioAccount>> = mutableAccounts.asStateFlow()
     override val active: StateFlow<StudioAccount?> = mutableActive.asStateFlow()
 
+    /** The accounts on this device could be read. When not, "nobody is signed in" is not known, only not seen. */
+    @Volatile
+    var isReadable = false
+        private set
+
     init {
         manager.addListener(
             object : AuthListener {
@@ -80,10 +85,10 @@ class CoreAccountSession(
     }
 
     private fun refresh() {
-        runCatching {
+        isReadable = runCatching {
             mutableAccounts.value = manager.accounts().map { it.toModel() }
             mutableActive.value = manager.activeAccount()?.toModel()
-        }.onFailure { AunLog.e("auth", "account list unreadable", it) }
+        }.onFailure { AunLog.e("auth", "account list unreadable", it) }.isSuccess
     }
 
     override fun beginSignIn(mode: SignInMode): String = coreCall {

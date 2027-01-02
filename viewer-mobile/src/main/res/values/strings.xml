@@ -39,4 +39,24 @@
     <string name="post_edit">Edit post</string>
     <string name="post_delete">Delete this post?</string>
     <string name="studio_posts">Studio posts</string>
+    <!-- Our own ads (docs/ADS.md). %1$s is the sponsor. -->
+    <string name="ad_label">Ad</string>
+    <string name="ad_from">Ad from %1$s</string>
+    <!-- %1$s is the sponsor's domain. -->
+    <string name="ad_open">Open %1$s</string>
+    <string name="ad_open_browser">open in your browser</string>
+    <string name="ad_menu">Options for this ad</string>
+    <string name="ad_about">About this ad</string>
+    <string name="ad_report">Report this ad</string>
+    <string name="ad_hide">Hide this ad</string>
+    <string name="ad_close">Close</string>
+    <string name="ad_about_from">Who it is from</string>
+    <string name="ad_about_paid">%1$s. It paid for this ad.</string>
+    <!-- %2$s is who paid. -->
+    <string name="ad_about_paid_by">%1$s. Paid for by %2$s.</string>
+    <string name="ad_about_own">%1$s. It is our own ad.</string>
+    <string name="ad_about_why">Why you see it</string>
+    <string name="ad_about_not_used">What we don\'t use</string>
+    <string name="ad_about_not_used_body">Your account, your watch history, your searches and your location.</string>
+    <string name="ad_about_totals">%1$s only gets totals: how many times the ad was shown and opened.</string>
 </resources>

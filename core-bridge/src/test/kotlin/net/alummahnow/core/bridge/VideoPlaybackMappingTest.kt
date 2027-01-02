@@ -38,6 +38,21 @@ class VideoPlaybackMappingTest {
         assertTrue(tracks[2].isDefault)
     }
 
+    @Test fun `an ad may stand beside a video only when the server says so`() {
+        fun allowed(field: String) = dto("""{"id":"v1"$field}""").toDetail().adsAllowed
+        assertTrue(allowed(""","adsAllowed":true"""))
+        // Missing or strange means no, and the video still opens
+        listOf(
+            "",
+            ""","adsAllowed":false""",
+            ""","adsAllowed":null""",
+            ""","adsAllowed":"true"""",
+            ""","adsAllowed":1""",
+            ""","adsAllowed":{}"""
+        )
+            .forEach { assertFalse(it, allowed(it)) }
+    }
+
     @Test fun `audio tracks are kept only when there are two or more valid ones`() {
         val two = dto(
             """

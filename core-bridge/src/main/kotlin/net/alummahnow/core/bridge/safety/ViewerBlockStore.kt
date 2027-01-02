@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.ads.AdLanguage
+import net.alummahnow.core.bridge.ads.AdSurface
 import net.alummahnow.core.bridge.live.LiveChatMessage
 import net.alummahnow.core.bridge.live.LiveStream
 import net.alummahnow.core.bridge.model.Rail
@@ -47,6 +49,10 @@ object ViewerReportUrls {
             language,
             listOf("type" to "live_chat", "stream" to streamId, "message" to messageId)
         )
+
+    /** "Report this ad", with or without an account. [language] is the ad's own, [surface] where it was. */
+    fun adUrl(adId: String, surface: AdSurface, language: AdLanguage, webHost: String): String =
+        buildReportUrl(webHost, language.key, listOf("type" to "ad", "id" to adId, "surface" to surface.key))
 }
 
 @Serializable

@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FileUpload
@@ -38,6 +40,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -60,6 +63,9 @@ import net.alummahnow.design.components.VideoRail
 import net.alummahnow.design.format.badgeCap9Label
 import net.alummahnow.design.format.currentLocale
 import net.alummahnow.design.theme.FanousTokens
+
+/** The key of the ad's row in Home's list. */
+private const val HOME_AD = "home-ad"
 
 /** Card widths for horizontal rails, including live content. */
 @Composable
@@ -98,6 +104,8 @@ fun HomeScreen(
     shorts: HomeShorts = HomeShorts(),
     onShort: (String) -> Unit = onVideoClick,
     onAllShorts: () -> Unit = {},
+    /** One of our own ads, in a row of its own after the Shorts row. Gets the page's list and the row's key in it. */
+    ad: (@Composable (list: LazyListState, key: Any) -> (@Composable () -> Unit))? = null,
     /** After the rows and before the newest videos: the way to Explore. */
     exploreLink: (@Composable () -> Unit)? = null,
     onOpenUpload: (() -> Unit)? = null
@@ -127,11 +135,14 @@ fun HomeScreen(
                 BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
                     val columns = if (maxWidth >= 600.dp) (maxWidth / 360.dp).toInt().coerceAtLeast(2) else 1
                     val firstRow = state.rails.firstRowOfVideos()
+                    val list = rememberLazyListState()
+                    val adRow = ad?.invoke(list, HOME_AD)
                     val shortsRow: LazyListScope.() -> Unit = {
                         val size = if (columns > 1) ShortsRowSize.TABLET else ShortsRowSize.PHONE
                         homeShorts(shorts, size, onShort, onSeeAll = onAllShorts)
+                        adRow?.let { item(key = HOME_AD) { it() } }
                     }
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize().testTag("home-list"), list) {
                         item(key = "header") {
                             HomeHeader(
                                 onOpenSettings = onOpenSettings,

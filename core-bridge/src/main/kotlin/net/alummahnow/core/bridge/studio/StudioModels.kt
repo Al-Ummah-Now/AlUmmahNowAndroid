@@ -499,7 +499,11 @@ data class UserFeatures(val enabled: Set<String>, val disabled: Set<String> = em
     /** Naming other channels on a video, invitations and joined videos (wiki AUN-958). */
     val collaborations: Boolean get() = COLLABORATIONS in enabled
 
+    /** Our own ads for this person: never for a paying member. Read only through `OwnAds`. */
+    val ads: Boolean get() = ADS in enabled
+
     companion object {
+        const val ADS = "ads"
         const val UPLOAD = "upload"
         const val LIVE = "live"
         const val EVENT_CALENDAR = "eventCalendar"

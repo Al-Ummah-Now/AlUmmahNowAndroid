@@ -78,6 +78,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.AunLog
 import net.alummahnow.core.bridge.SafeInput
+import net.alummahnow.core.bridge.ads.AdLanguage
+import net.alummahnow.core.bridge.ads.AdSurface
 import net.alummahnow.core.bridge.auth.AuthState
 import net.alummahnow.core.bridge.links.AppLink
 import net.alummahnow.core.bridge.links.AppLinkParser
@@ -140,6 +142,7 @@ import net.alummahnow.feature.viewer.shorts.opensAsShort
 import net.alummahnow.feature.viewer.subscriptions.AllSubscriptions
 import net.alummahnow.feature.viewer.subscriptions.rememberSubscriptions
 import net.alummahnow.feature.viewer.terms.ViewerTermsStore
+import net.alummahnow.feature.watch.RelatedStatus
 import net.alummahnow.feature.watch.WatchPlayback
 import net.alummahnow.feature.watch.WatchPlaylist
 import net.alummahnow.feature.watch.WatchSafetyActions
@@ -148,6 +151,8 @@ import net.alummahnow.feature.watch.WatchUiState
 import net.alummahnow.feature.watch.WatchViewModel
 import net.alummahnow.player.ui.rememberMediaController
 import net.alummahnow.push.AppPushNotifications
+import net.alummahnow.viewer.ads.adRow
+import net.alummahnow.viewer.ads.rememberPageAd
 
 class MainActivity : ComponentActivity() {
     private lateinit var pip: ViewerPictureInPicture
@@ -466,6 +471,8 @@ internal fun ViewerNavHost(
         val terms = container.viewerTerms ?: ViewerTermsStore()
         CommunityHooks(terms, container.blockStore, photo, identity, container.commentReviews) { url -> openPageRef.value(url) }
     }
+    // What was answered about ads does not outlive a visit: the person may become a member on the website meanwhile
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.ads?.forget() }
     val account = rememberViewerAccount(container, redirects, openSignIn)
     LaunchedEffect(userId, personalRepo) {
         if (userId != null) runCatching { personalRepo?.profile() }.onSuccess { if (savedFace == null) savedFace = it }
@@ -822,6 +829,15 @@ internal fun ViewerNavHost(
                     else -> s
                 }
             }
+            val ad = rememberPageAd(
+                container.ads,
+                AdSurface.HOME,
+                AdLanguage.of(locale.language),
+                accountState,
+                container.appScope,
+                allowed = filteredState is HomeUiState.Content,
+                ready = !shorts.isLoading
+            )
             val allLive = (live as? LiveListUiState.Content)?.list?.all.orEmpty()
             val filteredLive = remember(live, blockedEntries) { container.blockStore.filterLiveStreams(allLive) }
             BrowsingNavigation(BrowseTab.HOME, openTab, openMore) { modifier ->
@@ -845,6 +861,7 @@ internal fun ViewerNavHost(
                     },
                     onShort = { nav.navigate(Routes.shorts(it)) },
                     onAllShorts = { nav.navigate(Routes.ALL_SHORTS) },
+                    ad = adRow(ad, openPage),
                     exploreLink = { ExploreLink(openExplore) },
                     yourLibrary = if (signedIn && viewerRepo != null) {
                         {
@@ -922,6 +939,16 @@ internal fun ViewerNavHost(
                 }.orEmpty()
             }
             val isChannelBlocked = blockedHere.isNotEmpty()
+            val ad = rememberPageAd(
+                container.ads,
+                AdSurface.WATCH,
+                AdLanguage.of(locale.language),
+                accountState,
+                container.appScope,
+                allowed = currentVideo?.adsAllowed == true && !isChannelBlocked,
+                ready = (filteredState as? WatchUiState.Content)?.relatedStatus != RelatedStatus.LOADING,
+                page = id
+            )
             val player = playback.playerFor(entry)
             var fullscreen by rememberFullscreen(inPip, onFullscreen)
             if (currentVideo != null && !isChannelBlocked) {
@@ -1017,6 +1044,7 @@ internal fun ViewerNavHost(
                     )
                 },
                 onRetryRelated = vm::retryRelated,
+                ad = adRow(ad, openPage),
                 pip = rememberPlayerPictureInPicture(pip, player)
             )
         }
