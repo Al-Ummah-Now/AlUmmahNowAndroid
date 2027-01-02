@@ -41,9 +41,7 @@ class NothingOnTheScreenTest {
     val codecs: ShadowMediaCodecConfig = ShadowMediaCodecConfig.withAllDefaultSupportedCodecs()
 
     /** Media3 lets a file on the device run down to a second before it reads on, which at this clock's speed is too late. */
-    private val alwaysLoads = DefaultLoadControl.Builder()
-        .setBufferDurationsMsForLocalPlayback(BUFFER_MS, BUFFER_MS, 1_000, 1_000)
-        .build()
+    private fun loads(ms: Int) = DefaultLoadControl.Builder().setBufferDurationsMsForLocalPlayback(ms, ms, 1_000, 1_000).build()
 
     private val context = ApplicationProvider.getApplicationContext<PlayerTestApp>()
     private lateinit var player: ExoPlayer
@@ -52,11 +50,13 @@ class NothingOnTheScreenTest {
     private val ends = mutableListOf<Long>()
 
     @Before
-    fun setUp() {
+    fun setUp() = setUp(BUFFER_MS)
+
+    private fun setUp(bufferMs: Int) {
         player = ExoPlayer.Builder(context, PictureRenderers(context).forceDisableMediaCodecAsynchronousQueueing())
             .setMediaSourceFactory(captionedMediaSources(context))
             .setClock(FakeClock(true))
-            .setLoadControl(alwaysLoads)
+            .setLoadControl(loads(bufferMs))
             .build()
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoDecoderInitialized(time: AnalyticsListener.EventTime, name: String, atMs: Long, tookMs: Long) {
@@ -96,6 +96,21 @@ class NothingOnTheScreenTest {
     }
 
     /**
+     * For what goes on to another round or video: plays only when [ms] are loaded. The files are read in real time, which
+     * the test's clock does not wait for, so on a slow disk it would run past what is there.
+     */
+    private fun startLoaded(ms: Long, vararg names: String, repeatMode: Int = Player.REPEAT_MODE_OFF) {
+        player.release()
+        setUp(ALL_MS)
+        withoutSound()
+        player.repeatMode = repeatMode
+        player.setMediaItems(names.map(::item))
+        player.prepare()
+        runMainLooperUntil { player.totalBufferedDuration >= ms }
+        player.play()
+    }
+
+    /**
      * For more than one round or video: Robolectric's sound output stands still at the second one, also with Media3's own
      * renderers and a surface. With sound that is tested on the emulator (BackThenPlayAnotherDeviceTest).
      */
@@ -122,8 +137,7 @@ class NothingOnTheScreenTest {
 
     @Test
     fun eachVideoEndsAndTheNextOneStarts() {
-        withoutSound()
-        start("red.m3u8", "blue.m3u8", "red.ts")
+        startLoaded(119_000, "red.m3u8", "blue.m3u8", "red.ts")
         playToTheEnd()
         assertEquals(2, player.currentMediaItemIndex)
         assertEquals(2, ends.size)
@@ -149,9 +163,7 @@ class NothingOnTheScreenTest {
     /** A Short goes round and round, and is seen again when its page is back. */
     @Test
     fun aShortBeginsAgainAndIsSeenWhenThePageIsBack() {
-        withoutSound()
-        player.repeatMode = Player.REPEAT_MODE_ONE
-        start("red.m3u8")
+        startLoaded(170_000, "red.m3u8", repeatMode = Player.REPEAT_MODE_ONE)
         repeat(3) { advance(player).untilPositionDiscontinuityWithReason(Player.DISCONTINUITY_REASON_AUTO_TRANSITION) }
         ends.forEach(::assertAtItsEnd)
         playTo(5_000)
@@ -186,8 +198,7 @@ class NothingOnTheScreenTest {
 
     @Test
     fun aPageInTheMiddleOfTheNextVideoToo() {
-        withoutSound()
-        start("red.m3u8", "blue.m3u8")
+        startLoaded(79_000, "red.m3u8", "blue.m3u8")
         playTo(6_500, index = 1)
         assertPictureComes()
         playToTheEnd()
@@ -198,8 +209,10 @@ class NothingOnTheScreenTest {
     fun aPageAtTheVeryEndChangesNothing() {
         withoutSound()
         start("red.m3u8", "blue.m3u8")
+        playTo(39_000) // a renderer that has not started says that it has read to the end
         val renderer = picture
         advance(player).untilBackgroundThreadCondition { renderer.hasReadStreamToEnd() }
+        assertEquals("before the next video", 0, player.currentMediaItemIndex)
         player.setVideoSurface(surface())
         advance(player).untilFirstFrameIsRendered()
         playTo(3_000, index = 1)
@@ -249,6 +262,7 @@ class NothingOnTheScreenTest {
 
     private companion object {
         const val BUFFER_MS = 50_000
+        const val ALL_MS = 200_000
 
         /** Of the clips' 40 seconds. */
         const val NEAR_THE_END_MS = 37_000L

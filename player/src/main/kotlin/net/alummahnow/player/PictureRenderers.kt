@@ -45,6 +45,9 @@ internal class PictureRenderers(context: Context) : DefaultRenderersFactory(cont
  * Starts the decoder only when there is a surface to draw on. Media3 starts it without one and moves it to the page's when
  * that comes, a moment later: the picture can then stay black while the sound plays, though the first frame is reported as
  * drawn. Loading does not wait for the surface, and a decoder that runs keeps running when its surface goes.
+ *
+ * Accepted: with no surface, a video without an audio track can run on past what has loaded when the network stalls, as the
+ * renderer cannot see how far loading has got. With sound, the sound holds the clock.
  */
 @OptIn(UnstableApi::class)
 internal class PictureRenderer(builder: Builder) : MediaCodecVideoRenderer(builder) {
