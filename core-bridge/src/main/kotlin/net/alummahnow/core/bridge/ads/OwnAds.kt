@@ -50,47 +50,72 @@ class OwnAds(
 
     private val answers = mutableMapOf<Pair<AdSurface, AdLanguage>, Answer>()
 
-    /** The last answer about whether someone gets ads, and who that was. */
-    @Volatile
-    private var lastOn: Pair<AdViewer, Boolean>? = null
+    /** The last answer about whether someone gets ads: who that was, and when. */
+    private class Known(val viewer: AdViewer, val isOn: Boolean, val atMs: Long)
+
+    private var known: Known? = null
+
+    /** Goes up whenever answers stop counting: a request sent before that is not kept when it comes back. */
+    private var era = 0
 
     val viewer: AdViewer get() = host.viewer
 
     /** This person gets ads, as far as this visit knows. Asks nobody. */
-    val isKnownOn: Boolean get() = lastOn == (host.viewer to true) && host.isOnline
+    val isKnownOn: Boolean
+        get() = host.isOnline && synchronized(answers) { known?.let { it.isOn && it.viewer == host.viewer } == true }
 
     /** An ad from an answer of the last minutes, for a page that is only now being drawn. Asks nobody. */
-    fun fromMemory(surface: AdSurface, language: AdLanguage): AdPick? {
+    fun fromMemory(surface: AdSurface, language: AdLanguage): AdPick? = freshAnswer(surface, language)?.let(::pick)?.takeIf(::mayShow)
+
+    /** The server said within the last minutes that there is nothing for this place. Asks nobody. */
+    fun isKnownEmpty(surface: AdSurface, language: AdLanguage): Boolean =
+        freshAnswer(surface, language)?.let { fromMemory(surface, language) == null } == true
+
+    private fun freshAnswer(surface: AdSurface, language: AdLanguage): Answer? {
         val answer = synchronized(answers) { answers[surface to language] } ?: return null
-        if (answer.viewer != host.viewer || !host.isOnline) return null
-        return pick(answer)?.takeIf(::mayShow)
+        val isFresh = clock() - answer.askedAtMs < FRESH_MS
+        return answer.takeIf { isFresh && isKnownOn && it.viewer == host.viewer }
     }
 
     /** Asks whether this person gets ads and, only then, for the ads of this place. */
-    suspend fun ask(surface: AdSurface, language: AdLanguage): AdPick? = ask(surface, language, host.viewer, isOn())
-
-    /** [ask], when [isOn] was just answered for [viewer]. */
-    suspend fun ask(surface: AdSurface, language: AdLanguage, viewer: AdViewer, isOn: Boolean): AdPick? {
-        if (!isOn || viewer != host.viewer) {
-            forget()
-            return null
-        }
+    suspend fun ask(surface: AdSurface, language: AdLanguage): AdPick? {
+        val viewer = host.viewer
+        if (!isOn()) return null
+        val asked = synchronized(answers) { era }
         val askedAt = clock()
         val answer = Answer(viewer, api.ads(surface, language), askedAt)
         // Someone signed in or out meanwhile: this answer was for the one before
         if (host.viewer != viewer) return null
-        synchronized(answers) { answers[surface to language] = answer }
-        return pick(answer)
+        val isKept = synchronized(answers) { (era == asked).also { if (it) answers[surface to language] = answer } }
+        return if (isKept) pick(answer) else null
     }
 
-    /** Whether this person gets ads now. An account without a token is not asked about as if nobody were signed in. */
+    /**
+     * Whether this person gets ads now. A "no" of the last minutes is not asked about again; a "yes" always is. An account
+     * without a token is not asked about as if nobody were signed in. Anything but a "yes" ends what was answered before.
+     */
     suspend fun isOn(): Boolean {
         val viewer = host.viewer
-        if (viewer == AdViewer.Unknown || !host.isOnline) return false
-        val token = if (viewer is AdViewer.Account) token() ?: return false else null
-        val isOn = host.adsFeature(token) == true && host.viewer == viewer
-        lastOn = viewer to isOn
-        return isOn
+        val asked = synchronized(answers) { era }
+        val saidNo = synchronized(answers) { known }?.let { !it.isOn && it.viewer == viewer && clock() - it.atMs < FRESH_MS } == true
+        if (saidNo) return false
+        val answer = if (viewer == AdViewer.Unknown || !host.isOnline) null else feature(viewer)
+        return synchronized(answers) {
+            val counts = era == asked && host.viewer == viewer
+            if (counts) known = answer?.let { Known(viewer, it, clock()) }
+            if (answer != true) dropAnswers()
+            counts && answer == true
+        }
+    }
+
+    private suspend fun feature(viewer: AdViewer): Boolean? {
+        val token = if (viewer is AdViewer.Account) token() ?: return null else null
+        return host.adsFeature(token)
+    }
+
+    private fun dropAnswers() {
+        era++
+        answers.clear()
     }
 
     private suspend fun token(): String? = try {
@@ -113,10 +138,10 @@ class OwnAds(
 
     fun isFresh(pick: AdPick): Boolean = clock() - pick.askedAtMs < FRESH_MS
 
-    /** What was answered no longer counts: the app was left, and the person may have become a member since. */
-    fun forget() {
-        lastOn = null
-        synchronized(answers) { answers.clear() }
+    /** What was answered no longer counts: the app was left, or someone signed in or out. They may be a member now. */
+    fun forget() = synchronized(answers) {
+        known = null
+        dropAnswers()
     }
 
     fun hide(id: String) = hidden.hide(id)
