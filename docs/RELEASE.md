@@ -176,7 +176,7 @@ Protect both environments: deployment tags `v*` only, a required reviewer, and a
 4. Repo Settings → Variables → set `PLAY_VIEWER_READY=true`, `PLAY_STUDIO_READY=true` (and `PLAY_TV_READY=true` once
    the TV UI ships). From the next tag CI uploads bundles, listings and screenshots.
 5. Per app, Policy → App content: **Privacy policy** URL, **App access** (Studio and Admin need sign-in: give Google's reviewers a
-   dedicated reviewer account, never the owner's), **Ads: no**, **Content rating** questionnaire and **Target audience** from [`store/play/content-rating.md`](../store/play/content-rating.md) (re-check them at every release), **Data safety** (sent by CI from `store/play/data-safety/`; if Play refuses it, the job shows the error and it can be
+   dedicated reviewer account, never the owner's), **Ads: no** (the viewer changes to yes in the first release that can show one: [`ADS.md`](ADS.md)), **Content rating** questionnaire and **Target audience** from [`store/play/content-rating.md`](../store/play/content-rating.md) (re-check them at every release), **Data safety** (sent by CI from `store/play/data-safety/`; if Play refuses it, the job shows the error and it can be
    imported by hand from the same file), **Data deletion** URL (the account deletion page). Store settings: app category (Console only).
    Contact details are set by CI from `store/play/contact.json` (scripts/play-contact.py).
    The other App content declarations, which Play asks of every app:

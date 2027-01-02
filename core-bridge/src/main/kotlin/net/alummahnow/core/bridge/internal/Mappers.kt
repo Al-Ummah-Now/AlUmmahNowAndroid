@@ -1,5 +1,7 @@
 package net.alummahnow.core.bridge.internal
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import net.alummahnow.core.bridge.model.AudioTrackInfo
 import net.alummahnow.core.bridge.model.AudioTrackKind
 import net.alummahnow.core.bridge.model.CaptionNote
@@ -100,5 +102,6 @@ internal fun VideoDto.toDetail() = VideoDetail(
     downloadable = allowDownloads == true && !isLive && isPublic != false && isUnlisted != true && !contentUrl.isNullOrBlank(),
     // Older records have no uploadStatus; treat them as ready when they carry a play URL.
     isReady = (uploadStatus == null || uploadStatus == "ready") && !playUrl.isNullOrBlank(),
-    isProcessing = uploadStatus in setOf("initiated", "uploading", "processing")
+    isProcessing = uploadStatus in setOf("initiated", "uploading", "processing"),
+    adsAllowed = (adsAllowed as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
 )

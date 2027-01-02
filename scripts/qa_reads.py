@@ -54,6 +54,9 @@ NOT_CHECKED = {
     "part of deleting the account": {"AccountDeletion": "*", "HttpDeletionApi": "*"},
     "part of a passkey sign-in, which needs a device": {"PasskeyApi": "*", "PasskeyFlow": "*"},
     "answers with a stream key, which stays out of CI": {"CoreStudioRepository": "encoderIngest liveIngest"},
+    "none is a good answer, and so is one it cannot read: no ad. OwnAdsTest and HttpAdsApiTest": {
+        "HttpAdsApi": "*", "OwnAds": "*",
+    },
     "a file as it is, with no fields to read": {
         "HttpReviewService": "media picture", "CoreViewerRepository": "exportData",
     },

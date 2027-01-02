@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Comment
@@ -227,6 +229,8 @@ fun WatchScreen(
     playlist: WatchPlaylist? = null,
     /** Try again on the related list. */
     onRetryRelated: () -> Unit = {},
+    /** One of our own ads, below the details and above the comments. Gets the page's list and the row's key in it. */
+    ad: (@Composable (list: LazyListState, key: Any) -> (@Composable () -> Unit))? = null,
     /** The picture-in-picture button; null leaves it out (the device has none). */
     pip: PlayerPictureInPicture? = null
 ) {
@@ -290,7 +294,7 @@ fun WatchScreen(
                                 state.copy(related = upNext.ordered),
                                 player,
                                 playerBox,
-                                WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated)
+                                WatchLayoutHooks(onVideoClick, safety, engagement, onChannelClick, actions, playlist, onRetryRelated, ad)
                             )
                         }
                     }
@@ -461,7 +465,8 @@ private class WatchLayoutHooks(
     val onChannelClick: ((String) -> Unit)?,
     val actions: WatchActions?,
     val playlist: WatchPlaylist?,
-    val onRetryRelated: () -> Unit
+    val onRetryRelated: () -> Unit,
+    val ad: (@Composable (LazyListState, Any) -> (@Composable () -> Unit))?
 )
 
 @Composable
@@ -486,7 +491,8 @@ private fun WatchLayout(
         commentsOpen = false
         seekSeconds(seconds)
     })
-    val page = WatchPage(state, locale, player, onChapter, seekSeconds, comments, hooks)
+    val list = rememberLazyListState()
+    val page = WatchPage(state, locale, player, onChapter, seekSeconds, comments, hooks, hooks.ad?.invoke(list, WATCH_AD))
     // The comments sheet belongs to the page, not to the list's comments row, which is not drawn while scrolled away.
     hooks.engagement?.below?.invoke(state.video, WatchComments(commentsOpen, comments.onOpenChange, comments.onSeek, sheet = true))
     // A Short watched in a playlist keeps this page, in a tall frame
@@ -503,7 +509,7 @@ private fun WatchLayout(
             // action row shows the same labels at the same window width.
             val sideWidth = (maxWidth * SIDE_COLUMN_FRACTION).coerceIn(SIDE_COLUMN_MIN, SIDE_COLUMN_MAX)
             Row(Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.weight(1f).testTag("watch-list")) {
+                LazyColumn(Modifier.weight(1f).testTag("watch-list"), list) {
                     item { playerBox(Modifier.playerFrame(isTall, this@BoxWithConstraints.maxHeight)) }
                     details(page)
                 }
@@ -535,7 +541,7 @@ private fun WatchLayout(
             val pageHeight = maxHeight
             Column(Modifier.fillMaxSize()) {
                 playerBox(Modifier.playerFrame(isTall, pageHeight))
-                LazyColumn(Modifier.fillMaxSize().testTag("watch-list")) {
+                LazyColumn(Modifier.fillMaxSize().testTag("watch-list"), list) {
                     details(page, playlistBelow = playlistLoad)
                     related(state, locale, hooks)
                 }
@@ -548,6 +554,9 @@ private fun WatchLayout(
 private fun Modifier.playerFrame(isTall: Boolean, pageHeight: Dp): Modifier =
     if (isTall) fillMaxWidth().height(pageHeight * TALL_PLAYER) else fillMaxWidth().aspectRatio(16f / 9f)
 
+/** The key of the ad's row in the page's list. */
+private const val WATCH_AD = "watch-ad"
+
 private const val TALL_PLAYER = 0.62f
 
 /** Everything the details column draws, gathered once per composition. */
@@ -558,7 +567,8 @@ private class WatchPage(
     val onChapter: (Chapter) -> Unit,
     val onSeek: (Long) -> Unit,
     val comments: WatchComments,
-    val hooks: WatchLayoutHooks
+    val hooks: WatchLayoutHooks,
+    val ad: (@Composable () -> Unit)?
 ) {
     val video: VideoDetail get() = state.video
 }
@@ -605,6 +615,7 @@ private fun LazyListScope.details(page: WatchPage, playlistBelow: PlaylistLoad? 
         }
         item(key = "chapters-divider") { HorizontalDivider(Modifier.padding(vertical = FanousTokens.Spacing.sm)) }
     }
+    page.ad?.let { item(key = WATCH_AD) { it() } }
     val engagement = page.hooks.engagement
     if (engagement != null) {
         item(key = "below") {

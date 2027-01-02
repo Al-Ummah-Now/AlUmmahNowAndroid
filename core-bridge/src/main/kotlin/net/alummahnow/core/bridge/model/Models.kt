@@ -111,7 +111,9 @@ data class VideoDetail(
      */
     val downloadable: Boolean = false,
     /** Uploaded, and not ready to play yet. */
-    val isProcessing: Boolean = false
+    val isProcessing: Boolean = false,
+    /** The server lets an ad stand beside this video. Only its own page asks; missing means no. */
+    val adsAllowed: Boolean = false
 ) {
     val id: String get() = summary.id
 }

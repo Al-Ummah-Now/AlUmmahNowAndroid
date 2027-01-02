@@ -3,4 +3,6 @@
     <string name="app_name">{brand}</string>
     <string name="launcher_name">{brand_short}</string>
     <string name="account_sign_out_body">You\'re signed out of {brand} in this app and in your browser. Videos you saved for offline watching are removed from this device. You can sign in again any time.</string>
+    <!-- Days: "January 5". An ad is for one language of the app. -->
+    <string name="ad_about_why_body">It is shown to everyone who uses {brand} on Android in English, from %1$s to %2$s.</string>
 </resources>
