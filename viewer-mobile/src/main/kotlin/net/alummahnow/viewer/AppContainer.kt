@@ -175,19 +175,21 @@ class AppContainer(context: Context) : ViewerContainer {
         BuildConfig.STUDIO_PUBLISHED
     )
     val auth: AuthBridge = SessionAuthBridge(coreSession, scope)
-    override val ads = OwnAds(
-        HttpAdsApi(BuildConfig.API_BASE_URL),
-        ViewerAdsHost(
-            appContext,
-            catalog,
-            active = coreSession.active::value,
-            accounts = coreSession.accounts::value,
-            isReadable = coreSession::isReadable,
-            token = auth::accessToken
-        ),
-        HiddenAds(appContext.getSharedPreferences("aun_viewer_ads", Context.MODE_PRIVATE)),
-        clock = ::adClock
-    )
+    override val ads by lazy {
+        OwnAds(
+            HttpAdsApi(BuildConfig.API_BASE_URL),
+            ViewerAdsHost(
+                appContext,
+                catalog,
+                active = coreSession.active::value,
+                accounts = coreSession.accounts::value,
+                isReadable = coreSession::isReadable,
+                token = auth::accessToken
+            ),
+            HiddenAds(appContext.getSharedPreferences("aun_viewer_ads", Context.MODE_PRIVATE)),
+            clock = ::adClock
+        )
+    }
     override val notifications: NotificationsRepository =
         HttpNotificationsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)
     override val events: EventsRepository = HttpEventsRepository(BuildConfig.API_BASE_URL, accessToken = auth::accessToken)

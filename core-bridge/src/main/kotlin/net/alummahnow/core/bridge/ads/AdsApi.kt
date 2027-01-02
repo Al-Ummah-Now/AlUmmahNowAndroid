@@ -29,11 +29,13 @@ interface AdsApi {
  */
 class HttpAdsApi(baseUrl: String) : AdsApi {
     private val base: HttpUrl = baseUrl.toHttpUrl()
-    private val client = OkHttpClient.Builder()
-        .callTimeout(SLOW_SECONDS, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false)
-        .followRedirects(false)
-        .build()
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .callTimeout(SLOW_SECONDS, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .build()
+    }
 
     override suspend fun ads(surface: AdSurface, language: AdLanguage): List<AdItem> {
         val url = base.newBuilder().addPathSegments("api/v1/ads")

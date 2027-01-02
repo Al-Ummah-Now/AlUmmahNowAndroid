@@ -62,6 +62,8 @@ class ViewerAdsTest {
     private val fake = FakeAds(listOf(sampleAd()))
     private val opened = mutableListOf<String>()
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val session = FakeAccountSession()
+    private var inPip by mutableStateOf(false)
     private var hasFocus by mutableStateOf(true)
     private val video get() = BrandChannel.patience.id
     private val otherVideo get() = BrandChannel.khutbah.id
@@ -78,7 +80,7 @@ class ViewerAdsTest {
 
     private fun show(hasAds: Boolean = true, videosAllow: Boolean = true) {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val base = SignInContainer(context, FakeAccountSession())
+        val base = SignInContainer(context, session)
         val container = if (hasAds) AdsContainer(base, fake, videosAllow) else base
         compose.setContent {
             AunTheme(mode = ThemeMode.DARK) {
@@ -91,7 +93,7 @@ class ViewerAdsTest {
                 }
                 CompositionLocalProvider(LocalWindowInfo provides focused) {
                     WithFixtureImages {
-                        ViewerNavHost(container, false, links, {}, {
+                        ViewerNavHost(container, inPip, links, {}, {
                             opened += it
                             true
                         }, rememberPlayer = { null })
@@ -325,9 +327,14 @@ class ViewerAdsTest {
             it(layouts)
         }
         val layout = layouts.single()
-        val end = layout.layoutInput.text.text.substringAfter("…").trimEnd('\u2069')
+        val end = layout.layoutInput.text.text.substringAfter("…\u2060").trimEnd('\u2069')
         assertTrue(end.endsWith("trust.example") && domain.endsWith(end) && end != domain)
         assertEquals(2, layout.lineCount)
+        // The "…" stands with what it cuts, not alone at the end of the line before
+        assertEquals(
+            layout.getLineForOffset(layout.layoutInput.text.text.indexOf("…")),
+            layout.getLineForOffset(layout.layoutInput.text.text.indexOf(end))
+        )
         assertEquals(false, layout.hasVisualOverflow)
         compose.onNodeWithContentDescription(domain, substring = true, useUnmergedTree = true).assertExists()
     }
@@ -338,7 +345,7 @@ class ViewerAdsTest {
 
     @Test fun onlyWhatDoesNotFitIsCut() {
         assertEquals("dalw.example", endThatFits("dalw.example") { it.length <= 12 })
-        assertEquals("…w.example", endThatFits("dalw.example") { it.length <= 10 })
+        assertEquals("…\u2060w.example", endThatFits("dalw.example") { it.length <= 11 })
     }
 
     @Test fun theLinkOpensAsItCameAndIsCountedOnce() {
@@ -554,15 +561,125 @@ class ViewerAdsTest {
         assertNoCard("home-list")
     }
 
-    @Test fun backInTheAppAfterFiveMinutesIsAnotherOpening() {
+    /** Once drawn it stays until the page is left: the same card, counted once. */
+    @Test fun aDrawnCardStaysHoweverLongTheAppWasLeft() {
         show()
         findCard("home-list")
+        compose.mainClock.advanceTimeBy(2_000)
         fake.asked.clear()
-        fake.clock = OwnAds.FRESH_MS
+        fake.list = listOf(sampleAd(id = "adc_new"))
+        fake.clock = OwnAds.FRESH_MS * 3
         leaveAndComeBack()
-        compose.waitUntil(TIMEOUT_MS) { fake.asked == listOf("home en") }
-        assertEquals(0, count("ad-card") + count("ad-room"))
-        findCard("home-list")
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag("ad-card").assertIsDisplayed()
+        assertEquals(emptyList<String>(), fake.asked)
+        assertEquals(listOf("home en shown"), fake.counted)
+        compose.onNodeWithTag("ad-menu").performClick()
+        compose.onNodeWithTag("ad-hide").performClick()
+        assertEquals(setOf(sampleAd().id), fake.hidden.ids)
+    }
+
+    /** What was answered before the app was left is not used after it, by any page. */
+    @Test fun leavingTheAppForgetsTheAnswers() {
+        show()
+        openVideo()
+        back()
+        leaveAndComeBack()
+        fake.asked.clear()
+        fake.gate = CompletableDeferred()
+        openVideo(otherVideo)
+        assertEquals(0, videoCards())
+        assertEquals(listOf("watch en"), fake.asked)
+    }
+
+    /** Asked before the app was left, answered after it: the person may have become a member in between. */
+    @Test fun aCheckFromBeforeTheAppWasLeftIsNotUsed() {
+        fake.featureGate = CompletableDeferred()
+        show()
+        val before = fake.featureGate
+        fake.featureGate = null
+        fake.feature = false
+        leaveAndComeBack()
+        fake.feature = true
+        before?.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(2, fake.askedWithToken.size)
+        assertEquals(emptyList<String>(), fake.asked)
+        assertNoCard("home-list")
+    }
+
+    /** A card taken away by a "no" is not in the next page's memory either. */
+    @Test fun aNoEndsTheAdsOfLaterPages() {
+        show()
+        openVideo()
+        fake.feature = false
+        back()
+        compose.waitForIdle()
+        fake.featureGate = CompletableDeferred()
+        openVideo(otherVideo)
+        assertEquals(0, videoCards())
+        assertEquals(1, count("comments-entry"))
+    }
+
+    @Test fun whoGetsNoAdsIsNotAskedAboutOnEveryPage() {
+        fake.feature = false
+        show()
+        openVideo()
+        openVideo(otherVideo)
+        back()
+        assertEquals(1, fake.askedWithToken.size)
+    }
+
+    @Test fun aVideoWithoutAdsAsksNothing() {
+        show()
+        fake.askedWithToken.clear()
+        openVideo(BrandChannel.kahf.id)
+        assertEquals(emptyList<String?>(), fake.askedWithToken)
+    }
+
+    /** Signed in and out again: the same guest, but not the same answer. */
+    @Test fun signingInOrOutForgetsTheNo() {
+        fake.feature = false
+        show()
+        fake.feature = true
+        session.sign(FakeAccountSession.SALMA)
+        compose.waitForIdle()
+        openVideo()
+        compose.waitUntil(TIMEOUT_MS) { "watch en" in fake.asked }
+    }
+
+    /** The server said a moment ago that there is no ad for this place: the comments do not wait for another answer. */
+    @Test fun nothingWaitsAfterAnEmptyAnswer() {
+        fake.list = emptyList()
+        show()
+        openVideo()
+        back()
+        fake.gate = CompletableDeferred()
+        compose.mainClock.autoAdvance = false
+        links.tryEmit(Routes.watch(otherVideo))
+        repeat(MAX_FRAMES) { if (count("watch-list") == 0) frames(1) }
+        frames()
+        assertEquals(1, count("watch-list"))
+        assertEquals(1, count("comments-entry"))
+    }
+
+    /** Only the player is there in picture-in-picture: asked when the page is back, and the card comes with it. */
+    @Test fun nothingIsAskedInPictureInPicture() {
+        show()
+        fake.asked.clear()
+        fake.askedWithToken.clear()
+        inPip = true
+        links.tryEmit(Routes.watch(video))
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertEquals(emptyList<String?>(), fake.askedWithToken)
+        assertEquals(emptyList<String>(), fake.asked)
+        inPip = false
+        waitFor("watch-list")
+        compose.waitForIdle()
+        assertEquals(listOf("watch en"), fake.asked)
+        assertEquals(1, videoCards())
     }
 
     private fun hasTalkBackFocus(text: String): Boolean {

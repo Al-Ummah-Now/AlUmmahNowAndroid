@@ -19,9 +19,13 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
+import net.alummahnow.core.bridge.ads.AdItem
+import net.alummahnow.core.bridge.ads.AdSponsor
 import net.alummahnow.design.format.LocalNowMs
 import net.alummahnow.design.theme.AunTheme
+import net.alummahnow.design.theme.ThemeMode
 import net.alummahnow.fixtures.BrandChannel
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,13 +45,13 @@ class ViewerAdsFramesTest(private val look: ViewerEngagementFramesTest.Look, pri
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val links = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-    private fun show(fontScale: Float = 1f) {
-        val device = if (tablet) "w1024dp-h640dp-land-xhdpi" else "w411dp-h891dp-port-xxhdpi"
+    private fun show(fontScale: Float = 1f, ad: AdItem = sampleAd(look.ar), phone: String = "w411dp-h891dp-port-xxhdpi") {
+        val device = if (tablet) "w1024dp-h640dp-land-xhdpi" else phone
         RuntimeEnvironment.setQualifiers("${if (look.ar) "ar-ldrtl" else "en-ldltr"}-$device")
         RuntimeEnvironment.setFontScale(fontScale)
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         val base = SignInContainer(context, FakeAccountSession(), arabic = look.ar)
-        val container = AdsContainer(base, FakeAds(listOf(sampleAd(look.ar))))
+        val container = AdsContainer(base, FakeAds(listOf(ad)))
         compose.activityRule.scenario.recreate()
         compose.setContent {
             AunTheme(mode = look.mode) {
@@ -124,6 +128,31 @@ class ViewerAdsFramesTest(private val look: ViewerEngagementFramesTest.Look, pri
         showCard("home-list")
         capture("viewer_ad_home_200pct")
     }
+
+    /** The video page's card where there is least room for it: a phone, one look for each language. */
+    private fun tight(name: String, fontScale: Float = 1f, ad: AdItem = sampleAd(look.ar), phone: String = "w411dp-h891dp-port-xxhdpi") {
+        assumeTrue(!tablet && look.mode == ThemeMode.LIGHT)
+        show(fontScale, ad, phone)
+        openVideo()
+        compose.onNodeWithTag("watch-list").performScrollToKey("watch-ad")
+        capture("viewer_ad_watch_$name")
+    }
+
+    @Test fun watchLargeText() = tight("200pct", fontScale = 2f)
+
+    @Test fun watchLongAddress() =
+        tight("long_address", ad = sampleAd(look.ar).copy(linkDomain = "wells-and-clean-water-for-every-village.dalw-water-trust.example"))
+
+    @Test fun watchLongName() {
+        val name = if (look.ar) {
+            "أمانة دلو لحفر الآبار وإصلاحها وتوفير المياه النظيفة للقرى البعيدة"
+        } else {
+            "Dalw Trust for Drilling and Repairing Wells in Remote Villages"
+        }
+        tight("long_name", ad = sampleAd(look.ar).copy(sponsor = AdSponsor(name, isOwn = false)))
+    }
+
+    @Test fun watchNarrowPhone() = tight("320dp", phone = "w320dp-h640dp-port-xhdpi")
 
     companion object {
         private const val TIMEOUT_MS = 10_000L

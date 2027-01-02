@@ -37,8 +37,10 @@ class OwnAdsTest {
         override var isOnline = true
 
         override suspend fun accessToken() = token()
+        var meanwhile: () -> Unit = {}
         override suspend fun adsFeature(token: String?): Boolean? {
             askedWith += token
+            meanwhile()
             return feature
         }
     }
@@ -73,6 +75,7 @@ class OwnAdsTest {
     @Test fun `no ads when the switch is off, missing or unreadable`() = runTest {
         host.feature = false
         assertNotAsked()
+        ads.forget()
         host.feature = null
         assertNotAsked()
     }
@@ -140,11 +143,83 @@ class OwnAdsTest {
     @Test fun `no answer is kept after the switch went off or the app was left`() = runTest {
         ask()
         ads.forget()
+        assertFalse(ads.isKnownOn)
         assertNull(memory())
         ask()
         host.feature = false
         ask()
         assertNull(memory())
+    }
+
+    @Test fun `a no ends the answers of every place at once`() = runTest {
+        ask()
+        ads.ask(AdSurface.WATCH, AdLanguage.ENGLISH)
+        host.feature = false
+        assertFalse(ads.isOn())
+        assertNull(memory())
+        assertNull(memory(surface = AdSurface.WATCH))
+        host.feature = true
+        clock = OwnAds.FRESH_MS - 1
+        assertNull(memory())
+    }
+
+    @Test fun `a no is remembered for five minutes, a yes is always looked at again`() = runTest {
+        host.feature = false
+        assertFalse(ads.isOn())
+        clock = OwnAds.FRESH_MS - 1
+        assertFalse(ads.isOn())
+        assertEquals(1, host.askedWith.size)
+        host.feature = true
+        clock = OwnAds.FRESH_MS
+        assertTrue(ads.isOn())
+        assertTrue(ads.isOn())
+        assertEquals(3, host.askedWith.size)
+    }
+
+    @Test fun `a no is for one person, and is forgotten with the rest`() = runTest {
+        host.feature = false
+        ads.isOn()
+        host.feature = true
+        ads.forget()
+        assertTrue(ads.isOn())
+        host.feature = false
+        ads.isOn()
+        host.feature = true
+        host.viewer = AdViewer.Account("u-1")
+        assertTrue(ads.isOn())
+    }
+
+    @Test fun `an unreadable answer is not remembered as a no`() = runTest {
+        host.feature = null
+        assertFalse(ads.isOn())
+        host.feature = true
+        assertTrue(ads.isOn())
+    }
+
+    @Test fun `a request on its way when everything is forgotten is not kept`() = runTest {
+        api.meanwhile = { ads.forget() }
+        assertNull(ask())
+        api.meanwhile = {}
+        // Known again, so only the dropped answer itself can be missing
+        assertTrue(ads.isOn())
+        assertNull(memory())
+        host.meanwhile = { ads.forget() }
+        assertFalse(ads.isOn())
+        assertFalse(ads.isKnownOn)
+    }
+
+    @Test fun `an empty answer is known to be empty, for its place and five minutes`() = runTest {
+        assertFalse(ads.isKnownEmpty(AdSurface.HOME, AdLanguage.ENGLISH))
+        api.list = emptyList()
+        ask()
+        assertTrue(ads.isKnownEmpty(AdSurface.HOME, AdLanguage.ENGLISH))
+        assertFalse(ads.isKnownEmpty(AdSurface.WATCH, AdLanguage.ENGLISH))
+        assertFalse(ads.isKnownEmpty(AdSurface.HOME, AdLanguage.ARABIC))
+        clock = OwnAds.FRESH_MS
+        assertFalse(ads.isKnownEmpty(AdSurface.HOME, AdLanguage.ENGLISH))
+        api.list = listOf(ad)
+        ask()
+        assertFalse(ads.isKnownEmpty(AdSurface.HOME, AdLanguage.ENGLISH))
     }
 
     @Test fun `a hidden ad does not come back`() = runTest {

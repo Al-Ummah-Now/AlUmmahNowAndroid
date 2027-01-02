@@ -26,6 +26,9 @@ The card exists in `:viewer-mobile` only. TV, Studio and Admin have no code that
   stands below the place waits for the answer, one second at most, and comes with or without the card. Nobody else waits.
 - The end of the link's domain is always visible. What does not fit in two lines is cut at the front, never at the end. The card
   keeps no height of its own: it is as high as its text in the font and size in use.
+- Asked about only on a page that may show a card, and not in picture-in-picture. A "no" is remembered for five minutes, a
+  "yes" is looked at on every page. Leaving the app, signing in or out forgets all of it, also what is still on its way.
+- A card that was drawn stays until the page is left, unless the person hides it or no longer gets ads.
 - Never on another screen, offline, or beside a downloaded video.
 - **Our own web pages inside the app**: today the app opens none (sign-in is a Custom Tab of the Auth site; everything else
   goes to the browser). A screen that ever shows a page of our website inside the app must add `?inapp=1` to its address,

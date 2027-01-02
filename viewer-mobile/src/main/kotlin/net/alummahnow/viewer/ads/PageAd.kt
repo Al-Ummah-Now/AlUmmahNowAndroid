@@ -24,9 +24,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -86,7 +84,7 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
     private var isDone = false
     private var wasAway = false
     private var asking: Job? = null
-    private var checking: Deferred<Boolean>? = null
+    private var wasDrawn = false
     private val counted = mutableSetOf<AdCountEvent>()
 
     /**
@@ -94,42 +92,34 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
      * the page's own content is drawn for the first time, so nothing of it is on the screen that could move.
      */
     fun open(next: Opening, allowed: Boolean, isFirstDraw: Boolean) {
-        if (next == opening && allowed == isAllowed) return
+        val isFirst = isFirstDraw && (next != opening || !wasDrawn)
+        if (next == opening && allowed == isAllowed && !isFirst) return
         if (next != opening) {
             takeAway(keepRoom = opening != null)
             opening = next
             isDone = false
+            wasDrawn = false
             counted.clear()
         }
         isAllowed = allowed
+        wasDrawn = wasDrawn || isFirst
         if (!allowed) {
             takeAway(keepRoom = true)
         } else if (shown == null && !isDone) {
             ads.fromMemory(surface, next.language)?.let(::show)
-            if (shown == null && isFirstDraw && getsAdsInView()) {
+            if (shown == null && isFirst && isWorthHolding(next.language)) {
                 isRoomKept = false
                 isHolding = true
             }
         }
     }
 
-    /** The place is in view as the page opens, and this person is known to get ads. */
-    private fun getsAdsInView() = surface == AdSurface.WATCH && ads.isKnownOn
+    /** The place is in view as the page opens, this person is known to get ads, and there may be one. */
+    private fun isWorthHolding(language: AdLanguage) =
+        surface == AdSurface.WATCH && ads.isKnownOn && !ads.isKnownEmpty(surface, language)
 
     fun stopHolding() {
         isHolding = false
-    }
-
-    /** Beside the video's own loading: whether this person gets ads, so that it is known once the video is there. */
-    fun check() {
-        if (surface == AdSurface.WATCH) checking = viewModelScope.async { ads.isOn() }
-    }
-
-    /** The answer of [check] once, if it was about [viewer]; after that a new one. */
-    private suspend fun isOn(viewer: AdViewer): Boolean {
-        val checked = checking?.await()
-        checking = null
-        return if (checked != null && viewer == ads.viewer) checked else ads.isOn()
     }
 
     /** The page's own content is there. An ad that was known already is checked, a missing one is asked for. */
@@ -139,9 +129,9 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
         if (!isAllowed || isSettled || asking?.isActive == true) return
         asking = viewModelScope.launch {
             if (shown != null) {
-                if (!isOn(asked.viewer) && asked == opening) takeAway(keepRoom = true)
+                if (!ads.isOn() && asked == opening) takeAway(keepRoom = true)
             } else {
-                val pick = ads.ask(surface, asked.language, asked.viewer, isOn(asked.viewer))
+                val pick = ads.ask(surface, asked.language)
                 if (asked == opening && isAllowed) {
                     isDone = pick == null
                     if (isHolding && pick != null) show(pick) else waiting = pick
@@ -209,25 +199,22 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
         if (counted.add(event)) sending.launch { ads.count(ad, surface, language, event) }
     }
 
+    /** What is still being asked was asked before the app was left: it does not count after that. */
     fun onAppLeft() {
+        asking?.cancel()
+        isHolding = false
         wasAway = true
     }
 
     /**
-     * Back in the app: whether this person gets ads is read again, as they may have become a member on the website. An ad
-     * from an answer older than five minutes does not come back with the screen; this is a new opening.
+     * Back in the app: whether this person gets ads is read again, as they may have become a member on the website. A card
+     * that was on the screen stays until the page is left, however long this took; one that was not is looked at anew.
      */
     fun onAppBack() {
         if (!wasAway) return
         wasAway = false
-        val pick = shownPick
-        if (pick == null) {
-            // Not seen yet: asked for again, for who it is now
-            waiting = null
-        } else if (!ads.isFresh(pick)) {
-            takeAway(keepRoom = false)
-            counted.clear()
-        }
+        waiting = null
+        if (!mayDraw()) takeAway(keepRoom = false)
         round++
     }
 
@@ -240,7 +227,7 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
 
 /**
  * The ad of the page that calls it, or null in a build without ads. [allowed]: this page may have one. [ready]: its own
- * content is there. [page] is what is open (the video's id). A change of [account] is another opening.
+ * content is there and drawn. [page] is what is open (the video's id). A change of [account] is another opening.
  */
 @Composable
 internal fun rememberPageAd(
@@ -256,12 +243,11 @@ internal fun rememberPageAd(
     if (ads == null || sending == null) return null
     val ad = viewModel(key = "ad-${surface.key}") { PageAd(ads, surface, sending) }
     val opening = PageAd.Opening(page, language, remember(ads, account) { ads.viewer })
-    // While drawing, so that an ad already known is in the first frame. The same opening again changes nothing
     // Coming back to a page under another one is not its first draw: its place in the list must hold
     var wasDrawn by rememberSaveable(page) { mutableStateOf(false) }
+    // While drawing, so that an ad already known is in the first frame. The same opening again changes nothing
     ad.open(opening, allowed, isFirstDraw = ready && !wasDrawn)
     LaunchedEffect(page, ready) { if (ready) wasDrawn = true }
-    LaunchedEffect(ad, opening) { ad.check() }
     LaunchedEffect(ad, opening, allowed, ready, ad.round) { if (allowed && ready) ad.ask() }
     LaunchedEffect(ad, ad.isHolding) {
         if (ad.isHolding) {

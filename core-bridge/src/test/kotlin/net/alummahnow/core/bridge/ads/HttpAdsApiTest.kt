@@ -23,6 +23,11 @@ class HttpAdsApiTest {
         api = HttpAdsApi(server.url("/").toString())
     }
 
+    @Test fun `its client is made for the first request`() {
+        val client = HttpAdsApi::class.java.getDeclaredField("client\$delegate").apply { isAccessible = true }
+        assertEquals(false, (client.get(api) as Lazy<*>).isInitialized())
+    }
+
     @After fun tearDown() = server.shutdown()
 
     private fun RecordedRequest.headerNames() = headers.names().map { it.lowercase() }.toSet()

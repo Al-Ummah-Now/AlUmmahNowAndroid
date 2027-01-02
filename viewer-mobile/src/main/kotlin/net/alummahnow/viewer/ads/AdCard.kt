@@ -321,9 +321,9 @@ internal fun endThatFits(domain: String, fits: (String) -> Boolean): String {
     var most = domain.length - 1
     while (cut < most) {
         val middle = (cut + most) / 2
-        if (fits("…" + domain.drop(middle))) most = middle else cut = middle + 1
+        if (fits(CUT + domain.drop(middle))) most = middle else cut = middle + 1
     }
-    return "…" + domain.drop(cut)
+    return CUT + domain.drop(cut)
 }
 
 @Composable
@@ -387,6 +387,9 @@ private fun Modifier.onceSeen(onSeen: () -> Unit): Modifier {
 }
 
 private const val CARD_TAG = "ad-card"
+
+/** With a word joiner: no line ends between the "…" and what it stands for. */
+private const val CUT = "…\u2060"
 private const val LINK_LINES = 2
 private const val SEEN_MS = 1000L
 private const val SEEN_SHARE = 0.5f

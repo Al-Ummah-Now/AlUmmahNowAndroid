@@ -472,6 +472,11 @@ internal fun ViewerNavHost(
     }
     // What was answered about ads does not outlive a visit: the person may become a member on the website meanwhile
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.ads?.forget() }
+    val accountBefore = remember { arrayOf(accountState) }
+    LaunchedEffect(accountState) {
+        if (accountBefore[0] != accountState) container.ads?.forget()
+        accountBefore[0] = accountState
+    }
     val account = rememberViewerAccount(container, redirects, openSignIn)
     LaunchedEffect(userId, personalRepo) {
         if (userId != null) runCatching { personalRepo?.profile() }.onSuccess { if (savedFace == null) savedFace = it }
@@ -945,7 +950,8 @@ internal fun ViewerNavHost(
                 accountState,
                 container.appScope,
                 allowed = currentVideo?.adsAllowed == true && !isChannelBlocked,
-                ready = currentVideo != null,
+                // In picture-in-picture there is only the player: no card could show
+                ready = currentVideo != null && !inPip,
                 page = id
             )
             val player = playback.playerFor(entry)
