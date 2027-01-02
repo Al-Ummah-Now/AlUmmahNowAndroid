@@ -174,6 +174,50 @@ class BackThenPlayAnotherDeviceTest {
         open("red")
     }
 
+    private fun surfaces(v: android.view.View): List<android.view.SurfaceView> = when (v) {
+        is android.view.SurfaceView -> listOf(v)
+        is android.view.ViewGroup -> (0 until v.childCount).flatMap { surfaces(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /** What the surface itself holds, without what lies over it. */
+    private fun held(): String = compose.runOnUiThread { surfaces(compose.activity.window.decorView) }.joinToString("+") { v ->
+        if (!v.holder.surface.isValid) return@joinToString "invalid"
+        val bitmap = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        val done = java.util.concurrent.CountDownLatch(1)
+        var result = -1
+        android.view.PixelCopy.request(v, bitmap, { result = it; done.countDown() }, android.os.Handler(android.os.Looper.getMainLooper()))
+        done.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        "$result:%08x:${v.width}x${v.height}".format(bitmap.getPixel(8, 8))
+    }
+
+    @Test
+    fun lateSurface() {
+        var firstFrameAt = 0L
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                if (firstFrameAt == 0L) firstFrameAt = SystemClock.uptimeMillis()
+            }
+        }
+        compose.runOnUiThread { session.addListener(listener) }
+        for (round in 1..ROUNDS) for (delay in listOf(0L, 60L, 150L, 300L, 600L)) for (waits in listOf(false, true)) for (kind in listOf("short", "video")) {
+            net.alummahnow.player.BlackTest.run { this.waits = waits; delayMs = delay; codecStarts = 0; earlyStarts = 0 }
+            firstFrameAt = 0
+            val from = SystemClock.uptimeMillis()
+            compose.runOnUiThread { links.tryEmit(if (kind == "short") Routes.shorts("red-short") else Routes.watch("red")) }
+            pass(4_000)
+            val look = seen(if (kind == "short") .5f else 1 / 6f)
+            val t = net.alummahnow.player.BlackTest
+            val line = "late=$delay waits=$waits $kind seen=$look firstFrame=${if (firstFrameAt == 0L) -1 else firstFrameAt - from}" +
+                " covered=${t.isCovered} starts=${t.codecStarts} early=${t.earlyStarts} held=${held()} at=${compose.runOnUiThread { session.currentPosition }}"
+            android.util.Log.i("BLACKTEST", line)
+            if (look != "red") shot("black-$round-$delay-$waits-$kind")
+            back()
+            pass(1_200)
+        }
+        net.alummahnow.player.BlackTest.run { waits = false; delayMs = 0 }
+    }
+
     /** By a finger: to the next Short, to the one before, out to a channel and back, and Home. */
     @Test
     fun fromOneShortToTheNextAndBack() {
@@ -400,5 +444,6 @@ class BackThenPlayAnotherDeviceTest {
     private companion object {
         const val WAIT_MS = 20_000L
         const val FRAME_MS = 16L
+        const val ROUNDS = 5
     }
 }

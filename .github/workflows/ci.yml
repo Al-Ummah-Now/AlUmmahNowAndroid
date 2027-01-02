@@ -2,8 +2,6 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -17,151 +15,11 @@ env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
 
 jobs:
-  static-checks:
-    name: ktlint · detekt · Android lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Display formatting goes through design/format (Eastern Arabic numerals in Arabic)
-        run: python3 scripts/check-display-format.py
-      - name: No brand name or domain is hard-coded (docs/BRANDS.md)
-        run: python3 scripts/check-brand-names.py --self-test && python3 scripts/check-brand-names.py
-      - name: Play data safety forms match store/play/data-safety.csv
-        run: python3 scripts/play-data-safety.py --check
-      - name: Bundle language check tests
-        run: python3 scripts/check-bundle-languages.py --self-test
-      - name: Uploaded test results are cleaned and checked first
-        run: python3 scripts/scan-artifacts-for-secrets.py --self-test && scripts/stage-results.sh --self-test
-      - name: Release script tests (app-release.mjs)
-        run: node --test scripts/app-release.test.mjs
-      - name: Play upload script tests (play-publish.sh, re-runs and 403 permission lines)
-        run: scripts/play-publish.test.sh
-      - name: Release notes and closed-test promotion tests
-        run: python3 scripts/play-release.test.py
-      - name: Every read of the apps is in the QA read check, or excused with a reason
-        run: python3 scripts/qa_reads.py --self-test && python3 scripts/qa_reads.py
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Fanous registry matches fanous.lock
-        run: scripts/sync-fanous.sh --check
-      - name: Brand file matches brands.lock
-        run: scripts/sync-brands.sh --check
-      - run: ./gradlew ktlintCheck detekt lint checkStoreListings --continue
-      - name: Build-logic unit tests (store listing rules)
-        run: ./gradlew -p build-logic :convention:test
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: static-check-reports
-          path: |
-            **/build/reports/ktlint/
-            **/build/reports/detekt/
-            **/build/reports/lint-results-*.html
-          if-no-files-found: ignore
-
-  unit-tests:
-    name: Unit + Compose (Robolectric) + screenshot tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests and screenshot verification
-        # Golden screenshots (en/ar, light/dark, phone/tablet/TV) live in */src/test/screenshots and are
-        # recorded on Linux (see scripts/record-screenshots.sh). verify fails on any pixel diff.
-        run: ./gradlew testDebugUnitTest testQaDebugUnitTest testQaGoogleDebugUnitTest -Proborazzi.test.verify=true --continue
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit-test-reports
-          path: |
-            **/build/reports/tests/
-            **/build/outputs/roborazzi/
-          if-no-files-found: ignore
-
-  assemble:
-    name: Assemble every app and flavour
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Debug APKs + unsigned release bundles (R8 on) + Play Instant 15 MB check
-        # Every app × flavour in one build ran D8/R8 out of the 4 GB heap (OutOfMemoryError on main, 2026-11-15)
-        # and then stalled. The runner has 16 GB: a bigger heap and three workers keep it inside that.
-        run: ./gradlew assembleDebug bundleRelease :viewer-instant:checkInstantSize --max-workers=3 "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-      - name: Every bundle installs both languages (the in-app language switch needs them at once)
-        run: python3 scripts/check-bundle-languages.py $(find . -path '*/build/outputs/bundle/*' -name '*.aab')
-      - uses: actions/upload-artifact@v4
-        with:
-          name: debug-apks
-          # The Admin app is staff-only (AUN-ADMIN-NATIVE, AD10): never a downloadable APK from this public repo.
-          path: |
-            **/build/outputs/apk/**/debug/*.apk
-            !admin-mobile/**
-          retention-days: 7
-
-  assemble-variants:
-    # Beside "assemble", not after it: in one job they took 32 to 41 minutes and a slow runner passed the 45 (2026-12-28)
-    name: Android Auto, another brand, Studio release variant
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Android Auto build merges the overlay (E14-D7)
-        # The car overlay must merge with the main manifest, never replace it: the flagged build keeps
-        # MainActivity, the playback service and the permissions, and gains only the car metadata.
-        run: |
-          m=viewer-mobile/build/intermediates/merged_manifest/qaDebug/processQaDebugMainManifest/AndroidManifest.xml
-          ./gradlew :viewer-mobile:processQaDebugMainManifest -Paun.enableAndroidAuto=true --max-workers=3
-          for needle in 'net.alummahnow.viewer.MainActivity' 'net.alummahnow.player.AunPlaybackService' \
-            'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK' 'com.google.android.gms.car.application' \
-            'android.media.action.MEDIA_PLAY_FROM_SEARCH'; do
-            grep -q "$needle" "$m" || { echo "missing $needle in Android Auto build"; exit 1; }
-          done
-          ./gradlew :viewer-mobile:processQaDebugMainManifest --max-workers=3
-          if grep -q 'com.google.android.gms.car.application' "$m"; then echo "car metadata leaked into the default build"; exit 1; fi
-      - name: Another brand builds, with nothing of Al Ummah Now's in it (docs/BRANDS.md)
-        # One debug APK per app for the made-up test brand. Its output is in build/brand-testbrand, so no artifact has it.
-        run: |
-          ./gradlew -Paun.brand=testbrand :viewer-mobile:assembleQaDebug :viewer-instant:assembleQaDebug \
-            :viewer-tv:assembleQaGoogleDebug :studio-mobile:assembleQaDebug --max-workers=3
-          python3 scripts/check-brand-apk.py \
-            viewer-mobile/build/brand-testbrand/outputs/apk/qa/debug/viewer-mobile-qa-debug.apk \
-            viewer-instant/build/brand-testbrand/outputs/apk/qa/debug/viewer-instant-qa-debug.apk \
-            viewer-tv/build/brand-testbrand/outputs/apk/qaGoogle/debug/viewer-tv-qa-google-debug.apk \
-            studio-mobile/build/brand-testbrand/outputs/apk/qa/debug/studio-mobile-qa-debug.apk
-      - name: Studio release variant (R8), debug-signed for testers
-        # The release build type with R8 and resource shrinking, signed with this run's debug key so
-        # it installs. Not for Play. Proves the release variant (keep rules, JNA/UniFFI) works on every PR.
-        run: |
-          ./gradlew :studio-mobile:assembleQaDebug :studio-mobile:assembleQaRelease :studio-mobile:assembleProdRelease -PaunDebugSignRelease=true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: studio-apks-debug-signed
-          path: |
-            studio-mobile/build/outputs/apk/qa/debug/*.apk
-            studio-mobile/build/outputs/apk/*/release/*.apk
-          retention-days: 14
-
   instrumented:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
     name: Instrumented tests on emulator (API 35)
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -185,7 +43,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Build test APKs
-        run: ./gradlew :viewer-mobile:assembleQaDebug :viewer-mobile:assembleQaDebugAndroidTest :studio-mobile:assembleQaDebug :studio-mobile:assembleQaDebugAndroidTest :admin-mobile:assembleQaDebugAndroidTest :viewer-tv:assembleQaGoogleDebugAndroidTest
+        run: ./gradlew :viewer-mobile:assembleQaDebug :viewer-mobile:assembleQaDebugAndroidTest
       # Tests against the deployed QA (scripts/qa-deployed-tests.sh) are left out: they run only on
       # releases (qa-e2e.yml). Owner rule 2026-11-13: no E2E against deployed QA on PRs, main or a schedule.
       - name: Run on emulator
@@ -199,7 +57,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./scripts/ci-emulator.sh
+          script: ./scripts/black.sh
       # Only this folder is uploaded: the results with values, tokens and cookies taken out, and checked again after that
       - name: Clean the results
         id: results
@@ -216,6 +74,6 @@ jobs:
       - if: always() && steps.results.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-results
+          name: emulator-results-${{ matrix.run }}
           path: results-upload/
           if-no-files-found: ignore

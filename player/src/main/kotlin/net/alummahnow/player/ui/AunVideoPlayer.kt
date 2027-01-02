@@ -203,7 +203,7 @@ fun AunVideoPlayer(
             )
     ) {
         // Until the first video frame is drawn (loading, or paused before playing), the video's poster shows, not black.
-        ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
+        ContentFrame(player = remember(player) { net.alummahnow.player.LateSurface(player) }, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
         val isTv = LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
         val credits = extras.credits
         // Where a link cannot be pressed (a TV, the small window) the credit stays a line of the caption.
@@ -419,7 +419,7 @@ fun ShortVideoSurface(
             .testTag("short-video"),
         contentAlignment = Alignment.Center
     ) {
-        ContentFrame(player = player, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
+        ContentFrame(player = remember(player) { net.alummahnow.player.LateSurface(player) }, modifier = Modifier.fillMaxSize(), shutter = { Shutter(poster) })
         if (!plays && !ui.hasError && !isInPictureInPicture) {
             Icon(
                 Icons.Filled.PlayArrow,
@@ -463,6 +463,10 @@ fun rememberCaptionsSwitch(player: Player, ui: PlayerUiState = rememberPlayerUiS
 
 @Composable
 private fun Shutter(poster: String?) {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        net.alummahnow.player.BlackTest.isCovered = true
+        onDispose { net.alummahnow.player.BlackTest.isCovered = false }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VideoPoster(poster, Modifier.fillMaxSize(), hasBackdrop = false)
     }

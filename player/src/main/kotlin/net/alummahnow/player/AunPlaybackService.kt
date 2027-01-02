@@ -34,7 +34,7 @@ class AunPlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         val deps = application as PlayerDependencies
-        val exo = ExoPlayer.Builder(this)
+        val exo = ExoPlayer.Builder(this, PictureRenderers(this))
             .setMediaSourceFactory(captionedMediaSources(this))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
