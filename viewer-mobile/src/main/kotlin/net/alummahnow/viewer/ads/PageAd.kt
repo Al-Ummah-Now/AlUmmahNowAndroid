@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import net.alummahnow.core.bridge.ads.AdCountEvent
 import net.alummahnow.core.bridge.ads.AdItem
 import net.alummahnow.core.bridge.ads.AdLanguage
@@ -52,6 +53,10 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
 
     /** The ad the card shows. */
     var shown by mutableStateOf<AdItem?>(null)
+        private set
+
+    /** The card has been on the screen: it stays, whatever its age. Until then it has to be good at the moment it is drawn. */
+    var isDrawn by mutableStateOf(false)
         private set
 
     /** The card went while the person may be looking: its room stays until it is out of view. */
@@ -119,8 +124,25 @@ internal class PageAd(private val ads: OwnAds, val surface: AdSurface, private v
         }
     }
 
+    /** Whether the card may be drawn now: its answer may have grown old, or the ad ended, since it was put in its place. */
+    fun mayDraw(): Boolean = isDrawn || shownPick?.let(ads::mayShow) == true
+
+    fun goodForMs(): Long = shownPick?.let(ads::goodForMs) ?: 0
+
+    fun onDrawn() {
+        if (mayDraw()) isDrawn = true else onTooOld()
+    }
+
+    /** Never on the screen, and no longer good: asked for again. */
+    fun onTooOld() {
+        if (isDrawn || shown == null) return
+        takeAway(keepRoom = false)
+        round++
+    }
+
     private fun show(pick: AdPick) {
         shownPick = pick
+        isDrawn = false
         shown = pick.ad
         isRoomKept = false
     }
@@ -213,6 +235,13 @@ internal fun KeepPlaceSteady(ad: PageAd, list: LazyListState, key: Any) {
         if (ad.waiting == null && !ad.isRoomKept) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.visibleItemsInfo.none { it.key == key } }.first { it }
         ad.onPlaceAway()
+    }
+    LaunchedEffect(ad, list, ad.shown) {
+        if (ad.shown == null || ad.isDrawn) return@LaunchedEffect
+        val seen = withTimeoutOrNull(ad.goodForMs()) {
+            snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key == key && it.size > 0 } }.first { it }
+        }
+        if (seen == null) ad.onTooOld() else ad.onDrawn()
     }
 }
 

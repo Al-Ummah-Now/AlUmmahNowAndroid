@@ -59,8 +59,9 @@ internal class FakeAds(var list: List<AdItem>) :
     var token: String? = "token-1"
     override var viewer: AdViewer = AdViewer.Guest
     override var isOnline = true
+    var now: Instant = Instant.parse("2027-01-10T12:00:00Z")
     val hidden = HiddenAds()
-    val own = OwnAds(this, this, hidden, now = { Instant.parse("2027-01-10T12:00:00Z") }, clock = { clock }, random = { 0.0 })
+    val own = OwnAds(this, this, hidden, now = { now }, clock = { clock }, random = { 0.0 })
 
     override suspend fun ads(surface: AdSurface, language: AdLanguage): List<AdItem> {
         asked += "${surface.key} ${language.key}"

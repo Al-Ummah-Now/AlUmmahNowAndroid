@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -66,6 +68,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import net.alummahnow.core.bridge.ads.AdCountEvent
 import net.alummahnow.core.bridge.ads.AdItem
 import net.alummahnow.core.bridge.safety.ViewerReportUrls
@@ -94,8 +97,12 @@ internal fun adRow(ad: PageAd?, openInBrowser: (String) -> Unit): (@Composable (
 @Composable
 private fun AdRow(page: PageAd, openInBrowser: (String) -> Unit) {
     var height by rememberSaveable { mutableIntStateOf(0) }
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val ad = page.shown
-    if (ad != null) {
+    if (ad != null && !page.mayDraw()) {
+        LaunchedEffect(ad) { page.onTooOld() }
+    } else if (ad != null) {
         Box(
             Modifier
                 .onSizeChanged { height = it.height }
@@ -110,7 +117,11 @@ private fun AdRow(page: PageAd, openInBrowser: (String) -> Unit) {
                     page.count(AdCountEvent.OPENED)
                 },
                 onReport = { openInBrowser(ViewerReportUrls.adUrl(ad.id, page.surface, page.language, BuildConfig.WEB_HOST)) },
-                onHide = page::hide
+                onHide = {
+                    val next = focusAfter(view, CARD_TAG)
+                    page.hide()
+                    scope.launch { next() }
+                }
             )
         }
     } else if (page.isRoomKept) {
@@ -139,7 +150,7 @@ internal fun AdCard(
             .onceSeen(onShown)
             .fanousMaterial(FanousMaterialKind.Card, FanousCardShape)
             .semantics { isTraversalGroup = true }
-            .testTag("ad-card")
+            .testTag(CARD_TAG)
     ) {
         BoxWithConstraints(Modifier.padding(10.dp)) {
             val isWide = maxWidth >= 560.dp
@@ -226,7 +237,7 @@ private fun Label(sponsor: String) {
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodyMedium.titleAtStart(),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -348,6 +359,7 @@ private fun Modifier.onceSeen(onSeen: () -> Unit): Modifier {
     }
 }
 
+private const val CARD_TAG = "ad-card"
 private const val SEEN_MS = 1000L
 private const val SEEN_SHARE = 0.5f
 private const val LARGE_TEXT = 1.5f
